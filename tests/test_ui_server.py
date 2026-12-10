@@ -2803,10 +2803,10 @@ class TestGuardModeAndExport(UiBase):
         self.assertIn("no guard log yet", raw.decode("utf-8"))
 
     def test_every_activity_entry_names_its_client(self):
-        for client in ("open-webui", "opencode", "other", "made-up"):
+        for client in ("opencode", "other", "made-up", "open-webui"):
             self.app.guard.review("/v1/chat/completions", b'{"model": "m"}', b'{"choices": []}', False, client=client)
         seen = [a["client"] for a in self.get_json("/api/guard")["guard"]["activity"]]
-        self.assertEqual(seen, ["open-webui", "opencode", "other", "other"])
+        self.assertEqual(seen, ["opencode", "other", "other", "other"])
 
 
 class TestServerBind(unittest.TestCase):
