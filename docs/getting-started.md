@@ -97,4 +97,4 @@ press Enter. While the chat runs, the setup page also shows the address and sett
 - [Summarize, explain code, rewrite](guides/tasks.md) · [Translate text](guides/translation.md)
 - Everything else on the setup page (My models, compare, model radar, installed tools):
   [full reference](setup-page.md).
-- Something went wrong: [Troubleshooting](../README.md#troubleshooting).
+- Something went wrong: [Troubleshooting](reference.md#troubleshooting).
