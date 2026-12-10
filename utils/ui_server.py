@@ -294,11 +294,12 @@ class App:
         # Starting a chat and installing llama.cpp exclude each other: an install replaces the files a chat runs.
         self.run_lock = threading.Lock()
         # The guard (guard.py): watches the llama-server this page runs, and puts an audit address in front of it.
-        saved_mode = state.get("guard_mode")             # the page's choice outlives a restart; else LP_GUARD_MODE
+        # the page's choice outlives a restart; else LP_GUARD_MODE (guard.mode_choice says which, serve() prints it)
+        mode, _ = guard.mode_choice(os.environ, state.get("guard_mode"))
         self.guard = guard.Guard(guard.log_path(), system=lambda: self.probe.system,
                                  which=lambda name: self.probe.which(name),
                                  run=lambda args, timeout=20: self.probe.run(args, timeout),
-                                 mode=saved_mode if saved_mode in guard.MODES else None)
+                                 mode=mode)
         self.follow = guard.Follow(self.guard)               # the chat server's llama-server: its audit address and pid
         self.guard_lock = threading.Lock()
         self.guard_chain = None                              # the last full check of all the log files (guard_status(full=True))
@@ -1466,7 +1467,8 @@ def serve(ms, port: int = 8765, open_browser: bool = True, initial_hash: str = "
     target = f"{initial_hash}" if initial_hash else ""
     url = f"http://127.0.0.1:{server.server_address[1]}/{target}"
     print(f"\n  local-ai-launchpad setup page: {url}\n  Only this computer can open it. Press Ctrl+C to stop.\n")
-    print(f"  Guard (what the local AI does): http://127.0.0.1:{server.server_address[1]}/guard\n")
+    print(f"  Guard (what the local AI does): http://127.0.0.1:{server.server_address[1]}/guard")
+    print(f"  {guard.mode_choice(os.environ, state.get('guard_mode'))[1]}\n")
     if open_browser:
         threading.Timer(0.6, webbrowser.open, [url]).start()
 

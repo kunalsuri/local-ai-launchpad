@@ -21,6 +21,7 @@ listens and connects on 127.0.0.1 only.
 from __future__ import annotations
 
 import argparse
+import os
 import signal
 import sys
 import threading
@@ -151,8 +152,9 @@ def main(argv=None) -> int:
     if chat_server.port_in_use(args.port):
         return port_busy(cs, args.port)
     saved = state.get("guard_mode")               # the mode chosen on the Guard page; else LP_GUARD_MODE
+    mode, mode_text = guard.mode_choice(os.environ, saved)
     watch = guard.Follow(guard.Guard(guard.log_path(), system=cs.system, which=cs.which, run=cs.run,
-                                     mode=saved if saved in guard.MODES else None, writer="guard_run"))
+                                     mode=mode, writer="guard_run"))
     stop = threading.Event()
     stop_on_signals(stop)
     private = private_port(avoid=args.port)
@@ -175,6 +177,7 @@ def main(argv=None) -> int:
             "able to reach it.")
         return port_busy(cs, args.port)
     say(f"Guard on: http://127.0.0.1:{watch.proxy.port} (everything sent there is checked and logged to {watch.guard.log_file}).")
+    say(mode_text)
     if cs.api_key:
         say(f"llama-server runs on private port {private}; only the guard holds its key. LP_GUARD=0 starts it without the guard.")
     else:

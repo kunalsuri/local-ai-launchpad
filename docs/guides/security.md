@@ -136,7 +136,8 @@ empty one, means `log`. The Guard page shows the mode in its top box.
 
 You can also switch on the Guard page itself, under **When the guard finds something**: **Log only** or **Block**. It
 applies to the next request, and the choice is remembered: after a restart the page's last choice wins over
-`LP_GUARD_MODE`.
+`LP_GUARD_MODE`. `serve` and the setup page print the mode in use and where it came from, and say so when
+`LP_GUARD_MODE` has a value they do not know.
 
 What block mode does, for chats that go through the guarded address:
 
