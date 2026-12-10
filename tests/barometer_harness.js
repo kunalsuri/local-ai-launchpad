@@ -375,7 +375,7 @@ const first = (v, label) => Object.entries(v.snapshot.rows).find(([, r]) => r.la
     const script = "</script><script>bad()</script>";
     const v = view((x) => {
       for (const [k, r] of Object.entries(x.snapshot.rows)) {
-        if (r.label === "ok" && r.downloadable) { r.name = evil + " model"; r.text = "Runs well " + script; r.maker = evil; r.europe_text = evil; }
+        if (r.label === "ok" && r.downloadable) { r.name = evil + " model"; r.text = "Runs well " + script; r.maker = evil; r.europe_text = evil; r.license = evil; }
         r.sources = (r.sources || []).map((s) => Object.assign(s, { author: evil }));
       }
       x.makers.push({ name: evil, country: "", region: "other", accounts: ["x"], source: "", added: true });
@@ -441,6 +441,19 @@ const first = (v, label) => Object.entries(v.snapshot.rows).find(([, r]) => r.la
     expect(!slow.el("panel-mine").hidden && slow.el("panel-overview").hidden, "deep link shows its tab at once");
   });
 
+  await check("P12 the licence is shown when the snapshot has one, and nothing is shown (or invented) when it has not", async () => {
+    const withLicence = load(html, routes(view((x) => { for (const r of Object.values(x.snapshot.rows)) r.license = "apache-2.0"; })));
+    await settle();
+    withLicence.el("tab-mine").click();
+    expect(withLicence.text("panel-mine").includes("Licence: apache-2.0"), "the licence is on a card: " + withLicence.text("panel-mine").slice(0, 300));
+    for (const [what, set] of [["an older snapshot without the field", (r) => { delete r.license; }], ["an unknown licence", (r) => { r.license = ""; }]]) {
+      const p = load(html, routes(view((x) => { for (const r of Object.values(x.snapshot.rows)) set(r); })));
+      await settle();
+      for (const t of p.tabs()) t.click();
+      expect(!p.everything().includes("Licence:"), what + " shows no licence text");
+    }
+  });
+
   await check("P10 empty and missing fields never print null, undefined or NaN", async () => {
     const weird = [
       {},
@@ -453,7 +466,8 @@ const first = (v, label) => Object.entries(v.snapshot.rows).find(([, r]) => r.la
         ollama: { status: "ok", rows: [null, 5, { name: null, pulls: "x", hf_key: 4 }, { name: "n", hf_key: "missing/key" }], note: null, looked: null } },
         makers: [null, { name: null }, { name: "Odd" }], extra_accounts: [null, 3, "x"], age_text: null, refresh: null },
       Object.assign(view(), { refresh: { state: "error", message: null } }),
-      Object.assign(view((x) => { for (const r of Object.values(x.snapshot.rows)) { r.best = null; r.created = ""; r.sources = []; r.maker = null; r.text = ""; r.europe_text = undefined; } }), { age_text: "" }),
+      Object.assign(view((x) => { for (const r of Object.values(x.snapshot.rows)) { r.best = null; r.created = ""; r.sources = []; r.maker = null; r.text = ""; r.europe_text = undefined; r.license = null; } }), { age_text: "" }),
+      view((x) => { for (const r of Object.values(x.snapshot.rows)) r.license = 5; }),
     ];
     for (const [i, v] of weird.entries()) {
       for (const hash of ["", "#makers", "#ollama"]) {

@@ -332,6 +332,43 @@ class TestRows(Base):
         self.assertEqual(row["label"], "unknown")
 
 
+class TestLicenceField(Base):
+    """The licence name as the model card states it. Unknown stays unknown: never guessed, never taken from a
+    neighbour, and never anything but a short plain id (it is shown on the page)."""
+
+    def lic(self, **kw):
+        return parsed(raw("a/B-8B", **kw))[0]["license"]
+
+    def test_the_licence_is_read_from_the_card_then_from_the_licence_tag(self):
+        self.assertEqual(self.lic(cardData={"license": "apache-2.0"}), "apache-2.0")
+        self.assertEqual(self.lic(tags=["text-generation", "license:bsd-3-clause"]), "bsd-3-clause")
+        self.assertEqual(self.lic(tags=["license:bsd-3-clause"], cardData={"license": "apache-2.0"}), "apache-2.0",
+                         "the card is what the author wrote; the tag is only a copy of it")
+        self.assertEqual(self.lic(cardData={"license": "other"}), "other", "a custom licence says so: read the card")
+        self.assertEqual(self.lic(tags=["license:bsd-3-clause"], cardData={"license": ["a", "b"]}), "bsd-3-clause", "an unusable card value falls back to the tag")
+
+    def test_anything_that_is_not_a_plain_licence_id_is_unknown(self):
+        for bad in (None, 5, ["bsd-3-clause"], {"a": 1}, "", " ", "<img src=x onerror=1>", "a" * 60, "mit\nsecond", "two words"):
+            with self.subTest(value=repr(bad)):
+                self.assertEqual(self.lic(cardData={"license": bad}), "")
+        self.assertEqual(self.lic(tags=["license:<b>"]), "")
+        self.assertEqual(self.lic(), "", "no licence stated: nothing is shown, nothing is guessed")
+
+    def test_a_row_shows_the_makers_licence_else_a_copys_else_nothing(self):
+        base = "mistralai/M-8B"
+
+        def quant(**card):
+            return raw("unsloth/M-8B-GGUF", tags=["gguf", f"base_model:quantized:{base}"],
+                       cardData=dict({"base_model": base}, **card), gguf={"architecture": "llama", "context_length": 8192, "total": 8 * GB})
+        cases = (({"license": "apache-2.0"}, {"license": "bsd-3-clause"}, "apache-2.0"),     # the maker's word wins
+                 ({}, {"license": "bsd-3-clause"}, "bsd-3-clause"),                                    # only the copy states one
+                 ({}, {}, ""))                                                       # nobody does
+        for original_card, copy_card, want in cases:
+            with self.subTest(want=want):
+                out = assemble({"maker:Mistral AI": [raw(base, cardData=original_card)], "source:unsloth": [quant(**copy_card)]})
+                self.assertEqual(out["rows"][base.lower()]["license"], want)
+
+
 class TestLists(Base):
     def test_top5_per_maker_is_newest_first_whatever_the_size(self):                           # B16
         dates = ["2026-01-05", "2026-12-01", "2026-03-09", "2026-11-11", "2026-07-07", "2026-12-05", "2026-02-02"]

@@ -189,6 +189,16 @@ def _base_ids(tags: list, card: dict) -> tuple:
     return clean, relation
 
 
+LICENSE_ID = re.compile(r"[A-Za-z0-9._+-]{1,40}")
+
+
+def _license(card: dict, tags: list) -> str:
+    """The licence id the model card states ("apache-2.0", "other"), else the Hub's `license:` tag, else "".
+    Only a short plain id is kept (the page shows it); anything else is unknown, never guessed."""
+    cands = [card.get("license")] + [t[8:] for t in tags if t.startswith("license:")]
+    return next((c for c in cands if isinstance(c, str) and LICENSE_ID.fullmatch(c)), "")
+
+
 def _parse_item(m, notes: list):
     """One Hub list entry -> a clean item dict, or None (with a note saying why it was skipped)."""
     if not isinstance(m, dict):
@@ -222,6 +232,7 @@ def _parse_item(m, notes: list):
         "arch": str(meta.get("architecture") or "") if isinstance(meta.get("architecture"), str) else "",
         "ctx": _num(meta.get("context_length"), "context_length", repo, notes),
         "total_b": _num(meta.get("total"), "gguf.total", repo, notes) / 1e9, "siblings": siblings,
+        "license": _license(card, tags),
     }
 
 
@@ -455,6 +466,7 @@ def _row(key: str, name: str, original, copies: list, index: dict, by_account: d
         "europe_text": _europe_text(o) if o["relation"] != "unknown" else "",
         "created": original["created"] if original and original["created"] else min(dates, default=""),
         "downloads": sum(m["downloads"] for m in members), "likes": sum(m["likes"] for m in members),
+        "license": next((m["license"] for m in members if m["license"]), ""),
         "label": code, "icon": icon, "text": text, "speed_basis": speed_basis(entry[1]["mode"]) if entry else "",
         "estimated": bool(entry and entry[3]), "best": _best(entry),
         "downloadable": _downloadable(code, entry, details),
