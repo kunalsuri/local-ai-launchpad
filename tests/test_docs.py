@@ -147,11 +147,18 @@ class TestClaims(unittest.TestCase):
         text = section(guide, "**What a program running as you can do.**", "\n\n")
         self.assertRegex(text, r"(?i)not checked|nothing here checks|does not check")
 
-    def test_the_audits_do_not_say_the_launchers_hold_the_allowlist(self):
-        """EXTRA_ARGS is judged once in Python; test_harness forbids a copy in serve.sh / serve.ps1."""
+    def test_the_dated_audit_keeps_its_rows_and_says_in_a_dated_note_what_changed_since(self):
+        """docs/security-audit.md is history (tests/test_release.py HISTORY): rows A and E say what was true on the day.
+        What changed after is a dated 'since then' note: EXTRA_ARGS is judged once in Python (test_harness forbids a copy
+        in serve.sh / serve.ps1), and serve runs behind the guard (scripts/unix/serve.sh runs utils/guard_run.py)."""
         text = " ".join((DOCS / "security-audit.md").read_text(encoding="utf-8").split())
-        self.assertNotRegex(text, r"same in `chat_server.py`, `serve.sh` and `serve.ps1`")
-        self.assertIn("unsafe_extra", text)
+        self.assertRegex(text, r"same in `chat_server.py`, `serve.sh` and `serve.ps1`", "row E keeps its original text")
+        note = section(text, "Since then (2026-12-10)", "## ")
+        self.assertIn("unsafe_extra", note)
+        self.assertIn("c96f3d4", note)
+        self.assertIn("guard_run.py", note)
+        self.assertRegex(note, r"(?i)row A")
+        self.assertRegex(note, r"(?i)row E")
 
     def test_goals_audit_lists_the_same_user_gap_for_the_proxy_key(self):
         text = (DOCS / "goals-audit.md").read_text(encoding="utf-8")

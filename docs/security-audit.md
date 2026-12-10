@@ -45,11 +45,18 @@ All nine open items below were then worked on. Each code change has a test that 
 | B | Partly done | `LP_GUARD_MODE=block`: a tool call that breaks an alert-level rule is replaced by an assistant message and logged as "blocked". A reply too long to check is refused. The guard page shows the mode. | The default is still `log`. "Ask the user first" is not built. Its design is in [guides/security.md](guides/security.md). |
 | C | Fixed | Rule spans are bounded, and text is scanned in overlapping 4000-character windows. A 2 MB hostile line scans in about the same time as harmless text. | The rules are still regexes: hints, not a barrier (this is documented). |
 | D | Fixed (docs + one bug) | An unreadable last line stays reported as broken, and new entries start on a fresh line. The docs say what the chain cannot detect. | No HMAC key was added (this is documented). |
-| E | Fixed | `EXTRA_ARGS` is checked against an allowlist of about 380 flags. It is judged once, in Python (`chat_server.unsafe_extra`, which `serve.sh` and `serve.ps1` ask through `model_setup.py --check-extra-args`); the launchers hold no copy, and `test_harness` checks that. `LP_ALLOW_ANY_ARGS=1` turns the allowlist off. The download refusal and the `--host` rule always apply. More URL-download flags are now refused. | Nobody ran `serve.ps1` itself on Windows. CI runs the Python side. |
+| E | Fixed | `EXTRA_ARGS` is checked against an allowlist of about 380 flags. The list is the same in `chat_server.py`, `serve.sh` and `serve.ps1`, and a test keeps the three in step. `LP_ALLOW_ANY_ARGS=1` turns the allowlist off. The download refusal and the `--host` rule always apply. More URL-download flags are now refused. | Nobody ran `serve.ps1` itself on Windows. CI runs the Python side. |
 | F | Fixed | `/api/more`, `/api/llama` and `/api/radar?sync=1` need the page token. | — |
 | G | Fixed | The setup and guard pages use `script-src 'nonce-…'`, with a new nonce per response. All other responses get `script-src 'none'`. | `style-src 'unsafe-inline'` is kept on purpose. The tasks and translation pages are served by llama-server, which sets its own headers. |
 | H | Fixed | A release installed without a published checksum shows a visible warning on the setup page and in the install log. | It is a warning, not a refusal (as chosen). |
 | I | Fixed | Every `.bat` sets `NoDefaultCurrentDirectoryInExePath=1` and uses `where $PATH:…`. | Checked by the Windows CI job only, not run by hand. |
+
+Since then (2026-12-10), not a rewrite of the rows above: row E, since commit c96f3d4 `EXTRA_ARGS` is judged once, in
+Python (`chat_server.unsafe_extra`, which `serve.sh` and `serve.ps1` ask through `model_setup.py --check-extra-args`);
+the launchers hold no copy and `test_harness` checks that. Row A, `serve.sh` and `serve.ps1` now run llama-server behind
+the guard (`utils/guard_run.py`, called at `scripts/unix/serve.sh:283` and `scripts/win/serve.ps1:328`) with a key of its
+own when the build lists `--api-key`, so "still start it without a key" is no longer true of them; what the key does and
+does not protect is in [guides/security.md](guides/security.md).
 
 ## Open: recommended next (first pass; see the second pass above)
 
