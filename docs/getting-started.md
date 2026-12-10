@@ -9,9 +9,9 @@ connection. Back to the [documentation home](README.md).
 
 ## What you need
 
-- **Python 3.** Nothing else to install for the launcher itself: no `pip install`, no virtual environment.
-  Missing? `winget install Python.Python.3.12` (Windows), `brew install python` (macOS), `sudo apt install python3`
-  (Debian, Ubuntu).
+- **Python 3.14 or newer.** Nothing else to install for the launcher itself: no `pip install`, no virtual environment.
+  Missing, or older? Install it from [python.org](https://www.python.org/downloads/), then check with `python3 --version`
+  (`python --version` on Windows).
 - **An internet connection for the first run**, to [Hugging Face](https://huggingface.co) (models) and
   [GitHub releases](https://github.com/ggml-org/llama.cpp/releases) (llama.cpp). Both are reached over HTTPS, and
   nothing else is contacted.

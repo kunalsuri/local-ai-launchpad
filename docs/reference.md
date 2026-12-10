@@ -75,7 +75,7 @@ PORT=9000 UI=translation ./scripts/unix/serve.sh
 | **"GPU not used"** | Your llama.cpp build is CPU-only. Get a CUDA, Vulkan or Metal build (the setup page's **Get llama.cpp**). |
 | **Download stopped** | Press **Try again**, or run the command the page shows (`radar --download ...`): it continues the partial file. |
 | **Radar could not reach Hugging Face** | It shows your last saved scan. Check your connection or proxy, then press **Sync now**. |
-| **Python is missing** | `winget install Python.Python.3.12`, `brew install python`, or `sudo apt install python3`. |
+| **Python is missing, or older than 3.14** | Install Python 3.14 or newer from [python.org](https://www.python.org/downloads/), then check with `python3 --version` (`python --version` on Windows). |
 | **`Permission denied` on a `.sh` script** | `bash scripts/unix/ui.sh`, or once: `chmod +x scripts/unix/*.sh scripts/mac/*.command`. |
 | **macOS won't open a `.command` file** | ZIP downloads are quarantined. Right-click → **Open** once, or run `xattr -dr com.apple.quarantine .` in the project folder. |
 | **Open WebUI** problems | See [Open WebUI](guides/other-programs.md#open-webui): run it outside Docker and point it at the guarded address. |

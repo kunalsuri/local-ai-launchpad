@@ -4,7 +4,7 @@ description: >-
   Use this skill when inspecting, adding, updating, or validating curated GGUF models
   in utils/models.catalog, ensuring correct syntax, accurate byte sizes, and appropriate tags.
 license: Apache-2.0
-compatibility: Python 3.10+ (Windows, macOS, Linux)
+compatibility: Python 3.14+ (Windows, macOS, Linux)
 metadata:
   standard: agentskills.io
 ---

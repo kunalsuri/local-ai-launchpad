@@ -67,5 +67,6 @@ reason, CI runs on all three OSes, and, because the repo uses git's sha256 objec
 - `fixtures/`: canned Hugging Face responses, a `/proc/meminfo`, benchmark output.
 - Tests that start the real server use a random localhost port; none needs network, GPU or llama.cpp.
 
-CI (`.github/workflows/ci.yml`) runs the suite 3x on {ubuntu, macos, windows} x {Python 3.10, 3.13}, plus coverage,
+CI (`.github/workflows/ci.yml`) runs the suite once on {ubuntu, macos, windows} with Python 3.14 (3x in a weekly run, and
+on demand with **Run workflow**), plus coverage,
 the four `--as` personas, and the real-browser check on all three OSes.

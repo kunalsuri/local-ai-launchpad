@@ -5,7 +5,7 @@ description: >-
   in tests/test_source_audit.py, ensuring standard library purity, no shell or dynamic code,
   and strict host and subprocess whitelisting.
 license: Apache-2.0
-compatibility: Python 3.10+ (Windows, macOS, Linux)
+compatibility: Python 3.14+ (Windows, macOS, Linux)
 metadata:
   standard: agentskills.io
 ---

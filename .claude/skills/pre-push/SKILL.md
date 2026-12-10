@@ -22,7 +22,7 @@ Then:
 
 0. If `git rev-parse --show-object-format` prints `sha256`, `actions/checkout` in `ci.yml` must be a release that supports it (rule 13; `TestRepoCanBeCheckedOutByCi` checks this).
 1. Look at `git status` and `git diff`: no stray files (models, `.webui_secret_key`, `.launchpad-state`).
-2. After pushing, read CI (`.github/workflows/ci.yml` runs {ubuntu, macos, windows} x {3.10, 3.13}, coverage and the
+2. After pushing, read CI (`.github/workflows/ci.yml` runs {ubuntu, macos, windows} on 3.14, coverage and the
    personas). Real macOS and Linux are only covered by CI.
 3. Report plainly: what passed, what failed, and which platforms were **not** run locally (usually everything except
    the host OS and the `--as` personas). Do not say "done" until CI is read.

@@ -5,7 +5,7 @@ description: >-
   .hardware.env, or simulate various hardware configurations (RAM, VRAM, and GPU usability)
   using environment variable overrides.
 license: Apache-2.0
-compatibility: Python 3.10+ (Windows, macOS, Linux)
+compatibility: Python 3.14+ (Windows, macOS, Linux)
 metadata:
   standard: agentskills.io
 ---

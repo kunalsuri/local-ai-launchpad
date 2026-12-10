@@ -20,7 +20,7 @@ python tests/run.py -k <text>
 # Full suite (same runner CI uses)
 python tests/run.py --quiet
 
-# Flaky-test hunt (CI runs 3x)
+# Flaky-test hunt (CI runs this weekly, and on demand)
 python tests/run.py --repeat 3 --quiet
 
 # Cross-OS persona simulation (mac, mac-intel, linux, linux-arm)

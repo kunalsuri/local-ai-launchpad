@@ -6,7 +6,7 @@ This rule outlines the code style, typing, and engineering patterns used through
 
 ## 1. Python Style & Conventions
 
-- **Python Version**: Minimum Python 3.10 (CI tests 3.10 and 3.13). Use `from __future__ import annotations` at the top of Python files.
+- **Python Version**: Minimum Python 3.14 (CI tests 3.14). Use `from __future__ import annotations` at the top of Python files.
 - **Standard Library Idioms**:
   - Prefer `pathlib.Path` for path resolution, manipulation, reading, and writing.
   - Always specify encoding when opening or reading text: `path.read_text(encoding="utf-8")` or `open(..., encoding="utf-8")`.

@@ -11,7 +11,7 @@ This file is the **single source of truth** for AI agents and contributors worki
 
 - **Core Mantra**: *"Local AI in one command."*
 - **Target Platforms**: Windows (PowerShell 5.1+ / 7 & `.bat`), macOS (Bash & `.command`), and Linux (Bash).
-- **Zero Third-Party Runtime Dependencies**: Everything inside `utils/` runs strictly on the **Python standard library** (Python 3.10+). No `pip` packages are permitted for the runtime application; `requirements.txt` and `package.json` are for developer/test tooling only.
+- **Zero Third-Party Runtime Dependencies**: Everything inside `utils/` runs strictly on the **Python standard library** (Python 3.14+). No `pip` packages are permitted for the runtime application; `requirements.txt` and `package.json` are for developer/test tooling only.
 
 ---
 
@@ -27,7 +27,7 @@ local-ai-launchpad/
 ├── pytest.ini                 # Pytest config (promotes SyntaxWarning/FutureWarning/invalid escape to errors)
 ├── requirements.txt           # Developer Python dependencies only (pytest, coverage)
 ├── package.json               # Developer Node dependencies only (Playwright, xterm for browser tests/docs-media)
-├── .github/workflows/ci.yml   # Matrix CI: {ubuntu, macos, windows} x {3.10, 3.13}, coverage, personas, real browser
+├── .github/workflows/ci.yml   # Matrix CI: {ubuntu, macos, windows} on 3.14, coverage, personas, real browser; weekly 3x run
 ├── .github/dependabot.yml     # Weekly update PRs for the pinned GitHub Actions
 ├── .agents/                   # Shared agent rules and skills (agentskills.io)
 │   ├── rules/                 # code-style.md, security-and-audit.md, testing-standards.md
@@ -131,7 +131,7 @@ python tests/run.py -k <pattern>
 # Full suite (same runner CI uses)
 python tests/run.py --quiet
 
-# Flaky-test hunt (CI runs 3x)
+# Flaky-test hunt (CI runs this weekly, and on demand)
 python tests/run.py --repeat 3 --quiet
 
 # Cross-OS persona simulation (mac, mac-intel, linux, linux-arm)
@@ -182,7 +182,7 @@ python utils/hf_radar.py --history --cli
 ## 5. Associated Rules & Skills
 
 - Rules in `.agents/rules/`:
-  - [code-style.md](.agents/rules/code-style.md) — Python 3.10+ idioms, cross-OS parity, and vanilla UI/CSP conventions.
+  - [code-style.md](.agents/rules/code-style.md) — Python 3.14+ idioms, cross-OS parity, and vanilla UI/CSP conventions.
   - [security-and-audit.md](.agents/rules/security-and-audit.md) — Complete specification of `tests/test_source_audit.py`.
   - [testing-standards.md](.agents/rules/testing-standards.md) — Runner usage, test doubles, isolation, and TDD standards.
 - Skills in `.agents/skills/` and `.claude/skills/`:

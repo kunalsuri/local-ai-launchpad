@@ -1,6 +1,6 @@
 # local-ai-launchpad dev setup for Windows (PowerShell 5.1+ or PowerShell 7).
 #
-#   1. finds Python (py launcher + PATH) and picks the newest 3.10+
+#   1. finds Python (py launcher + PATH) and picks the newest 3.14+
 #   2. creates <project>\.venv if missing, installs requirements.txt into it
 #   3. detects llama.cpp, Ollama and LM Studio
 #   4. audits the project's imports against requirements.txt
@@ -20,7 +20,7 @@ $VenvDir  = Join-Path $RootDir '.venv'
 $VenvPy   = Join-Path $VenvDir 'Scripts\python.exe'
 $ReqFile  = Join-Path $RootDir 'requirements.txt'
 $EnvFile  = Join-Path $RootDir '.system.env'
-$MinPy    = [version]'3.10'          # pytest 9.x requires Python >= 3.10
+$MinPy    = [version]'3.14'          # the project's minimum (README)
 
 try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {}
 
@@ -57,12 +57,12 @@ if (Get-Command py -ErrorAction SilentlyContinue) {
 foreach ($c in (Get-Command python, python3 -All -ErrorAction SilentlyContinue)) { if ($c.CommandType -eq 'Application') { Add-Python $c.Source } }
 
 if ($pythons.Count -eq 0) {
-    Fail 'No Python found.  Install one:  winget install Python.Python.3.13'
+    Fail 'No Python found.  Install Python 3.14 from https://www.python.org/downloads/'
     exit 1
 }
 $pythons.GetEnumerator() | Sort-Object Value -Descending | ForEach-Object { Ok "v$($_.Value)" $_.Key }
 $best = $pythons.GetEnumerator() | Where-Object { $_.Value -ge $MinPy } | Sort-Object Value -Descending | Select-Object -First 1
-if (-not $best) { Fail "Need Python $MinPy or newer.  Install one:  winget install Python.Python.3.13"; exit 1 }
+if (-not $best) { Fail "Need Python $MinPy or newer.  Install Python 3.14 from https://www.python.org/downloads/"; exit 1 }
 $SysPy = $best.Key; $SysPyVer = $best.Value
 
 # --- 2. Virtual environment -----------------------------------------------------------------------

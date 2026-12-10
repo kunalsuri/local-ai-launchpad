@@ -39,7 +39,7 @@ The full evidence, with every gap and what to build next, is in the [goals audit
 
 ## 🧰 Requirements
 
-- **Python 3.10+**, standard library only. CI covers Linux, macOS and Windows on 3.10 and 3.13.
+- **Python 3.14 or newer**, standard library only. CI tests Linux, macOS and Windows on 3.14.
 - **llama.cpp's `llama-server`**: the setup page can get it for you.
 - **Disk and memory for a model**: about 1–3 GB for the small models it suggests first. It checks what fits.
 
