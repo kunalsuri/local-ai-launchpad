@@ -946,6 +946,48 @@ const scenarios = {
     if (p.button("done-next", "Fastest replies")) return "an unavailable preset can still be clicked";
   },
 
+  // The done screen is for starting: the button and the command come first, the settings are below (WP-C1).
+  async "the done screen puts Start chatting before the settings"() {
+    const orderOf = (p) => {
+      const kids = p.el("done-next").children;
+      return { start: kids.findIndex((k) => findEl(k, (e) => e.handlers && e.handlers.click && e.text().includes("Start chatting"))),
+        settings: kids.findIndex((k) => findEl(k, (e) => /\bsettings\b/.test(e.className || ""))) };
+    };
+    const p = makePage({ routes: chatRoutes({ chats: [IDLE_CHAT], preview: PRESET_PREVIEW }) });
+    await p.start();
+    await p.advance(1000);
+    let o = orderOf(p);
+    if (o.start < 0 || o.settings < 0) return "no Start chatting button or no settings block: " + JSON.stringify(o);
+    if (o.start >= o.settings) return "Start chatting comes after the settings: " + JSON.stringify(o);
+    const t = p.text("done-next");
+    if (t.indexOf("It runs:") < 0 || t.indexOf("It runs:") > t.indexOf("Short chats")) return "the command comes after the presets: " + t;
+    if (!t.includes("Settings (change before you start)")) return "the settings block has no heading that says they are for before the start: " + t;
+    if (t.includes("while this setup page is open")) return "the text still says it runs only while this page is open: " + t;
+    if (!t.includes("It runs until you press Stop here, or stop the setup page (Ctrl+C in its terminal).")) return "the honest run-time text is missing: " + t;
+    // Choosing a preset still re-renders the command, and the button stays first.
+    p.button("done-next", "Long documents").click(); await p.settle();
+    if (!p.text("done-next").includes("CMD-LONG")) return "picking a preset did not show its command: " + p.text("done-next");
+    o = orderOf(p);
+    if (o.start < 0 || o.start >= o.settings) return "after picking a preset Start chatting is not first: " + JSON.stringify(o);
+    // A busy port keeps its Start on port button first too.
+    const busy = { ...PRESET_PREVIEW, busy: { port: 8080, used_by: "ollama (process 7)", free_port: 8081, looked: [] } };
+    const q = makePage({ routes: chatRoutes({ chats: [IDLE_CHAT], preview: busy }) });
+    await q.start();
+    await q.advance(1000);
+    const kids = q.el("done-next").children;
+    const alt = kids.findIndex((k) => findEl(k, (e) => e.handlers && e.handlers.click && e.text().includes("Start on port 8081")));
+    const set = kids.findIndex((k) => findEl(k, (e) => /\bsettings\b/.test(e.className || "")));
+    if (alt < 0 || set < 0 || alt >= set) return "Start on port 8081 is not before the settings: " + JSON.stringify({ alt, set });
+  },
+
+  async "the terminal hint names the Translation and Tasks interfaces"() {
+    const p = makePage({ routes: chatRoutes({ chats: [IDLE_CHAT], preview: PRESET_PREVIEW }) });
+    await p.start();
+    await p.advance(1000);
+    const t = p.text("done-next");
+    if (!t.includes("pick the model and an interface (llama.cpp chat, Translation, Tasks)")) return "the terminal hint does not name the interfaces: " + t;
+  },
+
   async "typing a context length asks the server for that command"() {
     const calls = [];
     const routes = chatRoutes({ chats: [IDLE_CHAT], preview: PRESET_PREVIEW });
