@@ -170,7 +170,7 @@ class TestPageHistoryAndFiles(unittest.TestCase):
 
     def test_translation_history_in_a_real_browser(self):
         rows, done = run_page_check("translation_check.js", "translation")
-        self.check_rows(rows, done, 22)
+        self.check_rows(rows, done, 27)
 
 
 class TestBrowserRequired(unittest.TestCase):
