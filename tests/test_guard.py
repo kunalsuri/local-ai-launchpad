@@ -1581,6 +1581,30 @@ class TestMode(unittest.TestCase):
         self.assertEqual(guard.guard_mode({"LP_GUARD_MODE": "ask"}), "log", "ask is planned, not built: log, never silently block")
         self.assertEqual(guard.guard_mode({"LP_GUARD_MODE": "nonsense"}), "log")
 
+    def test_the_mode_says_where_it_came_from_and_names_an_unknown_value(self):
+        mode, text = guard.mode_choice({"LP_GUARD_MODE": "blok"}, None)
+        self.assertEqual(mode, "log", "a typo is never a silent block")
+        self.assertIn("blok", text)
+        self.assertIn("log", text)
+        mode, text = guard.mode_choice({"LP_GUARD_MODE": "block"}, "log")
+        self.assertEqual(mode, "log", "the mode saved on the Guard page wins, as docs/guides/security.md says")
+        self.assertIn("Guard page", text)
+        self.assertIn("LP_GUARD_MODE=block is not used", text)
+        mode, text = guard.mode_choice({}, None)
+        self.assertEqual(mode, "log")
+        self.assertIn("default", text)
+        mode, text = guard.mode_choice({"LP_GUARD_MODE": " Block "}, None)
+        self.assertEqual(mode, "block")
+        self.assertIn("LP_GUARD_MODE", text)
+        self.assertEqual(guard.mode_choice({}, "block")[0], "block")
+        self.assertEqual(guard.mode_choice({"LP_GUARD_MODE": "log"}, "whatever")[0], "log", "a saved word that is no mode is not used")
+        for env, saved in (({"LP_GUARD_MODE": "blok"}, None), ({"LP_GUARD_MODE": "x" * 500 + "é\x1b[31m"}, "block"),
+                           ({"LP_GUARD_MODE": "block"}, "log"), ({}, None), ({}, "block")):
+            with self.subTest(env=env, saved=saved):
+                text = guard.mode_choice(env, saved)[1]
+                self.assertTrue(text.startswith("Guard mode: "), text)
+                self.assertTrue(text.isascii() and text.isprintable() and len(text) < 300, "one short ASCII line: " + ascii(text))
+
     def test_a_guard_reports_its_mode_to_the_page(self):
         tmp = Path(tempfile.mkdtemp())
         self.addCleanup(__import__("shutil").rmtree, tmp, True)

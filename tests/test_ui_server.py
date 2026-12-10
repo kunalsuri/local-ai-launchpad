@@ -2871,6 +2871,25 @@ class TestServe(unittest.TestCase):
         self.assertEqual(tried, [8765, 8766, 8767])
         self.assertEqual(started, [8767])
 
+    def banner_with(self, env_mode, saved):
+        """The text serve() prints with LP_GUARD_MODE=env_mode ("" = unset) and `saved` on the Guard page ("" = none)."""
+        env = dict(os.environ)
+        env.pop("LP_GUARD_MODE", None)
+        if env_mode:
+            env["LP_GUARD_MODE"] = env_mode
+        with unittest.mock.patch.dict(os.environ, env, clear=True), \
+                unittest.mock.patch.object(ui_server.state, "get", lambda key: saved if key == "guard_mode" else ""):
+            return self.run_serve(busy=set())[3]
+
+    def test_the_banner_says_which_guard_mode_is_in_effect_and_where_it_came_from(self):
+        text = self.banner_with("block", "log")
+        self.assertIn("Guard mode: log (saved on the Guard page; LP_GUARD_MODE=block is not used)", text)
+        self.assertIn("Guard mode: block (LP_GUARD_MODE=block)", self.banner_with("block", ""))
+        self.assertIn("Guard mode: log (default", self.banner_with("", ""))
+        line = next(x for x in self.banner_with("blok", "").splitlines() if "Guard mode:" in x)
+        self.assertIn("Guard mode: log", line)
+        self.assertIn("blok", line)
+
     def test_no_free_port_in_range_is_a_clear_error(self):
         rc, tried, started, text = self.run_serve(busy=set(range(8765, 8785)))
         self.assertEqual(rc, 1)

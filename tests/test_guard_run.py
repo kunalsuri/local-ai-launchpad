@@ -393,6 +393,35 @@ class TestRealRun(unittest.TestCase):
         proc.send_signal(signal.SIGTERM if sys.platform != "win32" else signal.CTRL_BREAK_EVENT)
         proc.wait(20)
 
+    def stop(self, proc):
+        proc.send_signal(signal.SIGTERM if sys.platform != "win32" else signal.CTRL_BREAK_EVENT)
+        proc.wait(20)
+
+    def test_it_prints_the_guard_mode_and_where_it_came_from(self):
+        self.state.write_text("guard_mode=log\n", encoding="utf-8")    # chosen on the Guard page
+        proc = self.start(LP_GUARD_MODE="block")
+        line = self.reader.wait_for(r"Guard mode: ")
+        self.stop(proc)
+        self.assertIn("Guard mode: log", line)
+        self.assertIn("Guard page", line)
+        self.assertIn("LP_GUARD_MODE=block is not used", line)
+
+    def test_an_unknown_LP_GUARD_MODE_is_named_and_the_default_is_used(self):
+        proc = self.start(LP_GUARD_MODE="blok")
+        line = self.reader.wait_for(r"Guard mode: ")
+        self.stop(proc)
+        self.assertIn("Guard mode: log", line)
+        self.assertIn("blok", line)
+
+    def test_the_mode_line_comes_after_the_guard_is_on_and_is_ascii(self):
+        proc = self.start(LP_GUARD_MODE="block")
+        self.private_port()
+        self.reader.wait_for(r"Guard mode: block \(LP_GUARD_MODE=block\)")
+        self.stop(proc)
+        out = self.reader.text()
+        self.assertLess(out.index("Guard on: "), out.index("Guard mode: "))
+        self.assertTrue(out[out.index("Guard mode: "):].splitlines()[0].isascii())
+
     def test_llama_servers_exit_status_is_the_exit_status(self):
         proc = self.start(FAKE_LLAMA_EXIT="3")
         self.assertEqual(proc.wait(30), 3)
