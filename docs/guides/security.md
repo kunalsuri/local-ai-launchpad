@@ -48,11 +48,13 @@ chat as well.
 
 **What a program running as you can do.** The key file is closed to other users, not to you: a program running as the
 same user can read it, and the file's path is in `llama-server`'s command line, so it can find it. With the key it
-can talk to the private port directly and skip the guard (no check, no log line). Such a program can also stop the guard
+can talk to the private port directly and skip the guard (its requests are not checked or logged there; the socket watch still runs). Such a program can also stop the guard
 process or rewrite its log (see "The log"). The key keeps out other users of the computer and programs that simply use the
 address they were given. It does not contain a program that is already running as you: the guard detects, it does not
-contain. That is not built, and nothing here promises it. An agent run as another user, or in a container or virtual
-machine, would not have your key file, but that is your own set-up, not something the launchpad does.
+contain. That is not built, and nothing here promises it. Running the agent as another user without administrator rights, or in a
+container or virtual machine that cannot see your files or processes, would normally keep it from the key file (with a
+`llama-server` that takes `--api-key-file`). That is your own set-up: the launchpad neither does it nor checks it, and
+it depends on details such as who else can read the temporary folder.
 
 The line for a request holds field names from the OpenTelemetry GenAI conventions (their status is still
 "Development", so the names may change): `gen_ai.operation.name` (`chat`, `text_completion`, `embeddings`),
@@ -264,8 +266,8 @@ characters of each in those request lines. Every line also carries the process i
 - **It cannot see inside the model.** Behaviour hidden in the weights only shows when the model acts on it.
 - **It matches known patterns.** A new trick, or a harmful command written in a way no rule expects, can get past it.
 - **It checks only traffic that goes through the guarded address.** A program that talks to llama-server's own port
-  directly is not checked, but when the launcher started it (the setup page's chat or `serve`), that port needs a key
-  only the guard knows, so such a program gets 401 instead of an unchecked answer. That holds only when your
+  directly is not checked, but when the launcher started it (the setup page's chat or `serve`), that port needs the
+  key the launcher made for the guard, so such a program gets 401 instead of an unchecked answer. That holds only when your
   `llama-server` lists `--api-key` in its `--help`; without it there is no key. And a program running as you can read
   the key file and skip the guard (see "Where the key is kept").
 - **It watches llama-server, not OpenCode.** OpenCode may contact its own servers (updates, its model list); that is

@@ -2,7 +2,7 @@
 
 Each entry is checked against that program's own documentation (November 2026):
   - any OpenAI-compatible program: base URL http://127.0.0.1:PORT/v1. llama-server checks the key it was started with
-    (--api-key; the setup page makes a new one every run and only the guard knows it), and with one model it ignores
+    (--api-key; the setup page makes a new one every run, when this build lists that flag), and with one model it ignores
     the "model" field; in router mode the field picks the model (llama.cpp tools/server/README.md)
   - Open WebUI: Admin Panel > Settings > Connections > OpenAI API (as README.md of this project describes)
   - Continue: config.yaml, provider llama.cpp, apiBase without /v1 (Continue docs, model-providers/more/llamacpp)

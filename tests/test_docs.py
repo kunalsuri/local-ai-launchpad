@@ -118,6 +118,35 @@ class TestClaims(unittest.TestCase):
         self.assertRegex(section(readme, "**The Guard watches**", "**A hash-chained log**"),
                          r"(?i)running as you|same user")
 
+    def test_the_key_is_promised_only_where_this_llama_server_can_take_one(self):
+        """The key exists only when the build lists --api-key (chat_server.key_wanted) and is kept off the command line
+        only when it lists --api-key-file (chat_server.command); otherwise it is in argv or there is none. No text may
+        say 'only the Guard knows it' or promise that other users are kept out without that condition."""
+        readme = " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
+        guide = " ".join((DOCS / "guides" / "security.md").read_text(encoding="utf-8").split())
+        audit = " ".join((DOCS / "goals-audit.md").read_text(encoding="utf-8").split())
+        clients = " ".join((ROOT / "utils" / "clients.py").read_text(encoding="utf-8").split())
+        for name, text in (("README.md", readme), ("security.md", guide), ("clients.py", clients)):
+            with self.subTest(file=name):
+                self.assertNotRegex(text, r"(?i)only the guard knows")
+        bullet = section(readme, "**The Guard watches**", "**A hash-chained log**")
+        self.assertRegex(bullet, r"--api-key-file", "the file is promised only for builds that take --api-key-file")
+        self.assertRegex(bullet, r"(?i)otherwise|command line", "and says what happens without it")
+        start = section(readme, "It opens the setup page", "**From a terminal instead**")
+        self.assertRegex(start, r"(?i)--api-key|current llama-server|when your llama-server",
+                         "'needs a hidden key' and 'goes to the guarded address' hold only for a build with --api-key")
+        row = section(audit, "| 3.11 |", " | `utils/chat_server.py")
+        self.assertRegex(row, r"--api-key-file", "a key file only your user can read: when llama-server takes --api-key-file")
+
+    def test_the_security_guide_does_not_vouch_for_another_users_or_a_containers_isolation(self):
+        """Nothing in the code or the tests shows that an agent run as another user, in a container or in a virtual
+        machine cannot read the key (root can, a mounted temp folder can, a build without --api-key-file has it in
+        argv, and nobody checked the Windows ACL): the guide may say it is the reader's own set-up, not that it works."""
+        guide = " ".join((DOCS / "guides" / "security.md").read_text(encoding="utf-8").split())
+        self.assertNotRegex(guide, r"would not have your key file")
+        text = section(guide, "**What a program running as you can do.**", "\n\n")
+        self.assertRegex(text, r"(?i)not checked|nothing here checks|does not check")
+
     def test_the_audits_do_not_say_the_launchers_hold_the_allowlist(self):
         """EXTRA_ARGS is judged once in Python; test_harness forbids a copy in serve.sh / serve.ps1."""
         text = " ".join((DOCS / "security-audit.md").read_text(encoding="utf-8").split())
