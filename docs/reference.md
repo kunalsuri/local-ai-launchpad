@@ -63,7 +63,7 @@ PORT=9000 UI=translation ./scripts/unix/serve.sh
 | Problem | Fix |
 | --- | --- |
 | **PowerShell: running scripts is disabled** | Use the `.bat` scripts (`serve.bat`, `launchpad.bat`, `model-setup.bat`), which pass `-ExecutionPolicy Bypass` for you, or run `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass`. |
-| **Could not find llama-server** | On the setup page, under **Get llama.cpp**, press **Install llama.cpp** where it is offered (it installs it where it can, or shows the steps), or set `LLAMA_SERVER`. On Windows, open a new terminal after `winget`. |
+| **Could not find llama-server** | On the setup page, under **Get llama.cpp**, press **Install llama.cpp** (on a Mac, **Install with Homebrew**) where it is offered (it installs it where it can, or shows the steps), or set `LLAMA_SERVER`. On Windows, open a new terminal after `winget`. |
 | **"Another llama-server comes first"** after installing | A copy on your PATH (or in `LLAMA_SERVER`) is found before `bin/`. Remove it from PATH, or set `LLAMA_SERVER` to the `bin/` copy the page names. |
 | **The Vulkan or CUDA build "did not start"** | Press **Install the CPU build instead**, or install your GPU driver (Linux Vulkan needs the system's Vulkan loader, e.g. `libvulkan1`). |
 | **Port in use** | The setup page names the program holding it and offers the next free port. For the scripts, set `PORT=9000`. |
@@ -72,7 +72,7 @@ PORT=9000 UI=translation ./scripts/unix/serve.sh
 | **No `.gguf` models found** | Run `ui` or `model-setup`, or put a `.gguf` file in `models/`. |
 | **Very slow replies** | The setup page's speed test names the cause it can check. Otherwise pick a smaller model, or try `EXTRA_ARGS="-t 8"`. |
 | **Out of memory** | Pick a smaller model; `Q4_K_M` suits most machines. |
-| **"GPU not used"** | Your llama.cpp build is CPU-only. Get a CUDA, Vulkan or Metal build: on the setup page, press **Get a build that uses it** (it installs one where it can, or shows the steps). |
+| **"GPU not used"** | Your llama.cpp build is CPU-only. Get a CUDA, Vulkan or Metal build: the setup page's **Get llama.cpp** offers one (**Get a build that uses it**) where it can install one here, or shows the steps. Then run the speed test again. |
 | **Download stopped** | Press **Try again**, or run the command the page shows (`radar --download ...`): it continues the partial file. |
 | **Radar could not reach Hugging Face** | It shows your last saved scan. Check your connection or proxy, then press **Sync now**. |
 | **Python is missing, or older than 3.14** | Install Python 3.14 or newer from [python.org](https://www.python.org/downloads/), then check with `python3 --version` (`python --version` on Windows). |

@@ -87,7 +87,7 @@ still used.
   the environment the page was started in).
 - It shows *starting*, *running* (with an **Open the chat** link), *stopped*, or *failed* with llama-server's own
   output.
-- **Stop** on the setup page stops the chat; so does stopping the setup page itself (Ctrl+C in its terminal). Closing
+- **Stop** on the setup page stops only the chat this page started; so does stopping the setup page itself (Ctrl+C in its terminal). Closing
   the browser tab does not.
 - If port 8080 is taken, the page says which program holds it and offers the next free port.
 - **Use it from other programs:** while a chat runs, the page shows the address, key and model name for any

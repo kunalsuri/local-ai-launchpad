@@ -177,6 +177,17 @@ class TestClaims(unittest.TestCase):
                     problems.append(f"{page.relative_to(ROOT)} names {name}, which is not in the repository")
         self.assertEqual(problems, [])
 
+    def test_the_could_not_find_row_names_the_mac_button_too(self):
+        """On a Mac the Get llama.cpp view's button is Install with Homebrew (ui/setup/index.html:1424, from
+        llama_install.py offer(): how brew); Install llama.cpp is the Windows and Linux label (index.html:1419)."""
+        for name in ("reference.md", "guides/serve.md"):
+            rows = [line for line in (DOCS / name).read_text(encoding="utf-8").splitlines()
+                    if "Could not find llama-server" in line]
+            self.assertTrue(rows, f"{name} has no 'Could not find llama-server' row")
+            for row in rows:
+                with self.subTest(file=name):
+                    self.assertRegex(row, r"Install llama\.cpp\*\*.*Install with Homebrew")
+
 
 class TestMediaManifest(unittest.TestCase):
     def setUp(self):
