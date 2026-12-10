@@ -56,5 +56,3 @@ test-results/
 .launchpad-models.ini
 .launchpad-models.ini.tmp
 
-# Open WebUI environment and data (utils/openwebui.py)
-.openwebui/

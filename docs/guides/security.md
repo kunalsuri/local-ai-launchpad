@@ -63,7 +63,7 @@ terminal run raises appear in the same "elsewhere" list.
 
 Limits:
 
-- It needs **Python 3**. Without it `serve` starts `llama-server` as before and prints that the guard is off.
+- It needs **Python 3.14 or newer**. Without it `serve` does not start (it never runs a model unguarded by accident); `LP_GUARD=0` is the way to ask for that.
 - **`LP_GUARD=0`** turns it off (the same line is printed).
 - **`LP_ALLOW_LAN=1` with a network `--host`** also runs without the guard: `serve` prints "The guard is OFF: LP_ALLOW_LAN
   serves the model to your network directly." and starts `llama-server` on `PORT` as you asked, with no key. (The guard
@@ -262,7 +262,7 @@ characters of each in those request lines. Every line also carries the process i
 - **It watches llama-server, not OpenCode.** OpenCode may contact its own servers (updates, its model list); that is
   OpenCode, not the model.
 - **It watches what the launcher started:** the chat from the setup page and models started with `serve` (which needs
-  Python 3, and `LP_GUARD=0` turns it off). A model comparison (My models) and a llama-server you start yourself, without
+  Python 3.14, and `LP_GUARD=0` turns it off). A model comparison (My models) and a llama-server you start yourself, without
   the launcher, are not watched.
 - **Opening llama-server to your network on purpose** (`LP_ALLOW_LAN=1` with `EXTRA_ARGS="--host 0.0.0.0"`) is
   allowed. A model started with `serve` then runs without the guard (it says so); one started from the setup page is

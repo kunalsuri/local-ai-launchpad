@@ -627,8 +627,8 @@ const CLIENT_NAMES = { "open-webui": "Open WebUI", opencode: "OpenCode", other: 
 function renderClients(g) {
   const all = (g.guard || {}).activity || [];
   if (!all.length) {
-    return fill("#clients", h("p", { class: "muted" }, "Nothing has gone through the guard yet. Start Open WebUI from the setup page's "
-      + "Open WebUI tab, or point OpenCode at the guarded address (Use it from other programs), and each program shows up here."));
+    return fill("#clients", h("p", { class: "muted" }, "Nothing has gone through the guard yet. Start a model from the setup page and point a program at the guarded "
+      + "address (Use it from other programs), and each program shows up here."));
   }
   const by = new Map();
   for (const a of all) {

@@ -48,7 +48,7 @@ Environment variables, on every platform:
 | `INCLUDE_ALL` | off | `1` = also suggest community fine-tunes and unknown authors |
 | `LP_RAM_MB`, `LP_VRAM_MB` | detected | Override detected RAM / graphics memory |
 | `LP_ALLOW_LAN` | off | `1` = allow a network `--host` in `EXTRA_ARGS` (refused otherwise: anyone on your network could use the model) |
-| `LP_GUARD` | on | `0` = `serve` starts `llama-server` without the guard (the guard needs Python 3; without it `serve` says the guard is off) |
+| `LP_GUARD` | on | `0` = `serve` starts `llama-server` without the guard (the guard needs Python 3.14 or newer; without it `serve` does not start) |
 | `LP_GUARD_LOG` | `.launchpad-guard.log` | Where the guard keeps its log |
 | `LP_GUARD_LOG_CONTENT` | off | `1` = the log also keeps the first 2000 characters of each prompt and reply (otherwise only who, which model, how many tokens, how long) |
 | `LP_GUARD_MODE` | `log` | `block` = the guard does not pass on a tool call that breaks an alert-level rule (also switchable on the Guard page) |
@@ -62,7 +62,7 @@ PORT=9000 UI=translation ./scripts/unix/serve.sh
 
 | Problem | Fix |
 | --- | --- |
-| **PowerShell: running scripts is disabled** | Use the `.bat` scripts (`serve.bat`, `ui.bat`, `model-setup.bat`), which pass `-ExecutionPolicy Bypass` for you, or run `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass`. |
+| **PowerShell: running scripts is disabled** | Use the `.bat` scripts (`serve.bat`, `launchpad.bat`, `model-setup.bat`), which pass `-ExecutionPolicy Bypass` for you, or run `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass`. |
 | **Could not find llama-server** | Get llama.cpp (the README's *Start*, step 1, or the setup page's **Get llama.cpp**) or set `LLAMA_SERVER`. On Windows, open a new terminal after `winget`. |
 | **"Another llama-server comes first"** after installing | A copy on your PATH (or in `LLAMA_SERVER`) is found before `bin/`. Remove it from PATH, or set `LLAMA_SERVER` to the `bin/` copy the page names. |
 | **The Vulkan or CUDA build "did not start"** | Press **Install the CPU build instead**, or install your GPU driver (Linux Vulkan needs the system's Vulkan loader, e.g. `libvulkan1`). |
@@ -76,7 +76,7 @@ PORT=9000 UI=translation ./scripts/unix/serve.sh
 | **Download stopped** | Press **Try again**, or run the command the page shows (`radar --download ...`): it continues the partial file. |
 | **Radar could not reach Hugging Face** | It shows your last saved scan. Check your connection or proxy, then press **Sync now**. |
 | **Python is missing, or older than 3.14** | Install Python 3.14 or newer from [python.org](https://www.python.org/downloads/), then check with `python3 --version` (`python --version` on Windows). |
-| **`Permission denied` on a `.sh` script** | `bash scripts/unix/ui.sh`, or once: `chmod +x scripts/unix/*.sh scripts/mac/*.command`. |
+| **`Permission denied` on a `.sh` script** | `bash scripts/unix/launchpad.sh`, or once: `chmod +x scripts/unix/*.sh scripts/mac/*.command`. |
 | **macOS won't open a `.command` file** | ZIP downloads are quarantined. Right-click → **Open** once, or run `xattr -dr com.apple.quarantine .` in the project folder. |
 | **Open WebUI** problems | See [Open WebUI](guides/other-programs.md#open-webui): run it outside Docker and point it at the guarded address. |
 

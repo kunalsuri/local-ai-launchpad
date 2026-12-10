@@ -9,7 +9,7 @@
 #   OPEN_BROWSER    1 = open the web UI when ready        (default: 1, set 0 to disable)
 #   UI              default | translation | tasks: skip the interface menu and use this one
 #   EXTRA_ARGS      extra flags passed to llama-server    (e.g. "-t 8 -c 8192")
-#   LP_GUARD        0 = start llama-server without the guard (default: guarded; the guard needs Python)
+#   LP_GUARD        0 = start llama-server without the guard (default: guarded; the guard needs Python 3.14 or newer)
 
 $ErrorActionPreference = 'Stop'
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -146,7 +146,7 @@ if ($KillExisting -eq '1') {
     }
 }
 
-# --- model-setup is optional: it needs Python 3 (standard library only) ------
+# --- model-setup is optional: it needs Python 3.14 or newer (standard library only) ------
 $SetupScript = Join-Path $RootDir 'utils\model_setup.py'
 $Py = $null
 foreach ($name in 'py', 'python') {
@@ -378,7 +378,7 @@ if ($Py) {
 if ($extraList.Count) { $serverArgs += $extraList }   # exactly the flags checked above
 
 # The guard (utils\guard.py): llama-server runs on a private port with a key only the guard holds, and the guard
-# answers on $Port: every request is checked and leaves one line in the guard log. It needs Python; LP_GUARD=0 skips it.
+# answers on $Port: every request is checked and leaves one line in the guard log. It needs Python 3.14; LP_GUARD=0 skips it.
 $serveHost = '127.0.0.1'                              # the --host llama-server gets: the last one given
 for ($i = 0; $i -lt $serverArgs.Count; $i++) {
     if ($serverArgs[$i] -ceq '--host') { $serveHost = if ($i + 1 -lt $serverArgs.Count) { $serverArgs[$i + 1] } else { '' } }
@@ -391,7 +391,9 @@ if ((Get-Setting 'LP_GUARD' '1') -eq '0') {
     # would be one nobody has, so the guard is not used.
     Write-Host '  The guard is OFF: LP_ALLOW_LAN serves the model to your network directly.' -ForegroundColor Red
 } elseif (-not $Py) {
-    Write-Host '  The guard is OFF (no Python found; it needs Python 3): requests are not checked or logged.' -ForegroundColor Red
+    Write-Host '  Not started: the guard needs Python 3.14 or newer, and none was found.' -ForegroundColor Red
+    Write-Host '  Install it (winget install Python.Python.3.14), or set LP_GUARD=0 to serve without the guard.'
+    exit 1
 } else {
     $guardArgs = @('--port', $Port, '--model', $model.FullName, '--server', $Server, '--') + $serverArgs
     Invoke-Python (Join-Path $RootDir 'utils\guard_run.py') $guardArgs

@@ -45,7 +45,7 @@ The full evidence, with every gap and what to build next, is in the [goals audit
 
 ## Start
 
-**No terminal: double-click `launchpad`.**
+**Double-click `launchpad`** (or run it). It needs Python 3.14 or newer and nothing else.
 
 | OS | Double-click | Or run |
 | --- | --- | --- |
@@ -53,50 +53,20 @@ The full evidence, with every gap and what to build next, is in the [goals audit
 | macOS | `scripts/mac/launchpad.command` | `./scripts/unix/launchpad.sh` |
 | Linux | | `./scripts/unix/launchpad.sh` |
 
-It opens the setup page: get llama.cpp if it is missing, get a model that fits, press **Start chatting**. The same
-steps from a terminal:
+It opens the setup page at `http://127.0.0.1:8765/`: get llama.cpp if it is missing (**Get llama.cpp**), get a model
+that fits, press **Start chatting**. The chat it starts is a different address, `http://localhost:8080`, behind the Guard.
 
-**0. See what you already have** (optional)
-
-```bash
-scripts\win\detect-tools.bat     # Windows
-./scripts/unix/detect-tools.sh   # Linux / macOS (or double-click scripts/mac/detect-tools.command)
-```
-
-Lists Ollama, llama.cpp, LM Studio and Unsloth: installed or not, version, location.
-
-**1. Get llama.cpp**
+**From a terminal instead**, the same steps:
 
 ```bash
-winget install ggml.llamacpp    # Windows (then open a new terminal)
-brew install llama.cpp          # macOS
+./scripts/unix/model-setup.sh   # pick and download a model that fits (scripts\win\model-setup.bat on Windows)
+./scripts/unix/serve.sh         # pick a model and an interface; serves it behind the Guard (scripts\win\serve.bat)
 ```
 
-*Linux*: use the setup page's **Get llama.cpp**, or download a [release](https://github.com/ggml-org/llama.cpp/releases)
-and copy `llama-server` into `bin/`. Check with `llama-server --version`.
-
-**2. Get a model that fits your machine**
-
-```bash
-scripts\win\ui.bat              # Windows: the setup page (or double-click)
-./scripts/unix/ui.sh            # Linux / macOS (or double-click scripts/mac/ui.command)
-
-scripts\win\model-setup.bat     # Windows: the same, in the terminal
-./scripts/unix/model-setup.sh   # Linux / macOS
-```
-
-Prefer to download by hand? Put any `.gguf` in `models/` ([models/README.md](models/README.md)). Files you add
-yourself are not checksum-verified.
-
-**3. Run**
-
-```bash
-scripts\win\serve.bat           # Windows (or double-click it)
-./scripts/unix/serve.sh         # Linux / macOS (or double-click scripts/mac/serve.command)
-```
-
-Pick a model and an interface with the arrow keys. The server starts at `http://localhost:8080` and opens your browser,
-behind the Guard.
+llama.cpp is also in `brew install llama.cpp` (macOS) and `winget install ggml.llamacpp` (Windows). To download a model by
+hand, put any `.gguf` in `models/` ([models/README.md](models/README.md)); files you add yourself are not
+checksum-verified. `detect-tools` (`.sh`, `.bat`, `.command`) lists Ollama, llama.cpp, LM Studio and Unsloth if you want
+to see what is already installed.
 
 ## 🎛️ What you can do
 
@@ -150,7 +120,7 @@ What is built, in plain terms (details and limits: [Watch what the local AI does
   something needs the page's own token.
 - **Network access is limited to** Hugging Face (models), GitHub releases (llama.cpp) and one read of `ollama.com`'s
   library page per barometer refresh (`LP_BAROMETER_OLLAMA=0` turns it off), over HTTPS; a test fails if the code
-  connects anywhere else. The optional Open WebUI install fetches Open WebUI from PyPI through `uv` or `pip`. The
+  connects anywhere else. The
   launchpad writes inside its own folder (the Guard's key file goes in a private temp folder), and needs no admin
   rights; `winget` and `brew` install llama.cpp system-wide.
 - **`utils/` is standard library only**, and a source audit in the tests enforces it, along with bans on `shell=True`
@@ -158,8 +128,8 @@ What is built, in plain terms (details and limits: [Watch what the local AI does
 
 **What it does not do:** it does not sandbox llama-server, it cannot see inside a model's weights, and it can miss a
 very short connection. Files you put in `models/` yourself are not checksum-verified (their chat template is still
-read). The Guard is off with `LP_GUARD=0`, with `LP_ALLOW_LAN=1` and a network `--host`, or when Python 3 is missing,
-and `serve` says so when it starts. To test a model you do not trust, use an
+read). The Guard is off with `LP_GUARD=0`, with `LP_ALLOW_LAN=1` and a network `--host`, and `serve` says so when it starts. Without Python 3.14
+or newer, `serve` does not start unless you set `LP_GUARD=0`. To test a model you do not trust, use an
 isolated or offline machine and keep an outbound firewall such as Little Snitch, LuLu, OpenSnitch or Windows Firewall
 as a second, independent view.
 

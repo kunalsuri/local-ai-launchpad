@@ -21,8 +21,7 @@ import capture  # noqa: E402
 
 PAGES = [ROOT / "README.md"] + sorted(DOCS.rglob("*.md"))
 # The guides agents and contributors read: their links are checked too, so a moved rule cannot leave a dead link.
-GUIDES = ([ROOT / "AGENTS.md", ROOT / "CLAUDE.md", HERE / "README.md"] + sorted((ROOT / ".agents").rglob("*.md"))
-          + sorted((ROOT / ".claude" / "skills").rglob("*.md")))
+GUIDES = [ROOT / "AGENTS.md", ROOT / "CLAUDE.md", HERE / "README.md"] + sorted((ROOT / ".claude" / "skills").rglob("*.md"))
 LINK = re.compile(r"!?\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)|<(?:img|video|source|a)\b[^>]*?(?:src|href)=\"([^\"]+)\"")
 MEDIA_TYPES = {".png", ".gif", ".mp4", ".webm", ".cast", ".svg", ".jpg", ".jpeg", ".webp"}
 

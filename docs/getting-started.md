@@ -10,7 +10,7 @@ connection. Back to the [documentation home](README.md).
 ## What you need
 
 - **Python 3.14 or newer.** Nothing else to install for the launcher itself: no `pip install`, no virtual environment.
-  Missing, or older? Install it from [python.org](https://www.python.org/downloads/), then check with `python3 --version`
+  Missing, or older? Install it with `uv python install 3.14` or from [python.org](https://www.python.org/downloads/), then check with `python3 --version`
   (`python --version` on Windows).
 - **An internet connection for the first run**, to [Hugging Face](https://huggingface.co) (models) and
   [GitHub releases](https://github.com/ggml-org/llama.cpp/releases) (llama.cpp). Both are reached over HTTPS, and

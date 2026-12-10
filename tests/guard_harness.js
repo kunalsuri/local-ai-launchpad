@@ -286,7 +286,7 @@ const html = fs.readFileSync(process.argv[2], "utf8");
     const p = load(html, { "/api/guard": guard(Object.assign({}, RUNNING, { guard: { network: NET_OK } })) });
     await settle();
     expect(p.text("clients").includes("Nothing has gone through the guard yet"), p.text("clients"));
-    expect(p.text("clients").includes("Open WebUI"), "points to the Open WebUI tab: " + p.text("clients"));
+    expect(p.text("clients").includes("guarded address"), "says how to start: " + p.text("clients"));
   });
 
   await check("Guard v2: the mode switch saves through the API with the page token and shows what was saved", async () => {

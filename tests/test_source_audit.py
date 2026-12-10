@@ -29,7 +29,7 @@ ALLOWED_IMPORTS = {"__future__", "argparse", "csv", "ctypes", "datetime", "io", 
                    "tempfile",                       # chat_server.py: a private folder for llama-server's password file
                    "hardware", "bench", "hf_discover", "ui_server", "detect_tools", "hf_radar", "model_setup", "state", "hub", "downloads", "term",
                    "chat_server", "llama_install", "gguf", "local_models", "compare", "router",
-                   "clients", "guard", "openwebui",   # openwebui: install/start/stop Open WebUI (see its audit test)
+                   "clients", "guard",
                    "model_info",          # local modules (model_info: pure; imports model_setup lazily for fit())
                    "barometer"}           # barometer.py: what is new on the Hub, rated for this machine (see its audit test)
 LOCAL_MODULES = {p.stem for p in SOURCES}
@@ -202,7 +202,7 @@ class TestSourceAudit(unittest.TestCase):
     def test_only_hub_and_llama_install_open_network_connections(self):
         """A1b: hub.py is the one door to Hugging Face and Ollama, llama_install.py the one to GitHub. No other module
         contains urlopen(, urllib.request or an opener. http.client is for the three modules that talk to a server on
-        this computer (llama-server, Open WebUI, the guard's proxy), and each connects to 127.0.0.1 only."""
+        this computer (llama-server, the guard's proxy), and each connects to 127.0.0.1 only."""
         for path in SOURCES:
             if path.name in ("hub.py", "llama_install.py"):
                 continue
@@ -210,12 +210,10 @@ class TestSourceAudit(unittest.TestCase):
             self.assertNotRegex(text, r"(urlopen\(|urllib\.request|from urllib import|build_opener|HTTPSConnection)",
                                 f"{path.name} may not open a connection: go through hub.py")
         with_client = [p.name for p in SOURCES if "http.client" in p.read_text(encoding="utf-8")]
-        self.assertEqual(with_client, ["chat_server.py", "guard.py", "openwebui.py"], "loopback servers only, on purpose")
+        self.assertEqual(with_client, ["chat_server.py", "guard.py"], "loopback servers only, on purpose")
         for name in with_client:
             text = (UTILS / name).read_text(encoding="utf-8")
             self.assertTrue(set(re.findall(r"HTTPConnection\(([^,]*)", text)) <= {'"127.0.0.1"', "HOST"}, name)
-        self.assertEqual(re.findall(r'^HOST = "([^"]*)"', (UTILS / "openwebui.py").read_text(encoding="utf-8"), re.M),
-                         ["127.0.0.1"])
 
     def test_hub_imports_only_the_standard_library_and_hf_discover(self):
         """hub.py is a low layer: it must not import model_setup, the setup server or any domain module, and the one
@@ -339,45 +337,17 @@ class TestSourceAudit(unittest.TestCase):
         self.assertIn("target = self.bin.joinpath(", text, "files are only moved into bin/")
         self.assertNotRegex(text, r"(unlink|os\.remove|rmdir|sudo|runas|Program Files|/usr/local)")
 
-    def test_openwebui_is_the_only_module_that_starts_uv_docker_or_a_python_launcher(self):
-        """The programs below are named in utils/openwebui.py and nowhere else in utils/. Nothing else may start uv, a
-        versioned Python, or the py launcher, and no module may name docker as a program. openwebui.py itself never
-        runs docker (it only explains why Docker is or is not offered): `which("docker")` is a lookup, not a launch."""
+    def test_only_listed_modules_start_a_program_and_none_names_uv_docker_or_a_python(self):
+        """The programs a module may start are listed here, on purpose. No module names uv, docker, py or a versioned
+        Python as a program: the launchpad installs and runs nothing but llama.cpp's own binaries."""
         for path in SOURCES:
-            if path.name == "openwebui.py":
-                continue
             text = path.read_text(encoding="utf-8")
-            self.assertNotRegex(text, r"""["'](uv|docker|py|python3\.1[12])["']""", f"{path.name} names a program only openwebui.py may")
+            self.assertNotRegex(text, r"""["'](uv|docker|py|python3\.\d+)["']""", f"{path.name} names a program it may not start")
         started = {p.name: len(re.findall(r"subprocess\.(?:Popen|run|call|check_output)\(", p.read_text(encoding="utf-8")))
                    for p in SOURCES}
         self.assertEqual({k: v for k, v in started.items() if v},
-                         {"bench.py": 1, "chat_server.py": 1, "hardware.py": 1, "llama_install.py": 2, "openwebui.py": 2},
+                         {"bench.py": 1, "chat_server.py": 1, "hardware.py": 1, "llama_install.py": 2},
                          "a module that starts a program must be listed here, on purpose")
-
-    def test_openwebui_installs_into_its_own_folder_and_listens_on_localhost_only(self):
-        """openwebui.py: install steps are argument lists for uv or Python 3.11/3.12 that create and fill
-        <.openwebui>/venv; Open WebUI is started with --host 127.0.0.1 and its data lives in <.openwebui>/data.
-        It writes no file itself, deletes nothing, has no shell, talks only to 127.0.0.1 (its /health) and starts
-        programs at exactly two call sites: one Popen (the open-webui program) and one run (install steps, the
-        `py --version` question, and the port-lookup tools chat_server.who_uses names)."""
-        text = (UTILS / "openwebui.py").read_text(encoding="utf-8")
-        self.assertEqual(set(re.findall(r'which\("([^"]+)"\)', text)), {"uv", "docker", "py"},
-                         "the programs it looks for (docker only to explain; it is never started)")
-        self.assertIn('PYTHONS = ("python3.12", "python3.11")', text)
-        self.assertEqual(text.count("subprocess.Popen("), 1, "one place starts a process: open-webui")
-        self.assertIn("subprocess.Popen(argv, stdin=subprocess.DEVNULL", text)
-        self.assertEqual(text.count("subprocess.run("), 1, "one place runs install steps")
-        self.assertIn("subprocess.run(argv, capture_output=True", text)
-        self.assertNotRegex(text, r"(shell\s*=|os\.system|sudo|runas|curl|wget|\| ?sh\b)")
-        self.assertNotRegex(text, r"(write_text|write_bytes|\bopen\(|os\.replace|unlink|os\.remove|rmtree|rmdir|mkdir"
-                                  r"|shutil\.(?!which\b))", "nothing is written or deleted by this file")
-        self.assertIn('ROOT_NAME = ".openwebui"', text)
-        self.assertIn('self.root / "venv"', text)
-        self.assertIn('str(self.root / "data")', text)
-        self.assertIn('return launcher + ["serve", "--host", HOST, "--port", str(port)]', text)
-        self.assertIn('HOST = "127.0.0.1"', text)
-        self.assertEqual(re.findall(r"HTTPConnection\(([^,]*)", text), ["HOST"])
-        self.assertNotRegex(text, r"https?://(?!127\.0\.0\.1)", "talks only to localhost")
         self.assertNotRegex(text, r"(getpass|gethostname|getlogin|node\(\)|platform\.(node|uname)|os\.environ\.copy|getnode)")
 
     def test_local_models_deletes_only_listed_files_inside_the_models_folder(self):

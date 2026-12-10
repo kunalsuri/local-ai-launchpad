@@ -106,7 +106,7 @@ class TestLaunchers(unittest.TestCase):
     def test_every_unix_launcher_has_windows_and_mac_siblings(self):
         scripts = ROOT / "scripts"
         stems = {p.stem for p in (scripts / "unix").glob("*.sh")}
-        self.assertTrue({"model-setup", "serve", "ui", "detect-tools", "launchpad"} <= stems)
+        self.assertTrue({"model-setup", "serve", "detect-tools", "launchpad"} <= stems)
         for stem in stems:
             self.assertTrue((scripts / "mac" / f"{stem}.command").is_file(), f"mac/{stem}.command missing")
             self.assertTrue(any((scripts / "win" / f"{stem}{ext}").is_file() for ext in (".bat", ".ps1")),
@@ -122,8 +122,8 @@ class TestLaunchers(unittest.TestCase):
 
     @unittest.skipUnless((ROOT / ".git").exists() and shutil.which("git"), "not a git checkout: modes live in the index")
     def test_unix_and_mac_launchers_are_executable_in_git(self):
-        """Regression: ui.sh and ui.command were committed as 100644, so `./scripts/unix/ui.sh` said
-        "Permission denied" and double-clicking ui.command on macOS refused to run. The mode is read from git's
+        """Regression: a launcher committed as 100644 said "Permission denied" from the shell and refused to run
+        when double-clicked on macOS. The mode is read from git's
         index, not the file system, so this holds on Windows checkouts too (core.fileMode=false)."""
         listing = subprocess.run(["git", "ls-files", "-s", "--", "scripts"], cwd=str(ROOT),
                                  capture_output=True, text=True, timeout=30)
@@ -409,7 +409,7 @@ class TestServeMenuSplitModels(unittest.TestCase):
                 self.assertIn("guard_run.py", text)
                 self.assertIn("guard is OFF", text)
                 self.assertIn("LP_GUARD=0", text)
-                self.assertRegex(text, r"(?i)no python|python was not found")
+                self.assertRegex(text, r"(?i)needs python 3\.14")
                 self.assertIn("--model", text)
 
     def test_the_interface_menu_offers_tasks(self):
@@ -616,6 +616,59 @@ class TestPowerShellVariables(unittest.TestCase):
         self.assertEqual(sorted(used - assigned - builtin), [])
 
 
+class TestPythonMinimum(unittest.TestCase):
+    """One minimum Python (3.14), set once in utils/term.py. The launchers pick the newest python they find; every
+    program with a command line refuses an older one in the same words; serve will not run a model unguarded
+    because Python is too old (LP_GUARD=0 is the way to ask for that)."""
+
+    def test_the_suite_itself_runs_on_the_minimum(self):
+        import term
+        self.assertGreaterEqual(sys.version_info[:2], term.MIN_PYTHON)
+
+    def test_an_older_python_is_refused_with_the_version_and_a_way_out(self):
+        import term
+        term.require_python((3, 14, 0))
+        term.require_python((3, 15, 1))
+        with self.assertRaises(SystemExit) as ctx:
+            term.require_python((3, 13, 9))
+        message = str(ctx.exception.code)
+        self.assertIn("3.14", message)
+        self.assertIn("3.13.9", message)
+        self.assertIn("uv python install 3.14", message)
+
+    def test_every_program_with_a_command_line_checks_the_version_first(self):
+        """Mechanical: a utils module with `if __name__ == "__main__"` must call term.require_python()."""
+        mains = [p for p in UTILS if re.search(r'(?m)^if __name__ == "__main__":', source(p))]
+        self.assertGreaterEqual(len(mains), 7, [p.name for p in mains])
+        for path in mains:
+            self.assertIn("require_python()", source(path), f"{path.name} has a command line but no version check")
+
+    def test_the_launchers_look_for_python3_14_first(self):
+        for path in ("scripts/unix/model-setup.sh", "scripts/unix/radar.sh", "scripts/unix/detect-tools.sh",
+                     "scripts/unix/serve.sh"):
+            self.assertIn("command -v python3.14 ||", source(ROOT / path), path)
+
+    def test_nothing_names_an_older_python_as_enough(self):
+        """README, docs, scripts and the workflow say 3.14 and only 3.14 (the history under docs/history is exempt)."""
+        old = re.compile(r"(?i)python(?:\.python)?[ .]?3[ .](?:[0-9]|1[0-3])\b|python-version:\s*[\"']?3\.(?:[0-9]|1[0-3])\b")
+        files = [ROOT / "README.md", ROOT / "AGENTS.md", ROOT / "CONTRIBUTING.md", ROOT / ".github" / "workflows" / "ci.yml"]
+        files += sorted((ROOT / "scripts").rglob("*.*")) + sorted((ROOT / "docs").glob("*.md"))
+        files += sorted((ROOT / "docs" / "guides").glob("*.md")) + sorted((ROOT / "utils").glob("*.py"))
+        for path in files:
+            for n, line in enumerate(source(path).splitlines(), 1):
+                self.assertIsNone(old.search(line), f"{path.relative_to(ROOT)}:{n}: {line.strip()}")
+
+    def test_a_developer_python_pin_exists(self):
+        self.assertEqual(source(ROOT / ".python-version").strip(), "3.14")
+
+    def test_serve_refuses_to_run_unguarded_when_it_has_no_python(self):
+        for name, path in (("serve.sh", ("unix", "serve.sh")), ("serve.ps1", ("win", "serve.ps1"))):
+            text = (ROOT / "scripts" / path[0] / path[1]).read_text(encoding="utf-8")
+            with self.subTest(script=name):
+                self.assertIn("Not started: the guard needs Python 3.14", text)
+                self.assertNotRegex(text, r"(?i)guard is OFF[^\n]*no Python")
+
+
 class TestLauncherExitStatus(unittest.TestCase):
     """Rule 7: a launcher returns the tool's exit status. Anything that runs after the tool (a pause, cleanup,
     `if errorlevel`) must not replace it. Seen in PR #1: the mac launcher returned `read`'s status."""
@@ -711,10 +764,10 @@ class TestLaunchpadLauncher(unittest.TestCase):
         conn.close()
         self.assertIn(b"What will you use it for?", page)
 
-    def test_existing_launchers_are_unchanged(self):
-        """Existing users keep every launcher: launchpad is added beside ui, not instead of it."""
-        self.assertIn('model-setup.sh" --ui', source(ROOT / "scripts" / "unix" / "ui.sh"))
-        self.assertIn("model-setup.bat\" --ui", source(ROOT / "scripts" / "win" / "ui.bat"))
+    def test_there_is_one_launcher_for_the_setup_page(self):
+        """launchpad is the only launcher for the setup page: no second one that does the same."""
+        for rel in ("scripts/unix/ui.sh", "scripts/win/ui.bat", "scripts/mac/ui.command"):
+            self.assertFalse((ROOT / rel).exists(), rel)
 
 
 class TestPersonas(unittest.TestCase):
@@ -885,13 +938,13 @@ class TestRunnerAndWorkflow(unittest.TestCase):
 
     def test_readme_covers_every_launcher_and_the_test_command(self):
         readme = source(ROOT / "README.md")
-        for stem in ("model-setup", "serve", "ui", "detect-tools", "launchpad"):
+        for stem in ("model-setup", "serve", "detect-tools", "launchpad"):
             self.assertIn(stem, readme, f"README never mentions {stem}")
         for path in ("scripts/unix/launchpad.sh", "scripts/mac/launchpad.command", "scripts\\win\\launchpad.bat"):
             self.assertIn(path, readme, f"README never tells users about {path}")
         self.assertIn("python tests/run.py", readme)
         self.assertIn("Installed tools", readme, "the dashboard's tools view is documented")
-        self.assertRegex(readme, r"(?s)## Start.*detect-tools.*\*\*1\. Get llama\.cpp", "quick start begins with a check")
+        self.assertRegex(readme, r"(?s)## Start.*launchpad.*model-setup.*serve", "quick start leads with the one launcher")
 
     def test_workflow_is_documented(self):
         text = source(HERE / "README.md").lower()
@@ -987,12 +1040,12 @@ class TestImportLayers(unittest.TestCase):
     """A5: utils/ has three layers and an import may only go to its own layer or a lower one:
     foundation -> domain -> app. Every import counts, lazy ones inside functions included. A utils module that is
     not in LAYERS is an error, so a new module has to be placed in a layer on purpose. Names in LAYERS that do not
-    exist in utils/ are ignored (term and downloads are planned, not built yet)."""
+    exist in utils/ are ignored."""
 
     LAYERS = {
-        "foundation": ["hardware", "gguf", "state", "hub", "hf_discover", "term", "downloads_helpers"],
+        "foundation": ["hardware", "gguf", "state", "hub", "hf_discover", "term"],
         "domain": ["hf_radar", "barometer", "model_info", "local_models", "router", "downloads", "llama_install",
-                   "chat_server", "guard", "openwebui", "clients", "detect_tools", "compare", "bench"],
+                   "chat_server", "guard", "clients", "detect_tools", "compare", "bench"],
         "app": ["ui_server", "model_setup", "guard_run"],
     }
     # (module, imported module) -> why it is still an upward import. Each one is a large change, left for later.

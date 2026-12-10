@@ -10,7 +10,7 @@
 #   KILL_EXISTING   1 = stop running llama-server first   (default: 1, set 0 to disable)
 #   OPEN_BROWSER    1 = open the web UI when ready        (default: 1, set 0 to disable)
 #   EXTRA_ARGS      extra flags passed to llama-server    (e.g. EXTRA_ARGS="-t 8 -c 8192")
-#   LP_GUARD        0 = start llama-server without the guard (default: guarded; the guard needs Python)
+#   LP_GUARD        0 = start llama-server without the guard (default: guarded; the guard needs Python 3.14 or newer)
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"   # project root (scripts/unix -> root)
@@ -155,7 +155,7 @@ fi
 
 # --- Weekly nudge: offer to check for new models that fit this machine ------------
 # (silent unless interactive, set up before, and the check is due; CHECK_DAYS=0 disables)
-PY="$(command -v python3 || command -v python)"   # model-setup is optional: skipped without Python
+PY="$(command -v python3.14 || command -v python3 || command -v python)"   # the guard needs it; model-setup is skipped without it
 [ -n "$PY" ] && "$PY" "$ROOT_DIR/utils/model_setup.py" --weekly-prompt
 
 # --- Collect models (skip multimodal projector files) ------------------------
@@ -339,7 +339,7 @@ fi
 server_args=(-m "$MODELS_DIR/$name" --host 127.0.0.1 --port "$PORT" ${ui_args[@]+"${ui_args[@]}"} ${mmproj_args[@]+"${mmproj_args[@]}"} ${profile_args[@]+"${profile_args[@]}"} ${extra_list[@]+"${extra_list[@]}"})
 
 # --- The guard (utils/guard.py): llama-server runs on a private port with a key only the guard holds, and the guard
-# answers on PORT: every request is checked and leaves one line in the guard log. It needs Python; LP_GUARD=0 skips it.
+# answers on PORT: every request is checked and leaves one line in the guard log. It needs Python 3.14; LP_GUARD=0 skips it.
 serve_host=127.0.0.1                             # the --host llama-server gets: the last one given
 for ((i = 0; i < ${#server_args[@]}; i++)); do
   case "${server_args[$i]}" in
@@ -354,7 +354,9 @@ elif [ "$serve_host" != 127.0.0.1 ] && [ "$serve_host" != localhost ] && [ "$ser
   # key would be one nobody has, so it is not used.
   echo "  ${RED}The guard is OFF: LP_ALLOW_LAN serves the model to your network directly.${R}"
 elif [ -z "$PY" ]; then
-  echo "  ${RED}The guard is OFF${R}${D} (no Python found; it needs Python 3): requests are not checked or logged.${R}"
+  echo "  ${RED}Not started: the guard needs Python 3.14 or newer, and none was found.${R}"
+  echo "  Install it (uv python install 3.14, or https://www.python.org/downloads/), or set LP_GUARD=0 to serve without the guard."
+  exit 1
 else
   exec "$PY" "$ROOT_DIR/utils/guard_run.py" --port "$PORT" --model "$MODELS_DIR/$name" --server "$LLAMA_SERVER" -- "${server_args[@]}"
 fi

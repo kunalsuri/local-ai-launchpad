@@ -12,9 +12,9 @@ ROOT = Path(__file__).resolve().parent.parent
 NAME = "local-ai-launchpad"
 OLD_NAME = "llama-cpp-launchpad"
 SKIP_DIRS = {".git", ".venv", "node_modules", ".mypy_cache", ".pytest_cache", "__pycache__", "models", "data",
-             "test-results", ".openwebui"}
+             "test-results"}
 SKIP_FILES = {".coverage", ".system.env", ".hardware.env", ".launchpad-state"}     # made on one computer, git-ignored
-HISTORY = {"docs/lessons-learnt", "docs/security-audit.md"}     # written before the move: they keep what was true then
+HISTORY = {"docs/security-audit.md"}     # written before the move: it keeps what was true then
 
 
 def project_files():
@@ -80,9 +80,6 @@ class TestLicence(unittest.TestCase):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn("Apache License 2.0", readme)
         self.assertRegex(readme, r"\]\(LICENSE\)")
-        for skill in sorted((ROOT / ".agents" / "skills").glob("*/SKILL.md")):
-            m = re.search(r"(?m)^license:\s*(\S+)", skill.read_text(encoding="utf-8"))
-            self.assertTrue(m and m.group(1) == "Apache-2.0", f"{skill.parent.name}: {m and m.group(1)}")
 
     def test_the_notice_names_the_copyright_holder(self):
         text = (ROOT / "NOTICE").read_text(encoding="utf-8")

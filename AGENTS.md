@@ -11,7 +11,7 @@ This file is the **single source of truth** for AI agents and contributors worki
 
 - **Core Mantra**: *"Local AI in one command."*
 - **Target Platforms**: Windows (PowerShell 5.1+ / 7 & `.bat`), macOS (Bash & `.command`), and Linux (Bash).
-- **Zero Third-Party Runtime Dependencies**: Everything inside `utils/` runs strictly on the **Python standard library** (Python 3.14+). No `pip` packages are permitted for the runtime application; `requirements.txt` and `package.json` are for developer/test tooling only.
+- **Zero Third-Party Runtime Dependencies**: Everything inside `utils/` runs strictly on the **Python standard library**. **Python 3.14 is the one supported version**: `term.MIN_PYTHON` is its single source, `term.require_python()` is called by every program with a command line, the launchers prefer `python3.14`, and `serve` refuses to run a model without the guard unless `LP_GUARD=0`. No `pip` packages are permitted for the runtime application; `requirements.txt` and `package.json` are for developer/test tooling only.
 
 ---
 
@@ -29,10 +29,8 @@ local-ai-launchpad/
 ├── package.json               # Developer Node dependencies only (Playwright, xterm for browser tests/docs-media)
 ├── .github/workflows/ci.yml   # Matrix CI: {ubuntu, macos, windows} on 3.14, coverage, personas, real browser
 ├── .github/dependabot.yml     # Weekly update PRs for the pinned GitHub Actions
-├── .agents/                   # Shared agent rules and skills (agentskills.io)
-│   ├── rules/                 # code-style.md, security-and-audit.md, testing-standards.md
-│   └── skills/                # audit-codebase, dev-environment, hardware-diagnostics, hf-radar, lessons-learnt, manage-catalog
-├── .claude/                   # Claude Code permissions and workflow skills (test-first, pre-push)
+├── .claude/                   # Claude Code permissions and the one skill: pre-push (the verification matrix)
+├── .python-version            # 3.14, for uv and pyenv
 ├── utils/                     # Core runtime modules (Python standard library ONLY)
 │   ├── model_setup.py         # Main CLI wizard (install flows call downloads.run), speed test, update checker, profile args; re-exports the hub and term names
 │   ├── bench.py               # Domain: the speed test (llama-bench), speed estimates and hardware-change notes; model_setup re-exports them
@@ -56,7 +54,6 @@ local-ai-launchpad/
 │   ├── llama_install.py       # Official ggml-org/llama.cpp release installer/updater into bin/
 │   ├── local_models.py        # Safe models/ scanner, projector pairing, and constrained model deletion
 │   ├── model_info.py          # Model facts (license, size, context, quantization, fit) from the Hub, cached for offline use (API only: /api/model-info, no setup-page screen yet)
-│   ├── openwebui.py           # Install, start and stop Open WebUI in .openwebui/, pointed at the guarded address (API only: /api/openwebui/*, no setup-page screen yet)
 │   ├── router.py              # llama-server router mode preset INI writer (.launchpad-models.ini)
 │   ├── clients.py             # Config snippets for OpenAI-API clients, Open WebUI, Continue, and aider
 │   └── models.catalog         # Curated pipe-delimited catalog of public GGUF models
@@ -80,7 +77,6 @@ local-ai-launchpad/
     ├── conftest.py            # Pytest safety net reusing run.isolate_user_state()
     ├── fakes.py               # FakeProbe virtual machine for cross-OS testing without executing host tools
     ├── fake_llama_server.py   # Real localhost subprocess stand-in for llama-server
-    ├── fake_open_webui.py     # Real localhost subprocess stand-in for Open WebUI
     ├── page_harness.js        # Node fake-DOM scenario harness for ui/setup/index.html
     ├── subpages_harness.js    # Node fake-DOM scenario harness for ui/tasks/index.html & ui/translation/index.html
     ├── guard_harness.js       # Node fake-DOM scenario harness for ui/guard/index.html
@@ -159,7 +155,6 @@ python utils/hf_radar.py --history --cli
 ### Environment Variable Overrides
 - `LP_RAM_MB`, `LP_VRAM_MB`, `LP_GPU_USABLE`: Override detected RAM, VRAM, or GPU usability (`1`/`0`).
 - `MODELS_DIR`, `STATE_FILE`, `LP_RADAR_DIR`, `LP_INFO_DIR`: Override storage locations (pinned to temp dirs during tests). `LP_INFO_DIR` holds the saved model-info answers (default `data/model_info`).
-- `LP_OWUI_PORT`: The port the setup page starts Open WebUI on (default 3000; the next free port if busy).
 - `LLAMA_SERVER`, `LLAMA_BENCH`, `PORT`, `EXTRA_ARGS`: Explicit binary paths, server port, and extra flags.
 - `LP_ALLOW_LAN`: `1` allows a non-loopback `--host` in `EXTRA_ARGS` (refused otherwise, as are llama-server's own download flags).
 - `LP_GUARD_LOG`: The guard's log file (pinned to a temp dir during tests).
@@ -179,12 +174,8 @@ python utils/hf_radar.py --history --cli
 - **A green CI run proves only what was run.** Report it as "N jobs passed on commit X", name what was not run, and do not claim the suite catches every bug: for a new guard, show it red against the broken state and green against the fixed one.
 - **A hardcoded allowlist in a guard test (such as `SHA256_CAPABLE_CHECKOUTS`) is a maintained fact.** When the pin moves, read the new release's source, then add its commit with a comment on what you verified.
 
-## 5. Associated Rules & Skills
+## 5. Where the rest lives
 
-- Rules in `.agents/rules/`:
-  - [code-style.md](.agents/rules/code-style.md) — Python 3.14+ idioms, cross-OS parity, and vanilla UI/CSP conventions.
-  - [security-and-audit.md](.agents/rules/security-and-audit.md) — Complete specification of `tests/test_source_audit.py`.
-  - [testing-standards.md](.agents/rules/testing-standards.md) — Runner usage, test doubles, isolation, and TDD standards.
-- Skills in `.agents/skills/` and `.claude/skills/`:
-  - `.claude/skills/test-first` and `.claude/skills/pre-push` — Red-Green-Refactor workflow and pre-push matrix.
-  - `.agents/skills/audit-codebase`, `run-tests`, `manage-catalog`, `hardware-diagnostics`, `dev-environment`, `hf-radar`, `lessons-learnt`.
+- Test harness, doubles and isolation: [tests/README.md](tests/README.md). The security audit's rules are the docstrings
+  of `tests/test_source_audit.py`.
+- Before saying "done": the `pre-push` skill (`.claude/skills/pre-push`).

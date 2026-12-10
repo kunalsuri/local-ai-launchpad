@@ -8,7 +8,7 @@ listed in [`manifest.json`](manifest.json) with how it was made. Back to the [do
 
 ## The rules
 
-1. **The real program only.** The setup page is started by `model-setup.py --ui`, as `ui.sh` does; `serve.sh` is
+1. **The real program only.** The setup page is started by `model-setup.py --ui`, as `launchpad.sh` does; `serve.sh` is
    typed into a real terminal; the Tasks and Translation pages are served by that `llama-server`. Publishing into
    `docs/media/` is refused when `llama-server` is the test suite's fake (`tests/fake_llama_server.py`) or any other
    program that does not report a llama.cpp version.

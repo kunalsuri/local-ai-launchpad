@@ -1,7 +1,7 @@
 # The setup page: full reference
 
-Start it with `scripts\win\ui.bat` (Windows) or `./scripts/unix/ui.sh` (Linux / macOS; double-click
-`scripts/mac/ui.command`). `launchpad` opens the same page. It prints its address (normally `http://127.0.0.1:8765/`)
+Start it with `launchpad` (`scripts\win\launchpad.bat`, `./scripts/unix/launchpad.sh` or double-click
+`scripts/mac/launchpad.command`). It prints its address (normally `http://127.0.0.1:8765/`)
 and opens your browser. Back to the [README](../README.md).
 
 ## Get a model
