@@ -61,10 +61,12 @@ def launchpad_launcher(system: str) -> str:
 
 def install_llama_line(system: str | None = None) -> str:
     """The one sentence every terminal message and launcher uses when llama.cpp is missing. It claims no more than the
-    setup page does: the Install llama.cpp button is shown where llama.cpp can be installed here (macOS needs Homebrew),
-    and the page shows the install steps otherwise. serve.sh and serve.ps1 hold a copy (test_harness checks them)."""
-    return ("The setup page can install llama.cpp or show how: run "
-            f"{launchpad_launcher(system or platform.system())} and press the Install llama.cpp button.")
+    setup page does: llamaButton() (ui/setup/index.html) renders the Install llama.cpp button only when
+    llama_install.offer() says download or brew (macOS without Homebrew, or an unknown chip, gets the steps instead),
+    so the sentence never tells you to press it. serve.sh and serve.ps1 hold a copy (test_harness checks them)."""
+    return ("The setup page installs llama.cpp where it can, or shows the steps: run "
+            f"{launchpad_launcher(system or platform.system())} "
+            "(it offers an Install llama.cpp button when it can install it here).")
 
 
 def human_size(n: int) -> str:

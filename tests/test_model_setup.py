@@ -1131,8 +1131,8 @@ class TestCli(Base):
                 rc, out, _ = self.run_main(["--list", "--use", "chat"])
             self.assertEqual(rc, 0)
             self.assertIn("llama-server was not found", out)
-            self.assertIn(f"run {launcher} and press the Install llama.cpp button", out)
-            self.assertIn("The setup page can install llama.cpp or show how", out)
+            self.assertIn(f"run {launcher} (it offers an Install llama.cpp button when it can install it here)", out)
+            self.assertIn("The setup page installs llama.cpp where it can, or shows the steps", out)
             self.assertNotIn("README step", out)
 
     def test_full_wizard_then_rerun(self):

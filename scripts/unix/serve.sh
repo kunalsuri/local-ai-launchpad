@@ -66,7 +66,7 @@ if [ -z "$LLAMA_SERVER" ] || [ ! -x "$LLAMA_SERVER" ]; then
   echo "${RED}Could not find llama-server.${R}"
   echo "Looked in: \$LLAMA_SERVER, your PATH, $ROOT_DIR/bin, ~/llama.cpp/build/bin"
   echo
-  echo "The setup page can install llama.cpp or show how: run ./scripts/unix/launchpad.sh and press the Install llama.cpp button."
+  echo "The setup page installs llama.cpp where it can, or shows the steps: run ./scripts/unix/launchpad.sh (it offers an Install llama.cpp button when it can install it here)."
   echo
   echo "Or install llama.cpp yourself, for example:"
   case "$(uname -s)" in

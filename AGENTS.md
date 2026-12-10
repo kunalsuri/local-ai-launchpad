@@ -35,7 +35,7 @@ local-ai-launchpad/
 │   ├── model_setup.py         # Main CLI wizard (install flows call downloads.run), speed test, update checker, profile args; re-exports the hub and term names
 │   ├── bench.py               # Domain: the speed test (llama-bench), speed estimates and hardware-change notes; model_setup re-exports them
 │   ├── downloads.py           # The one place a model is downloaded: run(repo, files, progress/cancelled/track) -> Result(paths, error, file): name check, SHA-256 gate (one Hub lookup per job), parts loop (skips present parts), disk check, claim, fetch (digest taken while streaming), size and checksum check, rename, dl_* state (throttled, exact at part ends). Domain layer: hub, state, gguf, term only
-│   ├── term.py                # Terminal output at the bottom of the stack: Style, init_style, say, err, human_size (standard library only)
+│   ├── term.py                # Terminal output at the bottom of the stack: Style, init_style, say, err, human_size, launchpad_launcher, install_llama_line (the one missing-llama.cpp sentence; serve.sh and serve.ps1 hold a copy) (standard library only)
 │   ├── hub.py                 # The one door to Hugging Face and Ollama: https-only opener, capped GET helpers, fetch_many, model-file download connection (resume, SHA-256 of the whole .part while streaming), published SHA-256 lookups (standard library + hf_discover only; llama_install keeps its own GitHub opener)
 │   ├── state.py               # The state file (STATE_FILE, key=value lines): path, all, get, set, update, get_int; one lock, atomic writes
 │   ├── hardware.py            # Hardware profiling (RAM, CPU, GPU, CUDA driver version, .hardware.env)

@@ -383,8 +383,8 @@ class TestServeMenuSplitModels(unittest.TestCase):
         self.assertEqual(done.returncode, 1, out)
         self.assertIn("Could not find llama-server.", out)
         self.assertIn("Looked in:", out)
-        self.assertIn("The setup page can install llama.cpp or show how: run ./scripts/unix/launchpad.sh and press the "
-                      "Install llama.cpp button.", out)
+        self.assertIn("The setup page installs llama.cpp where it can, or shows the steps: run ./scripts/unix/launchpad.sh "
+                      "(it offers an Install llama.cpp button when it can install it here).", out)
         self.assertNotIn("README step", out)
 
     def test_a_network_host_runs_without_the_guard_and_says_so(self):

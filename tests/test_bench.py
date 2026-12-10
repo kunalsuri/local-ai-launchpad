@@ -181,7 +181,7 @@ class TestMissingBench(tms.Base):
                 self.assertEqual(bench.check_model_speed(Path("m.gguf"), 2489757856, self.hw()), 2)
             out = buf.getvalue()
             self.assertIn("llama-bench not found, skipping the speed test", out)
-            self.assertIn(f"run {launcher} and press the Install llama.cpp button", out)
+            self.assertIn(f"run {launcher} (it offers an Install llama.cpp button when it can install it here)", out)
             self.assertIn("After that, run: model-setup --test", out)
             self.assertNotIn("README step", out)
 
