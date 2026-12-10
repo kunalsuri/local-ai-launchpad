@@ -9,6 +9,7 @@ import sys
 import tempfile
 import time
 import unittest
+import urllib.error
 from pathlib import Path
 from unittest import mock
 
@@ -940,6 +941,59 @@ class TestDownloadCliResolvesTheRequestedFile(unittest.TestCase):
         ret = hf_radar.main(["--download", "test/repo", "--file", "test.gguf"])
         self.assertEqual(ret, 0)
         mock_cli_dl.assert_called_once_with("test/repo", custom_file="test.gguf")
+
+
+class TestDownloadCliSaysWhyThereWasNoAnswer(unittest.TestCase):
+    """`radar --download` on a computer that cannot reach the Hub used to say "check if the repository is private or
+    gated", which sends the user to the wrong place. The real hub.http_json runs here; only the GET is faked."""
+
+    def http_error(self, code):
+        """An answer of the site itself. Closed after the test: an HTTPError holds a temporary file."""
+        e = urllib.error.HTTPError("https://huggingface.co/api/models/o/M-GGUF", code, "refused", {}, io.BytesIO(b""))
+        self.addCleanup(e.close)
+        return e
+
+    def run_download(self, exc):
+        hw = hardware.Hw(ram_mb=16384, cores=8, gpu_kind="none", gpu_name="", vram_mb=0, gpu_usable=False)
+        out = io.StringIO()
+        with mock.patch.object(hardware, "detect_hw", lambda: hw), \
+                mock.patch.object(hf_radar, "load_latest", return_value=None), \
+                mock.patch.object(hub, "http_get", side_effect=exc), \
+                mock.patch("sys.stdout", out):
+            rc = hf_radar.download_model_cli("o/M-GGUF")
+        return rc, out.getvalue()
+
+    def test_download_of_an_unreachable_hub_says_network_not_private(self):
+        for exc in (urllib.error.URLError(ConnectionRefusedError()),
+                    urllib.error.URLError(OSError("Tunnel connection failed: 403 Forbidden"))):
+            rc, text = self.run_download(exc)
+            self.assertEqual(rc, 1)
+            self.assertNotIn("private or gated", text, repr(exc))
+            self.assertNotIn("Verify repository name", text, repr(exc))
+            self.assertIn("No answer from huggingface.co", text, repr(exc))
+            self.assertIn("network, firewall or proxy", text, repr(exc))
+            self.assertIn("try again on another network", text, repr(exc))
+
+    def test_a_repository_the_site_says_is_not_found_or_private_keeps_that_advice(self):
+        rc, text = self.run_download(self.http_error(404))
+        self.assertEqual(rc, 1)
+        self.assertIn("not found (misspelled, private or gated)", text)
+        self.assertNotIn("network, firewall or proxy", text)
+        rc, text = self.run_download(self.http_error(403))
+        self.assertIn("private or gated", text)
+        self.assertNotIn("network, firewall or proxy", text)
+
+    def test_an_answer_without_a_usable_gguf_still_says_to_check_the_name(self):
+        """The Hub answered; there was just nothing to download: that is where "check the name" belongs."""
+        hw = hardware.Hw(ram_mb=16384, cores=8, gpu_kind="none", gpu_name="", vram_mb=0, gpu_usable=False)
+        out = io.StringIO()
+        with mock.patch.object(hardware, "detect_hw", lambda: hw), \
+                mock.patch.object(hf_radar, "load_latest", return_value=None), \
+                mock.patch.object(hub, "http_get", return_value=json.dumps({"id": "o/M-GGUF", "siblings": []})), \
+                mock.patch("sys.stdout", out):
+            self.assertEqual(hf_radar.download_model_cli("o/M-GGUF"), 1)
+        self.assertIn("Verify repository name", out.getvalue())
+        self.assertNotIn("No answer from", out.getvalue())
 
 
 if __name__ == "__main__":

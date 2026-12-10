@@ -576,7 +576,10 @@ def download_model_cli(repo_or_url: str, custom_file: str | None = None) -> int:
         if meta:
             match = evaluate_repo(meta, meta.get("siblings") or [], hw)
         else:
+            # No answer is not "no such model": say which (the network, a refusal of the site, a missing name).
             print(f"Could not fetch details for {repo} from Hugging Face.")
+            print(hub.last_failure())
+            return 1
 
     if not match:
         print(f"Could not find or evaluate a compatible GGUF for {repo}.")

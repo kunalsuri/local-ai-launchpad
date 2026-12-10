@@ -500,5 +500,103 @@ class TestRealFetch(unittest.TestCase):
             self.assertEqual(hub._human_size(n), ms.human_size(n), n)
 
 
+class TestWhyARequestFailed(unittest.TestCase):
+    """A request that got no answer is not the same as one the server refused: the text must say which, and a
+    blocked network must never read as "private or gated". No sockets: the exceptions are built here. How urllib
+    really raises the two 403 cases was checked once against a throw-away local proxy: a proxy that answers a CONNECT
+    with 403 gives URLError(OSError('Tunnel connection failed: 403 Forbidden')), a 403 from the site itself gives
+    HTTPError."""
+
+    HOST = "huggingface.co"
+
+    def http_error(self, code: int):
+        """An answer of the site itself. Closed after the test: an HTTPError holds a temporary file."""
+        e = urllib.error.HTTPError("https://huggingface.co/api/models/o/r", code, "text", {}, io.BytesIO(b""))
+        self.addCleanup(e.close)
+        return e
+
+    def test_why_a_request_failed_names_the_host_and_the_kind_of_failure(self):
+        network = {
+            "connection refused": urllib.error.URLError(ConnectionRefusedError()),
+            "timeout": TimeoutError("timed out"),
+            "timeout inside URLError": urllib.error.URLError(TimeoutError("timed out")),
+            "reset": ConnectionResetError(),
+            "proxy tunnel refused": urllib.error.URLError(OSError("Tunnel connection failed: 403 Forbidden")),
+            "plain text reason": urllib.error.URLError("offline"),
+        }
+        for name, exc in network.items():
+            text = hub.failure_text(exc, self.HOST)
+            self.assertIn(self.HOST, text, name)
+            self.assertIn("network, firewall or proxy", text, name)
+            self.assertIn("try again on another network", text, name)
+            self.assertNotIn("private or gated", text, name)
+        self.assertIn("Tunnel connection failed: 403 Forbidden",
+                      hub.failure_text(network["proxy tunnel refused"], self.HOST), "the proxy's own words are kept")
+        self.assertIn("connection refused", hub.failure_text(network["connection refused"], self.HOST))
+        self.assertIn("timed out", hub.failure_text(network["timeout"], self.HOST))
+
+    def test_a_404_from_the_site_is_not_found_and_a_401_or_403_is_private_or_gated(self):
+        gone = hub.failure_text(self.http_error(404), self.HOST)
+        self.assertIn("not found (misspelled, private or gated)", gone)
+        self.assertNotIn("network", gone)
+        for code in (401, 403):
+            text = hub.failure_text(self.http_error(code), self.HOST)
+            self.assertIn("private or gated", text, code)
+            self.assertIn(self.HOST, text, code)
+            self.assertIn(str(code), text, code)
+            self.assertNotIn("network", text, code)
+
+    def test_any_other_answer_of_the_site_is_said_with_its_code(self):
+        text = hub.failure_text(self.http_error(503), self.HOST)
+        self.assertIn("HTTP 503", text)
+        self.assertNotIn("private or gated", text)
+        self.assertNotIn("network, firewall or proxy", text, "the site answered, so the network is fine")
+
+    def test_an_answer_that_cannot_be_read_is_not_blamed_on_the_network(self):
+        text = hub.failure_text(ValueError("answer is larger than 5 bytes"), self.HOST)
+        self.assertIn(self.HOST, text)
+        self.assertNotIn("network, firewall or proxy", text)
+        self.assertNotIn("private or gated", text)
+
+    def test_http_json_still_says_none_and_the_reason_is_read_with_last_failure(self):
+        url = f"{hub.HF_API}/models/o/r?blobs=true"
+        with mock.patch.object(hub, "http_get", side_effect=urllib.error.URLError(ConnectionRefusedError())):
+            self.assertIsNone(hub.http_json(url))
+        why = hub.last_failure()
+        self.assertIn("No answer from huggingface.co (", why)
+        self.assertIn("network, firewall or proxy", why)
+        self.assertIn("If this computer blocks that site (firewall, proxy), models cannot be fetched", why)
+        with mock.patch.object(hub, "http_get", side_effect=self.http_error(403)):
+            self.assertIsNone(hub.http_json(url))
+        self.assertIn("private or gated", hub.last_failure(), "a refusal from the site itself is told apart")
+        with mock.patch.object(hub, "http_get", side_effect=urllib.error.URLError(OSError("Tunnel connection failed: 403 Forbidden"))):
+            self.assertIsNone(hub.http_json(url))
+        self.assertNotIn("private or gated", hub.last_failure(), "a proxy that refuses the tunnel is the network")
+        self.assertIn("network, firewall or proxy", hub.last_failure())
+
+    def test_the_host_in_the_text_is_the_host_that_was_asked(self):
+        with mock.patch.object(hub, "http_get", side_effect=urllib.error.URLError("offline")):
+            self.assertIsNone(hub.http_json("https://mirror.example.org/api/models?limit=1"))
+        self.assertIn("No answer from mirror.example.org (", hub.last_failure())
+
+    def test_an_answer_clears_the_last_failure_and_http_text_records_its_own(self):
+        with mock.patch.object(hub, "http_get", side_effect=urllib.error.URLError("offline")):
+            self.assertIsNone(hub.http_text("https://ollama.com/library"))
+        self.assertIn("No answer from ollama.com (", hub.last_failure())
+        with mock.patch.object(hub, "http_get", return_value="[]"):
+            self.assertEqual(hub.http_json(f"{hub.HF_API}/models?limit=1"), [])
+        self.assertIn("No usable answer from huggingface.co", hub.last_failure(), "no failure is on record after an answer")
+        self.assertNotIn("network, firewall or proxy", hub.last_failure(), "and no cause is named")
+
+    def test_a_failure_belongs_to_its_thread(self):
+        with mock.patch.object(hub, "http_get", side_effect=urllib.error.URLError(ConnectionRefusedError())):
+            self.assertIsNone(hub.http_json(f"{hub.HF_API}/models?limit=1"))
+        seen = []
+        t = threading.Thread(target=lambda: seen.append(hub.last_failure()))
+        t.start()
+        t.join()
+        self.assertNotIn("connection refused", seen[0])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -16,6 +16,7 @@ import re
 import sys
 import threading
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -78,10 +79,63 @@ def http_get(url: str, timeout: int = 25, limit: int | None = None) -> str:
         return resp.read(limit).decode("utf-8", errors="replace")
 
 
+_NETWORK_DETAIL = ((ConnectionRefusedError, "connection refused"), (TimeoutError, "timed out"),
+                   (ConnectionResetError, "connection reset"))
+
+
+def _network_detail(exc) -> str:
+    """The short reason of a request that got no answer: "connection refused", "timed out", the proxy's own words
+    ("Tunnel connection failed: 403 Forbidden") or whatever the error says."""
+    reason = exc.reason if isinstance(exc, urllib.error.URLError) else exc
+    for kind, text in _NETWORK_DETAIL:
+        if isinstance(reason, kind):
+            return text
+    return str(reason).strip() or type(reason).__name__
+
+
+def failure_text(exc, host: str) -> str:
+    """Why a request to `host` failed, in words the user can act on. Pure: no I/O.
+    - No answer at all (connection refused, timeout, DNS, TLS, a proxy that refuses the tunnel) is the network.
+      urllib raises a proxy's "403 Forbidden" to a CONNECT as URLError(OSError("Tunnel connection failed: 403 ...")),
+      not as HTTPError, so that case lands here and is never called "gated".
+    - HTTPError 404: not found; 401 and 403 from the site itself: private or gated; any other code is said as it is.
+    - A ValueError (answer too large, not JSON) is an answer that could not be read, not a network failure."""
+    if isinstance(exc, urllib.error.HTTPError):
+        code = exc.code
+        if code == 404:
+            return f"{host} says: not found (misspelled, private or gated). Check the name."
+        if code in (401, 403):
+            return f"{host} refused the request (HTTP {code}): the repository is private or gated."
+        return f"{host} answered with an error (HTTP {code}). Try again later."
+    if isinstance(exc, ValueError):
+        return f"{host} sent an answer that could not be read ({exc})."
+    return (f"No answer from {host} (network, firewall or proxy: {_network_detail(exc)}). If this computer blocks "
+            "that site (firewall, proxy), models cannot be fetched; try again on another network.")
+
+
+_failure = threading.local()    # .text: why the last http_json / http_text on this thread got no answer ("" after one that did)
+
+
+def last_failure(host: str = "huggingface.co") -> str:
+    """The failure_text of the last http_json / http_text call on this thread that returned None. Read it right after
+    such a call. With no failure on record (or after an answer: the Hub may have sent something that was not what
+    was asked for) it says only that nothing usable came back, and does not name a cause."""
+    return getattr(_failure, "text", "") or (
+        f"No usable answer from {host}. If this computer blocks that site (firewall, proxy), models cannot be "
+        "fetched; try again on another network.")
+
+
+def _note_failure(exc, url: str) -> None:
+    _failure.text = failure_text(exc, urllib.parse.urlparse(url).hostname or "the Hub")
+
+
 def http_json(url: str):
+    """The JSON answer, or None when there is none (the reason is then in last_failure())."""
+    _failure.text = ""
     try:
         return json.loads(http_get(url, int(os.environ.get("LP_HTTP_TIMEOUT", "25"))))
-    except (urllib.error.URLError, OSError, ValueError):
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        _note_failure(e, url)
         return None
 
 
@@ -139,9 +193,11 @@ TEXT_LIMIT = 2 * 1048576       # a web page is read up to this many bytes (viewi
 
 def http_text(url: str, limit: int = TEXT_LIMIT):
     """A GET answer as text, read up to `limit` bytes -> str, or None when there was no answer. For web pages only."""
+    _failure.text = ""
     try:
         return http_get(url, int(os.environ.get("LP_HTTP_TIMEOUT", "25")), limit)
-    except (urllib.error.URLError, OSError, ValueError):
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        _note_failure(e, url)
         return None
 
 

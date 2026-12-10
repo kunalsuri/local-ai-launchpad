@@ -509,7 +509,7 @@ def check_updates() -> int:
     since = state.get("last_checked") or add_days(today().isoformat(), -30)
     say(f"{Style.ORANGE}●{Style.R} Checking Hugging Face for GGUF models released since {since}...")
     if hub.http_json(f"{hub.HF_API}/models?limit=1") is None:
-        say(f"{Style.YELLOW}Could not reach Hugging Face.{Style.R} Check your connection and try again later.")
+        say(f"{Style.YELLOW}{hub.last_failure()}{Style.R}")
         return 1
     rows = find_upgrades(since, hw)
     state.update({
@@ -609,7 +609,7 @@ def discover_cmd(a) -> int:
          f"(assuming a {a.ctx}-token context)...")
     cands = discover_candidates(a, hw, note)
     if cands is None:
-        note(f"{Style.YELLOW}Could not reach Hugging Face.{Style.R} Check your connection and try again later.")
+        note(f"{Style.YELLOW}{hub.last_failure()}{Style.R}")
         return 1
 
     def progress(i, n):

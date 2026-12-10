@@ -82,7 +82,7 @@ class Base(unittest.TestCase):
     def fake_http_get(self, url, timeout=25, limit=None):
         self.urls.append(url)
         if getattr(self, "offline", False):
-            raise urllib.error.URLError("offline")
+            raise getattr(self, "offline_exc", None) or urllib.error.URLError("offline")
         if "/models?limit=1" in url:
             return "[]"
         if "/models?author=ggml-org" in url or "sort=trendingScore" in url:
@@ -477,8 +477,31 @@ class TestUpdates(Base):
         with mock.patch.dict(os.environ, {"LP_RAM_MB": "16384"}), mock.patch.object(hwmod, "run_cmd", return_value=""):
             rc, out, _ = self.run_main(["--check-updates"])
         self.assertEqual(rc, 1)
-        self.assertIn("Could not reach Hugging Face", out)
+        self.assertIn("No answer from huggingface.co", out)
         self.assertEqual(ms.state_get("last_checked"), "2026-09-01")
+
+    def test_check_updates_says_network_when_the_proxy_refuses_the_tunnel(self):
+        """A proxy that answers CONNECT with 403 is the network, not a gated model (urllib: URLError wrapping OSError)."""
+        self.offline = True
+        self.offline_exc = urllib.error.URLError(OSError("Tunnel connection failed: 403 Forbidden"))
+        with mock.patch.dict(os.environ, {"LP_RAM_MB": "16384"}), mock.patch.object(hwmod, "run_cmd", return_value=""):
+            rc, out, _ = self.run_main(["--check-updates"])
+        self.assertEqual(rc, 1)
+        self.assertIn("No answer from huggingface.co (network, firewall or proxy: Tunnel connection failed: 403 Forbidden)", out)
+        self.assertIn("If this computer blocks that site (firewall, proxy), models cannot be fetched; "
+                      "try again on another network.", out)
+        self.assertNotIn("private or gated", out)
+        self.assertEqual(ms.state_get("last_checked"), "2026-09-01")
+
+    def test_check_updates_when_the_site_itself_refuses_says_private_or_gated(self):
+        self.offline = True
+        self.offline_exc = urllib.error.HTTPError("https://huggingface.co/api/models?limit=1", 403, "no", {}, io.BytesIO(b""))
+        self.addCleanup(self.offline_exc.close)
+        with mock.patch.dict(os.environ, {"LP_RAM_MB": "16384"}), mock.patch.object(hwmod, "run_cmd", return_value=""):
+            rc, out, _ = self.run_main(["--check-updates"])
+        self.assertEqual(rc, 1)
+        self.assertIn("private or gated", out)
+        self.assertNotIn("network, firewall or proxy", out)
 
     def test_nothing_new(self):
         self.list_json = "[]"
