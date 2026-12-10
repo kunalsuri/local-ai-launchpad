@@ -340,7 +340,8 @@ class TestDiscoverCommand(tms.Base):
         self.offline = True
         rc, out, _ = self.run_main(["--discover", "--list"])
         self.assertEqual(rc, 1)
-        self.assertIn("Could not reach Hugging Face", out)
+        self.assertIn("No answer from huggingface.co", out)
+        self.assertIn("try again on another network", out)
 
     def test_download_pick_installs_and_records(self):
         calls = []
