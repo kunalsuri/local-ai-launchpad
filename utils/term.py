@@ -53,5 +53,19 @@ def err(msg: str) -> None:
     print(msg, file=sys.stderr)
 
 
+def launchpad_launcher(system: str) -> str:
+    """The one launcher (it opens the setup page), spelled for this OS: macOS and Linux run the .sh, Windows the .bat.
+    ui_server.launcher gives the same names for the other launchers; this module cannot import it (layers)."""
+    return "scripts\\win\\launchpad.bat" if system == "Windows" else "./scripts/unix/launchpad.sh"
+
+
+def install_llama_line(system: str | None = None) -> str:
+    """The one sentence every terminal message and launcher uses when llama.cpp is missing. It claims no more than the
+    setup page does: the Install llama.cpp button is shown where llama.cpp can be installed here (macOS needs Homebrew),
+    and the page shows the install steps otherwise. serve.sh and serve.ps1 hold a copy (test_harness checks them)."""
+    return ("The setup page can install llama.cpp or show how: run "
+            f"{launchpad_launcher(system or platform.system())} and press the Install llama.cpp button.")
+
+
 def human_size(n: int) -> str:
     return f"{n / 1073741824:.1f} GB" if n >= 1073741824 else f"{n // 1048576} MB"

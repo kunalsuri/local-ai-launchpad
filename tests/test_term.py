@@ -77,3 +77,21 @@ class TestPrinting(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestInstallLlamaLine(unittest.TestCase):
+    """The one sentence for a missing llama.cpp: the OS's own launcher, the button's real label, no README step."""
+
+    def test_the_launcher_is_the_one_of_the_system_asked_for(self):
+        win = term.install_llama_line("Windows")
+        self.assertIn("run scripts\\win\\launchpad.bat and press the Install llama.cpp button.", win)
+        for system in ("Linux", "Darwin"):
+            self.assertIn("run ./scripts/unix/launchpad.sh and press", term.install_llama_line(system))
+
+    def test_no_system_given_reads_this_one(self):
+        with mock.patch.object(term.platform, "system", return_value="Windows"):
+            self.assertEqual(term.install_llama_line(), term.install_llama_line("Windows"))
+
+    def test_the_button_label_is_the_one_on_the_setup_page(self):
+        page = (HERE.parent / "ui" / "setup" / "index.html").read_text(encoding="utf-8")
+        self.assertIn('llamaButton("Install llama.cpp")', page)

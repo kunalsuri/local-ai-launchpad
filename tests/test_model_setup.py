@@ -26,6 +26,7 @@ import hardware as hwmod  # noqa: E402
 import hub  # noqa: E402
 import model_setup as ms  # noqa: E402
 import state  # noqa: E402
+import term  # noqa: E402
 from fakes import ANY_SHA, PublishesAny, fake_fetch  # noqa: E402
 
 FIX = HERE / "fixtures"
@@ -1120,6 +1121,19 @@ class TestCli(Base):
         self.assertIn("Recommended for you", out)
         self.assertEqual(self.fetches, [])
         self.assertTrue(Path(os.environ["STATE_FILE"]).exists(), "hardware profile saved")
+
+    def test_without_llama_server_the_wizard_points_at_the_setup_pages_install_button(self):
+        """There is no 'README step 1': the way to install llama.cpp is the setup page, started by the OS's own
+        launcher. Same sentence in both OS spellings; the system is pinned, never read from the host."""
+        for system, launcher in (("Linux", "./scripts/unix/launchpad.sh"), ("Darwin", "./scripts/unix/launchpad.sh"),
+                                 ("Windows", "scripts\\win\\launchpad.bat")):
+            with self.subTest(system=system), mock.patch.object(term, "platform", mock.Mock(system=lambda: system)):
+                rc, out, _ = self.run_main(["--list", "--use", "chat"])
+            self.assertEqual(rc, 0)
+            self.assertIn("llama-server was not found", out)
+            self.assertIn(f"run {launcher} and press the Install llama.cpp button", out)
+            self.assertIn("The setup page can install llama.cpp or show how", out)
+            self.assertNotIn("README step", out)
 
     def test_full_wizard_then_rerun(self):
         rc, out, err = self.run_main(["--yes", "--use", "chat"])
