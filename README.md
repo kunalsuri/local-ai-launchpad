@@ -13,7 +13,7 @@
 
 Run open LLMs on your own machine with [llama.cpp](https://github.com/ggml-org/llama.cpp)'s `llama-server`. It looks
 at your RAM and GPU, finds a model that fits, downloads it, speed-tests it and opens a chat in your browser. Python
-standard library only, no `pip install`. The model runs here; the launchpad itself talks only to Hugging Face and GitHub.
+standard library only, no `pip install`. The model runs here. The launchpad's own code connects only to Hugging Face, GitHub, `127.0.0.1` and, to show a popularity list, `ollama.com`.
 
 **New here?** [Getting started](docs/getting-started.md) goes from nothing to a first reply. Everything else is in the
 [documentation](docs/README.md).
@@ -24,7 +24,7 @@ standard library only, no `pip install`. The model runs here; the launchpad itse
 | --- | --- | --- | --- |
 | 🧠 | **Fresh models that fit *your* machine** | Asks Hugging Face live (radar, barometer, weekly check) for new GGUF models, rates each against your RAM, VRAM and context size, and hides what will not fit. | **Verified** means the bytes match the SHA-256 Hugging Face publishes, and no checksum means no download. It does not mean the publisher is trusted or the model is safe. |
 | ⚡ | **Fresh llama.cpp** | Installs the official `ggml-org/llama.cpp` release for your OS and GPU into `bin/`, checks it before keeping it, and tells you when a newer build exists. | Windows and Linux only; macOS uses Homebrew's version. The update prompt lives on the setup page, not in the terminal flow. There is no rollback yet. |
-| 🛡️ | **Inference you can watch** | The Guard binds llama-server to this computer, refuses flags that download or open the network, watches its sockets, reads the chat template inside the model file, and logs every agent tool call. | It **detects**; it does not contain. Nothing blocks an outbound connection, and a connection shorter than the 3-second poll can be missed. |
+| 🛡️ | **Inference you can watch** | The Guard binds llama-server to this computer, refuses flags that download or open the network, watches its sockets, reads the chat template inside the model file, and checks every agent tool call that goes through its guarded address. | It **detects**; it does not contain. Nothing blocks an outbound connection, and a connection shorter than the 3-second poll can be missed. |
 
 A model file is numbers: it cannot open a socket by itself. The risks are **llama-server** (native code that parses the
 file) and **agents** that act on the model's text. The Guard watches those two places. It cannot see inside the weights.
@@ -148,13 +148,18 @@ What is built, in plain terms (details and limits: [Watch what the local AI does
   unless you set `LP_GUARD_LOG_CONTENT=1`. The chain shows edits in the middle, not a rewrite of the whole file.
 - **The setup page** listens only on `127.0.0.1`, loads nothing from the internet, and every action that changes
   something needs the page's own token.
-- **Network access is limited to** Hugging Face (models) and GitHub releases (llama.cpp), over HTTPS. Everything is
-  written inside the project folder; nothing needs admin rights.
+- **Network access is limited to** Hugging Face (models), GitHub releases (llama.cpp) and one read of `ollama.com`'s
+  library page per barometer refresh (`LP_BAROMETER_OLLAMA=0` turns it off), over HTTPS; a test fails if the code
+  connects anywhere else. The optional Open WebUI install fetches Open WebUI from PyPI through `uv` or `pip`. The
+  launchpad writes inside its own folder (the Guard's key file goes in a private temp folder), and needs no admin
+  rights; `winget` and `brew` install llama.cpp system-wide.
 - **`utils/` is standard library only**, and a source audit in the tests enforces it, along with bans on `shell=True`
   and `eval`.
 
-**What it does not do:** it does not sandbox llama-server, it cannot see inside a model's weights, it can miss a very
-short connection, and it does not check files you put in `models/` yourself. To test a model you do not trust, use an
+**What it does not do:** it does not sandbox llama-server, it cannot see inside a model's weights, and it can miss a
+very short connection. Files you put in `models/` yourself are not checksum-verified (their chat template is still
+read). The Guard is off with `LP_GUARD=0`, with `LP_ALLOW_LAN=1` and a network `--host`, or when Python 3 is missing,
+and `serve` says so when it starts. To test a model you do not trust, use an
 isolated or offline machine and keep an outbound firewall such as Little Snitch, LuLu, OpenSnitch or Windows Firewall
 as a second, independent view.
 

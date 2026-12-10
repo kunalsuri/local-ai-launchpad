@@ -11,8 +11,7 @@ Does the codebase do what the project is for? Three goals were checked, each aga
 Three read-only Claude Sonnet sub-agents, one per goal, each asked for `file:line` evidence and for "unchecked" instead
 of a guess. The main session (Claude Opus advising) then re-read the lines behind the claims that matter most, listed
 as *re-read* below. Every other line number is the sub-agent's and was not re-opened, so treat those as leads to
-confirm, not as proof. Nothing was run against live Hugging Face or GitHub (the sandbox had no route to them), and no
-exploit was attempted. Where a claim is about what a third-party program does (llama.cpp, `lsof`), it is marked
+confirm, not as proof. No live call was made to Hugging Face or GitHub for this audit, and no exploit was attempted. Where a claim is about what a third-party program does (llama.cpp, `lsof`), it is marked
 **unchecked** unless the code of this repo settles it.
 
 ## The short answer
@@ -107,8 +106,9 @@ those two places. It cannot see inside the weights.
   stops alert-level calls (`utils/guard.py:1035-1044`).
 - **Log.** One metadata line per request, no prompt text unless asked, created `0600`, hash-chained, with the chain's
   limits documented (`utils/guard.py:557-569,768`, `docs/guides/security.md`).
-- **The limits are stated** in the guide, on the Guard page and in the README. This audit found no claim in the docs
-  stronger than the code.
+- **The limits are stated** in the guide, on the Guard page and in the README. One claim in this repo's own README was too strong and was corrected in the same change: it said the launchpad
+  talks only to Hugging Face and GitHub, but the code also reads `ollama.com` (see `docs/guides/security.md`). The
+  other claims checked match the code.
 
 ### Gaps
 

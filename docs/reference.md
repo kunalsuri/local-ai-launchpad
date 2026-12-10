@@ -63,7 +63,7 @@ PORT=9000 UI=translation ./scripts/unix/serve.sh
 | Problem | Fix |
 | --- | --- |
 | **PowerShell: running scripts is disabled** | Use the `.bat` scripts (`serve.bat`, `ui.bat`, `model-setup.bat`), which pass `-ExecutionPolicy Bypass` for you, or run `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass`. |
-| **Could not find llama-server** | Do step 1 or set `LLAMA_SERVER`. On Windows, open a new terminal after `winget`. |
+| **Could not find llama-server** | Get llama.cpp (the README's *Start*, step 1, or the setup page's **Get llama.cpp**) or set `LLAMA_SERVER`. On Windows, open a new terminal after `winget`. |
 | **"Another llama-server comes first"** after installing | A copy on your PATH (or in `LLAMA_SERVER`) is found before `bin/`. Remove it from PATH, or set `LLAMA_SERVER` to the `bin/` copy the page names. |
 | **The Vulkan or CUDA build "did not start"** | Press **Install the CPU build instead**, or install your GPU driver (Linux Vulkan needs the system's Vulkan loader, e.g. `libvulkan1`). |
 | **Port in use** | The setup page names the program holding it and offers the next free port. For the scripts, set `PORT=9000`. |
