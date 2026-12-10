@@ -164,6 +164,19 @@ class TestClaims(unittest.TestCase):
         text = (DOCS / "goals-audit.md").read_text(encoding="utf-8")
         self.assertRegex(text, r"(?m)^\| 3\.\d+ \| Medium \|[^\n]*(?i:running as you|same user)[^\n]*key")
 
+    def test_every_python_file_named_in_the_docs_exists(self):
+        """A backticked `name.py` in the docs must be a file that is really in the repository (any folder)."""
+        skip = {".git", "node_modules", ".claude"}
+        existing = {p.name for p in ROOT.rglob("*.py") if not skip & set(p.relative_to(ROOT).parts)}
+        sources = [ROOT / "README.md", ROOT / "AGENTS.md", HERE / "README.md"] + sorted(DOCS.rglob("*.md"))
+        problems = []
+        for page in sources:
+            # A file name opens a code span and may be followed by arguments: `model-setup.py --ui`.
+            for name in sorted(set(re.findall(r"`([\w./-]+\.py)(?=[\s`])", page.read_text(encoding="utf-8")))):
+                if Path(name).name not in existing:
+                    problems.append(f"{page.relative_to(ROOT)} names {name}, which is not in the repository")
+        self.assertEqual(problems, [])
+
 
 class TestMediaManifest(unittest.TestCase):
     def setUp(self):

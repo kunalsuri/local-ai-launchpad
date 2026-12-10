@@ -114,7 +114,7 @@ def diagnose_speed(measured: int, size: int, hw: Hw) -> list:
         notes.append({"code": "gpu_unused",
                       "text": f"The llama.cpp on this computer cannot use your graphics card ({hw.gpu_name or other}), "
                               "so the model runs on the processor.",
-                      "fix": "Get llama.cpp on the setup page offers a build that uses it; then run the speed test again."})
+                      "fix": "Get llama.cpp on the setup page: press Get a build that uses it (it installs one where it can, or shows the steps); then run the speed test again."})
     elif hw.gpu_kind in ("nvidia", "gpu") and hw.gpu_usable and mode != "gpu":
         notes.append({"code": "not_on_gpu",
                       "text": f"The model needs about {gb(need_mb)} GB but your graphics card has {gb(hw.vram_mb)} GB, so it "

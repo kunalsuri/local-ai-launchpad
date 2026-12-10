@@ -13,8 +13,9 @@ connection. Back to the [documentation home](README.md).
   Missing, or older? Install it with `uv python install 3.14` or from [python.org](https://www.python.org/downloads/), then check with `python3 --version`
   (`python --version` on Windows).
 - **An internet connection for the first run**, to [Hugging Face](https://huggingface.co) (models) and
-  [GitHub releases](https://github.com/ggml-org/llama.cpp/releases) (llama.cpp). Both are reached over HTTPS, and
-  nothing else is contacted.
+  [GitHub releases](https://github.com/ggml-org/llama.cpp/releases) (llama.cpp). Both are reached over HTTPS. The
+  barometer also reads [ollama.com](https://ollama.com)'s library page once per refresh, to show popular models;
+  `LP_BAROMETER_OLLAMA=0` turns that read off. Nothing else is contacted.
 - **Disk and memory for one model.** The setup page checks what fits before it suggests anything.
 
 ## 1. Open the setup page
@@ -35,8 +36,8 @@ or run `xattr -dr com.apple.quarantine .` in the project folder.
 ## 2. Get llama.cpp, if the page asks
 
 The page looks for a working `llama-server` in `LLAMA_SERVER`, your PATH, the project's `bin/` folder and
-`~/llama.cpp/build/bin`. When it finds none, or finds one that cannot use your graphics card, it offers
-**Get llama.cpp**:
+`~/llama.cpp/build/bin`. When it finds none, or finds one that cannot use your graphics card, the **Get llama.cpp**
+section of the page installs one where it can, or shows the steps:
 
 - **Windows and Linux**: it downloads the official build for this computer (CUDA for NVIDIA, Vulkan for AMD and
   Intel Arc, otherwise CPU) into `bin/`, checks it, and keeps it only if `llama-server --version` runs. No
@@ -88,7 +89,8 @@ model is too big for this computer's memory.
 press Enter. While the chat runs, the setup page also shows the address and settings for other programs
 ([guide](guides/other-programs.md)).
 
-**Stop** on the setup page stops the server it started; closing the setup page's window stops it too.
+**Stop** on the setup page stops the chat; so does stopping the setup page itself (Ctrl+C in its terminal). Closing
+the browser tab does not.
 
 ## Next
 
