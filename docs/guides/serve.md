@@ -94,4 +94,4 @@ It ends with `llama-server`'s own exit status, so a script can tell whether it f
 | The browser shows *File Not Found* | Your llama.cpp build has no built-in chat page (some Homebrew builds). Choose *Translation*, or use a release build. |
 | The port is in use | Set `PORT=9000` (any free port). |
 
-More in the README's [Troubleshooting](../../README.md#troubleshooting).
+More in the [Troubleshooting reference](../reference.md#troubleshooting).

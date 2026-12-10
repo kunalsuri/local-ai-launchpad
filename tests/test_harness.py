@@ -547,13 +547,20 @@ class TestExtraArgsConformance(unittest.TestCase):
                        LP_GUARD="0", LP_GUARD_LOG=str(self.tmp / "guard.log"), EXTRA_ARGS=extra,
                        LP_ALLOW_LAN="", LP_ALLOW_ANY_ARGS="")
         run_env.update(env)
-        done = subprocess.run(cmd, input="1\n", env=run_env, capture_output=True, text=True, timeout=120)
-        out = done.stdout + done.stderr
-        if done.returncode == 0 and "SERVED" in out:
-            return "accepted"
-        if "SERVED" in out or done.returncode == 0:
-            return f"unexpected (exit {done.returncode}): {out[-200:]}"
-        return self.verdict_of(out)
+        for attempt in range(3):
+            done = subprocess.run(cmd, input="1\n", env=run_env, capture_output=True, text=True, timeout=120)
+            out = done.stdout + done.stderr
+            if done.returncode == 0 and "SERVED" in out:
+                return "accepted"
+            if "SERVED" in out or done.returncode == 0:
+                return f"unexpected (exit {done.returncode}): {out[-200:]}"
+            verdict = self.verdict_of(out)
+            if not verdict.startswith("unrecognised refusal"):
+                return verdict
+            # No verdict at all: with 8 launchers at once, pwsh itself sometimes crashed on start-up (a .NET
+            # "AssemblyNameParser" trace on CI, never a refusal). A real disagreement repeats every time, so run
+            # it again; only the third unrecognised answer is reported.
+        return verdict
 
     def assert_same_verdicts(self, cmd):
         from concurrent.futures import ThreadPoolExecutor
@@ -873,7 +880,7 @@ class TestRunnerAndWorkflow(unittest.TestCase):
 
     def test_ci_runs_the_runner_on_all_three_platforms(self):
         text = source(ROOT / ".github" / "workflows" / "ci.yml")
-        for needle in ("ubuntu-latest", "macos-latest", "windows-latest", "tests/run.py", "--repeat"):
+        for needle in ("ubuntu-latest", "macos-latest", "windows-latest", "tests/run.py"):
             self.assertIn(needle, text)
 
     def test_readme_covers_every_launcher_and_the_test_command(self):

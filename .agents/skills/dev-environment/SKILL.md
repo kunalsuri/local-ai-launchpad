@@ -5,7 +5,7 @@ description: >-
   Python virtual environments, audit dependencies against requirements.txt, or run the
   local setup UI dev server.
 license: Apache-2.0
-compatibility: Python 3.10+ (Windows, macOS, Linux)
+compatibility: Python 3.14+ (Windows, macOS, Linux)
 metadata:
   standard: agentskills.io
 ---
@@ -19,7 +19,7 @@ This skill guides the agent through setting up, inspecting, and managing the dev
 ## 1. Setting Up on Windows (PowerShell)
 
 The script `scripts/win/dev-setup.ps1` handles end-to-end setup:
-1. Detects Python (version 3.10+ required for pytest).
+1. Detects Python (version 3.14+ required).
 2. Creates `.venv` in the project root if missing.
 3. Installs `requirements.txt` into `.venv`.
 4. Detects `llama.cpp`, `Ollama`, and `LM Studio` runtimes.

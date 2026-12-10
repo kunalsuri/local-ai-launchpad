@@ -10,6 +10,7 @@ one-page summary; this folder goes further.
 | --- | --- |
 | Go from nothing to a first reply, on Windows, macOS or Linux | [Getting started](getting-started.md) |
 | Know what every screen of the setup page does and checks | [The setup page: full reference](setup-page.md) |
+| Look up a command, an environment variable or a fix | [Reference: commands, settings and fixes](reference.md) |
 
 ## Guides
 
@@ -32,6 +33,8 @@ make them again.
 
 ## For contributors
 
+- Goals audit, 2026-12-10: does the code deliver fresh verified models, a fresh llama.cpp and safe inference? Verified,
+  gaps and what to build next in [goals-audit.md](goals-audit.md).
 - Security audit, 2026-12-06: findings, fixes and open items in [security-audit.md](security-audit.md).
 - Architecture and performance audit, 2026-12-10: measured hot spots and a phased refactor plan in
   [architecture-audit.md](architecture-audit.md).
