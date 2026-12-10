@@ -1,0 +1,46 @@
+"""Terminal output: the colour switch (Style), the two print helpers and the size text of a download.
+
+Standard library only, imports nothing local, so a lower layer (downloads.py) can say what it did on the terminal in
+the same words and colours as the wizard without importing model_setup. model_setup re-exports every name here.
+"""
+from __future__ import annotations
+
+import os
+import platform
+import sys
+
+
+class Style:
+    on = False
+    B = D = R = ORANGE = GREEN = YELLOW = RED = ""
+
+
+def init_style(stream=None) -> None:
+    stream = stream or sys.stdout
+    on = bool(getattr(stream, "isatty", lambda: False)()) and "NO_COLOR" not in os.environ
+    if on and platform.system() == "Windows":   # turn on ANSI colours in the Windows console
+        try:
+            import ctypes
+            k = ctypes.windll.kernel32
+            h = k.GetStdHandle(-11)
+            mode = ctypes.c_uint32()
+            k.GetConsoleMode(h, ctypes.byref(mode))
+            k.SetConsoleMode(h, mode.value | 0x0004)
+        except Exception:
+            on = False
+    Style.on = on
+    Style.B, Style.D, Style.R = ("\033[1m", "\033[2m", "\033[0m") if on else ("", "", "")
+    Style.ORANGE, Style.GREEN, Style.YELLOW, Style.RED = (
+        ("\033[38;5;208m", "\033[32m", "\033[33m", "\033[31m") if on else ("", "", "", ""))
+
+
+def say(msg: str = "") -> None:
+    print(msg)
+
+
+def err(msg: str) -> None:
+    print(msg, file=sys.stderr)
+
+
+def human_size(n: int) -> str:
+    return f"{n / 1073741824:.1f} GB" if n >= 1073741824 else f"{n // 1048576} MB"

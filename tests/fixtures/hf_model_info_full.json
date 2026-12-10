@@ -1,0 +1,17 @@
+{
+  "_provenance": "Reconstructed by hand in the shape of Hugging Face's GET /api/models/<repo> answer (fields: id, gated, downloads, likes, lastModified, pipeline_tag, tags, cardData, gguf, siblings). Names and numbers are made up.",
+  "id": "ggml-org/NewModel-3B-GGUF",
+  "gated": false,
+  "private": false,
+  "downloads": 183204,
+  "likes": 412,
+  "lastModified": "2026-11-02T09:15:44.000Z",
+  "pipeline_tag": "text-generation",
+  "tags": ["gguf", "text-generation", "license:apache-2.0", "en", "fr", "de", "endpoints_compatible"],
+  "cardData": {"license": "apache-2.0", "language": ["en", "fr", "de"], "base_model": "someorg/NewModel-3B"},
+  "gguf": {"total": 3090000000, "architecture": "llama", "context_length": 32768},
+  "siblings": [
+    {"rfilename": "README.md", "size": 9000},
+    {"rfilename": "NewModel-3B-Q4_K_M.gguf", "size": 2000000000}
+  ]
+}

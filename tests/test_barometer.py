@@ -1,0 +1,903 @@
+"""The model barometer (utils/barometer.py): what is new from the makers and the GGUF quantizers, and can this
+machine run it? Everything is offline: Hugging Face is a fake `fetch` function serving tests/fixtures/barometer_*.json.
+Test IDs (B1..B33) refer to the plan in the commit message."""
+import json
+import os
+import sys
+import threading
+import unittest
+import unittest.mock as mock
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "utils"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import barometer as b  # noqa: E402
+import hf_discover as hd  # noqa: E402
+import hub  # noqa: E402
+import model_setup as ms  # noqa: E402
+import state  # noqa: E402
+import test_model_setup as tms  # noqa: E402
+from hardware import Hw  # noqa: E402
+
+UTILS = Path(__file__).resolve().parent.parent / "utils"
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
+GB = 1_000_000_000
+HW = Hw(ram_mb=32768, cores=8, gpu_kind="none")        # 19.6 GB usable for a model
+
+
+def fixture(name):
+    return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
+
+
+def tps(size, mode):
+    """A machine with 40 GB/s of memory bandwidth: 5 GB runs at 8 t/s, 14 GB at 2 t/s."""
+    return 40 * GB // max(size, 1)
+
+
+def raw(repo, **kw):
+    d = {"id": repo, "createdAt": "2026-11-01T00:00:00.000Z", "downloads": 100, "likes": 1,
+         "pipeline_tag": "text-generation", "tags": [], "cardData": {}}
+    d.update(kw)
+    return d
+
+
+def copy_of(repo, base, **kw):
+    """A quantized GGUF copy of `base`, tagged the way the Hub tags one."""
+    return raw(repo, tags=["gguf", f"base_model:quantized:{base}"], cardData={"base_model": base},
+               gguf={"architecture": "llama", "context_length": 8192, "total": 8 * GB}, **kw)
+
+
+def parsed(*raws):
+    items, _ = b.parse_listing(list(raws))
+    return items
+
+
+def detail(files, arch="llama", total=8 * GB, **extra):
+    d = {"gated": False, "private": False, "gguf": {"architecture": arch, "context_length": 8192, "total": total},
+         "siblings": [{"rfilename": n, "size": s, "lfs": {"sha256": "ab" * 32}} for n, s in files]}
+    d.update(extra)
+    return d
+
+
+def assemble(listings, details=None, hw=HW, tps_fn=tps):
+    """Raw Hub entries per list -> the barometer's rows. details: {repo: ?blobs=true answer}."""
+    return b.assemble({k: parsed(*v) for k, v in listings.items()}, b.all_makers(), hw, tps_fn,
+                      {k.lower(): v for k, v in (details or {}).items()})
+
+
+class Base(tms.Base):
+    def setUp(self):
+        super().setUp()
+        # The Ollama tab's page is off here unless a test turns it on: no test reaches ollama.com.
+        env = mock.patch.dict(os.environ, {"LP_RADAR_DIR": str(self.tmp / "radar"), "LP_BAROMETER_OLLAMA": "0"})
+        env.start()
+        self.addCleanup(env.stop)
+        self.addCleanup(setattr, b, "_progress", dict(b._progress))
+
+    def fake_http_get(self, url, timeout=25):
+        raise OSError("no network in tests")
+
+
+class TestMakersFile(unittest.TestCase):
+    def test_makers_file_is_valid(self):                                                          # B1
+        data = json.loads((UTILS / "makers.json").read_text(encoding="utf-8"))
+        makers = data["makers"]
+        self.assertGreaterEqual(len(makers), 12)
+        europe_codes = {"FR", "PT", "ES", "CH", "LV", "DE", "IT", "NL", "GB", "FI", "SE", "NO", "PL"}
+        for m in makers:
+            with self.subTest(maker=m.get("name")):
+                self.assertTrue(isinstance(m["name"], str) and m["name"])
+                self.assertTrue(m["accounts"] and all(ms.hf_name_ok(a + "/x", "x.gguf") for a in m["accounts"]))
+                self.assertRegex(m["country"], r"^[A-Z]{2}$")
+                self.assertIn(m["region"], ("europe", "other"))
+                self.assertEqual(m["region"] == "europe", m["country"] in europe_codes)
+                self.assertTrue(m["source"].startswith("https://"), "rule 14: every claim has a source")
+        names = {m["name"] for m in makers}
+        for wanted in ("Google", "Meta", "Mistral AI", "Microsoft", "Amazon", "NVIDIA", "DeepSeek", "EuroLLM"):
+            self.assertIn(wanted, names)
+        self.assertEqual([m["name"] for m in b.load_makers()], [m["name"] for m in makers])
+
+    def test_no_account_belongs_to_two_makers(self):                                            # B2
+        seen = {}
+        for m in json.loads((UTILS / "makers.json").read_text(encoding="utf-8"))["makers"]:
+            for a in m["accounts"]:
+                self.assertNotIn(a.lower(), seen, f"{a} is listed for {m['name']} and {seen.get(a.lower())}")
+                seen[a.lower()] = m["name"]
+
+    def test_hugging_face_smollm_team_is_not_marked_european(self):
+        by = {m["name"]: m for m in b.load_makers()}
+        self.assertEqual(by["Hugging Face (SmolLM)"]["region"], "other")
+        self.assertIn("France", by["Hugging Face (SmolLM)"]["note"])
+
+    def test_every_maker_says_whether_its_country_was_checked(self):                           # review 7
+        for m in json.loads((UTILS / "makers.json").read_text(encoding="utf-8"))["makers"]:
+            with self.subTest(maker=m["name"]):
+                self.assertIsInstance(m.get("checked"), bool, "evidence for the country is stated, not implied")
+        view = b.view()
+        self.assertTrue(all("checked" in m for m in view["makers"] if not m.get("added")))
+        out = assemble({"maker:Mistral AI": [raw("mistralai/Mistral-Small-4")]})
+        self.assertIs(out["makers"]["Mistral AI"]["checked"], False)
+
+
+class TestOrigin(unittest.TestCase):
+    def origin(self, *raws, target=0, makers=None):
+        items = parsed(*raws)
+        index = {i["id"].lower(): i for i in items}
+        return b.origin(items[target], index, b.makers_by_account(makers or b.load_makers()))
+
+    def test_a_model_from_a_european_account_is_european(self):                                 # B3
+        o = self.origin(raw("mistralai/Mistral-Small-4-24B-Instruct"))
+        self.assertEqual((o["maker"], o["country"], o["region"], o["relation"]), ("Mistral AI", "FR", "europe", "made_by"))
+
+    def test_a_quantized_copy_inherits_its_originals_country(self):                              # B4
+        o = self.origin(copy_of("unsloth/X-GGUF", "mistralai/X"))
+        self.assertEqual((o["maker"], o["country"], o["relation"]), ("Mistral AI", "FR", "made_by"))
+        self.assertEqual(o["via"], "mistralai/x")
+
+    def test_a_lookalike_name_is_not_european(self):                                              # B5
+        for repo in ("mistral-fan/mistral-super-GGUF", "mistralai-official/Mistral-Small-GGUF", "evil/mistralai-X-GGUF"):
+            o = self.origin(raw(repo, tags=["gguf"]))
+            self.assertEqual((o["maker"], o["relation"], o["region"]), ("", "unknown", ""), repo)
+
+    def test_a_finetune_of_a_european_model_says_based_on_not_made_by(self):                     # B6
+        ft = raw("someone/Mistral-Roleplay-7B", tags=["base_model:finetune:mistralai/X"],
+                 cardData={"base_model": "mistralai/X"})
+        o = self.origin(ft)
+        self.assertEqual((o["maker"], o["relation"], o["region"]), ("Mistral AI", "based_on", "europe"))
+        gguf_of_ft = copy_of("someone/Mistral-Roleplay-7B-GGUF", "someone/Mistral-Roleplay-7B")
+        o = self.origin(gguf_of_ft, ft)
+        self.assertEqual(o["relation"], "based_on", "a copy of a finetune is still only based on the European model")
+
+    def test_base_model_given_as_a_list_or_a_chain_is_followed_safely(self):                    # B7
+        listed = raw("a/x-GGUF", tags=["gguf"], cardData={"base_model": ["other/y", "mistralai/X", 7, None]})
+        self.assertEqual(self.origin(listed)["maker"], "Mistral AI")
+        chain = [raw("a/x", cardData={"base_model": "b/x"}), raw("b/x", cardData={"base_model": "c/x"}),
+                 raw("c/x", cardData={"base_model": "mistralai/x"})]
+        self.assertEqual(self.origin(*chain)["maker"], "Mistral AI", "three steps are followed")
+        too_deep = [raw("a/x", cardData={"base_model": "b/x"}), raw("b/x", cardData={"base_model": "c/x"}),
+                    raw("c/x", cardData={"base_model": "d/x"}), raw("d/x", cardData={"base_model": "mistralai/x"})]
+        self.assertEqual(self.origin(*too_deep)["relation"], "unknown", "a fourth step is not followed")
+        cycle = [raw("a/x", cardData={"base_model": "b/x"}), raw("b/x", cardData={"base_model": "a/x"})]
+        self.assertEqual(self.origin(*cycle)["relation"], "unknown")
+        selfref = parsed(raw("a/x", cardData={"base_model": "a/x"}))
+        self.assertEqual(b.ancestors(selfref[0], {"a/x": selfref[0]}), [])
+
+
+class TestAddedMakers(Base):
+    def test_a_maker_you_add_is_saved_in_the_state_file_not_the_repo(self):                  # B8
+        before = (UTILS / "makers.json").read_bytes()
+        self.assertEqual(b.add_account("Acme-Labs"), (True, ""))
+        self.assertEqual((UTILS / "makers.json").read_bytes(), before)
+        self.assertIn("Acme-Labs", ms.state_get("barometer_accounts"))
+        self.assertEqual(b.extra_accounts(), ["Acme-Labs"])
+        self.assertIn("Acme-Labs", [a for m in b.all_makers() for a in m["accounts"]])
+        added = b.makers_by_account(b.all_makers())["acme-labs"]
+        self.assertEqual((added["country"], added["region"]), ("", "other"), "no country is guessed")
+        self.assertTrue(b.remove_account("acme-labs"))
+        self.assertEqual(b.extra_accounts(), [])
+
+    def test_only_plain_account_names_are_accepted(self):
+        for bad in ("", "a/b", "a b", "../x", "a;rm", "x" * 97, "-lead", 7, None, "a..b"):
+            ok, why = b.add_account(bad)
+            self.assertFalse(ok, bad)
+            self.assertTrue(why, "a refusal says why")
+        self.assertEqual(b.extra_accounts(), [])
+
+    def test_a_listed_account_or_a_repeat_is_refused_and_the_list_is_capped(self):
+        self.assertFalse(b.add_account("MistralAI")[0], "already Mistral AI's account (case-insensitive)")
+        self.assertTrue(b.add_account("acme")[0])
+        self.assertFalse(b.add_account("ACME")[0])
+        for i in range(b.MAX_EXTRA):
+            b.add_account(f"extra{i}")
+        self.assertEqual(len(b.extra_accounts()), b.MAX_EXTRA)
+        self.assertFalse(b.add_account("one-more")[0])
+        self.assertFalse(b.remove_account("never-added"))
+
+    def test_two_adds_at_once_both_survive(self):                                              # review 11a
+        """add/remove read the list, change it and write it back: without a lock the slower writer erased the other."""
+        real = state.update
+        slowed = []
+        slow = lambda values: (slowed.append(1), __import__("time").sleep(0.05), real(values))[2]   # widens the read-modify-write window
+        names = [f"acct{i}" for i in range(6)]
+        with mock.patch.object(state, "update", slow):
+            threads = [threading.Thread(target=b.add_account, args=(n,)) for n in names]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+        self.assertEqual(len(slowed), len(names), "every add went through the slowed state.update")
+        self.assertEqual(sorted(b.extra_accounts()), sorted(names))
+
+    def test_a_garbled_state_value_is_ignored(self):
+        ms.state_update({"barometer_accounts": "ok-one,,a/b, ok-two ,../x"})
+        self.assertEqual(b.extra_accounts(), ["ok-one", "ok-two"])
+
+
+class TestRows(Base):
+    def test_three_copies_of_one_model_are_one_row_with_three_sources(self):                    # B9
+        base = "mistralai/Ministral-3-8B-Instruct"
+        out = assemble({"source:unsloth": [copy_of("unsloth/M-GGUF", base)],
+                        "source:lmstudio-community": [copy_of("lmstudio-community/M-GGUF", base)],
+                        "source:ggml-org": [copy_of("ggml-org/M-GGUF", base)]})
+        self.assertEqual(list(out["rows"]), [base.lower()])
+        row = out["rows"][base.lower()]
+        self.assertEqual({s["repo"] for s in row["sources"]},
+                         {"unsloth/M-GGUF", "lmstudio-community/M-GGUF", "ggml-org/M-GGUF"})
+        self.assertEqual(row["name"], base)
+
+    def test_a_copy_without_base_model_is_its_own_row(self):                                     # B10
+        a = raw("x/Llama-Thing-8B-GGUF", tags=["gguf"], gguf={"total": 8 * GB, "architecture": "llama"})
+        c = raw("y/Llama-Thing-8B-GGUF-v2", tags=["gguf"], gguf={"total": 8 * GB, "architecture": "llama"})
+        out = assemble({"source:unsloth": [a, c]})
+        self.assertEqual(len(out["rows"]), 2)
+
+    def test_repo_ids_are_compared_ignoring_case(self):                                          # B11
+        out = assemble({"maker:Qwen": [raw("Qwen/X-8B")], "source:unsloth": [copy_of("unsloth/X-8B-GGUF", "qwen/x-8b")]})
+        self.assertEqual(list(out["rows"]), ["qwen/x-8b"])
+        self.assertEqual(out["rows"]["qwen/x-8b"]["name"], "Qwen/X-8B")
+
+    def test_the_best_source_for_this_machine_is_chosen_per_row(self):                          # B12
+        base = "mistralai/M-8B"
+        out = assemble({"source:a": [copy_of("unsloth/M-GGUF", base)], "source:b": [copy_of("ggml-org/M-GGUF", base)]},
+                       {"unsloth/M-GGUF": detail([("M-F32.gguf", 40 * GB)]),      # only a file too big for this machine
+                        "ggml-org/M-GGUF": detail([("M-Q4_K_M.gguf", 5 * GB)])})
+        row = out["rows"][base.lower()]
+        self.assertEqual((row["label"], row["best"]["repo"], row["best"]["quant"]), ("ok", "ggml-org/M-GGUF", "Q4_K_M"))
+        self.assertFalse(row["estimated"], "a real file size, not a guess from the parameter count")
+
+    def test_a_copy_from_a_listed_account_beats_one_from_an_added_account(self):                # review 9
+        """A user-added account is never the preferred download when a built-in source offers the same model."""
+        base = "mistralai/M-8B"
+        out = assemble({"source:a": [copy_of("randomuser/M-GGUF", base)], "source:b": [copy_of("ggml-org/M-GGUF", base)]},
+                       {"randomuser/M-GGUF": detail([("M-Q8_0.gguf", 8 * GB)]),    # higher quality, but not a trusted account
+                        "ggml-org/M-GGUF": detail([("M-Q4_K_M.gguf", 5 * GB)])})
+        row = out["rows"][base.lower()]
+        self.assertEqual((row["label"], row["best"]["repo"]), ("ok", "ggml-org/M-GGUF"))
+        only = assemble({"source:a": [copy_of("randomuser/M-GGUF", base)]},
+                        {"randomuser/M-GGUF": detail([("M-Q8_0.gguf", 8 * GB)])})["rows"][base.lower()]
+        self.assertEqual(only["best"]["repo"], "randomuser/M-GGUF", "still used when it is the only copy")
+
+    def test_label_table(self):                                                                  # B13
+        def row_for(det):
+            out = assemble({"source:unsloth": [copy_of("unsloth/Thing-GGUF", "someone/Thing")]}, {"unsloth/Thing-GGUF": det})
+            return out["rows"]["someone/thing"]
+        ok = row_for(detail([("T-Q4_K_M.gguf", 5 * GB)]))
+        slow = row_for(detail([("T-Q4_K_M.gguf", 14 * GB)], total=24 * GB))
+        big = row_for(detail([("T-Q4_K_M.gguf", 42 * GB)], total=70 * GB))
+        gated = row_for(detail([("T-Q4_K_M.gguf", 5 * GB)], gated="manual"))
+        newer = row_for(detail([("T-Q4_K_M.gguf", 5 * GB)], arch="brand-new-arch"))
+        self.assertEqual([r["label"] for r in (ok, slow, big, gated, newer)], ["ok", "slow", "big", "gated", "newer"])
+        self.assertEqual([r["icon"] for r in (ok, slow, big)], ["✅", "⚠️", "❌"])
+        self.assertIn("8 tokens/s", ok["text"])
+        self.assertIn("slowly", slow["text"])
+        self.assertRegex(big["text"], r"Needs \d+ GB, you have 19 GB")
+        self.assertEqual(gated["icon"], "🔑", "🔒 means downloadable on the page and in the docs")
+        self.assertEqual(gated["text"], "Accept the licence on Hugging Face first")
+        self.assertIn("newer llama.cpp", newer["text"])
+        self.assertFalse(big["downloadable"] or gated["downloadable"], "nothing is offered that cannot run")
+        waiting = assemble({"maker:Amazon": [raw("amazon/Nova-Lite")]})["rows"]["amazon/nova-lite"]
+        self.assertEqual((waiting["label"], waiting["icon"]), ("nogguf", "⏳"))
+
+    def test_a_maker_model_with_no_gguf_yet_is_listed_not_hidden(self):                         # B14
+        out = assemble({"maker:Amazon": [raw("amazon/Nova-Lite-9B", createdAt="2026-12-01T00:00:00Z")]})
+        top = out["makers"]["Amazon"]["top"]
+        self.assertEqual(top, ["amazon/nova-lite-9b"])
+        self.assertEqual(out["rows"][top[0]]["label"], "nogguf")
+        self.assertEqual(out["rows"][top[0]]["maker"], "Amazon")
+
+    def test_labels_say_estimate_or_measured(self):                                              # B15
+        def row():
+            out = assemble({"source:unsloth": [copy_of("unsloth/M-GGUF", "mistralai/M-8B")]},
+                           {"unsloth/M-GGUF": detail([("M-Q4_K_M.gguf", 5 * GB)])}, tps_fn=lambda s, m: ms.est_tps(s, m, HW))
+            return out["rows"]["mistralai/m-8b"]
+        estimate = row()
+        self.assertEqual(estimate["speed_basis"], "estimate")
+        self.assertIn("estimate", estimate["text"])
+        ms.state_update({"eff_bw": 200_000, "eff_mode": "cpu"})                 # what a speed test on this machine saves
+        measured = row()
+        self.assertEqual(measured["speed_basis"], "measured")
+        self.assertIn("measured", measured["text"])
+        self.assertGreater(measured["best"]["tps"], estimate["best"]["tps"], "the measurement wins over the table")
+
+    def test_download_needs_a_published_sha256_for_every_part(self):
+        def row(det):
+            out = assemble({"source:unsloth": [copy_of("unsloth/M-GGUF", "mistralai/M-8B")]}, {"unsloth/M-GGUF": det})
+            return out["rows"]["mistralai/m-8b"]
+        whole = detail([("M-Q4_K_M.gguf", 5 * GB)])
+        self.assertTrue(row(whole)["downloadable"])
+        whole["siblings"][0]["lfs"] = None
+        self.assertFalse(row(whole)["downloadable"], "no checksum, no download")
+        split = detail([("M-Q4_K_M-00001-of-00002.gguf", 3 * GB), ("M-Q4_K_M-00002-of-00002.gguf", 3 * GB)])
+        self.assertTrue(row(split)["downloadable"])
+        split["siblings"][1]["lfs"] = {"sha256": "short"}
+        self.assertFalse(row(split)["downloadable"], "one part without a checksum refuses the whole model")
+        guessed = assemble({"source:unsloth": [copy_of("unsloth/M-GGUF", "mistralai/M-8B")]})
+        self.assertFalse(guessed["rows"]["mistralai/m-8b"]["downloadable"], "a size guessed from the name is not downloadable")
+
+    def test_a_repo_name_with_path_or_shell_characters_gets_no_download(self):               # B32
+        for repo in ("evil/x;rm -rf ~-GGUF", "evil/a b-GGUF", "evil/..-GGUF", "$(x)/m-GGUF"):
+            it = raw(repo, tags=["gguf"], gguf={"total": 8 * GB, "architecture": "llama"})
+            row = next(iter(assemble({"source:x": [it]}, {repo: detail([("M-Q4_K_M.gguf", 5 * GB)])})["rows"].values()))
+            self.assertEqual(row["label"], "ok", repo)
+            self.assertFalse(row["downloadable"], repo)
+
+    def test_the_size_of_a_model_with_no_file_list_is_guessed_and_says_so(self):
+        out = assemble({"source:unsloth": [copy_of("unsloth/M-GGUF", "mistralai/M-8B")]})
+        row = out["rows"]["mistralai/m-8b"]
+        self.assertTrue(row["estimated"])
+        self.assertEqual(row["label"], "ok")
+        self.assertEqual(row["best"]["file"], "", "no file name is invented")
+        nothing = raw("unsloth/Mystery-GGUF", tags=["gguf"])                       # no sizes, no parameter count anywhere
+        row = next(iter(assemble({"source:unsloth": [nothing]})["rows"].values()))
+        self.assertEqual(row["label"], "unknown")
+
+
+class TestLists(Base):
+    def test_top5_per_maker_is_newest_first_whatever_the_size(self):                           # B16
+        dates = ["2026-01-05", "2026-12-01", "2026-03-09", "2026-11-11", "2026-07-07", "2026-12-05", "2026-02-02"]
+        listing = [raw(f"mistralai/M-{i}-{70 if i == 1 else 7}B", createdAt=d + "T10:00:00.000Z") for i, d in enumerate(dates)]
+        out = assemble({"maker:Mistral AI": listing})
+        top = out["makers"]["Mistral AI"]["top"]
+        self.assertEqual(top, ["mistralai/m-5-7b", "mistralai/m-1-70b", "mistralai/m-3-7b", "mistralai/m-4-7b",
+                               "mistralai/m-2-7b"])
+        self.assertEqual([out["rows"][k]["created"] for k in top],
+                         ["2026-12-05", "2026-12-01", "2026-11-11", "2026-07-07", "2026-03-09"])
+        self.assertEqual(len(top), 5)
+        self.assertEqual(out["makers"]["Mistral AI"]["found"], 7)
+
+    def test_only_text_generation_models_are_counted(self):                                      # B17
+        data = fixture("barometer_listing_mistralai.json")["models"]
+        out = assemble({"maker:Mistral AI": data})
+        self.assertEqual(sorted(out["rows"]), ["mistralai/ministral-3-8b-instruct", "mistralai/mistral-small-4-24b-instruct"])
+        self.assertEqual(out["overview"]["new"], 2)
+        no_tag = assemble({"maker:Mistral AI": [raw("mistralai/Img", pipeline_tag="text-to-image"),
+                                                raw("mistralai/Speech", pipeline_tag="automatic-speech-recognition"),
+                                                raw("mistralai/Vision-8B", pipeline_tag="image-text-to-text"),
+                                                raw("mistralai/Plain-8B", pipeline_tag=None)]})
+        self.assertEqual(sorted(no_tag["rows"]), ["mistralai/plain-8b", "mistralai/vision-8b"])
+        embed = raw("x/E-GGUF", tags=["gguf"], gguf={"architecture": "bert", "total": 10 ** 8})
+        self.assertEqual(assemble({"source:unsloth": [embed]})["rows"], {}, "an embedding model is not a chat model")
+
+    def test_a_maker_with_nothing_new_says_where_it_looked(self):                              # B18
+        out = assemble({"maker:Amazon": []})
+        info = out["makers"]["Amazon"]
+        self.assertEqual((info["found"], info["top"]), (0, []))
+        self.assertIn("amazon", info["looked"][0].lower())
+        self.assertIn("nothing", info["note"].lower())
+        silent = assemble({})
+        self.assertIn("did not look", silent["makers"]["Amazon"]["note"].lower())
+
+    def test_source_tabs_list_trending_for_unsloth_lmstudio_and_ggml(self):                      # B19
+        calls = []
+        result = b.refresh(HW, fetch=self.hub(calls), now=1000.0)
+        self.assertEqual(result["state"], "done")
+        for src in b.SOURCES:
+            urls = [u for u in calls if f"author={src}&" in u]
+            self.assertEqual(len(urls), 1, src)
+            self.assertIn("sort=trendingScore&direction=-1", urls[0])
+            self.assertIn("filter=gguf", urls[0])
+        snap = b.load()
+        self.assertEqual(snap["lists"]["source:unsloth"],
+                         ["mistralai/ministral-3-8b-instruct", "mistralai/mistral-small-4-24b-instruct", "qwen/qwen3.5-35b-a3b"])
+        self.assertEqual(snap["lists"]["source:ggml-org"], ["mistralai/ministral-3-8b-instruct"])
+
+    def test_overview_counts_add_up(self):                                                       # B20
+        data = [raw(f"amazon/N-{i}-B", createdAt=f"2026-12-0{i}T00:00:00Z") for i in range(1, 4)]
+        copies = [copy_of("unsloth/A-GGUF", "mistralai/A-8B"), copy_of("unsloth/B-GGUF", "mistralai/B-24B"),
+                  copy_of("unsloth/C-GGUF", "mistralai/C-70B")]
+        out = assemble({"maker:Amazon": data, "maker:Mistral AI": copies},
+                       {"unsloth/A-GGUF": detail([("A-Q4_K_M.gguf", 5 * GB)]),
+                        "unsloth/B-GGUF": detail([("B-Q4_K_M.gguf", 14 * GB)], total=24 * GB),
+                        "unsloth/C-GGUF": detail([("C-Q4_K_M.gguf", 42 * GB)], total=70 * GB)})
+        ov = out["overview"]
+        self.assertEqual(ov["new"], 6)
+        self.assertEqual((ov["ok"], ov["slow"], ov["big"], ov["nogguf"]), (1, 1, 1, 3))
+        self.assertEqual(ov["new"], sum(ov["by_label"].values()))
+        self.assertEqual(ov["europe"], 3, "the three Mistral AI rows")
+
+    def hub(self, calls, down=(), listing=None):
+        """A fake Hugging Face: serves the fixtures by URL, answers anything else with an empty list."""
+        def fetch(url):
+            calls.append(url)
+            if any(d in url for d in down):
+                return None
+            if listing:
+                got = listing(url)
+                if got is not None:
+                    return got
+            for author, name in (("mistralai", "mistralai"), ("unsloth", "unsloth"),
+                                 ("lmstudio-community", "lmstudio"), ("ggml-org", "ggml")):
+                if f"author={author}&" in url:
+                    return fixture(f"barometer_listing_{name}.json")["models"]
+            if "?blobs=true" in url:
+                return fixture("barometer_detail_ministral.json") if "Ministral" in url else None
+            return []
+        return fetch
+
+
+class TestMovers(unittest.TestCase):
+    def snap(self, lists, hw="a"):
+        rows = {k: {"name": k} for keys in lists.values() for k in keys}
+        return {"hw": hw, "lists": lists, "rows": rows}
+
+    def test_movers_compare_with_the_previous_refresh(self):                                    # B21
+        prev = self.snap({"source:unsloth": ["a", "b", "c", "d"]})
+        cur = self.snap({"source:unsloth": ["b", "a", "e", "c"]})
+        m = b.movers(prev, cur)
+        self.assertTrue(m["available"])
+        moved = {x["key"]: (x["from"], x["to"]) for x in m["up"] + m["down"]}
+        self.assertEqual(moved, {"a": (1, 2), "b": (2, 1), "c": (3, 4)})
+        self.assertEqual([x["key"] for x in m["new"]], ["e"])
+        self.assertEqual([x["key"] for x in m["gone"]], ["d"])
+
+    def test_first_refresh_has_no_movers_and_says_so(self):                                      # B22
+        m = b.movers(None, self.snap({"source:unsloth": ["a"]}))
+        self.assertFalse(m["available"])
+        self.assertIn("first", m["reason"].lower())
+        self.assertEqual((m["up"], m["down"], m["new"], m["gone"]), ([], [], [], []))
+
+    def test_movers_are_not_computed_across_different_hardware(self):                         # B23
+        m = b.movers(self.snap({"source:unsloth": ["a"]}, hw="16-0"), self.snap({"source:unsloth": ["a", "b"]}, hw="32-8"))
+        self.assertFalse(m["available"])
+        self.assertIn("hardware", m["reason"].lower())
+        self.assertEqual(m["new"], [])
+
+
+class TestRefresh(Base):
+    hub = TestLists.hub
+
+    def test_opening_the_page_makes_no_network_request(self):                                   # B24
+        def boom(*a, **k):
+            raise AssertionError("the network was touched")
+        with mock.patch.object(hub, "http_json", boom), mock.patch.object(hub, "http_get", boom), \
+                mock.patch("hub.http_json", boom):
+            self.assertIsNone(b.load())
+            view = b.view()
+            self.assertIsNone(view["snapshot"])
+            self.assertEqual(view["refresh"]["state"], "idle")
+            self.assertEqual(view["extra_accounts"], [])
+
+    def test_refresh_stays_within_its_request_budget(self):                                     # B25
+        calls = []
+
+        def listing(url):
+            if "author=" in url and "filter=gguf" not in url:                   # every maker has 12 models, all without GGUF
+                author = url.split("author=")[1].split("&")[0]
+                return [raw(f"{author}/M-{i}-8B", createdAt=f"2026-11-{i + 10:02d}T00:00:00Z") for i in range(12)]
+            if "filter=gguf" in url:                                            # and every source lists 50 copies
+                return [copy_of(f"x/C{i}-GGUF", f"someone/C{i}-8B") for i in range(50)]
+            return None
+        result = b.refresh(HW, fetch=self.hub(calls, listing=listing), now=1000.0)
+        self.assertEqual(result["state"], "done")
+        self.assertLessEqual(len(calls), b.REQUEST_BUDGET)
+        self.assertEqual(len(calls), b.REQUEST_BUDGET, "the spare requests go on checking real file sizes")
+        snap = b.load()
+        self.assertEqual(snap["status"]["requests"], len(calls))
+        self.assertGreater(snap["status"]["details_wanted"], snap["status"]["details_fetched"])
+        small = []
+        b.refresh(HW, fetch=self.hub(small, listing=listing), budget=5, now=1001.0)
+        self.assertEqual(len(small), 5)
+        skipped = [k for k, v in b.load()["status"]["lists"].items() if v.get("why") == "request budget used up"]
+        self.assertTrue(skipped, "what was not asked for is said, not hidden")
+
+    def test_two_clicks_start_one_refresh(self):                                                # B26
+        started, release, calls = threading.Event(), threading.Event(), []
+
+        def slow_fetch(url):
+            calls.append(url)
+            started.set()
+            release.wait(10)
+            return []
+        first = {}
+        t = threading.Thread(target=lambda: first.update(b.refresh(HW, fetch=slow_fetch, now=1.0)))
+        t.start()
+        self.assertTrue(started.wait(10))
+        self.assertEqual(b.status()["state"], "running")
+        n = len(calls)
+        self.assertEqual(b.refresh(HW, fetch=slow_fetch, now=2.0)["state"], "busy")
+        self.assertEqual(len(calls), n, "the second click fetched nothing")
+        release.set()
+        t.join(10)
+        self.assertEqual(first["state"], "done")
+        self.assertEqual(b.status()["state"], "idle")
+
+    def test_offline_refresh_keeps_the_last_snapshot_and_says_how_old(self):                   # B27
+        b.refresh(HW, fetch=self.hub([]), now=1000.0)
+        before = (self.tmp / "radar" / "barometer" / "latest.json").read_bytes()
+        out = b.refresh(HW, fetch=lambda url: None, now=1000.0 + 7200)
+        self.assertEqual((out["state"], out["kept"]), ("offline", True))
+        self.assertEqual((self.tmp / "radar" / "barometer" / "latest.json").read_bytes(), before)
+        view = b.view(now=1000.0 + 7200)
+        self.assertEqual(view["age_s"], 7200)
+        self.assertEqual(view["refresh"]["state"], "offline")
+        self.assertIn("2 hours", view["refresh"]["message"])
+        self.assertEqual(b.refresh(HW, fetch=lambda url: None, now=5.0)["state"], "offline")
+        fresh = b.view(now=1000.0 + 7200)
+        self.assertIsNotNone(fresh["snapshot"], "still the old snapshot")
+
+    def test_offline_with_no_snapshot_says_nothing_was_saved(self):
+        out = b.refresh(HW, fetch=lambda url: None, now=1.0)
+        self.assertEqual((out["state"], out["kept"]), ("offline", False))
+        self.assertIsNone(b.view()["snapshot"])
+        self.assertIn("no saved", b.view()["refresh"]["message"].lower())
+
+    def test_partial_failure_shows_what_worked_and_what_did_not(self):                         # B28
+        b.refresh(HW, fetch=self.hub([]), now=1000.0)
+        first = b.load()
+        out = b.refresh(HW, fetch=self.hub([], down=("author=mistralai&", "author=ggml-org&")), now=2000.0)
+        self.assertEqual(out["state"], "done")
+        lists = b.load()["status"]["lists"]
+        self.assertFalse(lists["maker:Mistral AI"]["ok"])
+        self.assertFalse(lists["source:ggml-org"]["ok"])
+        self.assertTrue(lists["source:unsloth"]["ok"])
+        self.assertTrue(lists["maker:Google"]["ok"])
+        snap = b.load()
+        self.assertEqual(snap["lists"]["maker:Mistral AI"], first["lists"]["maker:Mistral AI"], "the old list is kept")
+        self.assertTrue(lists["maker:Mistral AI"]["stale"] and lists["source:ggml-org"]["stale"])
+        self.assertNotIn("stale", lists["source:unsloth"])
+        self.assertEqual(snap["updated_at"], b.iso(2000.0))
+
+    def test_snapshot_is_written_atomically_inside_its_folder(self):                          # B29
+        done = []
+        real = os.replace
+        with mock.patch("barometer.os.replace", side_effect=lambda s, d: (done.append((Path(s), Path(d))), real(s, d))[1]):
+            b.refresh(HW, fetch=self.hub([]), now=1000.0)
+        folder = self.tmp / "radar" / "barometer"
+        writes = [(s, d) for s, d in done if d.parent == folder]          # the state file is written too (hardware note)
+        self.assertEqual([d for _, d in writes], [folder / "latest.json"])
+        self.assertNotEqual(writes[0][0], writes[0][1], "written beside the file, then renamed over it")
+        self.assertEqual(writes[0][0].parent, folder)
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), ["latest.json"], "no temporary file is left")
+        self.assertEqual([p.name for p in (self.tmp / "radar").iterdir()], ["barometer"])
+        good = (folder / "latest.json").read_bytes()
+        with mock.patch("barometer.os.replace", side_effect=OSError("disk full")):
+            out = b.refresh(HW, fetch=self.hub([]), now=2000.0)
+        self.assertEqual(out["state"], "error")
+        self.assertEqual((folder / "latest.json").read_bytes(), good, "a failed write leaves the old snapshot whole")
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), ["latest.json"])
+
+    def test_a_corrupt_or_old_format_snapshot_is_ignored_not_fatal(self):                      # B30
+        folder = self.tmp / "radar" / "barometer"
+        folder.mkdir(parents=True)
+        for text in ("{not json", "[]", "null", '{"format": 0, "rows": {}, "lists": {}, "updated_at": "x"}',
+                     '{"format": %d, "rows": [], "lists": {}, "updated_at": "x"}' % b.FORMAT,
+                     '{"format": %d, "rows": {}, "lists": {}}' % b.FORMAT, "\x00\xff"):
+            (folder / "latest.json").write_text(text, encoding="utf-8")
+            self.assertIsNone(b.load(), text)
+            self.assertIsNone(b.view()["snapshot"])
+        self.assertEqual(b.refresh(HW, fetch=self.hub([]), now=1.0)["state"], "done", "a refresh heals it")
+        self.assertIsNotNone(b.load())
+
+    def test_a_refresh_that_crashes_reports_an_error_and_unlocks(self):
+        def broken(url):
+            raise RuntimeError("boom")
+        out = b.refresh(HW, fetch=broken, now=1.0)
+        self.assertEqual(out["state"], "error")
+        self.assertEqual(b.status()["state"], "error")
+        self.assertEqual(b.refresh(HW, fetch=self.hub([]), now=2.0)["state"], "done")
+
+    def test_the_second_refresh_has_movers_on_the_same_machine_and_none_on_another(self):
+        b.refresh(HW, fetch=self.hub([]), now=1000.0)
+        self.assertFalse(b.load()["movers"]["available"])
+        b.refresh(HW, fetch=self.hub([]), now=2000.0)
+        self.assertTrue(b.load()["movers"]["available"])
+        other = Hw(ram_mb=8192, cores=4, gpu_kind="none")
+        b.refresh(other, fetch=self.hub([]), now=3000.0)
+        self.assertFalse(b.load()["movers"]["available"])
+        self.assertIn("hardware", b.load()["movers"]["reason"].lower())
+
+    def test_details_are_fetched_for_the_rows_shown_and_give_real_sizes(self):
+        calls = []
+        b.refresh(HW, fetch=self.hub(calls), now=1000.0)
+        self.assertTrue([u for u in calls if "?blobs=true" in u and "Ministral-3-8B" in u])
+        row = b.load()["rows"]["mistralai/ministral-3-8b-instruct"]
+        self.assertFalse(row["estimated"])
+        self.assertTrue(row["downloadable"], "both files carry a published sha256 in the fixture")
+        self.assertEqual(row["best"]["quant"], "Q8_0" if row["best"]["size"] > 8 * GB else "Q4_K_M")
+        small = b.load()["rows"]["mistralai/mistral-small-4-24b-instruct"]
+        self.assertTrue(small["estimated"], "the detail answer was missing: the size stays an estimate")
+        self.assertFalse(small["downloadable"])
+
+    def test_added_makers_are_looked_up_too(self):
+        b.add_account("acme-labs")
+        calls = []
+        b.refresh(HW, fetch=self.hub(calls), now=1000.0)
+        self.assertEqual(len([u for u in calls if "author=acme-labs&" in u]), 1)
+        self.assertIn("maker:acme-labs", b.load()["lists"])
+
+    def test_wrong_types_in_hub_json_are_skipped_with_a_reason(self):                          # B31
+        data = [raw("ok/Fine-8B"), "a string", 7, None, {"no": "id"}, {"id": 5}, {"id": ""},
+                raw("x/Odd-8B", downloads="lots", likes=None, tags={"a": 1}, siblings=None, cardData=["x"], createdAt=12),
+                raw("x/Gated-8B", gated="manual", trendingScore="high", pipeline_tag=["a"])]
+        items, notes = b.parse_listing(data)
+        self.assertEqual([i["id"] for i in items], ["ok/Fine-8B", "x/Odd-8B", "x/Gated-8B"])
+        odd = items[1]
+        self.assertEqual((odd["downloads"], odd["likes"], odd["tags"], odd["siblings"], odd["created"]), (0, 0, [], [], ""))
+        self.assertTrue(items[2]["gated"])
+        self.assertGreaterEqual(len(notes), 5)
+        self.assertTrue(all(isinstance(n, str) and n for n in notes))
+        self.assertTrue(any("x/Odd-8B" in n and "downloads" in n for n in notes))
+        self.assertEqual(b.parse_listing({"error": "rate limited"}), ([], ["the Hub did not answer with a list"]))
+        self.assertEqual(b.parse_listing(None)[0], [])
+        sib = b.parse_listing([raw("x/S-GGUF", siblings=[{"rfilename": "a.gguf", "size": "9"}, "junk", {"size": 1}, None,
+                                                         {"rfilename": 4}])])[0][0]
+        self.assertEqual(sib["siblings"], [{"rfilename": "a.gguf", "size": 0}])
+
+    def test_infinity_and_nan_in_hub_json_are_skipped_not_fatal(self):
+        """json.loads takes Infinity, NaN and 1e999; int() of them raises. One such number must not end the refresh."""
+        data = json.loads('[{"id": "x/Inf-8B", "downloads": Infinity, "likes": 1e999, "gguf": {"total": NaN}}]')
+        items, notes = b.parse_listing(data)
+        self.assertEqual((items[0]["downloads"], items[0]["likes"]), (0, 0))
+        self.assertTrue(any("x/Inf-8B" in n and "downloads" in n for n in notes))
+        self.assertEqual(b.parse_listing([raw("x/G-GGUF", gguf="nope", cardData={"base_model": {"a": 1}})])[0][0]["base"], [])
+
+    def test_wrong_types_in_a_detail_answer_do_not_crash_a_refresh(self):
+        calls = []
+        junk = {"gated": None, "gguf": [], "siblings": [None, "x", {"rfilename": 3}, {"rfilename": "M.gguf", "size": "big",
+                                                                                      "lfs": "nope"}]}
+        out = b.refresh(HW, fetch=self.hub(calls, listing=lambda u: junk if "?blobs=true" in u else None), now=1.0)
+        self.assertEqual(out["state"], "done")
+        self.assertFalse(b.load()["rows"]["mistralai/ministral-3-8b-instruct"]["downloadable"])
+
+    def test_huge_listings_are_capped(self):                                                    # B33
+        data = [raw(f"x/M-{i}-GGUF", tags=["gguf"]) for i in range(5000)]
+        items, notes = b.parse_listing(data, cap=100)
+        self.assertEqual(len(items), 100)
+        self.assertTrue(any("100" in n for n in notes))
+        calls = []
+
+        def listing(url):
+            if "author=" in url:
+                return [raw(f"x/M-{i}-8B", createdAt=f"2026-11-{i % 28 + 1:02d}T00:00:00Z") for i in range(5000)]
+            return None
+        b.refresh(HW, fetch=self.hub(calls, listing=listing), now=1.0)
+        snap = b.load()
+        self.assertLessEqual(len(snap["rows"]), b.MAX_ROWS)
+        self.assertLessEqual(max(len(v) for v in snap["lists"].values()), max(b.TOP_N, b.TAB_N))
+        self.assertLessEqual(len((self.tmp / "radar" / "barometer" / "latest.json").read_bytes()), 4_000_000)
+
+    def test_urls_ask_for_the_right_listing(self):
+        maker = b.listing_url("Qwen", gguf=False, sort="createdAt", limit=30)
+        self.assertIn("/models?author=Qwen&pipeline_tag=text-generation&sort=createdAt&direction=-1&limit=30", maker)
+        self.assertNotIn("filter=gguf", maker)
+        self.assertEqual(maker.count("expand[]="), len(b.EXPAND))
+        self.assertIn("filter=gguf", b.listing_url("unsloth", gguf=True, sort="trendingScore", limit=40))
+        self.assertTrue(b.listing_url("a b", gguf=False, sort="createdAt", limit=1).count("a%20b"))
+        self.assertTrue(b.listing_url("x", gguf=True, sort="createdAt", limit=1).startswith(ms.HF_API))
+        self.assertTrue(b.detail_url("unsloth/A-GGUF").endswith("/models/unsloth/A-GGUF?blobs=true"))
+
+    def test_view_says_how_old_the_snapshot_is(self):
+        b.refresh(HW, fetch=self.hub([]), now=1000.0)
+        view = b.view(now=1000.0 + 90)
+        self.assertEqual(view["age_s"], 90)
+        self.assertEqual(view["snapshot"]["hw"], HW.sig())
+        self.assertEqual([m["name"] for m in view["makers"]][:2], ["Google", "Meta"])
+        self.assertEqual(b.age_text(None), "never")
+        self.assertEqual([b.age_text(s) for s in (5, 600, 7200, 3 * 86400)], ["just now", "10 minutes", "2 hours", "3 days"])
+        self.assertEqual(b.view(now=0)["age_s"], 0, "a clock that went back never shows a negative age")
+
+
+class TestRefreshDetailsTogether(Base):
+    """The file-size requests of a refresh run a few at a time; the snapshot and the counters must not change."""
+    hub = TestLists.hub
+
+    def listing(self, url):
+        if "author=" in url and "filter=gguf" not in url:
+            author = url.split("author=")[1].split("&")[0]
+            return [raw(f"{author}/M-{i}-8B", createdAt=f"2026-11-{i + 10:02d}T00:00:00Z") for i in range(12)]
+        if "filter=gguf" in url:
+            return [copy_of(f"x/C{i}-GGUF", f"someone/C{i}-8B") for i in range(50)]
+        return None
+
+    def run_refresh(self, workers, budget, fail=()):
+        calls = []
+        base = self.hub(calls, listing=self.listing)
+        detail = fixture("barometer_detail_ministral.json")
+
+        def fetch(url):
+            if "?blobs=true" in url:
+                calls.append(url)
+                return None if any(f in url for f in fail) else detail
+            return base(url)
+        self.runs = getattr(self, "runs", 0) + 1                  # a fresh radar folder per run: no earlier snapshot to compare with
+        with mock.patch.object(hub, "HUB_WORKERS", workers), mock.patch.dict(os.environ, {"LP_RADAR_DIR": str(self.tmp / f"r{self.runs}")}):
+            b.refresh(HW, fetch=fetch, budget=budget, now=1000.0)
+            snap = b.load()
+        return snap, calls
+
+    def test_snapshot_and_counters_equal_the_one_by_one_run(self):
+        lists = len(b._list_plan(b.all_makers()))
+        for extra in (0, 3, 10_000):                 # no detail request fits / the budget runs out in the detail phase / enough
+            want, want_calls = self.run_refresh(1, lists + extra, fail=("M-1-",))
+            got, got_calls = self.run_refresh(4, lists + extra, fail=("M-1-",))
+            self.assertEqual(got["status"], want["status"], extra)
+            self.assertEqual(got["rows"], want["rows"], extra)
+            self.assertEqual(got, want, extra)
+            self.assertEqual(sorted(got_calls), sorted(want_calls), extra)
+        small, _ = self.run_refresh(4, lists + 3)
+        self.assertEqual((small["status"]["requests"], small["status"]["details_wanted"] > 3, small["status"]["details_fetched"] <= 3),
+                         (lists + 3, True, True))
+
+    def test_get_many_matches_a_get_loop_when_the_budget_runs_out_midway(self):
+        urls = [f"https://hub/u{i}" for i in range(7)]
+        answers = {u: ({"n": i} if i != 2 else None) for i, u in enumerate(urls)}
+        for used in (0, 3, 7, 9):
+            seq = b._Hub(answers.get, 8)
+            seq.used = used
+            want = []
+            for u in urls:
+                data, why = seq.get(u)
+                if why == b.BUDGET_USED_UP:
+                    break
+                want.append((data, why))
+            many = b._Hub(answers.get, 8)
+            many.used = used
+            got = many.get_many(urls)
+            self.assertEqual(got, want, used)
+            self.assertEqual((many.used, many.skipped), (seq.used, seq.skipped), used)
+        self.assertEqual(b._Hub(answers.get, 99).get_many([]), [])
+
+
+class TestHardwareNote(Base):
+    """A refresh saves the hardware its list was rated for (hw_sig) and what changed (hw_note); the view says when the
+    saved list was made for other hardware (stale_hw)."""
+    hub = TestLists.hub
+
+    def test_a_refresh_saves_the_hardware_and_says_what_changed(self):
+        ms.save_hw(Hw(ram_mb=16384, cores=8, gpu_kind="none"))
+        out = b.refresh(HW, fetch=self.hub([]), now=1000.0)
+        snap = b.load()
+        self.assertEqual(snap["hw_sig"], HW.sig())
+        self.assertEqual(snap["hw_note"], "Memory 16 GB -> 32 GB")
+        self.assertIn("Memory 16 GB -> 32 GB", out["message"], "the change is said after a refresh")
+        b.refresh(HW, fetch=self.hub([]), now=2000.0)
+        self.assertEqual(b.load()["hw_note"], "", "no change, nothing to say")
+
+    def test_the_view_says_when_the_list_was_made_for_other_hardware(self):
+        b.refresh(HW, fetch=self.hub([]), now=1000.0)
+        self.assertFalse(b.view(now=1100.0, hw=HW)["stale_hw"])
+        self.assertTrue(b.view(now=1100.0, hw=Hw(ram_mb=8192, cores=4, gpu_kind="none"))["stale_hw"])
+        self.assertFalse(b.view(now=1100.0)["stale_hw"], "without a machine to compare with, nothing is called stale")
+
+    def test_memory_read_a_few_megabytes_differently_is_not_stale(self):
+        b.refresh(HW, fetch=self.hub([]), now=1000.0)
+        same = Hw(ram_mb=HW.ram_mb - 90, cores=HW.cores, gpu_kind=HW.gpu_kind)
+        self.assertFalse(b.view(now=1100.0, hw=same)["stale_hw"])
+
+    def test_a_note_the_page_was_holding_is_put_in_the_snapshot(self):
+        """The page notices a changed machine when it starts; the next refresh carries that note (hw_note=)."""
+        out = b.refresh(HW, fetch=self.hub([]), now=1000.0, hw_note="Memory 16 GB -> 32 GB")
+        self.assertEqual(b.load()["hw_note"], "Memory 16 GB -> 32 GB")
+        self.assertIn("Memory 16 GB -> 32 GB", out["message"])
+
+
+OLLAMA_PAGE = FIXTURES / "ollama_library.html"
+
+
+class TestOllama(Base):
+    """The Ollama tab: which models are popular on ollama.com, for viewing only. One GET of the library page per
+    refresh, outside the Hub's request budget. Nothing here ever offers a download."""
+    hub = TestLists.hub
+
+    def ollama_refresh(self, page, env="1", calls=None, now=1000.0, hf_listing=None):
+        """One refresh with Ollama's page answered by `page` (a string, None for no answer, or an exception)."""
+        calls = [] if calls is None else calls
+
+        def fetch_text(url):
+            calls.append(url)
+            if isinstance(page, BaseException):
+                raise page
+            return page
+        with mock.patch.dict(os.environ, {b.OLLAMA_ENV: env}):
+            out = b.refresh(HW, fetch=self.hub([], listing=hf_listing), fetch_text=fetch_text, now=now)
+        return out, b.load()
+
+    def test_ollama_library_page_is_parsed(self):                                              # O2
+        rows, note = b.parse_ollama_library(OLLAMA_PAGE.read_text(encoding="utf-8"))
+        self.assertEqual(len(rows), 10)
+        self.assertEqual(rows[0], {"name": "deepseek-r1", "pulls": 7_800_000, "pulls_text": "7.8M", "hf_key": None})
+        self.assertEqual(rows[2]["pulls"], 4_100_000, "4.1M is 4,100,000 pulls")
+        self.assertEqual(rows[-1], {"name": "smollm2", "pulls": 310_000, "pulls_text": "310K", "hf_key": None})
+        self.assertNotIn("Download", [r["name"] for r in rows], "navigation links are not models")
+        self.assertEqual([b.parse_pulls(t) for t in ("4.1M", "310K", "1.2B", "1,234", "12", "bad", "")],
+                         [4_100_000, 310_000, 1_200_000_000, 1234, 12, 0, 0])
+        self.assertIn("10", note)
+        self.assertEqual(b.parse_ollama_library("<html></html>")[0], [])
+
+    def test_refresh_asks_ollama_once_outside_the_hub_budget(self):                             # O2
+        page = OLLAMA_PAGE.read_text(encoding="utf-8")
+        ollama_calls, with_ollama, without_ollama = [], [], []
+        out, snap = self.ollama_refresh(page, calls=ollama_calls)
+        self.assertEqual(out["state"], "done")
+        self.assertEqual(ollama_calls, [b.OLLAMA_LIBRARY], "one request to the Ollama page per refresh")
+        self.assertEqual(snap["ollama"]["status"], "ok")
+        self.assertEqual(snap["ollama"]["looked"], "https://ollama.com/library?sort=popular")
+        self.assertEqual(len(snap["ollama"]["rows"]), 10)
+        # The same refresh with Ollama off asks the Hub exactly as often: the page is not part of the budget.
+        with mock.patch.dict(os.environ, {b.OLLAMA_ENV: "1"}):
+            b.refresh(HW, fetch=self.hub(with_ollama), fetch_text=lambda url: page, now=2000.0)
+        with mock.patch.dict(os.environ, {b.OLLAMA_ENV: "0"}):
+            b.refresh(HW, fetch=self.hub(without_ollama), now=3000.0)
+        self.assertEqual(len(with_ollama), len(without_ollama))
+        self.assertLessEqual(len(with_ollama), b.REQUEST_BUDGET)
+
+    def test_a_changed_ollama_page_is_reported_not_silently_empty(self):                        # O3
+        changed = "<html><body><div class='grid'><a href='/models/x'>x</a></div></body></html>"
+        rows, note = b.parse_ollama_library(changed)
+        self.assertEqual(rows, [])
+        self.assertIn("couldn't read", note.lower())
+        self.assertIn("changed", note.lower(), "the user is told the page may have changed")
+        out, snap = self.ollama_refresh(changed)
+        self.assertEqual(out["state"], "done", "the Hugging Face part still saves")
+        self.assertEqual(snap["ollama"]["status"], "unread")
+        self.assertEqual(snap["ollama"]["rows"], [])
+        self.assertEqual(snap["ollama"]["note"], note)
+        out, snap = self.ollama_refresh(None)
+        self.assertEqual((snap["ollama"]["status"], snap["ollama"]["rows"]), ("offline", []))
+        self.assertIn("did not answer", snap["ollama"]["note"])
+        out, snap = self.ollama_refresh(OSError("boom"))
+        self.assertEqual(out["state"], "done", "a failed Ollama step never breaks the Hugging Face part")
+        self.assertEqual(snap["ollama"]["status"], "offline")
+        calls = []
+        out, snap = self.ollama_refresh(OLLAMA_PAGE.read_text(encoding="utf-8"), env="0", calls=calls)
+        self.assertEqual((calls, snap["ollama"]["status"]), ([], "off"), "LP_BAROMETER_OLLAMA=0 asks ollama.com nothing")
+        self.assertIn("LP_BAROMETER_OLLAMA=0", snap["ollama"]["note"])
+
+    def test_ollama_names_match_hf_only_when_unambiguous(self):                                 # O4
+        self.assertEqual(b.normalise_family("Qwen3.5-35B-A3B"), "qwen3.5")
+        self.assertEqual(b.normalise_family("google/gemma-3-12b-it"), "gemma3")
+        self.assertEqual(b.normalise_family("deepseek-r1"), "deepseekr1")
+        self.assertEqual(b.normalise_family("llama3.1"), "llama3.1")
+        hf_rows = {
+            "unsloth/qwen3.5-35b-a3b-gguf": {"name": "Qwen/Qwen3.5-35B-A3B"},
+            "google/gemma-3-12b-it": {"name": "google/gemma-3-12b-it"},
+            "google/gemma-3-4b-it": {"name": "google/gemma-3-4b-it"},
+            "meta-llama/llama-3.1-8b-instruct": {"name": "meta-llama/Llama-3.1-8B-Instruct"},
+        }
+        models = [{"name": n, "pulls": 1, "pulls_text": "1", "hf_key": None}
+                  for n in ("qwen3.5", "gemma3", "llama3.1", "llama3.2")]
+        keys = [m["hf_key"] for m in b.match_ollama(models, hf_rows)]
+        self.assertEqual(keys, ["unsloth/qwen3.5-35b-a3b-gguf", None, "meta-llama/llama-3.1-8b-instruct", None],
+                         "two candidates for gemma3 is not a match; no candidate for llama3.2 is not a match")
+
+    def test_ollama_rows_never_offer_a_download(self):                                          # O5
+        page = OLLAMA_PAGE.read_text(encoding="utf-8")
+        out, snap = self.ollama_refresh(page)
+        self.assertEqual(out["state"], "done")
+        section = snap["ollama"]
+        self.assertEqual(set(section), {"status", "note", "looked", "rows"})
+        self.assertTrue(section["rows"])
+        for row in section["rows"]:
+            self.assertEqual(set(row), {"name", "pulls", "pulls_text", "hf_key"}, "a row carries only what is shown")
+        text = json.dumps(section["rows"]).lower()
+        for word in ("download", "sha", "file", "repo", "size", "http", "ollama pull", "downloadable"):
+            self.assertNotIn(word, text, f"an Ollama row must never carry {word!r}")
+
+    def test_a_huge_digit_run_in_the_library_page_parses_fast(self):                           # review 1
+        """Untrusted HTML: a link followed by 200k digits must not make the pull-count search quadratic."""
+        import time
+        html = '<a href="/library/x">' + "1" * 200_000
+        t = time.perf_counter()
+        rows, _ = b.parse_ollama_library(html)
+        self.assertLess(time.perf_counter() - t, 1.0)
+        self.assertEqual(rows, [])
+        self.assertEqual(b.parse_ollama_library('<a href="/library/x"> 4.1M Pulls')[0][0]["pulls"], 4_100_000)
+
+    def test_a_pull_count_far_after_its_link_is_not_that_models(self):                         # mutation M7a
+        """Only the window after a link is searched: a count 3000 characters on is not this model's (and the search
+        stays bounded however long the gap between two links is)."""
+        far = '<a href="/library/x">' + " " * 3000 + "4.1M Pulls"
+        self.assertEqual(b.parse_ollama_library(far)[0], [])
+        near = '<a href="/library/x">' + " " * 100 + "4.1M Pulls"
+        self.assertEqual([r["name"] for r in b.parse_ollama_library(near)[0]], ["x"])
+
+    def test_at_most_twenty_ollama_models_are_kept(self):                                       # mutation M7b
+        html = "".join(f'<a href="/library/m{i}"> {i + 1}K Pulls ' for i in range(30))
+        rows, _ = b.parse_ollama_library(html)
+        self.assertEqual(len(rows), b.OLLAMA_ROWS)
+        self.assertEqual(b.OLLAMA_ROWS, 20)
+        self.assertEqual(rows[0]["name"], "m0", "page order")
+
+
+if __name__ == "__main__":
+    unittest.main()

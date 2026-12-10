@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""Copy the shared UI source into each page. A developer tool: standard library only, no build step at runtime.
+
+Every page in ui/ is one self-contained file (AGENTS.md: no build, no CDN, and no static-file route: the setup, barometer
+and guard pages are served by utils/ui_server.py, the tasks and translation pages by llama-server from their own
+folder). So the CSS, the helper JavaScript and the page header that all five pages share cannot be a served file.
+Instead they live once, in ui/_shared/ (never served), and this tool copies them into every page between markers:
+
+    /* LP-SHARED:design BEGIN */ ... /* LP-SHARED:design END */      ui/_shared/design.css      inside <style>
+    // LP-SHARED:core BEGIN ... // LP-SHARED:core END                 ui/_shared/core.js         inside <script>
+    // LP-SHARED:history BEGIN ... // LP-SHARED:history END           ui/_shared/history.js      tasks + translation only
+    <!-- LP-SHARED:header BEGIN --> ... <!-- LP-SHARED:header END --> ui/_shared/header-*.html   inside <body>
+
+Page-specific CSS and JS stay outside the markers. Edit the masters in ui/_shared/, then run:
+
+    python tools/ui_sync.py            # rewrite every page
+    python tools/ui_sync.py --check    # change nothing; exit 1 if a page differs from the masters (CI and tests use this)
+
+tests/test_harness.py fails when a page has drifted from the masters or lacks a marker.
+"""
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+UI = ROOT / "ui"
+SHARED = UI / "_shared"
+
+# name -> (opening line, closing line). The text between them is replaced by the master.
+MARKERS = {
+    "design": ("/* LP-SHARED:design BEGIN */", "/* LP-SHARED:design END */"),
+    "core": ("// LP-SHARED:core BEGIN", "// LP-SHARED:core END"),
+    "history": ("// LP-SHARED:history BEGIN", "// LP-SHARED:history END"),
+    "header": ("<!-- LP-SHARED:header BEGIN -->", "<!-- LP-SHARED:header END -->"),
+}
+MASTERS = {"design": "design.css", "core": "core.js", "history": "history.js"}
+
+# page folder -> the shared blocks it carries. "header" is header-app.html (the three pages the setup server serves,
+# with links to each other) or header-solo.html (the two llama-server pages: another origin, so no links across).
+PAGES = {
+    "setup": ("design", "core", "header:app"),
+    "barometer": ("design", "core", "header:app"),
+    "guard": ("design", "core", "header:app"),
+    "tasks": ("design", "core", "history", "header:solo"),
+    "translation": ("design", "core", "history", "header:solo"),
+}
+
+
+def master_text(page: str, block: str) -> str:
+    """The text a page must carry for one block (no trailing newline)."""
+    if block.startswith("header"):
+        text = (SHARED / f"header-{block.split(':')[1]}.html").read_text(encoding="utf-8")
+        lines = []
+        for line in text.rstrip("\n").split("\n"):
+            if f'data-page="{page}"' in line:                       # the page's own link says where you are
+                line = line.replace('class="nav"', 'class="nav" aria-current="page"', 1)
+            lines.append(line)
+        return "\n".join(lines)
+    return (SHARED / MASTERS[block]).read_text(encoding="utf-8").rstrip("\n")
+
+
+def find_block(text: str, block: str):
+    """(start, end) of the text between the two marker lines, or None when a marker is missing or out of order."""
+    begin, end = MARKERS[block.split(":")[0]]
+    a = text.find(begin)
+    if a < 0:
+        return None
+    start = text.find("\n", a) + 1
+    b = text.find(end, start)
+    if b < 0 or text.count(begin) != 1 or text.count(end) != 1:
+        return None
+    return start, text.rfind("\n", start - 1, b) + 1             # up to the start of the END marker's line
+
+
+def sync_text(page: str, text: str) -> "tuple[str, list]":
+    """The page text with every shared block replaced by its master, and the problems found (a missing marker)."""
+    problems = []
+    for block in PAGES[page]:
+        found = find_block(text, block)
+        if found is None:
+            problems.append(f"ui/{page}/index.html has no (or a broken) {MARKERS[block.split(':')[0]][0]} ... END marker pair")
+            continue
+        start, end = found
+        text = text[:start] + master_text(page, block) + "\n" + text[end:]
+    return text, problems
+
+
+def drift() -> list:
+    """What differs between the pages and the masters: [] when every page is in sync."""
+    out = []
+    for page in PAGES:
+        path = UI / page / "index.html"
+        text = path.read_text(encoding="utf-8")
+        new, problems = sync_text(page, text)
+        out += problems
+        if not problems and new != text:
+            out.append(f"ui/{page}/index.html differs from ui/_shared/: run python tools/ui_sync.py")
+    return out
+
+
+def main(argv: list) -> int:
+    check = "--check" in argv
+    problems = []
+    for page in PAGES:
+        path = UI / page / "index.html"
+        text = path.read_text(encoding="utf-8")
+        new, bad = sync_text(page, text)
+        problems += bad
+        if not bad and new != text:
+            if check:
+                problems.append(f"ui/{page}/index.html differs from ui/_shared/: run python tools/ui_sync.py")
+            else:
+                path.write_text(new, encoding="utf-8", newline="\n")
+                print(f"updated ui/{page}/index.html")
+    for p in problems:
+        print(p, file=sys.stderr)
+    if not problems and not check:
+        print("every page is in sync with ui/_shared/")
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

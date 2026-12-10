@@ -1,0 +1,17 @@
+{
+  "_provenance": "reconstructed from the Hub model API shape (GET /api/models/<repo>?blobs=true: siblings[].size and siblings[].lfs.sha256) on 2026-12-09; not fetched live (network blocked). Names, sizes and hashes are made up.",
+  "id": "unsloth/Ministral-3-8B-Instruct-GGUF",
+  "gated": false,
+  "private": false,
+  "downloads": 30000,
+  "likes": 200,
+  "lastModified": "2026-11-30T09:00:00.000Z",
+  "gguf": {"architecture": "mistral3", "context_length": 131072, "total": 8000000000},
+  "siblings": [
+    {"rfilename": "README.md", "size": 9000},
+    {"rfilename": "Ministral-3-8B-Instruct-Q4_K_M.gguf", "size": 5000000000,
+     "lfs": {"sha256": "1111111111111111111111111111111111111111111111111111111111111111", "size": 5000000000, "pointerSize": 135}},
+    {"rfilename": "Ministral-3-8B-Instruct-Q8_0.gguf", "size": 8500000000,
+     "lfs": {"sha256": "2222222222222222222222222222222222222222222222222222222222222222", "size": 8500000000, "pointerSize": 135}}
+  ]
+}

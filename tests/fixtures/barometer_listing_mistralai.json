@@ -1,0 +1,13 @@
+{
+  "_provenance": "reconstructed from the Hub list API shape (GET /api/models?author=mistralai&pipeline_tag=text-generation&sort=createdAt&direction=-1&limit=30 with expand[]=...) on 2026-12-09; not fetched live (network blocked). Names, dates and numbers are made up.",
+  "models": [
+    {"id": "mistralai/Mistral-Small-4-24B-Instruct", "createdAt": "2026-12-01T09:00:00.000Z", "downloads": 52000, "likes": 410,
+     "trendingScore": 55, "pipeline_tag": "text-generation", "gated": false,
+     "tags": ["text-generation", "safetensors", "license:apache-2.0"], "cardData": {"license": "apache-2.0"}},
+    {"id": "mistralai/Ministral-3-8B-Instruct", "createdAt": "2026-11-20T09:00:00.000Z", "downloads": 91000, "likes": 700,
+     "trendingScore": 80, "pipeline_tag": "text-generation", "gated": false,
+     "tags": ["text-generation", "safetensors"], "cardData": {}},
+    {"id": "mistralai/Mistral-Embed-Next", "createdAt": "2026-11-25T09:00:00.000Z", "downloads": 1000, "likes": 5,
+     "pipeline_tag": "feature-extraction", "gated": false, "tags": ["feature-extraction"], "cardData": {}}
+  ]
+}

@@ -1,0 +1,427 @@
+"""Tests for utils/guard_run.py: llama-server started from the terminal (serve.sh, serve.ps1) runs behind the guard.
+
+The llama-server here is tests/fake_llama_server.py, a real process on a real localhost port, started by a real
+guard_run.py process, so the hidden key, the guarded address, the exit status and Ctrl-C are all exercised for real.
+"""
+import contextlib
+import http.client
+import io
+import json
+import os
+import queue
+import re
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "utils"))
+import chat_server  # noqa: E402
+import guard  # noqa: E402
+import guard_run  # noqa: E402
+
+FAKE = str(HERE / "fake_llama_server.py")
+GUARD_RUN = str(HERE.parent / "utils" / "guard_run.py")
+
+
+def free_port():
+    return chat_server.free_port()
+
+
+class TestArguments(unittest.TestCase):
+    def test_the_users_port_is_dropped_in_both_spellings_and_the_rest_is_kept(self):
+        """Rule 6: parsed values, not guessed text. The private port comes from the launcher, so a --port the serve
+        script built (or EXTRA_ARGS carried) must not come after it and win."""
+        args = ["-m", "a.gguf", "--host", "127.0.0.1", "--port", "8080", "-c", "4096", "--port=9090", "-t", "4"]
+        self.assertEqual(guard_run.without_port(args), ["-m", "a.gguf", "--host", "127.0.0.1", "-c", "4096", "-t", "4"])
+
+    def test_a_port_flag_without_a_value_does_not_eat_the_next_flag(self):
+        self.assertEqual(guard_run.without_port(["--port"]), [])
+        self.assertEqual(guard_run.without_port(["-m", "a", "--port"]), ["-m", "a"])
+
+    def test_the_host_llama_server_will_listen_on_is_the_last_one_given_in_both_spellings(self):
+        self.assertEqual(guard_run.host_of(["-m", "a", "--port", "1"]), "", "none given: llama-server's own default")
+        self.assertEqual(guard_run.host_of(["--host", "127.0.0.1", "--host", "0.0.0.0"]), "0.0.0.0")
+        self.assertEqual(guard_run.host_of(["--host=10.0.0.5", "-t", "4"]), "10.0.0.5")
+        self.assertEqual(guard_run.host_of(["--host", "127.0.0.1", "--host=10.0.0.5", "--host", "localhost"]), "localhost")
+        self.assertEqual(guard_run.host_of(["--host"]), "", "a flag without a value names no host")
+
+    def test_only_this_computer_is_a_host_the_guard_will_run_for(self):
+        for host in ("127.0.0.1", "localhost", "::1", ""):
+            with self.subTest(host=host):
+                self.assertEqual(guard_run.host_refusal(["--host", host] if host else []), "")
+        for args in (["--host", "0.0.0.0"], ["--host=192.168.1.20"], ["--host", "127.0.0.1", "--host", "::"]):
+            with self.subTest(args=args):
+                why = guard_run.host_refusal(args)
+                self.assertIn("LP_ALLOW_LAN", why)
+                self.assertIn("guard", why)
+
+    def test_a_network_host_is_refused_before_anything_starts(self):
+        for args in (["--host", "0.0.0.0"], ["--host=0.0.0.0"]):
+            with self.subTest(args=args):
+                code, out = self.run_main(["--port", str(free_port()), "--server", sys.executable, "--server", FAKE, "--",
+                                           "-m", "x.gguf", "--host", "127.0.0.1", *args])
+                self.assertEqual(code, 2)
+                self.assertIn("0.0.0.0", out)
+                self.assertIn("LP_ALLOW_LAN", out)
+                self.assertNotIn("fake llama-server args", out, "llama-server was started anyway")
+
+    def test_the_private_port_is_never_the_one_the_user_asked_for(self):
+        with mock.patch.object(chat_server, "free_port", side_effect=[8080, 8080, 9191]):
+            self.assertEqual(guard_run.private_port(avoid=8080), 9191)
+
+    def test_say_never_raises(self):
+        """chat_server echoes llama-server's output through say() from its reader thread: a print that raised there
+        would stop the thread, fill the pipe and hang llama-server."""
+        class Closed:
+            def write(self, text):
+                raise BrokenPipeError("the other end is gone")
+
+            def flush(self):
+                raise BrokenPipeError("the other end is gone")
+        for error in (UnicodeEncodeError("cp1252", "x", 0, 1, "no"), BrokenPipeError(), OSError("closed"), ValueError("closed file")):
+            with self.subTest(error=type(error).__name__):
+                class Broken:
+                    def write(self, text):
+                        raise error
+
+                    def flush(self):
+                        pass
+                with mock.patch.object(sys, "stdout", Broken()):
+                    guard_run.say("a line")
+        with mock.patch.object(sys, "stdout", Closed()):
+            guard_run.say("a line")
+
+    def test_a_console_that_cannot_show_a_character_gets_a_question_mark_instead(self):
+        raw = io.BytesIO()
+        console = io.TextIOWrapper(raw, encoding="ascii", write_through=True, newline="\n")   # same line ending everywhere
+        with mock.patch.object(sys, "stdout", console):
+            guard_run.safe_output()
+            guard_run.say("naïve model")
+        self.assertEqual(raw.getvalue(), b"na?ve model\n")
+
+    def test_the_stop_signals_include_hangup_where_there_is_one(self):
+        """Closing the terminal sends SIGHUP (macOS, Linux): llama-server must be stopped, not left running."""
+        stop = threading.Event()
+        with mock.patch.object(guard_run.signal, "signal") as handler:
+            guard_run.stop_on_signals(stop)
+        names = {c.args[0] for c in handler.call_args_list}
+        for name in ("SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK"):
+            if hasattr(signal, name):
+                self.assertIn(getattr(signal, name), names, name)
+        handler.call_args_list[0].args[1](None, None)
+        self.assertTrue(stop.is_set())
+
+    def run_main(self, argv, **env):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            code = guard_run.main(argv)
+        return code, out.getvalue()
+
+    def test_a_password_of_the_users_own_is_refused_before_anything_starts(self):
+        """The launcher manages llama-server's password: a user --api-key would replace it and the guard would get 401."""
+        code, out = self.run_main(["--port", str(free_port()), "--server", sys.executable, "--server", FAKE, "--", "-m", "x.gguf",
+                                   "--api-key", "my-own-secret"])
+        self.assertEqual(code, 2)
+        self.assertIn("--api-key", out)
+        self.assertNotIn("fake llama-server args", out, "llama-server was started anyway")
+        self.assertNotIn("my-own-secret", out, "the refusal must not repeat the value")
+        self.assertIn("LP_GUARD=0", out, "the one way to keep a key of one's own is named")
+
+    def test_nothing_to_run_is_a_usage_error(self):
+        code, out = self.run_main(["--port", "8080"])
+        self.assertEqual(code, 2)
+        self.assertIn("llama-server", out)
+        code, out = self.run_main(["--server", sys.executable, "--server", FAKE, "--", "-m", "x.gguf"])
+        self.assertEqual(code, 2, "no --port")
+
+    def test_a_guarded_port_taken_after_the_check_is_said_not_moved_to_a_neighbour(self):
+        """serve.sh told the user "Serving at http://localhost:PORT": a guard on PORT+1 would leave that address dead
+        (or answered by whatever else holds it) while a model runs on the next. The guard binds PORT or nothing."""
+        probe = chat_server._BindProbe(("127.0.0.1", 0), chat_server.BaseHTTPRequestHandler)
+        self.addCleanup(probe.server_close)
+        port = probe.server_address[1]
+        handlers = []
+        timer = threading.Timer(20, lambda: [h(None, None) for h in handlers])      # ends the run if it wrongly goes on
+        timer.start()
+        self.addCleanup(timer.cancel)
+        with mock.patch.object(chat_server, "port_in_use", return_value=False), \
+                mock.patch.object(guard_run.signal, "signal", lambda sig, fn: handlers.append(fn)):
+            code, out = self.run_main(["--port", str(port), "--server", sys.executable, "--server", FAKE, "--",
+                                       "-m", "x.gguf"])
+        self.assertEqual(code, 1, out)
+        self.assertIn(f"Port {port} is already in use", out)
+        self.assertNotIn("Guard on:", out)
+
+    def test_a_busy_guard_port_is_said_and_nothing_starts(self):
+        probe = chat_server._BindProbe(("127.0.0.1", 0), chat_server.BaseHTTPRequestHandler)
+        self.addCleanup(probe.server_close)
+        code, out = self.run_main(["--port", str(probe.server_address[1]), "--server", sys.executable, "--server", FAKE, "--", "-m", "x.gguf"])
+        self.assertEqual(code, 1)
+        self.assertIn(str(probe.server_address[1]), out)
+        self.assertIn("in use", out)
+        self.assertNotIn("fake llama-server args", out)
+
+
+class Reader:
+    """Reads a process's output on a thread, so a full pipe never stalls it and a test can wait for a line."""
+
+    def __init__(self, proc):
+        self.lines, self.q = [], queue.Queue()
+        self.thread = threading.Thread(target=self.read, args=(proc,), daemon=True)
+        self.thread.start()
+
+    def read(self, proc):
+        for line in proc.stdout:
+            self.lines.append(line.rstrip("\r\n"))
+            self.q.put(line)
+
+    def text(self):
+        self.thread.join(15)
+        return "\n".join(self.lines)
+
+    def wait_for(self, pattern, timeout=30):
+        end = time.monotonic() + timeout
+        seen = list(self.lines)
+        while time.monotonic() < end:
+            for line in self.lines:
+                if re.search(pattern, line):
+                    return line
+            time.sleep(0.05)
+        raise AssertionError(f"no output line matched {pattern!r}; got {seen[-15:]}")
+
+
+class TestRealRun(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(__import__("shutil").rmtree, self.tmp, True)
+        self.log = self.tmp / "guard.log"
+        self.model = self.tmp / "tiny-Q4_K_M.gguf"
+        self.model.write_bytes(b"not really a model")
+        self.state = self.tmp / "state"             # never this computer's own saved settings
+        self.port = free_port()
+
+    def start(self, **env):
+        argv = [sys.executable, GUARD_RUN, "--port", str(self.port), "--model", str(self.model),
+                "--server", sys.executable, "--server", FAKE, "--", "-m", str(self.model), "--host", "127.0.0.1", "--port", str(self.port)]
+        flags = subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == "win32" else 0
+        # A process group of its own on every system, so a test can signal the whole group as a terminal does.
+        proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                text=True, encoding="utf-8", creationflags=flags,
+                                start_new_session=sys.platform != "win32",
+                                env=dict(os.environ, LP_GUARD_LOG=str(self.log), FAKE_LLAMA_LOAD_S="0",
+                                         STATE_FILE=str(self.state), **env))
+        self.addCleanup(proc.wait, 20)
+        self.addCleanup(proc.kill)
+        self.reader = Reader(proc)
+        return proc
+
+    def private_port(self):
+        return int(re.search(r"private port (\d+)", self.reader.wait_for(r"private port \d+")).group(1))
+
+    def call(self, port, method="POST", path="/v1/chat/completions", body=None, headers=None):
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=20)
+        try:
+            data = json.dumps(body).encode() if body is not None else None
+            conn.request(method, path, body=data, headers={"Content-Type": "application/json", **(headers or {})})
+            r = conn.getresponse()
+            return r.status, r.read()
+        finally:
+            conn.close()
+
+    def log_lines(self, kind=None, wait=10):
+        end = time.monotonic() + wait
+        while True:
+            try:
+                lines = [json.loads(x) for x in self.log.read_text(encoding="utf-8").splitlines()]
+            except FileNotFoundError:
+                lines = []
+            found = [x for x in lines if kind is None or x.get("kind") == kind]
+            if found or time.monotonic() > end:
+                return found
+            time.sleep(0.1)
+
+    def test_a_request_through_the_guard_reaches_the_model_and_the_private_port_refuses_without_the_key(self):
+        proc = self.start()
+        private = self.private_port()
+        self.assertNotEqual(private, self.port)
+        self.reader.wait_for(r"main: server is listening")
+        status, body = self.call(self.port, body={"model": "m", "messages": [{"role": "user", "content": "hello there"}]})
+        self.assertEqual(status, 200, body)
+        self.assertIn("hello there", json.loads(body)["choices"][0]["message"]["content"],
+                      "the guard added the key llama-server wants")
+        status, _ = self.call(private, body={"model": "m", "messages": []})
+        self.assertEqual(status, 401, "a program that finds llama-server's own port has no key")
+        proc.send_signal(signal.SIGTERM if sys.platform != "win32" else signal.CTRL_BREAK_EVENT)
+        proc.wait(20)
+
+    def test_the_key_is_never_printed_and_every_request_leaves_one_metadata_line(self):
+        proc = self.start()
+        self.private_port()
+        self.reader.wait_for(r"main: server is listening")
+        for _ in range(2):
+            self.assertEqual(self.call(self.port, body={"model": "m", "messages": [{"role": "user", "content": "a secret prompt"}]})[0], 200)
+        deadline = time.monotonic() + 10
+        while len(self.log_lines("request", wait=0)) < 2 and time.monotonic() < deadline:
+            time.sleep(0.1)
+        proc.send_signal(signal.SIGTERM if sys.platform != "win32" else signal.CTRL_BREAK_EVENT)
+        proc.wait(20)
+        out = self.reader.text()
+        self.assertIn('"--api-key-file"', out, "this llama-server lists --api-key-file: the key is in a file")
+        self.assertNotIn('"--api-key",', out, "no key among the arguments, where every local user could read it")
+        requests = self.log_lines("request")
+        self.assertEqual(len(requests), 2, "one line per request, not more")
+        r = requests[0]
+        self.assertEqual(r["gen_ai.operation.name"], "chat")
+        self.assertEqual(r["gen_ai.request.model"], "m")
+        self.assertEqual(r["gen_ai.usage.output_tokens"], 7)
+        self.assertEqual(r["http.response.status_code"], 200)
+        self.assertIn("duration_ms", r)
+        self.assertNotEqual(r["writer_pid"], os.getpid(), "written by the guard_run process")
+        self.assertEqual(r["writer"], "guard_run", "the Guard page lists only these as started in the terminal")
+        self.assertEqual(r["gen_ai.provider.name"], "llama.cpp")
+        self.assertNotIn("a secret prompt", self.log.read_text(encoding="utf-8"), "no prompt text unless asked for")
+        self.assertEqual(guard.verify_log(self.log)[:1], (True,))
+
+    def key_file_of(self):
+        line = self.reader.wait_for(r"fake llama-server args")
+        args = json.loads(line.split("args: ", 1)[1])
+        return Path(args[args.index("--api-key-file") + 1]) if "--api-key-file" in args else None
+
+    def test_the_key_is_in_a_private_file_that_is_gone_when_it_stops(self):
+        proc = self.start()
+        self.private_port()
+        path = self.key_file_of()
+        self.assertIsNotNone(path)
+        self.assertTrue(path.is_file())
+        self.reader.wait_for(r"main: server is listening")
+        status, _ = self.call(self.port, body={"model": "m", "messages": [{"role": "user", "content": "hi"}]})
+        self.assertEqual(status, 200, "the guard reads the same key llama-server read from the file")
+        if os.name != "nt":
+            self.assertEqual(path.stat().st_mode & 0o077, 0)
+        proc.send_signal(signal.SIGTERM if sys.platform != "win32" else signal.CTRL_BREAK_EVENT)
+        proc.wait(20)
+        self.assertFalse(path.exists())
+        self.assertFalse(path.parent.exists())
+
+    def test_ctrl_c_in_a_terminal_reaches_both_programs_and_the_key_file_is_still_removed(self):
+        # A terminal's Ctrl-C (and Ctrl-Break on Windows) goes to the whole process group: llama-server can be gone
+        # before the guard notices, and the guard must still remove the key file before it exits.
+        proc = self.start()
+        self.private_port()
+        path = self.key_file_of()
+        self.reader.wait_for(r"main: server is listening")
+        if sys.platform == "win32":
+            proc.send_signal(signal.CTRL_BREAK_EVENT)               # reaches the group on Windows
+        else:
+            os.killpg(proc.pid, signal.SIGINT)
+        proc.wait(20)
+        self.assertFalse(path.exists(), self.reader.text())
+        self.assertFalse(path.parent.exists())
+
+    def test_a_build_without_the_file_flag_gets_the_key_as_an_argument_and_hidden_in_the_echo(self):
+        old = self.tmp / "old-help.txt"
+        old.write_text("--api-key KEY    API key to use for authentication\n--port PORT   port\n-m, --model FNAME  model\n",
+                       encoding="utf-8")
+        proc = self.start(FAKE_LLAMA_HELP=str(old))
+        self.private_port()
+        self.reader.wait_for(r"main: server is listening")
+        self.assertEqual(self.call(self.port, body={"model": "m", "messages": []})[0], 200)
+        proc.send_signal(signal.SIGTERM if sys.platform != "win32" else signal.CTRL_BREAK_EVENT)
+        proc.wait(20)
+        out = self.reader.text()
+        self.assertIn('"--api-key", "HIDDEN"', out)
+        self.assertNotIn("--api-key-file", out)
+
+    def test_a_build_with_no_key_flag_is_not_said_to_be_protected_by_a_key(self):
+        """No --api-key in --help: llama-server runs without a key, so its private port answers anyone on this computer.
+        The banner must say that, not "only the guard holds its key"."""
+        bare = self.tmp / "bare-help.txt"
+        bare.write_text("--port PORT   port\n-m, --model FNAME  model\n", encoding="utf-8")
+        proc = self.start(FAKE_LLAMA_HELP=str(bare))
+        self.private_port()
+        self.reader.wait_for(r"main: server is listening")
+        proc.send_signal(signal.SIGTERM if sys.platform != "win32" else signal.CTRL_BREAK_EVENT)
+        proc.wait(20)
+        out = self.reader.text()
+        self.assertNotIn("only the guard holds its key", out)
+        self.assertIn("no key", out)
+
+    def test_closing_the_terminal_stops_llama_server_too(self):
+        if not hasattr(signal, "SIGHUP"):           # Windows: a closed console is no signal (see stop_on_signals)
+            return
+        proc = self.start()
+        private = self.private_port()
+        self.reader.wait_for(r"main: server is listening")
+        proc.send_signal(signal.SIGHUP)
+        self.assertEqual(proc.wait(30), 0)
+        end = time.monotonic() + 10
+        while (chat_server.port_in_use(self.port) or chat_server.port_in_use(private)) and time.monotonic() < end:
+            time.sleep(0.1)
+        self.assertFalse(chat_server.port_in_use(private), "llama-server is stopped")
+
+    def test_a_graphics_card_llama_cpp_did_not_use_is_said_once_from_the_saved_hardware(self):
+        self.state.write_text("hw_usable=1\n", encoding="utf-8")       # saved by the last setup or sync: no detection here
+        none = "load_tensors: offloaded 0/33 layers to GPU"              # tests/fixtures/llama_load_log_reconstructed.json
+        proc = self.start(FAKE_LLAMA_LOAD_LINES=none + "||" + none)
+        self.reader.wait_for(r"main: server is listening")
+        self.reader.wait_for(r"did not use your graphics card")
+        proc.send_signal(signal.SIGTERM if sys.platform != "win32" else signal.CTRL_BREAK_EVENT)
+        proc.wait(20)
+        self.assertEqual(self.reader.text().count(chat_server.GPU_NOTE), 1, self.reader.text())
+
+    def test_no_graphics_card_note_on_a_machine_saved_without_a_usable_card(self):
+        self.state.write_text("hw_usable=0\n", encoding="utf-8")
+        proc = self.start(FAKE_LLAMA_LOAD_LINES="load_tensors: offloaded 0/33 layers to GPU")
+        self.reader.wait_for(r"main: server is listening")
+        proc.send_signal(signal.SIGTERM if sys.platform != "win32" else signal.CTRL_BREAK_EVENT)
+        proc.wait(20)
+        self.assertNotIn(chat_server.GPU_NOTE, self.reader.text())
+
+    def test_it_says_what_it_watches_and_checks_the_model_file(self):
+        proc = self.start()
+        self.private_port()
+        session = self.log_lines("session")
+        self.assertTrue(any("Watching llama-server" in e["text"] for e in session), session)
+        self.assertTrue(any(e["kind"] == "model" for e in self.log_lines("model")), "the model file's template was checked")
+        proc.send_signal(signal.SIGTERM if sys.platform != "win32" else signal.CTRL_BREAK_EVENT)
+        proc.wait(20)
+
+    def test_llama_servers_exit_status_is_the_exit_status(self):
+        proc = self.start(FAKE_LLAMA_EXIT="3")
+        self.assertEqual(proc.wait(30), 3)
+        self.assertIn("error: failed to load model", self.reader.text())
+
+    def test_a_server_that_cannot_start_is_said_and_fails(self):
+        argv = [sys.executable, GUARD_RUN, "--port", str(self.port), "--server", str(self.tmp / "no-such-llama-server"), "--", "-m", "x"]
+        done = subprocess.run(argv, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL,
+                              env=dict(os.environ, LP_GUARD_LOG=str(self.log)))
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("llama-server", done.stdout + done.stderr)
+
+    def test_ctrl_c_and_terminate_stop_the_guard_and_llama_server(self):
+        # Windows has no SIGINT for another process: its console event is Ctrl-Break (the child has its own group).
+        for sig in ((signal.CTRL_BREAK_EVENT,) if sys.platform == "win32" else (signal.SIGINT, signal.SIGTERM)):
+            with self.subTest(signal=str(sig)):
+                self.port = free_port()
+                proc = self.start()
+                private = self.private_port()
+                self.reader.wait_for(r"main: server is listening")
+                self.assertTrue(chat_server.port_in_use(self.port) and chat_server.port_in_use(private))
+                proc.send_signal(sig)
+                self.assertEqual(proc.wait(30), 0, "stopped on request: not an error")
+                end = time.monotonic() + 10
+                while (chat_server.port_in_use(self.port) or chat_server.port_in_use(private)) and time.monotonic() < end:
+                    time.sleep(0.1)
+                self.assertFalse(chat_server.port_in_use(self.port), "the guarded address is closed")
+                self.assertFalse(chat_server.port_in_use(private), "llama-server is stopped")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,737 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Guard · local-ai-launchpad</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236366f1' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z'/%3E%3C/svg%3E">
+<style>
+/* LP-SHARED:design BEGIN */
+/* ---------------------------------------------------------------------------------------------------------
+   Shared design: tokens and components used by all five pages (setup, barometer, guard, tasks, translation).
+   MASTER COPY. Never served. `python tools/ui_sync.py` copies it into every page, between the LP-SHARED:design
+   markers; edit it here, never inside a page. Page-specific CSS goes outside the markers.
+   Light is the default; dark follows the system unless the theme button pins one.
+   Fonts are each OS's own UI font (Segoe UI, SF Pro, Cantarell/Ubuntu...), so the page feels native everywhere
+   and nothing is downloaded. Symbols are inline SVG, never emoji: emoji fonts are missing on many Linux setups.
+   --------------------------------------------------------------------------------------------------------- */
+:root {
+  color-scheme: light;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Cantarell, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", "Segoe UI Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+  --r-lg: 16px; --r: 12px; --r-sm: 8px; --r-full: 999px;
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px;
+
+  --bg: #f7f8fb;
+  --surface: #ffffff;
+  --surface-2: #f1f3f8;
+  --surface-3: #e8ebf3;
+  --border: #dfe3ec;
+  --border-strong: #c3c9d6;
+  --text: #12151c;
+  --text-2: #4a5263;
+  --text-3: #6b7385;
+
+  --accent: #4f46e5;
+  --accent-hover: #4338ca;
+  --accent-soft: #eef0ff;
+  --accent-text: #3730a3;
+  --on-accent: #ffffff;
+
+  --good: #15803d; --good-soft: #e9f8ef;
+  --warn: #a16207; --warn-soft: #fdf6e3;
+  --bad: #b91c1c;  --bad-soft: #fdeeee;
+
+  --shadow-1: 0 1px 2px rgb(16 24 40 / .06);
+  --shadow-2: 0 1px 3px rgb(16 24 40 / .08), 0 6px 16px -6px rgb(16 24 40 / .12);
+  --ring: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0d1017; --surface: #151922; --surface-2: #1b202b; --surface-3: #242a37;
+    --border: #2a3140; --border-strong: #3b4456;
+    --text: #eef1f6; --text-2: #b5bdcc; --text-3: #8b94a7;
+    --accent: #818cf8; --accent-hover: #a5b4fc; --accent-soft: #1f2340; --accent-text: #c7d2fe; --on-accent: #0d1017;
+    --good: #4ade80; --good-soft: #10261a; --warn: #fbbf24; --warn-soft: #2a2110; --bad: #f87171; --bad-soft: #2c1414;
+    --shadow-1: 0 1px 2px rgb(0 0 0 / .4); --shadow-2: 0 1px 3px rgb(0 0 0 / .5), 0 8px 20px -8px rgb(0 0 0 / .6);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0d1017; --surface: #151922; --surface-2: #1b202b; --surface-3: #242a37;
+  --border: #2a3140; --border-strong: #3b4456;
+  --text: #eef1f6; --text-2: #b5bdcc; --text-3: #8b94a7;
+  --accent: #818cf8; --accent-hover: #a5b4fc; --accent-soft: #1f2340; --accent-text: #c7d2fe; --on-accent: #0d1017;
+  --good: #4ade80; --good-soft: #10261a; --warn: #fbbf24; --warn-soft: #2a2110; --bad: #f87171; --bad-soft: #2c1414;
+  --shadow-1: 0 1px 2px rgb(0 0 0 / .4); --shadow-2: 0 1px 3px rgb(0 0 0 / .5), 0 8px 20px -8px rgb(0 0 0 / .6);
+}
+
+/* --- Base --- */
+* { box-sizing: border-box; }
+html { scrollbar-gutter: stable; -webkit-text-size-adjust: 100%; }   /* no layout jump when Windows scrollbars appear */
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 var(--font); -webkit-font-smoothing: antialiased; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; }
+button:disabled { cursor: default; opacity: .6; }
+h1, h2, h3 { margin: 0; line-height: 1.25; letter-spacing: -.015em; }
+h1:focus { outline: none; }
+p { margin: 6px 0; }
+:focus-visible { outline: none; box-shadow: var(--ring); border-radius: var(--r-sm); }
+svg { width: 1.1em; height: 1.1em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+code, kbd, pre { font-family: var(--mono); font-size: .92em; }
+kbd { border: 1px solid var(--border-strong); border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; font-size: 11px; color: var(--text-3); background: var(--surface); }
+pre { margin: 6px 0 0; padding: 8px 10px; background: var(--surface-2); border-radius: var(--r-sm); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+[hidden] { display: none !important; }
+.muted { color: var(--text-3); font-size: 14px; }
+a.btn, a.nav { text-decoration: none; }
+
+/* --- Header: brand, page links, theme. The same markup on every page. Wraps to two rows on phones. --- */
+.site-header {
+  position: sticky; top: 0; z-index: 20;
+  display: flex; align-items: center; gap: var(--s-3) 20px; flex-wrap: wrap;
+  padding: 10px max(16px, calc((100vw - 1120px) / 2));
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: saturate(1.4) blur(12px); -webkit-backdrop-filter: saturate(1.4) blur(12px);
+  border-bottom: 1px solid var(--border);
+}
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; white-space: nowrap; margin-right: auto; }
+.brand-mark { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; color: var(--on-accent);
+  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #22d3ee)); }
+.brand-mark svg { width: 17px; height: 17px; }
+.site-nav { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+.site-nav::-webkit-scrollbar { display: none; }
+.nav { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 12px; border-radius: var(--r-full);
+  color: var(--text-2); font-size: 14px; font-weight: 550; white-space: nowrap; transition: background .12s, color .12s; }
+.nav:hover { background: var(--surface-2); color: var(--text); }
+.nav[aria-current="page"] { background: var(--accent-soft); color: var(--accent-text); }
+.nav svg { width: 16px; height: 16px; }
+.header-end { display: flex; align-items: center; gap: var(--s-2); }
+.theme-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; min-width: 36px; padding: 0 12px;
+  border-radius: var(--r-full); border: 1px solid var(--border); color: var(--text-2); font-size: 13px; }
+.theme-btn:hover { background: var(--surface-2); color: var(--text); }
+@media (max-width: 720px) {
+  .site-header { padding: 8px 12px; gap: var(--s-2); }
+  .site-nav { order: 3; width: 100%; margin: 0 -4px; }
+  .theme-btn .label { display: none; }
+}
+
+/* --- Buttons: .btn (outline), .btn.primary, .btn.danger, .btn.small. 42px tall, 36px small: never smaller (tap targets). --- */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2); min-height: 42px; padding: 0 20px;
+  border-radius: var(--r-full); border: 1px solid var(--border-strong); background: var(--surface); color: var(--text);
+  font-weight: 650; font-size: 15px; white-space: nowrap; transition: background .12s, transform .08s; }
+.btn:hover:not(:disabled) { background: var(--surface-2); }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); box-shadow: var(--shadow-1); }
+.btn.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+.btn.danger { background: var(--bad); border-color: var(--bad); color: var(--on-accent); }
+.btn.danger:hover:not(:disabled) { background: var(--bad); filter: brightness(1.1); }
+.btn.small { min-height: 36px; padding: 0 14px; font-size: 13px; }
+.btn.wrap { white-space: normal; max-width: 100%; height: auto; padding-top: 6px; padding-bottom: 6px; text-align: left; justify-content: flex-start; overflow-wrap: anywhere; }
+.btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); border-color: var(--accent); }
+.link { color: var(--accent-text); font-size: 14px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.link:hover { color: var(--accent); }
+
+/* --- Card --- */
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 20px; box-shadow: var(--shadow-1); min-width: 0; }
+.card > h2:first-child { font-size: 17px; font-weight: 700; margin-bottom: 10px; }
+
+/* --- Tabs: one style for tabs and for segmented choices (aria-selected, aria-pressed or aria-current marks the chosen one) --- */
+.tabs { display: flex; gap: 4px; padding: 4px; width: fit-content; max-width: 100%; border-radius: var(--r-full); background: var(--surface-2);
+  border: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border-radius: var(--r-full);
+  font-size: 13px; font-weight: 600; color: var(--text-2); white-space: nowrap; }
+.tab svg { width: 14px; height: 14px; }
+.tab:hover { color: var(--text); }
+.tab[aria-selected="true"], .tab[aria-pressed="true"], .tab[aria-current="page"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-1); }
+.count { font-size: 11px; padding: 0 7px; border-radius: var(--r-full); background: var(--surface-3); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.tab[aria-selected="true"] .count { background: var(--accent-soft); color: var(--accent-text); }
+
+/* --- Pill: every small label (status, verdict, badge, chip, tag). Variants: good, warn, bad, accent, outline; .dot adds a dot. --- */
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: var(--r-full); border: 1px solid transparent;
+  background: var(--surface-2); color: var(--text-2); font-size: 12.5px; font-weight: 650; line-height: 1.4; }
+.pill svg { width: 13px; height: 13px; }
+.pill.good { background: var(--good-soft); color: var(--good); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+.pill.bad { background: var(--bad-soft); color: var(--bad); }
+.pill.accent { background: var(--accent-soft); color: var(--accent-text); }
+.pill.outline { background: transparent; border-color: var(--border-strong); font-weight: 500; }
+.pill.dot::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+button.pill { cursor: pointer; }
+button.pill:hover { background: var(--surface-3); color: var(--text); }
+.pill.toggle { min-height: 34px; padding: 0 12px; background: var(--surface); border-color: var(--border); font-size: 13px; font-weight: 550; }
+.pill.toggle:hover { background: var(--surface); border-color: var(--border-strong); }
+.pill.toggle[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--bg); }
+
+/* --- Notice: info, warn, bad. An icon on the left and the words next to it, never colour alone. --- */
+.notice { display: flex; gap: var(--s-3); align-items: flex-start; padding: 14px 16px; margin: 0 0 20px; border-radius: var(--r);
+  border: 1px solid var(--border); background: var(--surface); font-size: 14px; color: var(--text-2); }
+.notice > svg { margin-top: 2px; width: 18px; height: 18px; }
+.notice.warn { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 30%, transparent); }
+.notice.warn > svg { color: var(--warn); }
+.notice.bad { background: var(--bad-soft); border-color: color-mix(in srgb, var(--bad) 30%, transparent); }
+.notice.bad > svg { color: var(--bad); }
+.notice.info > svg { color: var(--accent); }
+.notice b { color: var(--text); }
+.notice-body { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+
+/* --- Form controls --- */
+input:not([type]), input[type=text], input[type=search], input[type=number], select, textarea {
+  min-height: 42px; padding: 8px 12px; border: 1px solid var(--border-strong); border-radius: var(--r-sm); background: var(--surface); color: var(--text); max-width: 100%; }
+input:focus-visible, select:focus-visible, textarea:focus-visible { border-color: var(--accent); }
+textarea { resize: vertical; }
+input::placeholder, textarea::placeholder { color: var(--text-3); }
+select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b94a7' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center; background-size: 14px; }
+
+/* --- A command the user can run: monospace, selectable in one click, with a Copy button. --- */
+.cmd { display: flex; align-items: center; gap: var(--s-2); padding: 6px 6px 6px 14px; border-radius: var(--r-sm);
+  background: var(--surface-2); border: 1px solid var(--border); }
+.cmd code { flex: 1; min-width: 0; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; font-size: 13px; color: var(--text); }
+.cmd + .cmd { margin-top: 6px; }
+.copy-btn { display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 36px; padding: 0 12px; border-radius: var(--r-sm);
+  background: var(--surface); border: 1px solid var(--border); font-size: 13px; font-weight: 600; color: var(--text-2); }
+.copy-btn:hover { color: var(--text); border-color: var(--border-strong); }
+.copy-btn.ok { color: var(--good); border-color: color-mix(in srgb, var(--good) 40%, transparent); }
+.copy-btn.no { color: var(--warn); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition: none !important; scroll-behavior: auto !important; }
+}
+/* Windows High Contrast / forced colours: keep boundaries and the focus ring visible where backgrounds carry the meaning. */
+@media (forced-colors: active) {
+  .btn, .tab, .pill, .copy-btn, .theme-btn, .card, .notice, .nav[aria-current="page"], .tab[aria-selected="true"], .tab[aria-pressed="true"] { border: 1px solid CanvasText; }
+  :focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
+}
+/* LP-SHARED:design END */
+
+  /* Guard page only. Everything shared (tokens, header, buttons, cards, tabs, pills) is in the block above. */
+  main { max-width: 1040px; margin: 0 auto; padding: 28px 16px 96px; display: grid; gap: 18px; }
+  .card h2 { display: flex; align-items: center; gap: 8px; }
+  .grid2 { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
+
+  .status { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; border-width: 2px; }
+  .status .icon { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; flex: none; }
+  .status .icon svg { width: 24px; height: 24px; }
+  .status .body { flex: 1 1 280px; min-width: 0; }
+  .status h1 { font-size: clamp(22px, 4vw, 28px); font-weight: 800; }
+  .status.good { border-color: var(--good); } .status.good .icon { background: var(--good-soft); color: var(--good); }
+  .status.warn { border-color: var(--warn); } .status.warn .icon { background: var(--warn-soft); color: var(--warn); }
+  .status.bad { border-color: var(--bad); }   .status.bad .icon { background: var(--bad-soft); color: var(--bad); }
+  .status.idle .icon { background: var(--surface-2); color: var(--text-3); }
+  .note { min-height: 1.4em; }
+  #verdict { margin-bottom: 4px; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .tabs { margin-bottom: 8px; }
+
+  .list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .list > li { padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r); min-width: 0; }
+  .list > li.alert { border-color: var(--bad); } .list > li.warn { border-color: var(--warn); }
+  .row { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+  .row .grow { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+  .table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .table th, .table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+  .table th { color: var(--text-3); font-weight: 600; font-size: 13px; white-space: nowrap; }
+  .table td.nw { white-space: nowrap; font-family: var(--mono); font-size: 13px; }
+  #net .list { margin-top: 10px; }
+  .scroll { overflow-x: auto; }
+  .cmd { margin: 6px 0; }
+  .cmd > span { flex: none; font-size: 14px; }
+  details summary { cursor: pointer; font-weight: 600; font-size: 14px; color: var(--text-2); min-height: 36px; display: flex; align-items: center; }
+  ul.facts { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+</style>
+</head>
+<body>
+<!-- LP-SHARED:header BEGIN -->
+<a class="sr-only" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="brand"><span class="brand-mark"><svg viewBox="0 0 24 24"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg></span>local-ai-launchpad</div>
+  <nav class="site-nav" aria-label="Pages">
+    <a class="nav" href="/" data-page="setup"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Setup</a>
+    <a class="nav" href="/barometer" data-page="barometer"><svg viewBox="0 0 24 24"><path d="M12 20a8 8 0 1 0-8-8m8 4a4 4 0 1 0-4-4m4 0V4m0 8 5.5-5.5"/></svg>Barometer</a>
+    <a class="nav" aria-current="page" href="/guard" data-page="guard"><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Guard</a>
+  </nav>
+  <div class="header-end"><button class="theme-btn" id="theme-btn" type="button"><svg viewBox="0 0 24 24" id="theme-icon"><path id="theme-path" d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6zm4 15h8m-4-4v4"/></svg><span class="label" id="theme-label">Auto</span></button></div>
+</header>
+<!-- LP-SHARED:header END -->
+
+<main id="main">
+  <section class="card status idle" id="status" aria-live="polite">
+    <span class="icon"><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span>
+    <div class="body">
+      <span class="pill" id="verdict" data-level="idle">Idle</span>
+      <h1 id="status-title" tabindex="-1">Loading…</h1>
+      <p id="status-text" class="muted">Asking the setup page what the guard has seen.</p>
+    </div>
+    <div class="actions">
+      <button class="btn primary" id="check-btn">Check now</button>
+      <button class="btn danger" id="stop-btn" hidden>Stop the model</button>
+    </div>
+  </section>
+
+  <div class="grid2">
+    <section class="card">
+      <h2>Who is using the model</h2>
+      <div id="clients"></div>
+    </section>
+    <section class="card">
+      <h2>When the guard finds something</h2>
+      <div class="tabs" role="group" aria-label="Guard mode">
+        <button class="tab" id="mode-log" type="button" aria-pressed="false">Log only</button>
+        <button class="tab" id="mode-block" type="button" aria-pressed="false">Block</button>
+      </div>
+      <p class="muted"><strong>Log only</strong> reports what it sees and never changes a reply. <strong>Block</strong> does not pass on a tool call that breaks an alert-level rule.</p>
+      <p class="muted note" id="mode-note" aria-live="polite"></p>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>Network: llama-server's connections</h2>
+    <div id="net"></div>
+  </section>
+
+  <section class="card">
+    <h2>Model file: its chat template</h2>
+    <div id="model"></div>
+  </section>
+
+  <section class="card">
+    <h2>Agent activity: replies and tool calls</h2>
+    <div id="activity"></div>
+  </section>
+
+  <section class="card">
+    <h2>Started elsewhere: from the terminal</h2>
+    <div id="elsewhere"></div>
+  </section>
+
+  <section class="card">
+    <h2>Alerts and events</h2>
+    <div class="tabs" role="group" aria-label="Show">
+      <button class="tab" id="ev-all" aria-pressed="true">Everything</button>
+      <button class="tab" id="ev-alert" aria-pressed="false">Alerts</button>
+      <button class="tab" id="ev-warn" aria-pressed="false">Warnings</button>
+    </div>
+    <div id="events"></div>
+  </section>
+
+  <div class="grid2">
+    <section class="card">
+      <h2>Check it yourself</h2>
+      <p class="muted">You do not have to trust this page. These commands use your computer's own tools to show what llama-server is connected to.</p>
+      <div id="verify"></div>
+      <div id="log"></div>
+      <p><a class="btn small" id="export-link" href="/api/guard/export" download="launchpad-guard-log.txt">Export the log</a></p>
+    </section>
+    <section class="card">
+      <h2>What this app promises, and what it cannot</h2>
+      <div id="facts"></div>
+    </section>
+  </div>
+</main>
+
+<script>
+"use strict";
+// The Guard page. Polls GET /api/guard and shows it. Everything a model wrote is inserted as text (textContent),
+// never as HTML. Changing things (Check now, Stop) needs the page token from /api/state, as on the setup page.
+// LP-SHARED:core BEGIN
+// Shared helpers for all five pages. MASTER COPY: never served. `python tools/ui_sync.py` copies it into every
+// page between the LP-SHARED:core markers; edit it here, never inside a page. Text from a server or a model is only
+// ever inserted as text (createTextNode / textContent), never as HTML.
+const LP = { token: "" };                           // the page token from /api/state; api() sends it on every request
+
+// A selector, or just "#id" (the fast path). All pages use "#id" so one helper serves them all.
+const $ = (s) => {
+  const m = /^#([\w-]+)$/.exec(s);
+  return m && document.getElementById ? document.getElementById(m[1]) : document.querySelector(s);
+};
+
+// --- Icons: inline SVG, never emoji. Pages add their own with Object.assign(ICONS, {...}). ---
+const ICONS = {
+  sun: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm0-6v2m0 16v2m8.485-14.485-1.414 1.414m-14.142 14.142-1.414 1.414m17.556-8.485h-2m-16 0h-2m14.485 6.485 1.414 1.414m-14.142-14.142 1.414 1.414",
+  moon: "M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z",
+  monitor: "M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6zm4 15h8m-4-4v4",
+  copy: "M8 4v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7.242a2 2 0 0 0-.602-1.43L16.083 2.57A2 2 0 0 0 14.685 2H10a2 2 0 0 0-2 2z M16 18v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h2",
+  check: "M20 6 9 17l-5-5",
+  info: "M12 16v-4m0-4h.01M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z",
+  alert: "M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z",
+  download: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3",
+  refresh: "M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8 M3 3v5h5 M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16 M16 16h5v5",
+  checkCircle: "M22 11.08V12a10 10 0 1 1-5.93-9.14 M22 4 12 14.01l-3-3",
+  xCircle: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z M15 9l-6 6 M9 9l6 6",
+  hourglass: "M5 22h14 M5 2h14 M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22 M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2",
+  key: "m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4",
+  help: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3 M12 17h.01",
+  lock: "M19 11H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2z M7 11V7a5 5 0 0 1 10 0v4",
+};
+
+const add = (parent, kid) => (parent.append ? parent.append(kid) : parent.appendChild(kid));
+const toNodes = (kids) => kids.flat().filter((k) => k != null && k !== false)
+  .map((k) => (typeof k === "object" ? k : document.createTextNode(String(k))));
+
+function icon(name, cls) {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  s.setAttribute("viewBox", "0 0 24 24");
+  s.setAttribute("aria-hidden", "true");
+  if (cls) s.setAttribute("class", cls);
+  const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  p.setAttribute("d", ICONS[name] || ICONS.info);
+  add(s, p);
+  return s;
+}
+
+// h("div", { class: "x", onclick: fn, hidden: true }, "text", childNode, [more, kids], null) builds an element.
+// null, undefined and false are skipped (so `cond && node` works); `true` makes an empty attribute (open, readonly).
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) { if (el.addEventListener) el.addEventListener(k.slice(2), v); else el[k] = v; }
+    else el.setAttribute(k, v === true ? "" : String(v));
+  }
+  for (const kid of toNodes(kids)) add(el, kid);
+  return el;
+}
+
+// Replace everything inside an element. fill("#id", ...) takes a selector or an element.
+function setKids(el, ...kids) {
+  const nodes = toNodes(kids);
+  if (el.replaceChildren) { el.replaceChildren(...nodes); return el; }
+  el.textContent = "";
+  for (const n of nodes) add(el, n);
+  return el;
+}
+const fill = (target, ...kids) => setKids(typeof target === "string" ? $(target) : target, ...kids);
+
+const plural = (n, word, many) => n + " " + (n === 1 ? word : many || word + "s");
+
+// Sizes: binary units shown as MB / GB, the way the setup page always has (1 GB here is 1024 MB).
+const fmtSize = (n) => (n >= 1073741824 ? (n / 1073741824).toFixed(1) + " GB" : Math.round(n / 1048576) + " MB");
+
+// "today", "3 days ago", "2 weeks ago", "5 months ago" from a date string; "" when it is not a date.
+function timeAgo(day) {
+  const t = Date.parse(typeof day === "string" ? day : "");
+  if (!isFinite(t)) return "";
+  const d = Math.floor((Date.now() - t) / 86400000);
+  if (d <= 0) return "today";
+  if (d < 14) return plural(d, "day") + " ago";
+  if (d < 60) return plural(Math.floor(d / 7), "week") + " ago";
+  return plural(Math.floor(d / 30), "month") + " ago";
+}
+
+// Talk to the page's own server. The token goes on every request (GETs that ask the network need it too).
+// Answers with the JSON. Throws an Error (.status, .body) on a network failure, an answer that is not JSON, or
+// an HTTP error. With soft = true an HTTP error whose body is JSON is returned instead, so the caller reads its .error.
+async function api(path, body, soft) {
+  const opts = { headers: { "X-LP-Token": LP.token || "" } };
+  if (body) { opts.method = "POST"; opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
+  const r = await fetch(path, opts);
+  let out = null;
+  try { out = await r.json(); } catch (e) { /* not JSON: reported below */ }
+  const isObj = out !== null && typeof out === "object";
+  if (r.ok === false && !(soft && isObj)) {
+    const err = new Error((isObj && typeof out.error === "string" && out.error) || "HTTP " + r.status);
+    err.status = r.status; err.body = out;
+    throw err;
+  }
+  if (!isObj) throw new Error("The server's answer was not JSON");
+  return out;
+}
+const apiSoft = (path, body) => api(path, body, true);
+
+// --- Copying: the Clipboard API, then the old execCommand path, and an honest message when both are blocked. ---
+function legacyCopy(text) {
+  try {
+    const ta = h("textarea", { readonly: true, style: "position:fixed;top:-1000px;opacity:0" });
+    ta.value = text;
+    add(document.body, ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    ta.remove();
+    return !!ok;
+  } catch (e) { return false; }
+}
+
+// Copies `text`; when given a button, shows "Copied" or how to copy by hand for two seconds. opts: { os, say }.
+async function copyText(text, btn, opts) {
+  opts = opts || {};
+  let ok = false;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(text); ok = true; }
+  } catch (e) { /* blocked: the fallback below */ }
+  if (!ok) ok = legacyCopy(text);
+  if (!btn) return ok;
+  const orig = Array.from(btn.childNodes || btn.children || []), cls = btn.className;
+  const mac = opts.os ? opts.os === "mac" : /Mac/.test(navigator.platform || "");
+  const msg = ok ? "Copied" : "Select it and press " + (mac ? "⌘C" : "Ctrl+C");
+  btn.className = cls + " " + (ok ? "ok" : "no");
+  setKids(btn, icon(ok ? "check" : "info"), msg);
+  if (opts.say) opts.say(ok ? "Copied to the clipboard" : "Copying was blocked. Select the command and press " + (mac ? "⌘C" : "Ctrl+C"));
+  setTimeout(() => { btn.className = cls; setKids(btn, ...orig); }, 2200);
+  return ok;
+}
+function copyButton(text, label = "Copy", opts) {
+  return h("button", { class: "copy-btn", type: "button", "aria-label": label + ": " + text, onclick: (e) => copyText(text, e.currentTarget, opts) }, icon("copy"), label);
+}
+
+// --- Theme: Auto (follow the system) -> Dark -> Light. The choice is kept in localStorage under lp_theme. ---
+function initTheme() {
+  const btn = $("#theme-btn");
+  if (!btn) return;
+  const names = { system: "Auto", dark: "Dark", light: "Light" }, glyph = { system: "monitor", dark: "moon", light: "sun" };
+  let cur = "system";
+  try { cur = localStorage.getItem("lp_theme") || "system"; } catch (e) { /* storage blocked: stay on Auto */ }
+  const apply = (theme) => {
+    cur = names[theme] ? theme : "system";
+    try { localStorage.setItem("lp_theme", cur); } catch (e) { /* not kept; still applied */ }
+    const root = document.documentElement;
+    if (root) { if (cur === "system") root.removeAttribute("data-theme"); else root.setAttribute("data-theme", cur); }
+    const p = $("#theme-path"), l = $("#theme-label");
+    if (p) p.setAttribute("d", ICONS[glyph[cur]]);
+    if (l) l.textContent = names[cur];
+    btn.setAttribute("aria-label", "Theme: " + names[cur] + (cur === "system" ? " (follows your system)" : "") + ". Change theme");
+  };
+  btn.onclick = () => apply({ system: "dark", dark: "light", light: "system" }[cur]);
+  apply(cur);
+}
+// LP-SHARED:core END
+const POLL_MS = 2000;
+const SEV = { alert: "Alert", warn: "Warning", info: "Info", ok: "OK" };
+const TONE = { alert: "bad", warn: "warn", info: "accent", ok: "good" };       // which pill colour each severity gets
+let filter = "all";
+let last = null;
+
+const when = (t) => (t ? new Date(t * 1000).toLocaleTimeString() : "");
+const badge = (sev) => h("span", { class: "pill " + (TONE[sev] || "") }, SEV[sev] || sev);
+const copyBtn = (text) => copyButton(text);
+
+// --- each card ---
+function renderStatus(g) {
+  const c = g.chat || {}, counts = (g.guard || {}).counts || {};
+  const running = c.state === "running" || c.state === "starting";
+  const alerts = counts.alert || 0, warns = counts.warn || 0;
+  const netBad = (((g.guard || {}).network || {}).connections || []).some((x) => x.verdict !== "ok");
+  const level = alerts || netBad ? "stop" : warns ? "look" : running ? "safe" : "idle";
+  $("#verdict").setAttribute("data-level", level);
+  $("#verdict").className = "pill " + { stop: "bad", look: "warn", safe: "good", idle: "" }[level];
+  $("#verdict").textContent = { stop: "Stop · " + [alerts ? plural(alerts, "alert") : "", netBad ? "a connection beyond this computer" : ""].filter(Boolean).join(" and "),
+    look: "Take a look · " + plural(warns, "warning"), safe: "All clear · No problems", idle: "Idle · No model is running" }[level];
+  $("#status").className = "card status " + { stop: "bad", look: "warn", safe: "good", idle: "idle" }[level];
+  $("#status-title").textContent = alerts ? plural(alerts, "alert") + ": read them below"
+    : warns ? plural(warns, "warning") + ", no alerts"
+    : running ? "No problems seen" : "No model is running";
+  const checked = ((g.guard || {}).network || {}).checked;
+  const mode = (g.guard || {}).mode === "block"
+    ? " Mode: block: a tool call that breaks an alert-level rule is not passed on."
+    : " Mode: log: replies are checked and reported, never changed or stopped.";
+  $("#status-text").textContent = (running
+    ? "Watching llama-server (process " + c.pid + ") running " + (c.model || "a model") + ". Checked every " + g.every
+      + " seconds" + (checked ? "; last check " + when(checked) : "") + "."
+    : "Start a chat on the setup page and the guard starts watching it. Earlier events stay below.") + mode;
+  $("#stop-btn").hidden = !running;
+}
+
+function renderNetwork(g) {
+  const n = (g.guard || {}).network || {}, c = g.chat || {};
+  if (!(c.state === "running" || c.state === "starting") || !n.pid) return fill("#net", h("p", { class: "muted" }, "Nothing to watch: no model is running."));
+  const looked = h("p", { class: "muted" }, "Looked: " + (n.looked || []).join("; "));
+  if (n.connections === null || n.connections === undefined) {
+    return fill("#net", h("p", {}, badge("warn"), " Could not list llama-server's connections, so they are not being watched."), looked);
+  }
+  const rows = n.connections.map((x) => h("tr", {},
+    h("td", { class: "nw" }, x.proto), h("td", { class: "nw" }, x.local), h("td", { class: "nw" }, x.remote || "(none)"),
+    h("td", { class: "nw" }, x.state || ""), h("td", {}, badge(x.verdict === "ok" ? "ok" : x.verdict))));
+  const notes = n.connections.filter((x) => x.note).map((x) => h("li", { class: x.verdict }, x.note));
+  const bad = n.connections.filter((x) => x.verdict !== "ok").length;
+  fill("#net",
+    h("p", {}, bad ? badge("alert") : badge("ok"), " ", bad ? (bad === 1 ? "1 connection reaches" : bad + " connections reach")
+      + " beyond this computer." : "Every connection stays on this computer."),
+    h("div", { class: "scroll" }, h("table", { class: "table" },
+      h("thead", {}, h("tr", {}, h("th", {}, "Kind"), h("th", {}, "This computer"), h("th", {}, "Other end"), h("th", {}, "State"), h("th", {}, "Verdict"))),
+      h("tbody", {}, rows))),
+    notes.length ? h("ul", { class: "list" }, notes) : null,
+    looked);
+}
+
+function renderModel(g) {
+  const m = (g.guard || {}).model || {};
+  if (!m.path) return fill("#model", h("p", { class: "muted" }, m.note || "No model file checked yet. It is checked when a chat starts."));
+  const head = h("p", {}, h("strong", {}, m.name));
+  if (m.error) return fill("#model", head, h("p", {}, badge("warn"), " " + m.error));
+  const unread = " A template set in EXTRA_ARGS (--chat-template) is not checked here.";
+  if (!m.findings.length) {
+    return fill("#model", head, m.templates.length
+      ? h("p", {}, badge("ok"), " No hidden instructions, web addresses or invisible characters in " + m.templates.join(", ") + "." + unread)
+      : h("p", {}, badge("warn"), " This model file stores no chat template, so there was nothing in it to check. llama-server "
+          + "then uses a built-in template, which this check does not read." + unread));
+  }
+  fill("#model", head, h("ul", { class: "list" }, m.findings.map((f) => h("li", { class: f.severity },
+    h("div", { class: "row" }, badge(f.severity), h("span", { class: "grow" }, f.what + " (" + f.key + ")")),
+    h("pre", {}, f.snippet || f.match)))));
+}
+
+function renderActivity(g) {
+  const list = ((g.guard || {}).activity || []).slice().reverse().slice(0, 30);
+  const addr = g.proxy
+    ? h("div", { class: "cmd" }, h("span", {}, "Guarded address:"), h("code", {}, g.proxy.url), copyBtn(g.proxy.url))
+    : h("p", { class: "muted" }, "No guarded address: no model is running.");
+  if (!list.length) {
+    return fill("#activity", addr, h("p", { class: "muted" }, "Nothing has gone through the guarded address yet. The setup page's "
+      + "OpenCode settings (Use it from other programs) point OpenCode at it."));
+  }
+  fill("#activity", addr, h("ul", { class: "list" }, list.map((a) => {
+    const worst = a.findings.some((f) => f.severity === "alert") ? "alert" : a.findings.some((f) => f.severity === "warn") ? "warn" : "";
+    return h("li", { class: worst },
+      h("div", { class: "row" }, h("span", { class: "muted" }, when(a.time)), a.blocked ? h("span", { class: "pill bad" }, "Blocked") : null, h("span", { class: "grow" },
+        (a.model || "model") + ": " + plural(a.chars, "character") + " of reply" + (a.tools.length ? ", " + plural(a.tools.length, "tool call") : ""))),
+      a.tools.map((t) => h("div", {}, h("strong", {}, t.name || "(unnamed tool)"), h("pre", {}, t.args))),
+      a.findings.map((f) => h("div", { class: "row" }, badge(f.severity), h("span", { class: "grow" }, f.what + " (in a " + f.in + ")"))));
+  })));
+}
+
+// Lines that other processes wrote to the shared log: a model started with serve.sh / serve.ps1 runs its own guard
+// (utils/guard_run.py). Each request is one metadata line (what was asked of which model, tokens, time, status); the
+// text of prompts and replies is not in the log unless LP_GUARD_LOG_CONTENT=1, and is not shown here.
+function renderElsewhere(g) {
+  const list = (g.elsewhere || []).slice().reverse().slice(0, 30);
+  if (!list.length) {
+    return fill("#elsewhere", h("p", { class: "muted" }, "Nothing from the terminal yet. A model started with serve.sh or serve.ps1 "
+      + "(or the launcher's model menu) runs its own guard and writes to the same log; its requests and alerts show up here."));
+  }
+  fill("#elsewhere", h("p", { class: "muted" }, "These were written by models started from the terminal (the newest "
+      + "30 of the last 50 log lines of other processes). This page does not stop them."),
+    h("ul", { class: "list" }, list.map((e) => {
+      if (e.kind !== "request") {
+        return h("li", { class: e.severity }, h("div", { class: "row" }, badge(e.severity), h("span", { class: "muted" }, when(e.time)),
+          h("span", { class: "grow" }, e.text)));
+      }
+      const nums = [e["gen_ai.usage.input_tokens"] !== undefined ? e["gen_ai.usage.input_tokens"] + " in" : "",
+        e["gen_ai.usage.output_tokens"] !== undefined ? e["gen_ai.usage.output_tokens"] + " out" : "",
+        e.duration_ms !== undefined ? e.duration_ms + " ms" : "",
+        e["http.response.status_code"] !== undefined ? "HTTP " + e["http.response.status_code"] : ""].filter(Boolean).join(", ");
+      return h("li", { class: e.findings ? "warn" : "" },
+        h("div", { class: "row" }, h("span", { class: "muted" }, when(e.time)), e.blocked ? h("span", { class: "pill bad" }, "Blocked") : null,
+          h("span", { class: "grow" }, (e["gen_ai.operation.name"] || "request") + (e["gen_ai.request.model"] ? " with " + e["gen_ai.request.model"] : "")
+            + (nums ? ": " + nums : "") + (e.findings ? " · " + plural(e.findings, "finding") : ""))));
+    })));
+}
+
+// Which program asked. The guard only ever names one of three; anything else is shown exactly as received, as text.
+const CLIENT_NAMES = { "open-webui": "Open WebUI", opencode: "OpenCode", other: "Other programs" };
+
+function renderClients(g) {
+  const all = (g.guard || {}).activity || [];
+  if (!all.length) {
+    return fill("#clients", h("p", { class: "muted" }, "Nothing has gone through the guard yet. Start Open WebUI from the setup page's "
+      + "Open WebUI tab, or point OpenCode at the guarded address (Use it from other programs), and each program shows up here."));
+  }
+  const by = new Map();
+  for (const a of all) {
+    const who = a.client || "other", row = by.get(who) || { n: 0, tools: 0, bad: 0 };
+    row.n += 1; row.tools += (a.tools || []).length;
+    if (a.blocked || (a.findings || []).some((f) => f.severity === "alert")) row.bad += 1;
+    by.set(who, row);
+  }
+  fill("#clients", h("ul", { class: "list" }, [...by].sort((x, y) => y[1].n - x[1].n).map(([who, r]) => h("li", { class: r.bad ? "alert" : "" },
+    h("div", { class: "row" }, h("strong", { class: "grow" }, (CLIENT_NAMES[who] || who) + ": " + plural(r.n, "request")),
+      r.tools ? h("span", { class: "muted" }, plural(r.tools, "tool call")) : null,
+      r.bad ? h("span", { class: "pill bad" }, r.bad + " flagged") : null)))));
+}
+
+function renderMode(g) {
+  const mode = (g.guard || {}).mode === "block" ? "block" : "log";
+  $("#mode-log").setAttribute("aria-pressed", String(mode === "log"));
+  $("#mode-block").setAttribute("aria-pressed", String(mode === "block"));
+}
+
+async function setMode(mode, button) {
+  button.disabled = true;
+  try {
+    if (!LP.token) LP.token = (await api("/api/state")).token || "";
+    render(await api("/api/guard/mode", { mode }));
+    $("#mode-note").textContent = "Saved: " + (mode === "block" ? "block" : "log only") + ". It applies to the next request.";
+  } catch (e) {
+    $("#mode-note").textContent = "The mode could not be saved, so the guard is still in the mode shown. Try again, or set LP_GUARD_MODE.";
+  }
+  button.disabled = false;
+}
+
+function renderEvents(g) {
+  const all = ((g.guard || {}).events || []).slice().reverse();
+  const shown = all.filter((e) => filter === "all" || e.severity === filter).slice(0, 200);
+  for (const f of ["all", "alert", "warn"]) $("#ev-" + f).setAttribute("aria-pressed", String(f === filter));
+  if (!shown.length) return fill("#events", h("p", { class: "muted" }, filter === "all" ? "Nothing recorded yet." : "None."));
+  fill("#events", h("ul", { class: "list" }, shown.map((e) => h("li", { class: e.severity },
+    h("div", { class: "row" }, badge(e.severity), e.kind === "blocked" ? h("span", { class: "pill bad" }, "Blocked") : null,
+      h("span", { class: "muted" }, when(e.time)), h("span", { class: "grow" }, e.text)),
+    e.finding && e.finding.snippet ? h("pre", {}, e.finding.snippet) : null))));
+}
+
+function renderVerify(g) {
+  fill("#verify", g.verify && g.verify.length
+    ? g.verify.map((c) => h("div", {}, h("p", { class: "muted" }, c.label), h("div", { class: "cmd" }, h("code", {}, c.cmd), copyBtn(c.cmd))))
+    : h("p", { class: "muted" }, "Start a model to get the commands for its process."));
+  const lc = g.log_check || {}, gs = g.guard || {};
+  fill("#log", h("p", {}, lc.ok ? badge("ok") : badge("alert"), " Guard log: ", h("code", {}, gs.log || ""), ". "
+      + (lc.ok ? plural(lc.lines || 0, "entry", "entries") + ", each chained to the one before, and the chain is unbroken."
+               : "The chain is broken: " + lc.why + ".")),
+    lc.chain ? h("p", {}, lc.chain.ok ? badge("ok") : badge("alert"), " Across all the files: "
+      + (lc.chain.ok ? plural(lc.chain.lines || 0, "entry", "entries") + ", chained from one file to the next."
+                     : "the chain is broken: " + lc.chain.why + ".")) : null,
+    lc.chain && lc.chain.note ? h("p", { class: "muted" }, lc.chain.note) : null,
+    lc.limit ? h("p", { class: "muted" }, lc.limit) : null,
+    gs.log_error ? h("p", {}, badge("warn"), " " + gs.log_error) : null);
+}
+
+function renderFacts(g) {
+  const rules = (g.guard || {}).rules || [];
+  fill("#facts", h("ul", { class: "facts" }, (g.facts || []).map((f) => h("li", {}, f.text))),
+    h("details", {}, h("summary", {}, plural(rules.length, "rule") + " the guard checks (utils/guard_rules.json)"),
+      h("ul", { class: "facts" }, rules.map((r) => h("li", {}, h("strong", {}, r.id), ": " + r.what + " (" + SEV[r.severity] + ", in " + r.where.join(" and ") + ")")))));
+}
+
+function render(g) {
+  last = g;
+  renderStatus(g); renderMode(g); renderClients(g); renderNetwork(g); renderModel(g); renderActivity(g); renderElsewhere(g); renderEvents(g); renderVerify(g); renderFacts(g);
+}
+
+function offline() {
+  $("#status").className = "card status bad";
+  $("#status-title").textContent = "The setup page is not answering";
+  $("#status-text").textContent = "Start it again (launchpad, or model-setup --ui). While it is stopped, nothing is being watched.";
+  $("#stop-btn").hidden = true;
+}
+
+let loaded = false;     // the first answer also checks all the log files; the polls after it check the current file only
+async function poll() {
+  try {
+    if (!loaded && !LP.token) LP.token = (await api("/api/state")).token || "";   // the full check needs the page token
+    render(await api(loaded ? "/api/guard" : "/api/guard?full=1")); loaded = true;
+  } catch (e) { offline(); }
+  setTimeout(poll, POLL_MS);
+}
+
+async function act(path, button) {
+  button.disabled = true;
+  try {
+    if (!LP.token) LP.token = (await api("/api/state")).token || "";
+    const out = await api(path, {});
+    if (out && out.guard) render(out); else render(await api("/api/guard"));
+  } catch (e) { offline(); }
+  button.disabled = false;
+}
+
+$("#check-btn").onclick = () => act("/api/guard/check", $("#check-btn"));
+$("#stop-btn").onclick = () => act("/api/chat/stop", $("#stop-btn"));
+for (const m of ["log", "block"]) $("#mode-" + m).onclick = () => setMode(m, $("#mode-" + m));
+for (const f of ["all", "alert", "warn"]) $("#ev-" + f).onclick = () => { filter = f; if (last) renderEvents(last); };
+initTheme();
+poll();
+</script>
+</body>
+</html>

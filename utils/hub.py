@@ -1,0 +1,267 @@
+"""The Hub door: the one module that opens a connection to Hugging Face (and reads the Ollama library page).
+
+Everything that talks to the Hub goes through here: the https-only opener, GET helpers with a size cap, the
+model-file download, and the lookups of published SHA-256 checksums. llama_install.py keeps its own GitHub-only
+opener; no other module opens a network connection (tests/test_source_audit.py checks both).
+
+Lower layer: the standard library and hf_discover (the repo-name pattern) only. It never imports model_setup, the
+setup server or any domain module, and it prints nothing but the progress bar of a download on a terminal.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import sys
+import threading
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+import hf_discover
+
+HF_API = os.environ.get("HF_API", "https://huggingface.co/api")
+HF_BASE = os.environ.get("HF_BASE", "https://huggingface.co")
+HF_FILE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]{0,200}(/[A-Za-z0-9_][A-Za-z0-9._-]{0,200}){0,4}")
+USER_AGENT = "local-ai-launchpad/1.0 (https://github.com/kunalsuri/local-ai-launchpad)"
+
+
+def hf_name_ok(repo: str, file: str) -> bool:
+    """Plain Hugging Face names only. Names come from the Hub (and maybe, later, from MCP tools): no path tricks
+    (.., \\, C:, /abs) and no character a shell acts on, since names also go into commands the user pastes."""
+    return bool(hf_discover.REPO.fullmatch(repo or "") and HF_FILE.fullmatch(file or ""))
+
+
+def hf_account_ok(name) -> bool:
+    """A plain Hugging Face account name (the same character rule as the first half of a repo name)."""
+    return isinstance(name, str) and bool(hf_discover.ACCOUNT.fullmatch(name))
+
+
+def hf_resolve_url(repo: str, file: str) -> str:
+    """Where one file of a repo is downloaded from (HF_BASE can point at a mirror). Names are checked by hf_name_ok."""
+    return f"{HF_BASE}/{repo}/resolve/main/{file}"
+
+
+def redirect_ok(url: str) -> bool:
+    return url.lower().startswith("https://")
+
+
+class _HttpsOnly(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not redirect_ok(newurl):
+            raise urllib.error.URLError(f"refused a redirect away from https: {newurl}")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_HTTPS = urllib.request.build_opener(_HttpsOnly)
+
+
+def urlopen(req, timeout):
+    """urllib's urlopen, except that a redirect may not leave https (a model is never fetched over plain http)."""
+    return _HTTPS.open(req, timeout=timeout)
+
+
+JSON_LIMIT = 64 * 1048576       # a JSON answer larger than this is refused (ValueError), never read without bound
+
+
+def http_get(url: str, timeout: int = 25, limit: int | None = None) -> str:
+    """A GET answer as text. With a limit, at most that many bytes are read (a cut character becomes U+FFFD).
+    Without one, an answer over JSON_LIMIT bytes raises ValueError instead of filling memory."""
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with urlopen(req, timeout=timeout) as resp:
+        if limit is None:
+            body = resp.read(JSON_LIMIT + 1)
+            if len(body) > JSON_LIMIT:
+                raise ValueError(f"answer from {url} is larger than {JSON_LIMIT} bytes")
+            return body.decode("utf-8")
+        return resp.read(limit).decode("utf-8", errors="replace")
+
+
+def http_json(url: str):
+    try:
+        return json.loads(http_get(url, int(os.environ.get("LP_HTTP_TIMEOUT", "25"))))
+    except (urllib.error.URLError, OSError, ValueError):
+        return None
+
+
+HUB_WORKERS = 4                 # at most this many requests to the Hub at once; kept small on purpose, the Hub's
+                                # anonymous rate limits are not documented here
+
+
+def fetch_many(fetch, items: list, workers: int | None = None, on_done=None) -> list:
+    """[fetch(item) for item in items], same results in the same order, but up to `workers` calls at once (default
+    HUB_WORKERS, read at call time) in plain threads, all joined before returning. One worker or one item runs in the
+    calling thread. If a call raises, the exception of the lowest index is re-raised once every thread has finished
+    (what a plain loop would have raised first); the items after it may or may not have been fetched.
+    on_done(count) runs on a worker thread, under a lock, once per finished item: count is 1..n, in order."""
+    workers = HUB_WORKERS if workers is None else workers
+    results, done = [None] * len(items), [0]
+    if workers <= 1 or len(items) <= 1:
+        for i, item in enumerate(items):
+            results[i] = fetch(item)
+            if on_done:
+                on_done(i + 1)
+        return results
+    lock, errors, nxt = threading.Lock(), {}, [0]
+
+    def work():
+        while True:
+            with lock:
+                i = nxt[0]
+                nxt[0] += 1
+            if i >= len(items):
+                return
+            try:
+                value, err = fetch(items[i]), None
+            except BaseException as e:              # re-raised in the caller, lowest index first
+                value, err = None, e
+            with lock:
+                if err is not None:
+                    errors[i] = err
+                else:
+                    results[i] = value
+                done[0] += 1
+                if on_done:
+                    on_done(done[0])
+    threads = [threading.Thread(target=work, daemon=True) for _ in range(min(workers, len(items)))]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    if errors:
+        raise errors[min(errors)]
+    return results
+
+
+TEXT_LIMIT = 2 * 1048576       # a web page is read up to this many bytes (viewing a list, never a model file)
+
+
+def http_text(url: str, limit: int = TEXT_LIMIT):
+    """A GET answer as text, read up to `limit` bytes -> str, or None when there was no answer. For web pages only."""
+    try:
+        return http_get(url, int(os.environ.get("LP_HTTP_TIMEOUT", "25")), limit)
+    except (urllib.error.URLError, OSError, ValueError):
+        return None
+
+
+HEADER_BYTES = 8 * 1048576      # a model's metadata, read before its vocabulary, fits well inside this
+
+
+def http_open(url: str, headers: dict):
+    """An open binary response (a context manager). Used to read the first megabytes of a model file."""
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Range": headers.get("Range", "")})
+    return urlopen(req, timeout=int(os.environ.get("LP_HTTP_TIMEOUT", "25")))
+
+
+def _human_size(n: int) -> str:
+    """The size text of the download bar. The same rule as model_setup.human_size (a lower layer cannot import it;
+    tests/test_hub.py checks that the two agree)."""
+    return f"{n / 1073741824:.1f} GB" if n >= 1073741824 else f"{n // 1048576} MB"
+
+
+def fetch_file(url: str, dest_part: Path, size: int, on_progress=None) -> str:
+    """Download with resume (HTTP Range) and a progress bar on stderr. on_progress(done_bytes) is optional.
+    Returns the SHA-256 (hex) of the whole .part file, taken while the bytes arrive: no second reading of a big file.
+    A resume hashes the bytes already there once, before the request; if the server ignores Range and sends the file
+    from the start, the old bytes and their hash are dropped together."""
+    have = dest_part.stat().st_size if dest_part.exists() else 0
+    digest = hashlib.sha256()
+    headers = {"User-Agent": USER_AGENT}
+    if have:
+        headers["Range"] = f"bytes={have}-"
+        with open(dest_part, "rb") as old:
+            left = have
+            while left > 0:
+                block = old.read(min(1 << 20, left))
+                if not block:
+                    break
+                digest.update(block)
+                left -= len(block)
+    with urlopen(urllib.request.Request(url, headers=headers), timeout=60) as resp:
+        if have and resp.status != 206:      # server ignored Range: start over
+            have, digest = 0, hashlib.sha256()
+        with open(dest_part, "ab" if have else "wb") as out:
+            done = have
+            while True:
+                chunk = resp.read(1 << 20)
+                if not chunk:
+                    break
+                out.write(chunk)
+                digest.update(chunk)
+                done += len(chunk)
+                if on_progress:
+                    on_progress(done)
+                if size and sys.stderr.isatty():
+                    sys.stderr.write(f"\r  {done * 100 // size:3d}%  {_human_size(done)} / {_human_size(size)}")
+                    sys.stderr.flush()
+    if sys.stderr.isatty():
+        sys.stderr.write("\n")
+    return digest.hexdigest()
+
+
+_hash_memo = threading.local()  # .memo is a {repo: hashes} dict while this thread is inside a hash_session, else absent/None
+
+
+class hash_session:
+    """One checksum lookup per download job: inside `with hash_session():` published_hashes() remembers each repo's
+    answer, so the gate and every part of a split model share one Hub request. The hashes are read once at the start
+    of the job and used for its parts: same source, same request, just not repeated. Per thread; sessions nest (the
+    inner one reuses the outer memo) and the memo is dropped when the outermost one exits. Outside a session nothing
+    is remembered."""
+
+    def __enter__(self):
+        self.outer = getattr(_hash_memo, "memo", None) is not None
+        if not self.outer:
+            _hash_memo.memo = {}
+        return self
+
+    def __exit__(self, *exc):
+        if not self.outer:
+            _hash_memo.memo = None
+        return False
+
+
+def published_hashes(repo: str):
+    """{file name: SHA-256} that Hugging Face publishes for a repo's files: GET /api/models/REPO?blobs=true ->
+    siblings[].lfs.sha256 (the key huggingface_hub's client reads). None when the Hub gave no answer (not the
+    same as {}: an answer that lists no checksums). Inside a hash_session a dict answer is remembered per repo;
+    None never is, so a later call asks again."""
+    memo = getattr(_hash_memo, "memo", None)
+    if memo is not None and repo in memo:
+        return memo[repo]
+    data = http_json(f"{HF_API}/models/{repo}?blobs=true")
+    hashes = None if data is None else hashes_of(data)
+    if memo is not None and isinstance(hashes, dict):
+        memo[repo] = hashes
+    return hashes
+
+
+def hashes_of(data) -> dict:
+    """{file name: SHA-256} in a Hub model answer that was fetched with ?blobs=true (siblings[].lfs.sha256).
+    Anything that is not a 64-digit hex string is left out, so a file is only listed when it can be checked."""
+    siblings = (data.get("siblings") or []) if isinstance(data, dict) else []
+    out = {}
+    for s in siblings:
+        if not isinstance(s, dict) or not isinstance(s.get("rfilename"), str):
+            continue
+        lfs = s.get("lfs")
+        sha = str(lfs.get("sha256") or "").lower() if isinstance(lfs, dict) else ""
+        if re.fullmatch(r"[0-9a-f]{64}", sha):
+            out[s["rfilename"]] = sha
+    return out
+
+
+def published_sha256(repo: str, file: str):
+    """The SHA-256 Hugging Face publishes for a file, "" when there is none (not an LFS file), None when the Hub
+    could not be reached."""
+    hashes = published_hashes(repo)
+    return None if hashes is None else hashes.get(file, "")
+
+
+def files_without_checksum(repo: str, files: list):
+    """The names in `files` that Hugging Face publishes no SHA-256 for, or None when the Hub could not be reached.
+    Every part of a split model needs its own, so a split model is refused when any part is in this list.
+    One Hub request for all of them."""
+    hashes = published_hashes(repo)
+    return None if hashes is None else [f for f in files if f not in hashes]

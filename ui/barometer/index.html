@@ -1,0 +1,878 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Barometer · local-ai-launchpad</title>
+<link rel="icon" href="data:,">
+<style>
+/* LP-SHARED:design BEGIN */
+/* ---------------------------------------------------------------------------------------------------------
+   Shared design: tokens and components used by all five pages (setup, barometer, guard, tasks, translation).
+   MASTER COPY. Never served. `python tools/ui_sync.py` copies it into every page, between the LP-SHARED:design
+   markers; edit it here, never inside a page. Page-specific CSS goes outside the markers.
+   Light is the default; dark follows the system unless the theme button pins one.
+   Fonts are each OS's own UI font (Segoe UI, SF Pro, Cantarell/Ubuntu...), so the page feels native everywhere
+   and nothing is downloaded. Symbols are inline SVG, never emoji: emoji fonts are missing on many Linux setups.
+   --------------------------------------------------------------------------------------------------------- */
+:root {
+  color-scheme: light;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Cantarell, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", "Segoe UI Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+  --r-lg: 16px; --r: 12px; --r-sm: 8px; --r-full: 999px;
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px;
+
+  --bg: #f7f8fb;
+  --surface: #ffffff;
+  --surface-2: #f1f3f8;
+  --surface-3: #e8ebf3;
+  --border: #dfe3ec;
+  --border-strong: #c3c9d6;
+  --text: #12151c;
+  --text-2: #4a5263;
+  --text-3: #6b7385;
+
+  --accent: #4f46e5;
+  --accent-hover: #4338ca;
+  --accent-soft: #eef0ff;
+  --accent-text: #3730a3;
+  --on-accent: #ffffff;
+
+  --good: #15803d; --good-soft: #e9f8ef;
+  --warn: #a16207; --warn-soft: #fdf6e3;
+  --bad: #b91c1c;  --bad-soft: #fdeeee;
+
+  --shadow-1: 0 1px 2px rgb(16 24 40 / .06);
+  --shadow-2: 0 1px 3px rgb(16 24 40 / .08), 0 6px 16px -6px rgb(16 24 40 / .12);
+  --ring: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0d1017; --surface: #151922; --surface-2: #1b202b; --surface-3: #242a37;
+    --border: #2a3140; --border-strong: #3b4456;
+    --text: #eef1f6; --text-2: #b5bdcc; --text-3: #8b94a7;
+    --accent: #818cf8; --accent-hover: #a5b4fc; --accent-soft: #1f2340; --accent-text: #c7d2fe; --on-accent: #0d1017;
+    --good: #4ade80; --good-soft: #10261a; --warn: #fbbf24; --warn-soft: #2a2110; --bad: #f87171; --bad-soft: #2c1414;
+    --shadow-1: 0 1px 2px rgb(0 0 0 / .4); --shadow-2: 0 1px 3px rgb(0 0 0 / .5), 0 8px 20px -8px rgb(0 0 0 / .6);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0d1017; --surface: #151922; --surface-2: #1b202b; --surface-3: #242a37;
+  --border: #2a3140; --border-strong: #3b4456;
+  --text: #eef1f6; --text-2: #b5bdcc; --text-3: #8b94a7;
+  --accent: #818cf8; --accent-hover: #a5b4fc; --accent-soft: #1f2340; --accent-text: #c7d2fe; --on-accent: #0d1017;
+  --good: #4ade80; --good-soft: #10261a; --warn: #fbbf24; --warn-soft: #2a2110; --bad: #f87171; --bad-soft: #2c1414;
+  --shadow-1: 0 1px 2px rgb(0 0 0 / .4); --shadow-2: 0 1px 3px rgb(0 0 0 / .5), 0 8px 20px -8px rgb(0 0 0 / .6);
+}
+
+/* --- Base --- */
+* { box-sizing: border-box; }
+html { scrollbar-gutter: stable; -webkit-text-size-adjust: 100%; }   /* no layout jump when Windows scrollbars appear */
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 var(--font); -webkit-font-smoothing: antialiased; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; }
+button:disabled { cursor: default; opacity: .6; }
+h1, h2, h3 { margin: 0; line-height: 1.25; letter-spacing: -.015em; }
+h1:focus { outline: none; }
+p { margin: 6px 0; }
+:focus-visible { outline: none; box-shadow: var(--ring); border-radius: var(--r-sm); }
+svg { width: 1.1em; height: 1.1em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+code, kbd, pre { font-family: var(--mono); font-size: .92em; }
+kbd { border: 1px solid var(--border-strong); border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; font-size: 11px; color: var(--text-3); background: var(--surface); }
+pre { margin: 6px 0 0; padding: 8px 10px; background: var(--surface-2); border-radius: var(--r-sm); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+[hidden] { display: none !important; }
+.muted { color: var(--text-3); font-size: 14px; }
+a.btn, a.nav { text-decoration: none; }
+
+/* --- Header: brand, page links, theme. The same markup on every page. Wraps to two rows on phones. --- */
+.site-header {
+  position: sticky; top: 0; z-index: 20;
+  display: flex; align-items: center; gap: var(--s-3) 20px; flex-wrap: wrap;
+  padding: 10px max(16px, calc((100vw - 1120px) / 2));
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: saturate(1.4) blur(12px); -webkit-backdrop-filter: saturate(1.4) blur(12px);
+  border-bottom: 1px solid var(--border);
+}
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; white-space: nowrap; margin-right: auto; }
+.brand-mark { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; color: var(--on-accent);
+  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #22d3ee)); }
+.brand-mark svg { width: 17px; height: 17px; }
+.site-nav { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+.site-nav::-webkit-scrollbar { display: none; }
+.nav { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 12px; border-radius: var(--r-full);
+  color: var(--text-2); font-size: 14px; font-weight: 550; white-space: nowrap; transition: background .12s, color .12s; }
+.nav:hover { background: var(--surface-2); color: var(--text); }
+.nav[aria-current="page"] { background: var(--accent-soft); color: var(--accent-text); }
+.nav svg { width: 16px; height: 16px; }
+.header-end { display: flex; align-items: center; gap: var(--s-2); }
+.theme-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; min-width: 36px; padding: 0 12px;
+  border-radius: var(--r-full); border: 1px solid var(--border); color: var(--text-2); font-size: 13px; }
+.theme-btn:hover { background: var(--surface-2); color: var(--text); }
+@media (max-width: 720px) {
+  .site-header { padding: 8px 12px; gap: var(--s-2); }
+  .site-nav { order: 3; width: 100%; margin: 0 -4px; }
+  .theme-btn .label { display: none; }
+}
+
+/* --- Buttons: .btn (outline), .btn.primary, .btn.danger, .btn.small. 42px tall, 36px small: never smaller (tap targets). --- */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2); min-height: 42px; padding: 0 20px;
+  border-radius: var(--r-full); border: 1px solid var(--border-strong); background: var(--surface); color: var(--text);
+  font-weight: 650; font-size: 15px; white-space: nowrap; transition: background .12s, transform .08s; }
+.btn:hover:not(:disabled) { background: var(--surface-2); }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); box-shadow: var(--shadow-1); }
+.btn.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+.btn.danger { background: var(--bad); border-color: var(--bad); color: var(--on-accent); }
+.btn.danger:hover:not(:disabled) { background: var(--bad); filter: brightness(1.1); }
+.btn.small { min-height: 36px; padding: 0 14px; font-size: 13px; }
+.btn.wrap { white-space: normal; max-width: 100%; height: auto; padding-top: 6px; padding-bottom: 6px; text-align: left; justify-content: flex-start; overflow-wrap: anywhere; }
+.btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); border-color: var(--accent); }
+.link { color: var(--accent-text); font-size: 14px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.link:hover { color: var(--accent); }
+
+/* --- Card --- */
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 20px; box-shadow: var(--shadow-1); min-width: 0; }
+.card > h2:first-child { font-size: 17px; font-weight: 700; margin-bottom: 10px; }
+
+/* --- Tabs: one style for tabs and for segmented choices (aria-selected, aria-pressed or aria-current marks the chosen one) --- */
+.tabs { display: flex; gap: 4px; padding: 4px; width: fit-content; max-width: 100%; border-radius: var(--r-full); background: var(--surface-2);
+  border: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border-radius: var(--r-full);
+  font-size: 13px; font-weight: 600; color: var(--text-2); white-space: nowrap; }
+.tab svg { width: 14px; height: 14px; }
+.tab:hover { color: var(--text); }
+.tab[aria-selected="true"], .tab[aria-pressed="true"], .tab[aria-current="page"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-1); }
+.count { font-size: 11px; padding: 0 7px; border-radius: var(--r-full); background: var(--surface-3); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.tab[aria-selected="true"] .count { background: var(--accent-soft); color: var(--accent-text); }
+
+/* --- Pill: every small label (status, verdict, badge, chip, tag). Variants: good, warn, bad, accent, outline; .dot adds a dot. --- */
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: var(--r-full); border: 1px solid transparent;
+  background: var(--surface-2); color: var(--text-2); font-size: 12.5px; font-weight: 650; line-height: 1.4; }
+.pill svg { width: 13px; height: 13px; }
+.pill.good { background: var(--good-soft); color: var(--good); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+.pill.bad { background: var(--bad-soft); color: var(--bad); }
+.pill.accent { background: var(--accent-soft); color: var(--accent-text); }
+.pill.outline { background: transparent; border-color: var(--border-strong); font-weight: 500; }
+.pill.dot::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+button.pill { cursor: pointer; }
+button.pill:hover { background: var(--surface-3); color: var(--text); }
+.pill.toggle { min-height: 34px; padding: 0 12px; background: var(--surface); border-color: var(--border); font-size: 13px; font-weight: 550; }
+.pill.toggle:hover { background: var(--surface); border-color: var(--border-strong); }
+.pill.toggle[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--bg); }
+
+/* --- Notice: info, warn, bad. An icon on the left and the words next to it, never colour alone. --- */
+.notice { display: flex; gap: var(--s-3); align-items: flex-start; padding: 14px 16px; margin: 0 0 20px; border-radius: var(--r);
+  border: 1px solid var(--border); background: var(--surface); font-size: 14px; color: var(--text-2); }
+.notice > svg { margin-top: 2px; width: 18px; height: 18px; }
+.notice.warn { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 30%, transparent); }
+.notice.warn > svg { color: var(--warn); }
+.notice.bad { background: var(--bad-soft); border-color: color-mix(in srgb, var(--bad) 30%, transparent); }
+.notice.bad > svg { color: var(--bad); }
+.notice.info > svg { color: var(--accent); }
+.notice b { color: var(--text); }
+.notice-body { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+
+/* --- Form controls --- */
+input:not([type]), input[type=text], input[type=search], input[type=number], select, textarea {
+  min-height: 42px; padding: 8px 12px; border: 1px solid var(--border-strong); border-radius: var(--r-sm); background: var(--surface); color: var(--text); max-width: 100%; }
+input:focus-visible, select:focus-visible, textarea:focus-visible { border-color: var(--accent); }
+textarea { resize: vertical; }
+input::placeholder, textarea::placeholder { color: var(--text-3); }
+select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b94a7' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center; background-size: 14px; }
+
+/* --- A command the user can run: monospace, selectable in one click, with a Copy button. --- */
+.cmd { display: flex; align-items: center; gap: var(--s-2); padding: 6px 6px 6px 14px; border-radius: var(--r-sm);
+  background: var(--surface-2); border: 1px solid var(--border); }
+.cmd code { flex: 1; min-width: 0; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; font-size: 13px; color: var(--text); }
+.cmd + .cmd { margin-top: 6px; }
+.copy-btn { display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 36px; padding: 0 12px; border-radius: var(--r-sm);
+  background: var(--surface); border: 1px solid var(--border); font-size: 13px; font-weight: 600; color: var(--text-2); }
+.copy-btn:hover { color: var(--text); border-color: var(--border-strong); }
+.copy-btn.ok { color: var(--good); border-color: color-mix(in srgb, var(--good) 40%, transparent); }
+.copy-btn.no { color: var(--warn); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition: none !important; scroll-behavior: auto !important; }
+}
+/* Windows High Contrast / forced colours: keep boundaries and the focus ring visible where backgrounds carry the meaning. */
+@media (forced-colors: active) {
+  .btn, .tab, .pill, .copy-btn, .theme-btn, .card, .notice, .nav[aria-current="page"], .tab[aria-selected="true"], .tab[aria-pressed="true"] { border: 1px solid CanvasText; }
+  :focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
+}
+/* LP-SHARED:design END */
+
+  /* Barometer page only. Everything shared (tokens, header, buttons, cards, tabs, pills, notice) is in the block above. */
+  .sub { color: var(--text-3); font-size: 13px; overflow-wrap: anywhere; }
+  main { max-width: 1040px; margin: 0 auto; padding: 24px 16px 96px; display: grid; gap: 16px; }
+  .top { display: flex; gap: 12px 16px; align-items: center; flex-wrap: wrap; }
+  .top .grow { flex: 1 1 260px; min-width: 0; }
+  .top h1 { font-size: clamp(22px, 4vw, 28px); font-weight: 800; }
+  .when { font-weight: 600; }
+  .notice { margin: 0; }
+  .notice ul { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 4px; font-size: 14px; overflow-wrap: anywhere; }
+  .pills { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+  .progress { display: flex; gap: 10px; align-items: center; min-height: 1.4em; }
+  .bar { flex: 0 1 160px; height: 6px; border-radius: var(--r-full); background: var(--surface-3); overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 40%; background: var(--accent); border-radius: inherit; }
+  @media (prefers-reduced-motion: no-preference) { .bar i { animation: slide 1.2s ease-in-out infinite alternate; } }
+  @keyframes slide { from { margin-left: 0; } to { margin-left: 60%; } }
+
+  .legend { display: flex; gap: 6px 10px; flex-wrap: wrap; align-items: center; font-size: 13px; }
+  .legend .sub { display: inline-flex; align-items: center; gap: 5px; }
+  .legend .sub svg { width: 14px; height: 14px; }
+  .legend-more { flex-basis: 100%; }
+
+  .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); }
+  .cols { display: grid; gap: 16px; margin-top: var(--s-4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); }
+  .stat { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); padding: 12px 14px; min-width: 0; }
+  .stat h3 { font-size: 12px; font-weight: 700; color: var(--text-3); text-transform: uppercase; letter-spacing: .04em; }
+  .stat b { display: block; font-size: 28px; line-height: 1.2; }
+  .stat.ok b { color: var(--good); } .stat.slow b { color: var(--warn); } .stat.big b { color: var(--bad); }
+
+  .items { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .item { display: flex; gap: 8px 14px; flex-wrap: wrap; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r); min-width: 0; }
+  .item.here { border-color: var(--accent); box-shadow: var(--ring); }
+  .i-main { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+  .i-here { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+  .i-act { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+  .name { font-weight: 650; }
+  .lock { display: inline-flex; vertical-align: -2px; color: var(--good); }
+  .chips { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+  .up { color: var(--good); font-weight: 600; } .down { color: var(--bad); font-weight: 600; }
+  .empty { color: var(--text-2); }
+  .add { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+  .add label { flex: 1 0 100%; font-weight: 600; font-size: 14px; }
+  .add input { flex: 1 1 200px; min-width: 0; }
+  details summary { cursor: pointer; font-weight: 600; font-size: 14px; color: var(--text-2); min-height: 36px; display: flex; align-items: center; }
+
+  @media (forced-colors: active) {
+    .stat, .item { border: 1px solid CanvasText; }
+    .bar i { background: Highlight; }
+  }
+</style>
+</head>
+<body>
+<!-- LP-SHARED:header BEGIN -->
+<a class="sr-only" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="brand"><span class="brand-mark"><svg viewBox="0 0 24 24"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg></span>local-ai-launchpad</div>
+  <nav class="site-nav" aria-label="Pages">
+    <a class="nav" href="/" data-page="setup"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Setup</a>
+    <a class="nav" aria-current="page" href="/barometer" data-page="barometer"><svg viewBox="0 0 24 24"><path d="M12 20a8 8 0 1 0-8-8m8 4a4 4 0 1 0-4-4m4 0V4m0 8 5.5-5.5"/></svg>Barometer</a>
+    <a class="nav" href="/guard" data-page="guard"><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Guard</a>
+  </nav>
+  <div class="header-end"><button class="theme-btn" id="theme-btn" type="button"><svg viewBox="0 0 24 24" id="theme-icon"><path id="theme-path" d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6zm4 15h8m-4-4v4"/></svg><span class="label" id="theme-label">Auto</span></button></div>
+</header>
+<!-- LP-SHARED:header END -->
+
+<main id="main">
+  <section class="card top" aria-label="Refresh">
+    <div class="grow">
+      <h1>Model barometer</h1>
+      <p class="muted">What is new from the model makers and from the GGUF quantizers, and whether this computer can run it.</p>
+      <p class="muted" id="hw"></p>
+      <p class="when" id="last">Loading…</p>
+    </div>
+    <button class="btn primary" id="refresh-btn" type="button">Refresh now</button>
+  </section>
+  <div class="progress" id="progress" role="status" aria-live="polite"></div>
+  <section class="notice warn" id="banner" hidden aria-label="Problems"></section>
+
+  <div class="legend" id="legend" aria-label="What the labels mean">
+    <span class="pill good"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14 M22 4 12 14.01l-3-3"/></svg>Runs well here</span>
+    <span class="pill warn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg>Runs, but slowly</span>
+    <span class="pill bad"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z M15 9l-6 6 M9 9l6 6"/></svg>Too big here</span>
+    <span class="pill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 22h14 M5 2h14 M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22 M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/></svg>No GGUF yet</span>
+    <span class="sub"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 11H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2z M7 11V7a5 5 0 0 1 10 0v4"/></svg>Lock: Hugging Face publishes a SHA-256 for every file, so it can be downloaded here</span>
+    <span class="sub legend-more">Also: <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>accept the licence first · <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8 M3 3v5h5 M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16 M16 16h5v5"/></svg>needs a newer llama.cpp · <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3 M12 17h.01"/></svg>file size not listed</span>
+  </div>
+  <div class="tabs" id="tabs" role="tablist" aria-label="Barometer views">
+    <button class="tab" role="tab" id="tab-overview" aria-controls="panel-overview" aria-selected="true" tabindex="0" type="button">Overview</button>
+    <button class="tab" role="tab" id="tab-makers" aria-controls="panel-makers" aria-selected="false" tabindex="-1" type="button">By maker</button>
+    <button class="tab" role="tab" id="tab-sources" aria-controls="panel-sources" aria-selected="false" tabindex="-1" type="button">Unsloth · LM Studio · ggml</button>
+    <button class="tab" role="tab" id="tab-ollama" aria-controls="panel-ollama" aria-selected="false" tabindex="-1" type="button">Ollama</button>
+    <button class="tab" role="tab" id="tab-europe" aria-controls="panel-europe" aria-selected="false" tabindex="-1" type="button">Europe</button>
+    <button class="tab" role="tab" id="tab-mine" aria-controls="panel-mine" aria-selected="false" tabindex="-1" type="button">Fits my computer</button>
+  </div>
+
+  <section id="panel-overview" role="tabpanel" aria-labelledby="tab-overview" tabindex="-1"></section>
+  <section id="panel-makers" role="tabpanel" aria-labelledby="tab-makers" tabindex="-1" hidden></section>
+  <section id="panel-sources" role="tabpanel" aria-labelledby="tab-sources" tabindex="-1" hidden></section>
+  <section id="panel-ollama" role="tabpanel" aria-labelledby="tab-ollama" tabindex="-1" hidden></section>
+  <section id="panel-europe" role="tabpanel" aria-labelledby="tab-europe" tabindex="-1" hidden></section>
+  <section id="panel-mine" role="tabpanel" aria-labelledby="tab-mine" tabindex="-1" hidden></section>
+</main>
+
+<script>
+"use strict";
+// The Barometer page. Opening it only reads the last saved snapshot (GET /api/barometer); Hugging Face is asked only when
+// you press Refresh now (POST /api/barometer/refresh, with the page token), and the page then polls until it is done.
+// Everything that came from the Hub (names, notes, errors) is inserted as text, never as HTML. A download is started
+// through the setup page's own flow (POST /api/install with the id the server made for that row).
+// LP-SHARED:core BEGIN
+// Shared helpers for all five pages. MASTER COPY: never served. `python tools/ui_sync.py` copies it into every
+// page between the LP-SHARED:core markers; edit it here, never inside a page. Text from a server or a model is only
+// ever inserted as text (createTextNode / textContent), never as HTML.
+const LP = { token: "" };                           // the page token from /api/state; api() sends it on every request
+
+// A selector, or just "#id" (the fast path). All pages use "#id" so one helper serves them all.
+const $ = (s) => {
+  const m = /^#([\w-]+)$/.exec(s);
+  return m && document.getElementById ? document.getElementById(m[1]) : document.querySelector(s);
+};
+
+// --- Icons: inline SVG, never emoji. Pages add their own with Object.assign(ICONS, {...}). ---
+const ICONS = {
+  sun: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm0-6v2m0 16v2m8.485-14.485-1.414 1.414m-14.142 14.142-1.414 1.414m17.556-8.485h-2m-16 0h-2m14.485 6.485 1.414 1.414m-14.142-14.142 1.414 1.414",
+  moon: "M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z",
+  monitor: "M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6zm4 15h8m-4-4v4",
+  copy: "M8 4v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7.242a2 2 0 0 0-.602-1.43L16.083 2.57A2 2 0 0 0 14.685 2H10a2 2 0 0 0-2 2z M16 18v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h2",
+  check: "M20 6 9 17l-5-5",
+  info: "M12 16v-4m0-4h.01M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z",
+  alert: "M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z",
+  download: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3",
+  refresh: "M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8 M3 3v5h5 M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16 M16 16h5v5",
+  checkCircle: "M22 11.08V12a10 10 0 1 1-5.93-9.14 M22 4 12 14.01l-3-3",
+  xCircle: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z M15 9l-6 6 M9 9l6 6",
+  hourglass: "M5 22h14 M5 2h14 M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22 M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2",
+  key: "m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4",
+  help: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3 M12 17h.01",
+  lock: "M19 11H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2z M7 11V7a5 5 0 0 1 10 0v4",
+};
+
+const add = (parent, kid) => (parent.append ? parent.append(kid) : parent.appendChild(kid));
+const toNodes = (kids) => kids.flat().filter((k) => k != null && k !== false)
+  .map((k) => (typeof k === "object" ? k : document.createTextNode(String(k))));
+
+function icon(name, cls) {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  s.setAttribute("viewBox", "0 0 24 24");
+  s.setAttribute("aria-hidden", "true");
+  if (cls) s.setAttribute("class", cls);
+  const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  p.setAttribute("d", ICONS[name] || ICONS.info);
+  add(s, p);
+  return s;
+}
+
+// h("div", { class: "x", onclick: fn, hidden: true }, "text", childNode, [more, kids], null) builds an element.
+// null, undefined and false are skipped (so `cond && node` works); `true` makes an empty attribute (open, readonly).
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) { if (el.addEventListener) el.addEventListener(k.slice(2), v); else el[k] = v; }
+    else el.setAttribute(k, v === true ? "" : String(v));
+  }
+  for (const kid of toNodes(kids)) add(el, kid);
+  return el;
+}
+
+// Replace everything inside an element. fill("#id", ...) takes a selector or an element.
+function setKids(el, ...kids) {
+  const nodes = toNodes(kids);
+  if (el.replaceChildren) { el.replaceChildren(...nodes); return el; }
+  el.textContent = "";
+  for (const n of nodes) add(el, n);
+  return el;
+}
+const fill = (target, ...kids) => setKids(typeof target === "string" ? $(target) : target, ...kids);
+
+const plural = (n, word, many) => n + " " + (n === 1 ? word : many || word + "s");
+
+// Sizes: binary units shown as MB / GB, the way the setup page always has (1 GB here is 1024 MB).
+const fmtSize = (n) => (n >= 1073741824 ? (n / 1073741824).toFixed(1) + " GB" : Math.round(n / 1048576) + " MB");
+
+// "today", "3 days ago", "2 weeks ago", "5 months ago" from a date string; "" when it is not a date.
+function timeAgo(day) {
+  const t = Date.parse(typeof day === "string" ? day : "");
+  if (!isFinite(t)) return "";
+  const d = Math.floor((Date.now() - t) / 86400000);
+  if (d <= 0) return "today";
+  if (d < 14) return plural(d, "day") + " ago";
+  if (d < 60) return plural(Math.floor(d / 7), "week") + " ago";
+  return plural(Math.floor(d / 30), "month") + " ago";
+}
+
+// Talk to the page's own server. The token goes on every request (GETs that ask the network need it too).
+// Answers with the JSON. Throws an Error (.status, .body) on a network failure, an answer that is not JSON, or
+// an HTTP error. With soft = true an HTTP error whose body is JSON is returned instead, so the caller reads its .error.
+async function api(path, body, soft) {
+  const opts = { headers: { "X-LP-Token": LP.token || "" } };
+  if (body) { opts.method = "POST"; opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
+  const r = await fetch(path, opts);
+  let out = null;
+  try { out = await r.json(); } catch (e) { /* not JSON: reported below */ }
+  const isObj = out !== null && typeof out === "object";
+  if (r.ok === false && !(soft && isObj)) {
+    const err = new Error((isObj && typeof out.error === "string" && out.error) || "HTTP " + r.status);
+    err.status = r.status; err.body = out;
+    throw err;
+  }
+  if (!isObj) throw new Error("The server's answer was not JSON");
+  return out;
+}
+const apiSoft = (path, body) => api(path, body, true);
+
+// --- Copying: the Clipboard API, then the old execCommand path, and an honest message when both are blocked. ---
+function legacyCopy(text) {
+  try {
+    const ta = h("textarea", { readonly: true, style: "position:fixed;top:-1000px;opacity:0" });
+    ta.value = text;
+    add(document.body, ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    ta.remove();
+    return !!ok;
+  } catch (e) { return false; }
+}
+
+// Copies `text`; when given a button, shows "Copied" or how to copy by hand for two seconds. opts: { os, say }.
+async function copyText(text, btn, opts) {
+  opts = opts || {};
+  let ok = false;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(text); ok = true; }
+  } catch (e) { /* blocked: the fallback below */ }
+  if (!ok) ok = legacyCopy(text);
+  if (!btn) return ok;
+  const orig = Array.from(btn.childNodes || btn.children || []), cls = btn.className;
+  const mac = opts.os ? opts.os === "mac" : /Mac/.test(navigator.platform || "");
+  const msg = ok ? "Copied" : "Select it and press " + (mac ? "⌘C" : "Ctrl+C");
+  btn.className = cls + " " + (ok ? "ok" : "no");
+  setKids(btn, icon(ok ? "check" : "info"), msg);
+  if (opts.say) opts.say(ok ? "Copied to the clipboard" : "Copying was blocked. Select the command and press " + (mac ? "⌘C" : "Ctrl+C"));
+  setTimeout(() => { btn.className = cls; setKids(btn, ...orig); }, 2200);
+  return ok;
+}
+function copyButton(text, label = "Copy", opts) {
+  return h("button", { class: "copy-btn", type: "button", "aria-label": label + ": " + text, onclick: (e) => copyText(text, e.currentTarget, opts) }, icon("copy"), label);
+}
+
+// --- Theme: Auto (follow the system) -> Dark -> Light. The choice is kept in localStorage under lp_theme. ---
+function initTheme() {
+  const btn = $("#theme-btn");
+  if (!btn) return;
+  const names = { system: "Auto", dark: "Dark", light: "Light" }, glyph = { system: "monitor", dark: "moon", light: "sun" };
+  let cur = "system";
+  try { cur = localStorage.getItem("lp_theme") || "system"; } catch (e) { /* storage blocked: stay on Auto */ }
+  const apply = (theme) => {
+    cur = names[theme] ? theme : "system";
+    try { localStorage.setItem("lp_theme", cur); } catch (e) { /* not kept; still applied */ }
+    const root = document.documentElement;
+    if (root) { if (cur === "system") root.removeAttribute("data-theme"); else root.setAttribute("data-theme", cur); }
+    const p = $("#theme-path"), l = $("#theme-label");
+    if (p) p.setAttribute("d", ICONS[glyph[cur]]);
+    if (l) l.textContent = names[cur];
+    btn.setAttribute("aria-label", "Theme: " + names[cur] + (cur === "system" ? " (follows your system)" : "") + ". Change theme");
+  };
+  btn.onclick = () => apply({ system: "dark", dark: "light", light: "system" }[cur]);
+  apply(cur);
+}
+// LP-SHARED:core END
+const POLL_MS = 1500;
+const TABS = ["overview", "makers", "sources", "ollama", "europe", "mine"];
+const LABELS = {                                    // one table for the icon, the words and the colour of each label (the server sends the same code; the lock is only for "downloadable")
+  ok: ["checkCircle", "Runs well", "good"], slow: ["alert", "Slow", "warn"], big: ["xCircle", "Too big", "bad"], nogguf: ["hourglass", "No GGUF yet", ""],
+  gated: ["key", "Licence first", ""], newer: ["refresh", "Needs newer llama.cpp", ""], unknown: ["help", "Size not listed", ""],
+};
+const SOURCE_NAMES = { "source:unsloth": "Unsloth: trending", "source:lmstudio-community": "LM Studio community: trending", "source:ggml-org": "ggml-org: trending" };
+let machine = {};
+let data = null;                                    // the last GET /api/barometer answer
+let tab = "overview", maker = "", focusKey = "", busy = false, makerNote = "";
+
+// Anything from the Hub is untrusted: a field of the wrong type is shown as nothing, never as "null" or "undefined".
+const str = (v) => (typeof v === "string" ? v : "");
+const num = (v) => (typeof v === "number" && isFinite(v) ? v : 0);
+const obj = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+const arr = (v) => (Array.isArray(v) ? v : []);
+
+async function ensureToken() {
+  if (!LP.token) LP.token = str((await api("/api/state")).token);
+}
+
+// --- rows ---
+const snap = () => obj(obj(data).snapshot);
+const rowsOf = () => obj(snap().rows);
+const listOf = (id) => arr(obj(snap().lists)[id]);
+const rowAt = (key) => { const r = rowsOf()[key]; return r && typeof r === "object" ? r : null; };
+const keysToRows = (keys) => arr(keys).map(rowAt).filter(Boolean);
+function labelOf(row) { return LABELS[str(row.label)] ? str(row.label) : "unknown"; }
+function pill(row) {
+  const code = labelOf(row), [glyph, words, tone] = LABELS[code];
+  return h("span", { class: ("pill " + tone).trim(), "data-label": code }, icon(glyph), words);
+}
+function speedText(row) {
+  const best = obj(row.best), tps = num(best.tps);
+  return tps ? "about " + tps + " tokens/s (" + (str(row.speed_basis) || "estimate") + ")" : "";
+}
+function metaText(row) {
+  const best = obj(row.best), params = num(best.params_b);
+  const who = str(row.europe_text) || (str(row.maker) ? "From " + str(row.maker) : "");
+  return [who, params ? params + "B" + (best.moe ? " MoE" : "") : "", timeAgo(row.created) ? "released " + timeAgo(row.created) : ""].filter(Boolean).join(" · ");
+}
+function fileText(row) {
+  const best = obj(row.best);
+  return [str(best.quant), num(best.size) ? fmtSize(num(best.size)) : ""].filter(Boolean).join(" · ");
+}
+const eligible = (row) => row.downloadable === true && (labelOf(row) === "ok" || labelOf(row) === "slow") && !!str(row.offer);
+
+async function download(row, button) {
+  button.disabled = true;
+  try {
+    await ensureToken();
+    await api("/api/install", { id: str(row.offer) });
+    fill($("#progress"), "The download has started. Opening the setup page, which shows its progress and then lets you test it…");
+    location.href = "/";
+  } catch (e) {
+    button.disabled = false;
+    fill($("#progress"), "Could not start the download: " + (e.message || "the setup page's server did not answer") + ".");
+  }
+}
+function actionOf(row) {
+  if (eligible(row)) {
+    const b = h("button", { class: "btn small primary", type: "button" }, "Download & test");
+    b.setAttribute("aria-label", "Download and test " + (str(row.name) || "this model"));
+    b.onclick = () => download(row, b);
+    return b;
+  }
+  if (labelOf(row) === "ok" || labelOf(row) === "slow")      // the other labels already say why in their own text
+    return h("span", { class: "sub" }, "Not offered here: Hugging Face has not published a SHA-256 for every file, or only an estimate of the size is known.");
+  return null;
+}
+
+let usedIds = null, focusEl = null, curPanel = "";
+function rowItem(row, key, opts) {
+  opts = opts || {};
+  const first = !!key && !usedIds.has(key);
+  if (first) usedIds.add(key);
+  const sources = arr(row.sources).map((s) => str(obj(s).author) || str(obj(s).repo)).filter(Boolean);
+  const detail = opts.compact ? fileText(row) : metaText(row);
+  const li = h("li", { class: "item" + (key && key === focusKey ? " here" : "") },
+    h("div", { class: "i-main" },
+      h("span", { class: "name" }, str(row.name) || "(unnamed)"), row.downloadable === true ? [" ", h("span", { class: "lock", role: "img", title: "A SHA-256 is published for every file: download allowed", "aria-label": "Download allowed: a SHA-256 is published for every file" }, icon("lock"))] : null,
+      detail ? h("div", { class: "sub" }, detail) : null,
+      !opts.compact && sources.length ? h("div", { class: "chips", "aria-label": "Get it from" }, sources.map((s) => h("span", { class: "pill outline" }, s))) : null),
+    h("div", { class: "i-here" }, pill(row), str(row.text) ? h("div", { class: "sub" }, str(row.text)) : null),
+    opts.compact ? null : h("div", { class: "i-act" }, actionOf(row)));
+  if (first && key === focusKey && curPanel === tab) focusEl = li;
+  return li;
+}
+const itemList = (rows, label, opts, keys) => h("ul", { class: "items", "aria-label": label }, rows.map((r, i) => rowItem(r, (keys || [])[i], opts)));
+
+function noData(text) {
+  return h("div", { class: "card empty" }, text);
+}
+function hasData() {
+  return !!obj(data).snapshot;
+}
+const NOT_YET = "Nothing to show yet. This page asks Hugging Face for nothing until you press Refresh now: one click, about " + "30 requests, then it keeps the answer on this computer.";
+
+// --- the tabs ---
+function renderOverview() {
+  const p = $("#panel-overview");
+  if (!hasData()) {
+    return fill(p, h("div", { class: "card" },
+      h("h2", {}, "Not refreshed yet"),
+      h("p", {}, "The barometer shows what is new from the model makers and from the GGUF quantizers (Unsloth, LM Studio, ggml-org), and whether this computer can run each model."),
+      h("p", {}, "Nothing is asked from Hugging Face when this page opens. Press ", h("b", {}, "Refresh now"), " to look: one click, about 30 requests, and the answer is kept on this computer."),
+      h("p", { class: "muted" }, "Downloads are offered only for files whose SHA-256 Hugging Face publishes.")));
+  }
+  const ov = obj(snap().overview), n = num(ov.new);
+  const other = num(ov.gated) + num(ov.newer) + num(ov.unknown);
+  const stat = (cls, title, value, sub) => h("div", { class: "stat " + cls }, h("h3", {}, title), h("b", {}, String(value)), h("div", { class: "sub" }, sub));
+  const lists = obj(snap().lists), merged = [], seen = new Set();
+  const queues = Object.keys(lists).filter((k) => k.startsWith("source:")).map((k) => arr(lists[k]));
+  for (let i = 0; i < 40 && merged.length < 5; i++)
+    for (const q of queues) if (i < q.length && !seen.has(q[i]) && rowAt(q[i]) && merged.length < 5) { seen.add(q[i]); merged.push(q[i]); }
+  fill(p,
+    obj(data).stale_hw ? h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" },
+      "This list was made for different hardware. Refresh to update it.")) : null,
+    h("p", { class: "sub" }, "Counts: the newest models from the makers you follow"),
+    h("div", { class: "grid" },
+      stat("", "New models", n, "the makers' newest, any size"),
+      stat("ok", "Run well here", num(ov.ok), n ? "of the " + n : ""),
+      stat("slow", "Run, but slowly", num(ov.slow), ""),
+      stat("big", "Too big here", num(ov.big), "shown anyway, so you know they exist"),
+      stat("", "No GGUF yet", num(ov.nogguf), "only the original files"),
+      other ? stat("", "Need a closer look", other, "licence, newer llama.cpp or no size") : null,
+      stat("", "Made in Europe", num(ov.europe), "among the newest")),
+    h("div", { class: "cols" },
+      h("section", { class: "card" }, h("h2", {}, "Top 5 trending with the quantizers"),
+        merged.length ? itemList(keysToRows(merged), "Top 5 trending", { compact: true }, merged) : h("p", { class: "empty" }, "No trending list in this snapshot.")),
+      h("section", { class: "card" }, h("h2", {}, "Biggest movers since the last refresh"), moversList())));
+}
+function moversList() {
+  const mv = obj(snap().movers);
+  if (!mv.available) return h("p", { class: "empty" }, str(mv.reason) || "Nothing to compare with yet.");
+  const out = [];
+  arr(mv.new).slice(0, 3).forEach((e) => out.push(mover(e, "▲ new, #" + num(obj(e).to), "up")));
+  arr(mv.up).slice(0, 3).forEach((e) => out.push(mover(e, "▲ from #" + num(obj(e).from) + " to #" + num(obj(e).to), "up")));
+  arr(mv.down).slice(0, 3).forEach((e) => out.push(mover(e, "▼ from #" + num(obj(e).from) + " to #" + num(obj(e).to), "down")));
+  arr(mv.gone).slice(0, 3).forEach((e) => out.push(mover(e, "▼ left the list (was #" + num(obj(e).from) + ")", "down")));
+  return out.length ? h("ul", { class: "items", "aria-label": "Movers" }, out) : h("p", { class: "empty" }, "Nothing moved since the last refresh.");
+}
+function mover(e, text, cls) {
+  e = obj(e);
+  return h("li", { class: "item" },
+    h("div", { class: "i-main" }, h("span", { class: "name" }, str(e.name) || str(e.key)), h("div", { class: "sub" }, str(e.list).replace(/^(maker|source):/, ""))),
+    h("div", { class: "i-here " + cls }, text));
+}
+
+function makerNames() {
+  const names = arr(obj(data).makers).map((m) => str(obj(m).name)).filter(Boolean);
+  for (const k of Object.keys(obj(snap().makers))) if (!names.includes(k)) names.push(k);
+  return names;
+}
+function renderMakers() {
+  const p = $("#panel-makers");
+  const names = makerNames(), info = obj(snap().makers);
+  if (!maker || !names.includes(maker)) maker = names.find((n) => arr(obj(info[n]).top).length) || names[0] || "";
+  const pills = h("div", { class: "pills", role: "group", "aria-label": "Maker" }, names.map((n) => {
+    const b = h("button", { class: "pill toggle", type: "button", "aria-pressed": String(n === maker) }, n);
+    b.onclick = () => { maker = n; focusKey = ""; renderMakers(); };
+    return b;
+  }));
+  const mi = obj(info[maker]);
+  let body;
+  if (!hasData()) body = noData(NOT_YET);
+  else if (!mi.name && !arr(mi.top).length) body = noData("This maker was not part of the last refresh. It is looked at the next time you press Refresh now.");
+  else {
+    const rows = keysToRows(mi.top);
+    body = h("div", { class: "card" },
+      h("h2", {}, maker + ": " + (rows.length ? plural(rows.length, "newest model") + ", any size" : "nothing new")),
+      mi.stale ? h("p", { class: "sub" }, "Hugging Face did not answer for this maker last time: this is the earlier answer.") : null,
+      rows.length ? itemList(rows, maker + " models", {}, arr(mi.top)) : h("p", { class: "empty" }, str(mi.note) || "Nothing from this maker in the last refresh."),
+      arr(mi.looked).length ? h("p", { class: "sub" }, "Looked at: " + arr(mi.looked).map(str).filter(Boolean).join(", ")) : null,
+      str(mi.source) ? h("p", { class: "sub" }, "Where this maker's details come from: " + str(mi.source) + (str(mi.country) && mi.checked !== true ? " (country not independently checked)" : "")) : null,
+      str(mi.country_note) ? h("p", { class: "sub" }, str(mi.country_note)) : null);
+  }
+  fill(p, pills, body, makerForm());
+}
+function makerForm() {
+  const extra = arr(obj(data).extra_accounts).map(str).filter(Boolean);
+  const input = h("input", { id: "maker-add", type: "text", autocomplete: "off", spellcheck: "false", placeholder: "Hugging Face account name" });
+  const note = h("p", { class: "sub", id: "maker-note", role: "status" }, makerNote);
+  const send = async (body, ok) => {
+    makerNote = "";
+    try { await ensureToken(); await api("/api/barometer/makers", body); data = await api("/api/barometer"); makerNote = ok; }
+    catch (e) { makerNote = e.message || "That did not work."; }
+    renderAll();
+  };
+  const add = h("button", { class: "btn primary", type: "button", id: "maker-add-btn", "aria-label": "Add maker" }, "Add maker");
+  add.onclick = () => send({ add: input.value }, "Added. It is looked at the next time you press Refresh now.");
+  return h("div", { class: "card" },
+    h("details", { open: makerNote || extra.length ? "" : null }, h("summary", {}, "Follow another maker"),
+      h("div", { class: "add" }, h("label", { for: "maker-add" }, "Account on Hugging Face (not a repository)"), input, add),
+      note,
+      extra.length ? h("ul", { class: "items", "aria-label": "Makers you added" }, extra.map((a) => {
+        const rm = h("button", { class: "btn small", type: "button", "aria-label": "Remove " + a }, "Remove");
+        rm.onclick = () => send({ remove: a }, "Removed " + a + ".");
+        return h("li", { class: "item" }, h("div", { class: "i-main" }, h("span", { class: "name" }, a)), h("div", { class: "i-act" }, rm));
+      })) : null));
+}
+
+function renderSources() {
+  const p = $("#panel-sources");
+  if (!hasData()) return fill(p, noData(NOT_YET));
+  const lists = obj(snap().lists);
+  const ids = Object.keys(lists).filter((k) => k.startsWith("source:"));
+  fill(p, h("div", { class: "cols" }, ids.map((id) => {
+    const keys = arr(lists[id]);
+    return h("section", { class: "card" }, h("h2", {}, SOURCE_NAMES[id] || id.replace("source:", "") + ": trending"),
+      keys.length ? itemList(keysToRows(keys), id, { compact: true }, keys) : h("p", { class: "empty" }, "Nothing in this list in the last refresh."));
+  })));
+}
+
+function renderOllama() {
+  const p = $("#panel-ollama"), o = snap().ollama;
+  if (!hasData()) return fill(p, noData(NOT_YET));
+  if (!o || typeof o !== "object")
+    return fill(p, h("div", { class: "card" }, h("h2", {}, "Ollama"), h("p", {}, "Ollama has not been checked yet."),
+      h("p", { class: "muted" }, "This tab only compares. Nothing is ever downloaded from Ollama here.")));
+  const rows = arr(o.rows).filter((r) => r && typeof r === "object");
+  const status = str(o.status);
+  fill(p, h("div", { class: "card" },
+    h("h2", {}, "Popular on Ollama, for comparison only"),
+    status !== "ok" ? h("p", {}, str(o.note) || "Ollama could not be read this time.") : null,
+    status === "ok" && str(o.note) ? h("p", { class: "sub" }, str(o.note)) : null,
+    rows.length ? h("ul", { class: "items", "aria-label": "Ollama models" }, rows.map(ollamaItem)) : (status === "ok" ? h("p", { class: "empty" }, "No models were listed.") : null),
+    str(o.looked) ? h("p", { class: "sub" }, "Looked at: " + str(o.looked)) : null,
+    h("p", { class: "sub" }, "No downloads from Ollama here: only files from Hugging Face with a published SHA-256 are downloaded.")));
+}
+function ollamaItem(r) {
+  const key = str(r.hf_key), row = key ? rowAt(key) : null;
+  let link;
+  if (row) {
+    link = h("button", { class: "btn small wrap", type: "button", "aria-label": "Show " + (str(row.name) || key) + " on its tab" }, "Same model on Hugging Face: " + (str(row.name) || key));
+    link.onclick = () => showRow(key);
+  } else link = h("span", { class: "sub" }, "Not found on Hugging Face in this snapshot, so it cannot be downloaded here.");
+  return h("li", { class: "item" },
+    h("div", { class: "i-main" }, h("span", { class: "name" }, str(r.name) || "(unnamed)"), h("div", { class: "sub" }, (str(r.pulls_text) || (num(r.pulls) ? String(num(r.pulls)) : "")) + (str(r.pulls_text) || num(r.pulls) ? " pulls" : ""))),
+    h("div", { class: "i-here" }, link));
+}
+// An in-page link to a model's own row: the maker's tab if it is listed there, else the quantizers' tab.
+function showRow(key) {
+  const info = obj(snap().makers);
+  const owner = Object.keys(info).find((n) => arr(obj(info[n]).top).includes(key));
+  focusKey = key;
+  if (owner) maker = owner;
+  go(owner ? "makers" : "sources");
+}
+function afterShow() {
+  if (focusEl && focusEl.scrollIntoView) focusEl.scrollIntoView({ block: "center" });
+}
+
+function renderEurope() {
+  const p = $("#panel-europe");
+  if (!hasData()) return fill(p, noData(NOT_YET));
+  const rows = Object.entries(rowsOf()).filter(([, r]) => r && r.europe === true).sort((a, b) => str(b[1].created).localeCompare(str(a[1].created)));
+  fill(p, h("div", { class: "card" }, h("h2", {}, "Models from European makers"),
+    rows.length ? itemList(rows.map((e) => e[1]), "European models", {}, rows.map((e) => e[0])) : h("p", { class: "empty" }, "No European model among the newest in the last refresh."),
+    h("p", { class: "sub" }, "Hugging Face does not record a country. \"European\" comes from the list of makers kept in this project (utils/makers.json, each with its source), and a copy by Unsloth or another quantizer counts when its original is a European maker's. Country not independently checked: each maker's country is this project's own reading of its source.")));
+}
+
+function renderMine() {
+  const p = $("#panel-mine");
+  if (!hasData()) return fill(p, noData(NOT_YET));
+  const all = Object.entries(rowsOf()).filter(([, r]) => r && typeof r === "object");
+  const part = (code) => all.filter(([, r]) => labelOf(r) === code).sort((a, b) => num(obj(b[1].best).tps) - num(obj(a[1].best).tps));
+  const good = part("ok"), slow = part("slow");
+  const list = (entries, label) => h("ul", { class: "items", "aria-label": label }, entries.map(([k, r]) => rowItem(r, k, {})));
+  fill(p,
+    h("div", { class: "card" }, h("h2", {}, "Runs well on this computer"),
+      good.length ? list(good, "Runs well") : h("p", { class: "empty" }, "Nothing in the last refresh runs well on this computer. The Overview shows what is too big, and why."),
+      good.length ? h("p", { class: "sub" }, "Speeds are estimates from the file size and your memory speed; only the speed test after a download measures.") : null),
+    slow.length ? h("div", { class: "card" }, h("h2", {}, "Runs, but slowly"), list(slow, "Runs slowly")) : null);
+}
+
+// --- the page ---
+function renderBanner() {
+  const b = $("#banner"), d = obj(data), st = obj(d.refresh), s = obj(snap().status);
+  const lines = [];
+  const down = st.state === "offline" || st.state === "error";
+  if (down) lines.push(str(st.message) || "The last refresh did not work.");
+  const lists = obj(s.lists);
+  for (const [id, e] of Object.entries(lists)) {
+    if (!e || e.ok !== false) continue;
+    lines.push(id.replace(/^(maker|source):/, "") + ": " + (str(e.why) || "no answer from Hugging Face") + (e.stale ? " (showing the earlier answer)" : ""));
+  }
+  if (num(s.details_wanted) > num(s.details_fetched))
+    lines.push("Real file sizes are known for " + num(s.details_fetched) + " of " + num(s.details_wanted) + " models; for the rest the size is estimated from the parameter count.");
+  const notes = arr(s.notes).map(str).filter(Boolean);
+  b.hidden = !lines.length && !notes.length;
+  b.className = "notice " + (down ? "bad" : "warn");
+  fill(b, icon(down ? "xCircle" : "alert"), h("div", { class: "notice-body" },
+    h("b", {}, down ? "The last refresh did not work" : "Part of this snapshot is incomplete"),
+    h("ul", {}, lines.map((l) => h("li", {}, l))),
+    notes.length ? h("details", {}, h("summary", {}, plural(notes.length, "Hub entry") + " skipped"), h("ul", {}, notes.map((n) => h("li", {}, n)))) : null));
+}
+function renderHead() {
+  const age = str(obj(data).age_text);
+  $("#last").textContent = !hasData() || age === "never" || !age ? "Never refreshed" : age === "just now" ? "Last refresh: just now" : "Last refresh: " + age + " ago";
+  const m = machine, ram = num(m.ram_gb), gpu = str(m.gpu), vram = num(m.vram_gb);
+  $("#hw").textContent = ram || gpu ? "This computer: " + [ram ? ram + " GB memory" : "", gpu ? gpu + (vram ? " " + vram + " GB" : "") : "no usable graphics card"].filter(Boolean).join(", ") : "";
+}
+function renderAll() {
+  usedIds = new Set();
+  focusEl = null;
+  renderHead();
+  renderBanner();
+  for (const [name, render] of [["overview", renderOverview], ["makers", renderMakers], ["sources", renderSources], ["ollama", renderOllama], ["europe", renderEurope], ["mine", renderMine]]) {
+    usedIds = new Set();                            // a row is marked only the first time it appears in a tab
+    curPanel = name;
+    render();
+  }
+  showTab();
+  afterShow();
+}
+
+// --- tabs and the address (#europe), so Back, Forward and bookmarks work ---
+function routeTab() {
+  const id = (location.hash || "").replace(/^#/, "");
+  return TABS.includes(id) ? id : "overview";
+}
+function showTab() {
+  for (const t of TABS) {
+    const sel = t === tab, b = $("#tab-" + t);
+    b.setAttribute("aria-selected", String(sel));
+    b.setAttribute("tabindex", sel ? "0" : "-1");
+    $("#panel-" + t).hidden = !sel;
+  }
+}
+function go(id) {
+  if (routeTab() === id && (location.hash || "") === "#" + id) { tab = id; renderAll(); return; }
+  location.hash = "#" + id;                         // the "hashchange" event shows it
+}
+window.addEventListener("hashchange", () => { tab = routeTab(); if (data) renderAll(); else showTab(); });
+TABS.forEach((t, i) => {
+  const b = $("#tab-" + t);
+  b.onclick = () => { focusKey = ""; go(t); };
+  b.onkeydown = (e) => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    const next = e.key === "Home" ? 0 : e.key === "End" ? TABS.length - 1 : step ? (i + step + TABS.length) % TABS.length : -1;
+    if (next < 0) return;
+    if (e.preventDefault) e.preventDefault();
+    $("#tab-" + TABS[next]).focus();
+    focusKey = "";
+    go(TABS[next]);
+  };
+});
+
+// --- Refresh now ---
+function setBusy(on, text) {
+  busy = on;
+  $("#refresh-btn").disabled = on;
+  if (on) fill($("#progress"), h("span", { class: "bar", "aria-hidden": "true" }, h("i", {})), text || "Asking Hugging Face…");
+  else if (text !== undefined) fill($("#progress"), text);
+}
+async function refresh() {
+  if (busy) return;
+  const before = num(snap().updated_ts);
+  setBusy(true, "Asking Hugging Face… this takes a minute at most.");
+  try {
+    await ensureToken();
+    try { await api("/api/barometer/refresh", {}); } catch (e) { if (e.status !== 409) throw e; }   // 409: one is already running; follow it
+  } catch (e) {
+    return setBusy(false, "The refresh could not be started: " + (e.message || "the setup page's server did not answer") + ".");
+  }
+  setTimeout(() => poll(before, 0, false), POLL_MS);
+}
+async function poll(before, n, seen) {
+  let v;
+  try { v = await api("/api/barometer"); }
+  catch (e) { return setBusy(false, "Lost the connection to the setup page's server. Is its window still open? Reload this page to see the saved snapshot."); }
+  const st = obj(v.refresh), ts = num(obj(v.snapshot).updated_ts);
+  if (st.state === "running") {
+    setBusy(true, str(st.message) || "Asking Hugging Face…");
+    return setTimeout(() => poll(before, n + 1, true), POLL_MS);
+  }
+  if (!seen && ts === before && n < 2) return setTimeout(() => poll(before, n + 1, false), POLL_MS);   // it may not have started yet
+  data = v;
+  renderAll();
+  const done = ts !== before;
+  setBusy(false, done ? "Updated just now. " + (str(st.message) || "") : str(st.message) || "Nothing changed.");
+}
+$("#refresh-btn").onclick = refresh;
+
+initTheme();
+(async function init() {
+  tab = routeTab();
+  showTab();
+  try { data = await api("/api/barometer"); }
+  catch (e) { renderHead(); fill($("#progress"), "Could not reach the setup page's server. Is its window still open? Start it again, then reload this page."); renderAll(); return; }
+  try { const s = await api("/api/state"); LP.token = str(s.token); machine = obj(s); } catch (e) { /* the hardware line stays empty; the token is asked for again when needed */ }
+  renderAll();
+})();
+</script>
+</body>
+</html>

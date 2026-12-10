@@ -1,0 +1,141 @@
+"""Tests for utils/state.py: the state file (key=value lines, parsed as data, never executed).
+
+The file is whatever STATE_FILE says at call time (tests/run.py and conftest.py point it at a temp dir).
+"""
+import os
+import sys
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from unittest import mock
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "utils"))
+import model_setup  # noqa: E402
+import state  # noqa: E402
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self._dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self._dir.cleanup)
+        self.file = Path(self._dir.name) / "state"
+        patcher = mock.patch.dict(os.environ, {"STATE_FILE": str(self.file)})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+
+class TestRead(Base):
+    def test_missing_file_gives_empty_values(self):
+        self.assertFalse(self.file.exists())
+        self.assertEqual(state.all(), {})
+        self.assertEqual(state.get("nothing"), "")
+        self.assertEqual(state.get_int("nothing"), 0)
+
+    def test_of_a_repeated_key_the_last_line_wins(self):
+        self.file.write_text("a=1\nb=2\na=3\n", encoding="utf-8")
+        self.assertEqual(state.all(), {"a": "3", "b": "2"})
+        self.assertEqual(state.get("a"), "3")
+
+    def test_a_line_without_equals_is_ignored(self):
+        self.file.write_text("garbage line\nk=v\n", encoding="utf-8")
+        self.assertEqual(state.all(), {"k": "v"})
+
+    def test_the_value_is_the_text_after_the_first_equals(self):
+        self.file.write_text("c=x=y\nb=two words\n", encoding="utf-8")
+        self.assertEqual(state.get("c"), "x=y")
+        self.assertEqual(state.get("b"), "two words")
+
+    def test_get_int(self):
+        self.file.write_text("n=42\nbad=forty\n", encoding="utf-8")
+        self.assertEqual(state.get_int("n"), 42)
+        self.assertEqual(state.get_int("bad"), 0, "not a number: 0, no crash")
+
+    def test_every_key_agrees_with_get(self):
+        self.file.write_text("a=1\nnoequals\na=3\nc=x=y\n=empty\n", encoding="utf-8")
+        st = state.all()
+        for key in list(st) + ["missing"]:
+            self.assertEqual(state.get(key), st.get(key, ""), key)
+
+
+class TestWrite(Base):
+    def test_update_strips_newlines_and_keeps_other_keys(self):
+        state.update({"keep": "1", "multi": "x"})
+        state.update({"multi": "x\ny\rz", "num": 7})
+        self.assertEqual(state.get("multi"), "xyz")
+        self.assertEqual(state.get("keep"), "1")
+        self.assertEqual(state.get("num"), "7")
+        self.assertEqual(self.file.read_text(encoding="utf-8").count("multi="), 1)
+
+    def test_set_is_update_of_one_key(self):
+        state.set("a", 1)
+        state.set("a", 3)
+        self.assertEqual(state.all(), {"a": "3"})
+        other = Path(self._dir.name) / "other"
+        with mock.patch.dict(os.environ, {"STATE_FILE": str(other)}):
+            state.update({"a": 3})
+            self.assertEqual(other.read_text(encoding="utf-8"), self.file.read_text(encoding="utf-8"))
+
+    def test_value_is_data_never_executed(self):
+        marker = Path(self._dir.name) / "pwned"
+        state.set("evil", f"$(touch {marker}); `touch {marker}`")
+        self.assertIn("touch", state.get("evil"))
+        self.assertFalse(marker.exists())
+
+    def test_update_creates_a_missing_parent_directory(self):
+        nested = Path(self._dir.name) / "nested" / "dir" / "state"
+        with mock.patch.dict(os.environ, {"STATE_FILE": str(nested)}):
+            state.set("a", 1)
+            self.assertEqual(state.get("a"), "1")
+            self.assertTrue(nested.is_file())
+
+    def test_updates_from_several_threads_lose_no_key(self):
+        errors = []
+
+        def writer(n):
+            for i in range(50):
+                try:
+                    state.update({f"t{n}": i})
+                except OSError as e:
+                    errors.append(e)
+        threads = [threading.Thread(target=writer, args=(n,)) for n in range(4)]
+        [t.start() for t in threads]
+        [t.join() for t in threads]
+        self.assertEqual(errors, [])
+        self.assertEqual([state.get(f"t{n}") for n in range(4)], ["49"] * 4)
+        self.assertTrue(hasattr(state._lock, "acquire"))
+
+
+class TestPath(Base):
+    def test_path_follows_state_file_at_call_time(self):
+        self.assertEqual(state.path(), self.file)
+        other = Path(self._dir.name) / "elsewhere"
+        with mock.patch.dict(os.environ, {"STATE_FILE": str(other)}):
+            self.assertEqual(state.path(), other)
+            state.set("a", 1)
+        self.assertTrue(other.is_file())
+        self.assertFalse(self.file.exists())
+
+    def test_without_state_file_the_default_is_in_the_checkout(self):
+        env = {k: v for k, v in os.environ.items() if k != "STATE_FILE"}
+        with mock.patch.dict(os.environ, env, clear=True):
+            self.assertEqual(state.path(), model_setup.ROOT / ".launchpad-state")
+        with mock.patch.dict(os.environ, {"STATE_FILE": ""}):
+            self.assertEqual(state.path(), model_setup.ROOT / ".launchpad-state", "empty means unset")
+
+
+class TestModelSetupReExports(Base):
+    def test_old_names_act_on_the_same_file(self):
+        model_setup.state_set("a", 1)
+        model_setup.state_update({"b": "two"})
+        self.assertEqual(state.all(), {"a": "1", "b": "two"})
+        self.assertEqual(model_setup.state_all(), state.all())
+        self.assertEqual(model_setup.state_get("b"), "two")
+        self.assertEqual(model_setup.state_int("a"), 1)
+        self.assertEqual(model_setup.state_path(), state.path())
+        self.assertIs(model_setup._state_lock, state._lock)
+
+
+if __name__ == "__main__":
+    unittest.main()

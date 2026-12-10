@@ -1,0 +1,7 @@
+local-ai-launchpad
+Copyright 2026 Kunal Suri
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This project does not include or redistribute third-party software. llama.cpp (llama-server), Open WebUI and the
+model files it helps you download are separate projects with their own licenses, fetched on your request.

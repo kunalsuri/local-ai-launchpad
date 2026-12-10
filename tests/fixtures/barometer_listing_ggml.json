@@ -1,0 +1,10 @@
+{
+  "_provenance": "reconstructed from the Hub list API shape (GET /api/models?author=ggml-org&filter=gguf&pipeline_tag=text-generation&sort=trendingScore&direction=-1&limit=N with expand[]=...) on 2026-12-09; not fetched live (network blocked). Names, dates and numbers are made up.",
+  "models": [
+    {"id": "ggml-org/Ministral-3-8B-Instruct-GGUF", "createdAt": "2026-11-24T09:00:00.000Z", "downloads": 9000, "likes": 30,
+     "trendingScore": 50, "pipeline_tag": "text-generation", "gated": false,
+     "tags": ["gguf", "text-generation", "base_model:quantized:mistralai/Ministral-3-8B-Instruct"],
+     "cardData": {"base_model": "mistralai/Ministral-3-8B-Instruct"},
+     "gguf": {"architecture": "mistral3", "context_length": 131072, "total": 8000000000}}
+  ]
+}
