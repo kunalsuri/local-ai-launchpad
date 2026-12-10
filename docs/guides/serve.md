@@ -89,7 +89,7 @@ It ends with `llama-server`'s own exit status, so a script can tell whether it f
 
 | It says | What to do |
 | --- | --- |
-| *Could not find llama-server* | Get it on the setup page (**Get llama.cpp**), or set `LLAMA_SERVER`. On Windows, open a new terminal after `winget`. |
+| *Could not find llama-server* | On the setup page, under **Get llama.cpp**, press **Install llama.cpp** where it is offered (it installs it where it can, or shows the steps), or set `LLAMA_SERVER`. On Windows, open a new terminal after `winget`. |
 | *No .gguf models found* | Get one on the setup page, or put a `.gguf` file in `models/`. In a terminal it offers to run `model-setup`. |
 | The browser shows *File Not Found* | Your llama.cpp build has no built-in chat page (some Homebrew builds). Choose *Translation*, or use a release build. |
 | The port is in use | Set `PORT=9000` (any free port). |

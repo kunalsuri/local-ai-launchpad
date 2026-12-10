@@ -36,8 +36,8 @@ or run `xattr -dr com.apple.quarantine .` in the project folder.
 ## 2. Get llama.cpp, if the page asks
 
 The page looks for a working `llama-server` in `LLAMA_SERVER`, your PATH, the project's `bin/` folder and
-`~/llama.cpp/build/bin`. When it finds none, or finds one that cannot use your graphics card, it offers
-**Get llama.cpp**:
+`~/llama.cpp/build/bin`. When it finds none, or finds one that cannot use your graphics card, the **Get llama.cpp**
+section of the page installs one where it can, or shows the steps:
 
 - **Windows and Linux**: it downloads the official build for this computer (CUDA for NVIDIA, Vulkan for AMD and
   Intel Arc, otherwise CPU) into `bin/`, checks it, and keeps it only if `llama-server --version` runs. No
