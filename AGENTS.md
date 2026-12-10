@@ -11,7 +11,7 @@ This file is the **single source of truth** for AI agents and contributors worki
 
 - **Core Mantra**: *"Local AI in one command."*
 - **Target Platforms**: Windows (PowerShell 5.1+ / 7 & `.bat`), macOS (Bash & `.command`), and Linux (Bash).
-- **Zero Third-Party Runtime Dependencies**: Everything inside `utils/` runs strictly on the **Python standard library**. **Python 3.14 is the one supported version**: `term.MIN_PYTHON` is its single source, `term.require_python()` is called by every program with a command line, the launchers prefer `python3.14`, and `serve` does not start without it (it judges `EXTRA_ARGS` and runs the guard; `LP_GUARD=0` turns only the guard off). No `pip` packages are permitted for the runtime application; `requirements.txt` and `package.json` are for developer/test tooling only.
+- **Zero Third-Party Runtime Dependencies**: Everything inside `utils/` runs strictly on the **Python standard library**. **Python 3.14 is the minimum and the only version CI tests**: `term.MIN_PYTHON` is its single source, `term.require_python()` is called by every program with a command line, the launchers prefer `python3.14`, and `serve` does not start without it (it judges `EXTRA_ARGS` and runs the guard; `LP_GUARD=0` turns only the guard off). No `pip` packages are permitted for the runtime application; `requirements.txt` and `package.json` are for developer/test tooling only.
 
 ---
 
