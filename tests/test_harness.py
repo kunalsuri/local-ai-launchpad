@@ -155,42 +155,6 @@ def code_lines(path):
     return out
 
 
-class TestExtraArgsRulesMatch(unittest.TestCase):
-    """serve.sh, serve.ps1 and chat_server.unsafe_extra are three copies of one rule. They must not drift apart."""
-
-    def lists(self):
-        text = lambda *p: (ROOT.joinpath(*p)).read_text(encoding="utf-8")      # noqa: E731
-        found = {
-            "chat_server.py": re.search(r'ALLOWED_FLAGS = frozenset\("""(.*?)"""\.split\(\)\)', text("utils", "chat_server.py"), re.S),
-            "serve.sh": re.search(r'(?m)^ALLOWED_FLAGS="(.*?)"$', text("scripts", "unix", "serve.sh"), re.S),
-            "serve.ps1": re.search(r"(?m)^\$AllowedFlags = '(.*?)'$", text("scripts", "win", "serve.ps1"), re.S),
-        }
-        for name, m in found.items():
-            self.assertIsNotNone(m, f"{name} has no allowlist")
-        return {name: m.group(1).split() for name, m in found.items()}
-
-    def test_the_allowlist_is_the_same_in_the_page_server_and_both_launchers(self):
-        lists = self.lists()
-        reference = sorted(lists["chat_server.py"])
-        self.assertGreater(len(reference), 150)
-        for name, flags in lists.items():
-            with self.subTest(name=name):
-                self.assertEqual(len(flags), len(set(flags)), f"{name}: a flag is listed twice")
-                self.assertEqual(sorted(flags), reference)
-
-    def test_the_download_rule_is_the_same_in_the_page_server_and_both_launchers(self):
-        """The same flags, in each language's own pattern syntax (a regex in Python and PowerShell, a case pattern
-        in bash): every one of these is a download flag everywhere."""
-        sh = (ROOT / "scripts" / "unix" / "serve.sh").read_text(encoding="utf-8")
-        ps = (ROOT / "scripts" / "win" / "serve.ps1").read_text(encoding="utf-8")
-        py = (ROOT / "utils" / "chat_server.py").read_text(encoding="utf-8")
-        for token in ("-mmu", "--mmproj-url", "--docker-repo", "--model-url", "--fim-qwen", "--gpt-oss", "--vision-gemma",
-                      "--embd-gemma"):
-            for name, text in (("serve.sh", sh), ("serve.ps1", ps), ("chat_server.py", py)):
-                with self.subTest(token=token, file=name):
-                    self.assertIn(token.lstrip("-"), text)
-
-
 class TestServeMenuSplitModels(unittest.TestCase):
     """A split model (-00001-of-00003.gguf ...) is ONE model that loads from its first part. The serve menu
     must list it once, and never list its other parts or a set that is missing a part."""
@@ -378,6 +342,25 @@ class TestServeMenuSplitModels(unittest.TestCase):
         self.assertEqual(len([x for x in out.splitlines() if "guard is OFF" in x]), 1, out)
         self.assertIn("LP_GUARD=0", out)
 
+    def test_serve_does_not_start_without_python_even_with_the_guard_off(self):
+        """EXTRA_ARGS is judged by Python, so with no Python nothing could vouch for the flags: serve stops before it
+        stops, lists or starts anything, and says what to install. LP_GUARD=0 does not change that."""
+        if sys.platform == "win32":
+            self.skipTest("the PATH of serve.sh is built here; serve.ps1 is checked by its text and by CI")
+        bare = self.tmp / "bare-path"
+        bare.mkdir()
+        for tool in ("dirname", "tr"):          # the only programs serve.sh runs before it looks for Python
+            (bare / tool).symlink_to(shutil.which(tool))
+        env = dict(os.environ, PATH=str(bare), MODELS_DIR=str(self.models), LLAMA_SERVER=str(self.server), UI="default",
+                   LP_GUARD="0", EXTRA_ARGS="-t 4", KILL_EXISTING="0", OPEN_BROWSER="0", CHECK_DAYS="0")
+        done = subprocess.run([shutil.which("bash"), str(ROOT / "scripts" / "unix" / "serve.sh")], input="2\n", env=env,
+                              capture_output=True, text=True, timeout=60)
+        out = done.stdout + done.stderr
+        self.assertEqual(done.returncode, 1, out)
+        self.assertIn("Not started: serve needs Python 3.14 or newer", out)
+        self.assertNotIn("SERVED", out)
+        self.assertNotIn("guard is OFF", out, "it did not get as far as serving")
+
     def test_a_network_host_runs_without_the_guard_and_says_so(self):
         """LP_ALLOW_LAN=1 with a --host other than this computer: llama-server would listen on the network behind a key
         nobody has while the guard listens on 127.0.0.1 only. The launcher starts llama-server as it was asked and says
@@ -430,168 +413,6 @@ class TestServeMenuSplitModels(unittest.TestCase):
         self.assertIn("Invalid model choice", out)
 
 
-def extra_args_corpus(allowed):
-    """-> [(EXTRA_ARGS, extra environment)]: the one list of cases every EXTRA_ARGS implementation must judge alike.
-    allowed: chat_server.ALLOWED_FLAGS. Hand-written cases cover the download flags (every form in any of the three
-    patterns, and near misses), --host, flags with values and flags that are not on the list; the allowlist itself
-    is turned into cases mechanically."""
-    lan, anyargs = {"LP_ALLOW_LAN": "1"}, {"LP_ALLOW_ANY_ARGS": "1"}
-    cases = []
-
-    def add(extras, *envs):
-        for extra in extras.split("|"):
-            for env in envs or ({},):
-                cases.append((extra, env))
-
-    # llama-server's own download flags: refused in every form, with or without the other switches.
-    add("-hf x|-hf=x/y|-hfr x|-hff x|-hfd x|-hfv x|-hfrd x|-hf1 x|-hf-x|-hfA|-hf|-hff=f.gguf", {})
-    add("--hf-repo a/b|--hf_repo=a/b|--hf-file f|--hf-token t|--hf-token=t|--hf-repo-draft a/b|--hf-repo-v a/b|--hf-|"
-        "--hf-1|--hf-Repo a/b|--hf-r2|--hf-a_b", {})
-    add("-mu u|--model-url u|--model_url=u|-mmu u|--mmproj-url u|--mmproj_url u|-dr a/b|--docker-repo a/b|-mmuu|-mux|-drx",
-        {})
-    add("--embd-gemma-default|--embd-gemma-spec|--embd_gemma_default|--embd-gemma|--embd-gemma-defaults|"
-        "--embd-gemma-x-default|--EMBD-GEMMA-DEFAULT", {})
-    add("--fim-qwen-1.5b-default|--fim-qwen-3b-default|--fim-qwen-7b-default|--fim-qwen-14b-default|"
-        "--fim-qwen-30b-default|--fim-qwen-1.5b-spec|--fim-qwen-7b-spec|--fim-qwen-14b-spec|--fim-qwen-x-default|"
-        "--fim-qwen-x-spec|--fim-qwen-30b-a3b-default|--fim-qwen--default|--fim-qwen-7b|--fim-qwen-7b-defaults|"
-        "--fim_qwen_7b_default|--fim-qwen-7B-default|--fim-qwen-.-default|--fim-qwen-7b-spec=1", {})
-    add("--gpt-oss-20b-default|--gpt-oss-120b-default|--gpt-oss-20b-spec|--gpt-oss-x-default|--gpt-oss-20b|"
-        "--gpt-oss--default|--gpt-oss-1.5b-default|--gpt_oss_20b_default", {})
-    add("--vision-gemma-4b-default|--vision-gemma-12b-default|--vision-gemma-4b-spec|--vision-gemma-x-default|"
-        "--vision-gemma-4b|--vision-gemma--default|--vision-gemma-1.5b-default", {})
-    add("-t 4 -hf org/model|-c 2048 --model-url x --threads 2", {})
-    for extra in ("-hf org/m", "--hf-repo a/b", "--model-url x", "--embd-gemma-spec", "--fim-qwen-x-default",
-                  "-hf1 x"):
-        add(extra, lan, anyargs, {**lan, **anyargs})
-    # --host: loopback names pass, anything else (or nothing) is refused unless LP_ALLOW_LAN=1.
-    hosts = ("--host 127.0.0.1|--host localhost|--host ::1|--host=127.0.0.1|--host=localhost|--host=::1|--host 0.0.0.0|"
-             "--host=0.0.0.0|--host 192.168.1.5|--host=192.168.1.5|--host ::|--host 127.0.0.2|--host LOCALHOST|"
-             "--host 127.0.0.1:80|--host=|--host|-t 4 --host|--host= 127.0.0.1|--host --port|--host=a=b|"
-             "--host 127.0.0.1 --host 0.0.0.0|--host 0.0.0.0 --host 127.0.0.1|--host_ 0.0.0.0|--host 0.0.0.0 -hf x|"
-             "-hf x --host 0.0.0.0|--host=localhost -t 4|-t 4 --host localhost --ctx-size 512|--Host 0.0.0.0|--HOST=x")
-    add(hosts, {}, lan)
-    add("--host 0.0.0.0|--host=localhost|--host|--host=", anyargs, {**lan, **anyargs})
-    add("--host 0.0.0.0|--host=0.0.0.0|--host", {"LP_ALLOW_LAN": "0"}, {"LP_ALLOW_LAN": "true"},
-        {"LP_ALLOW_ANY_ARGS": "0"}, {"LP_ALLOW_ANY_ARGS": "yes"})
-    # Flags on the list, with values and in the spellings llama.cpp reads alike.
-    add("-t 4|-c 2048 --temp 0.7 --seed -1 -lm mmap+mlock|--ctx_size 2048 --flash-attn=on|-ngl 99 -ot .*=CPU|"
-        "-t -1|-t -.5|--seed=-1 -s -7|--top_k=40|--reasoning-budget 0|--chat-template-kwargs {\"a\":1}|-t 4=5|"
-        "--embd-normalize 2|--no-host|--mmproj m.gguf|-md d.gguf|--lora l.gguf --lora-scaled m.gguf 0.5|"
-        "-hf-not-this", {})
-    # Flags that are not on the list: refused unless LP_ALLOW_ANY_ARGS=1.
-    nope = ("--path /tmp|--path=/tmp|-m other.gguf|--model x|--api-key k|--api_key=k|--api-key-file f|--ssl-key-file k|"
-            "--ssl_key_file k|--tools all|-t 4 --mcp-servers-json x|--made-up-flag|-Z|-|--|---|--port 9|--log-file x|"
-            "--threadsx|-tx 4|--THREADS 4|-T 4|--no_such=1|--slot-save-path /tmp|--webui-config x|-tt|--proxy x")
-    add(nope, {}, anyargs)
-    add("-5x|-.x|-1|-0.5 -t 4|-9 --path /tmp", {}, anyargs)     # a leading digit or dot makes it a number, never a flag
-    add("--path /tmp --host 0.0.0.0|--host 0.0.0.0 --path /tmp|--path /tmp -hf x|-hf x --path /tmp|--made-up -hf x|"
-        "--host 0.0.0.0 -hf x", {}, anyargs, lan)
-    add("|-t|--threads 4 -t 8 -c 1|  |-t   4", {})
-    # The allowlist as cases: every entry is accepted bare, with a value, and in its long option spelling with _.
-    flags = sorted(f for f in allowed if f != "--host")
-    add(" ".join(flags), {})
-    add(" ".join(f + "=1" for f in flags), {})
-    add(" ".join(f.replace("-", "_") if f.startswith("--") else f for f in flags), {})
-    add(" ".join(f + " 1" for f in flags), {})
-    return cases
-
-
-class TestExtraArgsConformance(unittest.TestCase):
-    """EXTRA_ARGS is judged in three places that must not disagree: chat_server.unsafe_extra (the page server), serve.sh
-    and serve.ps1 (which work without Python, so they keep their own copies). One corpus of cases goes through all
-    three and every verdict has to match: accepted, or refused for the same reason (a download flag, a network
-    --host, a flag that is not on the list). Python is called directly; serve.sh and serve.ps1 are the real scripts,
-    run with a stand-in llama-server, so their own check is what answers. The PowerShell leg needs pwsh or powershell."""
-
-    CATEGORIES = (("download a model by itself", "download"), ("which lets other computers", "host"),
-                  ("not on the list of llama-server flags", "not-allowlisted"))
-
-    @classmethod
-    def setUpClass(cls):
-        import tempfile
-        sys.path.insert(0, str(ROOT / "utils"))
-        try:
-            import chat_server
-        finally:
-            sys.path.remove(str(ROOT / "utils"))
-        cls.chat_server = chat_server
-        cls.tmp = Path(tempfile.mkdtemp())
-        cls.addClassCleanup(shutil.rmtree, cls.tmp, True)
-        (cls.tmp / "models").mkdir()
-        (cls.tmp / "models" / "m-Q4_K_M.gguf").write_bytes(b"x" * 1000)
-        if sys.platform == "win32":
-            cls.server = cls.tmp / "llama-server.cmd"
-            cls.server.write_text('@echo off\r\nif "%~1"=="--help" exit /b 0\r\necho SERVED %*\r\n', encoding="utf-8")
-        else:
-            cls.server = cls.tmp / "llama-server"
-            cls.server.write_text('#!/bin/sh\nif [ "$1" = "--help" ]; then exit 0; fi\necho SERVED "$@"\n', encoding="utf-8")
-            cls.server.chmod(0o755)
-        cls.corpus = extra_args_corpus(chat_server.ALLOWED_FLAGS)
-        cls.expected = [cls.python_verdict(extra, env) for extra, env in cls.corpus]
-
-    @classmethod
-    def python_verdict(cls, extra, env):
-        why = cls.chat_server.unsafe_extra(extra.split(), {"LP_ALLOW_LAN": "", "LP_ALLOW_ANY_ARGS": "", **env})
-        return cls.verdict_of(why) if why else "accepted"
-
-    @classmethod
-    def verdict_of(cls, text):
-        for needle, name in cls.CATEGORIES:
-            if needle in text:
-                return name
-        return "unrecognised refusal: " + text[-200:]
-
-    def launcher_verdict(self, cmd, extra, env):
-        run_env = dict(os.environ, MODELS_DIR=str(self.tmp / "models"), LLAMA_SERVER=str(self.server), KILL_EXISTING="0",
-                       OPEN_BROWSER="0", CHECK_DAYS="0", UI="default", STATE_FILE=str(self.tmp / "state"),
-                       LP_GUARD="0", LP_GUARD_LOG=str(self.tmp / "guard.log"), EXTRA_ARGS=extra,
-                       LP_ALLOW_LAN="", LP_ALLOW_ANY_ARGS="")
-        run_env.update(env)
-        for attempt in range(3):
-            done = subprocess.run(cmd, input="1\n", env=run_env, capture_output=True, text=True, timeout=120)
-            out = done.stdout + done.stderr
-            if done.returncode == 0 and "SERVED" in out:
-                return "accepted"
-            if "SERVED" in out or done.returncode == 0:
-                return f"unexpected (exit {done.returncode}): {out[-200:]}"
-            verdict = self.verdict_of(out)
-            if not verdict.startswith("unrecognised refusal"):
-                return verdict
-            # No verdict at all: with 8 launchers at once, pwsh itself sometimes crashed on start-up (a .NET
-            # "AssemblyNameParser" trace on CI, never a refusal). A real disagreement repeats every time, so run
-            # it again; only the third unrecognised answer is reported.
-        return verdict
-
-    def assert_same_verdicts(self, cmd):
-        from concurrent.futures import ThreadPoolExecutor
-        with ThreadPoolExecutor(max_workers=8) as pool:
-            got = list(pool.map(lambda case: self.launcher_verdict(cmd, *case), self.corpus))
-        drift = [f"{extra[:70]!r} {env or ''}: chat_server={want}, launcher={have}"
-                 for (extra, env), want, have in zip(self.corpus, self.expected, got) if want != have]
-        self.maxDiff = None
-        self.assertEqual(drift, [], f"{len(drift)} of {len(self.corpus)} cases judged differently")
-
-    def test_the_corpus_reaches_every_verdict_and_the_whole_allowlist_is_accepted(self):
-        """A corpus that never gets refused (or never accepted) would prove nothing: each verdict must occur, and the
-        three mechanical allowlist cases at the end must be accepted by chat_server."""
-        self.assertGreater(len(self.corpus), 150)
-        self.assertEqual({v for v in self.expected if v != "accepted"}, {"download", "host", "not-allowlisted"})
-        self.assertGreater(self.expected.count("accepted"), 40)
-        self.assertEqual(self.expected[-4:], ["accepted"] * 4)
-
-    def test_serve_sh_judges_every_case_like_chat_server(self):
-        if sys.platform == "win32" or not shutil.which("bash"):
-            self.skipTest("serve.sh is the macOS/Linux launcher; Windows runs serve.ps1 below")
-        self.assert_same_verdicts(["bash", str(ROOT / "scripts" / "unix" / "serve.sh")])
-
-    def test_serve_ps1_judges_every_case_like_chat_server(self):
-        shell = shutil.which("pwsh") or shutil.which("powershell")
-        if not shell:
-            self.skipTest("neither pwsh nor powershell is on PATH; the Windows CI jobs run this leg")
-        self.assert_same_verdicts([shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-                                   str(ROOT / "scripts" / "win" / "serve.ps1")])
-
-
 class TestPowerShellPythonLauncher(unittest.TestCase):
     def test_only_the_py_launcher_gets_dash_3(self):
         """Regression: serve.ps1 passed -3 when the program's name matched 'py*', which python.exe does too, so a
@@ -618,8 +439,8 @@ class TestPowerShellVariables(unittest.TestCase):
 
 class TestPythonMinimum(unittest.TestCase):
     """One minimum Python (3.14), set once in utils/term.py. The launchers pick the newest python they find; every
-    program with a command line refuses an older one in the same words; serve will not run a model unguarded
-    because Python is too old (LP_GUARD=0 is the way to ask for that)."""
+    program with a command line refuses an older one in the same words; serve does not start without it
+    (it judges EXTRA_ARGS and runs the guard)."""
 
     def test_the_suite_itself_runs_on_the_minimum(self):
         import term
@@ -661,11 +482,16 @@ class TestPythonMinimum(unittest.TestCase):
     def test_a_developer_python_pin_exists(self):
         self.assertEqual(source(ROOT / ".python-version").strip(), "3.14")
 
-    def test_serve_refuses_to_run_unguarded_when_it_has_no_python(self):
+    def test_serve_has_no_second_copy_of_the_extra_args_rules_and_needs_python(self):
+        """EXTRA_ARGS is judged once, in Python (chat_server.unsafe_extra, asked through model_setup.py
+        --check-extra-args). The launchers hold no allowlist and no download pattern, and without Python they stop
+        before anything starts: there is no unjudged, unguarded way to run a model by accident."""
         for name, path in (("serve.sh", ("unix", "serve.sh")), ("serve.ps1", ("win", "serve.ps1"))):
             text = (ROOT / "scripts" / path[0] / path[1]).read_text(encoding="utf-8")
             with self.subTest(script=name):
-                self.assertIn("Not started: the guard needs Python 3.14", text)
+                self.assertIn("--check-extra-args", text)
+                self.assertIn("Not started: serve needs Python 3.14", text)
+                self.assertNotRegex(text, r"(?i)allowed_?flags|--embd-gemma|--docker-repo|\bhf-repo")
                 self.assertNotRegex(text, r"(?i)guard is OFF[^\n]*no Python")
 
 

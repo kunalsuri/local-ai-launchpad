@@ -11,7 +11,7 @@ This file is the **single source of truth** for AI agents and contributors worki
 
 - **Core Mantra**: *"Local AI in one command."*
 - **Target Platforms**: Windows (PowerShell 5.1+ / 7 & `.bat`), macOS (Bash & `.command`), and Linux (Bash).
-- **Zero Third-Party Runtime Dependencies**: Everything inside `utils/` runs strictly on the **Python standard library**. **Python 3.14 is the one supported version**: `term.MIN_PYTHON` is its single source, `term.require_python()` is called by every program with a command line, the launchers prefer `python3.14`, and `serve` refuses to run a model without the guard unless `LP_GUARD=0`. No `pip` packages are permitted for the runtime application; `requirements.txt` and `package.json` are for developer/test tooling only.
+- **Zero Third-Party Runtime Dependencies**: Everything inside `utils/` runs strictly on the **Python standard library**. **Python 3.14 is the one supported version**: `term.MIN_PYTHON` is its single source, `term.require_python()` is called by every program with a command line, the launchers prefer `python3.14`, and `serve` does not start without it (it judges `EXTRA_ARGS` and runs the guard; `LP_GUARD=0` turns only the guard off). No `pip` packages are permitted for the runtime application; `requirements.txt` and `package.json` are for developer/test tooling only.
 
 ---
 
@@ -159,7 +159,7 @@ python utils/hf_radar.py --history --cli
 - `LP_GUARD_LOG`: The guard's log file (pinned to a temp dir during tests).
 - `LP_ALLOW_ANY_ARGS`: `1` turns off the `EXTRA_ARGS` allowlist (download flags and the `--host` rule still apply).
 - `LP_GUARD_MODE`: `log` (default) or `block`: block tool calls that match an alert-level guard rule.
-- `LP_GUARD`: `0` makes `serve.sh` / `serve.ps1` start llama-server without `utils/guard_run.py` (default: guarded when Python is found; the tests set `0` for the tests that read the plain command).
+- `LP_GUARD`: `0` makes `serve.sh` / `serve.ps1` start llama-server without `utils/guard_run.py` (default: guarded; the tests set `0` for the tests that read the plain command).
 - `LP_BAROMETER_OLLAMA`: `0` stops the barometer's one read of ollama.com per refresh (the Ollama tab then says it is off).
 - `LP_GUARD_LOG_CONTENT`: `1` keeps the first 2000 characters of each prompt and reply in the guard log's request lines (default: metadata only).
 

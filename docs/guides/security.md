@@ -63,7 +63,7 @@ terminal run raises appear in the same "elsewhere" list.
 
 Limits:
 
-- It needs **Python 3.14 or newer**. Without it `serve` does not start (it never runs a model unguarded by accident); `LP_GUARD=0` is the way to ask for that.
+- It needs **Python 3.14 or newer**. Without it `serve` does not start, not even with `LP_GUARD=0` (Python also judges your `EXTRA_ARGS`, so there is never an unchecked way to run a model by accident).
 - **`LP_GUARD=0`** turns it off (the same line is printed).
 - **`LP_ALLOW_LAN=1` with a network `--host`** also runs without the guard: `serve` prints "The guard is OFF: LP_ALLOW_LAN
   serves the model to your network directly." and starts `llama-server` on `PORT` as you asked, with no key. (The guard

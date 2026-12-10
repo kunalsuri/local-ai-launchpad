@@ -1060,6 +1060,35 @@ class TestProfiles(Base):
         self.assertEqual((rc, out), (0, "-c\n4096\n"))
 
 
+class TestCheckExtraArgs(Base):
+    """serve.sh and serve.ps1 do not judge EXTRA_ARGS themselves: they ask `model_setup.py --check-extra-args`, which
+    applies chat_server.unsafe_extra to the EXTRA_ARGS of the environment. Accepted flags come back one per line,
+    exactly the tokens that were checked (the launcher runs those and nothing else); a refusal is the reason on stderr,
+    nothing on stdout, exit status 2."""
+
+    def check(self, **env):
+        with mock.patch.dict(os.environ, {"EXTRA_ARGS": "", "LP_ALLOW_LAN": "", "LP_ALLOW_ANY_ARGS": "", **env}):
+            return self.run_main(["--check-extra-args"])
+
+    def test_accepted_flags_are_printed_one_per_line_as_checked(self):
+        self.assertEqual(self.check(EXTRA_ARGS="-t 4  --temp\t0.7 -ot .*=CPU"), (0, "-t\n4\n--temp\n0.7\n-ot\n.*=CPU\n", ""))
+        self.assertEqual(self.check(), (0, "", ""), "nothing given is fine")
+
+    def test_a_refusal_is_the_reason_on_stderr_and_status_2_with_nothing_to_run(self):
+        for extra, env, words in (("-t 4 -hf org/model", {}, "download a model by itself"),
+                                  ("--host 0.0.0.0", {}, "LP_ALLOW_LAN=1"), ("--path /tmp", {}, "LP_ALLOW_ANY_ARGS=1")):
+            with self.subTest(extra=extra):
+                rc, out, err = self.check(EXTRA_ARGS=extra, **env)
+                self.assertEqual((rc, out), (2, ""))
+                self.assertIn("EXTRA_ARGS contains" if "--host" not in extra else "EXTRA_ARGS asks", err)
+                self.assertIn(words, err)
+
+    def test_the_two_switches_are_read_from_the_environment(self):
+        self.assertEqual(self.check(EXTRA_ARGS="--host 0.0.0.0", LP_ALLOW_LAN="1")[:2], (0, "--host\n0.0.0.0\n"))
+        self.assertEqual(self.check(EXTRA_ARGS="--path /tmp", LP_ALLOW_ANY_ARGS="1")[:2], (0, "--path\n/tmp\n"))
+        self.assertEqual(self.check(EXTRA_ARGS="-hf x", LP_ALLOW_ANY_ARGS="1", LP_ALLOW_LAN="1")[0], 2, "downloads stay refused")
+
+
 class TestCli(Base):
     def setUp(self):
         super().setUp()

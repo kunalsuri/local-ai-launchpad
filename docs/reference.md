@@ -48,7 +48,7 @@ Environment variables, on every platform:
 | `INCLUDE_ALL` | off | `1` = also suggest community fine-tunes and unknown authors |
 | `LP_RAM_MB`, `LP_VRAM_MB` | detected | Override detected RAM / graphics memory |
 | `LP_ALLOW_LAN` | off | `1` = allow a network `--host` in `EXTRA_ARGS` (refused otherwise: anyone on your network could use the model) |
-| `LP_GUARD` | on | `0` = `serve` starts `llama-server` without the guard (the guard needs Python 3.14 or newer; without it `serve` does not start) |
+| `LP_GUARD` | on | `0` = `serve` starts `llama-server` without the guard (`serve` needs Python 3.14 or newer either way) |
 | `LP_GUARD_LOG` | `.launchpad-guard.log` | Where the guard keeps its log |
 | `LP_GUARD_LOG_CONTENT` | off | `1` = the log also keeps the first 2000 characters of each prompt and reply (otherwise only who, which model, how many tokens, how long) |
 | `LP_GUARD_MODE` | `log` | `block` = the guard does not pass on a tool call that breaks an alert-level rule (also switchable on the Guard page) |

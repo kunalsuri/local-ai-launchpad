@@ -211,8 +211,7 @@ HOST = "127.0.0.1"
 LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 DOWNLOAD_FLAG = re.compile(r"^(-hf.*|--hf-.*|-mu|--model-url|-mmu|--mmproj-url|-dr|--docker-repo"
                            r"|--(embd-gemma|fim-qwen-.*|gpt-oss-.*|vision-gemma-.*)-(default|spec))$")
-# (the same breadth as serve.sh's case globs: any -hf..., any --hf-..., and any preset name, so a model size llama.cpp
-# adds later is refused too; tests/test_harness.py TestExtraArgsConformance runs one corpus through all three)
+# (any -hf..., any --hf-..., and any preset name, so a model size llama.cpp adds later is refused too)
 
 # EXTRA_ARGS is an allowlist: a flag that is not here is refused (LP_ALLOW_ANY_ARGS=1 turns that off; the download
 # refusal and the --host rule stay). Read from the real flags of llama-server b12810 (tests/fixtures/
@@ -220,8 +219,8 @@ DOWNLOAD_FLAG = re.compile(r"^(-hf.*|--hf-.*|-mu|--model-url|-mmu|--mmproj-url|-
 # sampling, speculative decoding, chat template, reasoning, parallel slots, logging. Left out on purpose: anything
 # that fetches from the network or takes a URL, opens a proxy, tools or MCP, changes the address, port, path, API
 # prefix, API key, CORS or SSL, serves or writes files (--path, --media-path, --log-file, --slot-save-path, lookup
-# caches), picks another model (-m, the router flags) or runs a program (--video-ffmpeg-dir). scripts/unix/serve.sh and
-# scripts/win/serve.ps1 carry the same list (tests/test_harness.py checks that the three are identical).
+# caches), picks another model (-m, the router flags) or runs a program (--video-ffmpeg-dir). This is the one copy:
+# serve.sh and serve.ps1 ask for its verdict with `model_setup.py --check-extra-args`.
 ALLOWED_FLAGS = frozenset("""
 -t --threads -tb --threads-batch -C --cpu-mask -Cr --cpu-range --cpu-strict --prio --poll -Cb --cpu-mask-batch
 -Crb --cpu-range-batch --cpu-strict-batch --prio-batch --poll-batch

@@ -129,7 +129,7 @@ What is built, in plain terms (details and limits: [Watch what the local AI does
 **What it does not do:** it does not sandbox llama-server, it cannot see inside a model's weights, and it can miss a
 very short connection. Files you put in `models/` yourself are not checksum-verified (their chat template is still
 read). The Guard is off with `LP_GUARD=0`, with `LP_ALLOW_LAN=1` and a network `--host`, and `serve` says so when it starts. Without Python 3.14
-or newer, `serve` does not start unless you set `LP_GUARD=0`. To test a model you do not trust, use an
+or newer, `serve` does not start at all (not even with `LP_GUARD=0`: Python also judges your `EXTRA_ARGS`). To test a model you do not trust, use an
 isolated or offline machine and keep an outbound firewall such as Little Snitch, LuLu, OpenSnitch or Windows Firewall
 as a second, independent view.
 
