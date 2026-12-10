@@ -5,7 +5,7 @@
     python tools/docs-media/capture.py --only setup    one scene (see --list)
     python tools/docs-media/capture.py --out DIR       a trial run somewhere else (this may use the test suite's fake)
 
-It drives what a person would use: the setup page started by model-setup.py --ui (as launchpad.sh does), the serve.sh
+It drives what a person would use: the setup page started by utils/model_setup.py --ui (as launchpad.sh does), the serve.sh
 menu in a real terminal, and the Tasks and Translation pages served by llama-server. Nothing on screen is edited.
 Two things are changed, and both are written into docs/media/manifest.json next to the file they affect:
   - a wait longer than a few seconds (a download, a model loading) is sped up, and a card before it says how long it
