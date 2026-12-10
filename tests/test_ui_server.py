@@ -8,6 +8,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import threading
@@ -16,7 +17,7 @@ import unittest
 import unittest.mock
 import urllib.error
 import urllib.parse
-from http.server import ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -577,6 +578,18 @@ class TestToolsApi(UiBase):
         self.assertEqual(status, 500)
         self.assertIn("error", json.loads(raw))
         self.assertEqual(self.call("GET", "/api/state")[0], 200, "server still alive")
+
+
+class TestSetupPageAddress(unittest.TestCase):
+    def test_the_page_can_reopen_its_port_at_once_except_on_windows(self):
+        """A port in TIME_WAIT after a quick restart must not push the page off its usual port. chat_server's probe
+        reuses the address off Windows; on Windows reuse would let another program share (and read) the port, so it
+        stays off there. The OS is pinned (rule 2)."""
+        for system, reuse in (("Linux", True), ("Darwin", True), ("Windows", False)):
+            with self.subTest(system=system), unittest.mock.patch("platform.system", return_value=system):
+                server = ui_server.Server(("127.0.0.1", 0), BaseHTTPRequestHandler)
+                self.addCleanup(server.server_close)
+                self.assertEqual(bool(server.socket.getsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR)), reuse)
 
 
 class TestToolHintsCoverEveryTool(unittest.TestCase):

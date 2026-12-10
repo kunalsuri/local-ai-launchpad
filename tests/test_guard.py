@@ -10,6 +10,7 @@ import http.client
 import json
 import os
 import random
+import socket
 import sys
 import tempfile
 import threading
@@ -1444,6 +1445,16 @@ class TestAuditProxy(GuardBase):
         self.addCleanup(loose.stop)
         self.assertNotEqual(loose.start(taken), 0, "without strict, a neighbouring port is taken")
         self.assertNotEqual(loose.port, taken)
+
+    def test_the_guarded_address_can_be_reopened_at_once_except_on_windows(self):
+        """chat_server.port_in_use() reuses the address off Windows, so a port in TIME_WAIT looks free and llama-server
+        starts; a proxy that binds without the same option then fails with "Port already in use". On Windows reuse
+        would let another program share the port, so it stays off there. The OS is pinned (rule 2)."""
+        for system, reuse in (("Linux", True), ("Darwin", True), ("Windows", False)):
+            with self.subTest(system=system), mock.patch("platform.system", return_value=system):
+                server = guard._Server(("127.0.0.1", 0), BaseHTTPRequestHandler)
+                self.addCleanup(server.server_close)
+                self.assertEqual(bool(server.socket.getsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR)), reuse)
 
     def test_a_strict_start_on_a_free_port_binds_it(self):
         probe = QuickServer(("127.0.0.1", 0), Upstream)

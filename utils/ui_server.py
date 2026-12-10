@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import platform
 import re
 import secrets
 import shutil
@@ -1442,9 +1443,13 @@ def make_handler(app: App):
 
 
 class Server(ThreadingHTTPServer):
-    allow_reuse_address = False         # on Windows reuse would let another program share (and read) our port
+    allow_reuse_address = False
 
     def server_bind(self):
+        # Reuse the address off Windows, as chat_server.port_in_use() does, so a port in TIME_WAIT after a quick restart
+        # is not skipped. On Windows reuse would let another program share (and read) our port. Decided here, not at
+        # import, so a test can pin the OS.
+        self.allow_reuse_address = platform.system() != "Windows"
         # Bind only: HTTPServer.server_bind also runs socket.getfqdn(), which can take seconds on macOS, per port tried.
         super(HTTPServer, self).server_bind()
         self.server_name, self.server_port = "127.0.0.1", self.server_address[1]

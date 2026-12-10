@@ -34,6 +34,7 @@ import http.client
 import ipaddress
 import json
 import os
+import platform
 import re
 import threading
 import time
@@ -1104,9 +1105,13 @@ HOP_BY_HOP = {"connection", "keep-alive", "proxy-connection", "transfer-encoding
 
 class _Server(ThreadingHTTPServer):
     daemon_threads = True
-    allow_reuse_address = False         # on Windows reuse would let another program share our port
+    allow_reuse_address = False
 
     def server_bind(self):
+        # Reuse the address off Windows, as chat_server.port_in_use() does: a port in TIME_WAIT (a quick restart) is
+        # reported free there, so a strict bind without it would fail "Port already in use". On Windows reuse would
+        # let another program share our port. Decided here, not at import, so a test can pin the OS.
+        self.allow_reuse_address = platform.system() != "Windows"
         super(HTTPServer, self).server_bind()                # bind only: no slow host-name lookup
         self.server_name, self.server_port = "127.0.0.1", self.server_address[1]
 
