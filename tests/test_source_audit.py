@@ -30,7 +30,6 @@ ALLOWED_IMPORTS = {"__future__", "argparse", "csv", "ctypes", "datetime", "io", 
                    "hardware", "bench", "hf_discover", "ui_server", "detect_tools", "hf_radar", "model_setup", "state", "hub", "downloads", "term",
                    "chat_server", "llama_install", "gguf", "local_models", "compare", "router",
                    "clients", "guard",
-                   "model_info",          # local modules (model_info: pure; imports model_setup lazily for fit())
                    "barometer"}           # barometer.py: what is new on the Hub, rated for this machine (see its audit test)
 LOCAL_MODULES = {p.stem for p in SOURCES}
 # 127.0.0.1 = the setup page itself (ui_server.py); api.github.com = the llama.cpp release listing (llama_install.py)

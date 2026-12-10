@@ -40,7 +40,6 @@ import hf_discover
 import hub
 import llama_install
 import local_models
-import model_info
 import router
 import state
 
@@ -53,7 +52,6 @@ SEARCH_FOR_USE = {"coding": "coder"}            # extra Hub search text per use
 MAX_BODY = 4096
 LLAMA_RELEASES = "github.com/ggml-org/llama.cpp/releases"
 MAX_IDS = 200                                    # models one delete request may name
-INFO_MAX_AGE = 7 * 86400                         # a saved model-info answer is fresh for a week
 DELETE_BLOCKS = {
     "download": "A download is running. Delete models when it has finished.",
     "compare": "A model comparison is running. Delete models when it has finished.",
@@ -499,55 +497,6 @@ class App:
             self.guard.record("warn", "guard", f"The mode is {mode} for now, but it could not be saved ({e}): after a "
                                                "restart the guard starts in the mode LP_GUARD_MODE names.")
         return 200, self.guard_status()
-
-    # --- model details (model_info.py): the Hub's answer, saved for a week and for offline ------------------------
-    def info_dir(self) -> Path:
-        return Path(os.environ.get("LP_INFO_DIR") or detect_tools.ROOT / "data" / "model_info")
-
-    def _hub_model(self, repo: str):
-        """The Hub's answer for one repo (a dict with its id), or None when it could not be asked or said no."""
-        try:
-            data = hub.http_json(f"{hub.HF_API}/models/{repo}")
-        except Exception:                                   # noqa: BLE001 - offline is an answer, never a 500
-            return None
-        return data if isinstance(data, dict) and isinstance(data.get("id"), str) else None
-
-    def model_info(self, repo, refresh: bool = False) -> tuple:
-        """-> (status, {info, fit, source: cache|hub|catalog, age}). A saved copy under a week old is used as it is;
-        else the Hub is asked (GET only) and the answer saved; if that fails the saved copy of any age is shown, and
-        without one what models.catalog knows. refresh skips the fresh-copy shortcut."""
-        root = self.info_dir()
-        try:
-            model_info.cache_path(root, repo)               # only a plain owner/name gets any further
-        except ValueError:
-            return 400, {"error": "Give a Hugging Face repo as owner/name."}
-        cached, now = model_info.load(root, repo), time.time()
-        saved_at = None
-        if cached and not refresh and 0 <= now - cached["saved_at"] < INFO_MAX_AGE:
-            info, saved_at, source = cached["info"], cached["saved_at"], "cache"
-        else:
-            hub_answer = self._hub_model(repo)
-            row = next((r for r in self._catalog() if r["repo"] == repo), None)
-            if hub_answer:
-                info, saved_at, source = model_info.normalize(hub_answer, row), now, "hub"
-                info["repo"] = repo                         # saved under the name that was asked for
-                try:
-                    model_info.save(root, info, now)
-                except OSError:
-                    pass                                    # not saved: still shown
-            elif cached:
-                info, saved_at, source = cached["info"], cached["saved_at"], "cache"
-            else:
-                info, source = model_info.normalize(None, row), "catalog"
-                info["repo"] = repo
-        return 200, {"info": info, "fit": model_info.fit_detail(info, self.hw), "source": source,
-                     "age": model_info.age_text(saved_at)}
-
-    def _catalog(self) -> list:
-        try:
-            return self.ms.load_catalog()
-        except (OSError, ValueError):
-            return []
 
     # --- read-only answers ------------------------------------------------------------------------
     def state(self) -> dict:
@@ -1372,9 +1321,6 @@ ROUTES = {
     ("GET", "/api/guard/export"): Route(_guard_export, token=False),
     ("GET", "/api/models/plan"): Route(
         lambda app, q, body: app.models_plan([i for i in ",".join(q.get("ids") or []).split(",") if i]), token=False),
-    ("GET", "/api/model-info"): Route(
-        lambda app, q, body: app.model_info((q.get("repo") or [""])[0], _flag(q, "refresh")),
-        token=lambda q: _flag(q, "refresh"), effects=True),
     ("GET", "/api/state"): Route(lambda app, q, body: (200, app.state()), token=False),
     ("GET", "/api/recommend"): Route(lambda app, q, body: (200, app.recommend(_use(q))), token=False),
     ("GET", "/api/more"): Route(lambda app, q, body: (200, app.more(_use(q), _flag(q, "all"))),

@@ -25,7 +25,6 @@ sys.path.insert(0, str(HERE))
 import downloads  # noqa: E402
 import guard  # noqa: E402
 import local_models  # noqa: E402
-import model_info  # noqa: E402
 import hub  # noqa: E402
 import model_setup as ms  # noqa: E402
 import state  # noqa: E402
@@ -2364,7 +2363,7 @@ class TestBarometerApi(UiBase):
 
 NEW_POSTS =("/api/models/delete", "/api/models/cleanup", "/api/install/cancel",
              "/api/guard/mode")
-NEW_GETS = ("/api/models/plan?ids=a.gguf", "/api/model-info?repo=o/Name", "/api/guard/export")
+NEW_GETS = ("/api/models/plan?ids=a.gguf", "/api/guard/export")
 
 
 class TestNewRouteGuards(UiBase):
@@ -2402,8 +2401,7 @@ class TestRouteTable(UiBase):
     """A4: every route answers by the rule its table entry declares. App is mocked, so no network or disk is touched."""
 
     # The query that makes a query-dependent token rule apply, and one that leaves the route open.
-    GATED = {"/api/radar": ("sync=1", "gpu_only=1"), "/api/model-info": ("refresh=1&repo=o/N", "repo=o/N"),
-             "/api/guard": ("full=1", "")}
+    GATED = {"/api/radar": ("sync=1", "gpu_only=1"), "/api/guard": ("full=1", "")}
 
     def stub_app(self):
         for name in dir(self.app):
@@ -2418,7 +2416,7 @@ class TestRouteTable(UiBase):
     def test_the_table_is_what_the_handler_serves(self):
         self.assertIn(("GET", "/api/state"), ui_server.ROUTES)
         self.assertIn(("POST", "/api/install"), ui_server.ROUTES)
-        self.assertGreaterEqual(len(ui_server.ROUTES), 37)
+        self.assertGreaterEqual(len(ui_server.ROUTES), 36)
 
     def test_every_route_in_the_table_obeys_its_token_rule(self):
         self.stub_app()
@@ -2448,10 +2446,10 @@ class TestRouteTable(UiBase):
     def test_the_get_rules_are_exactly_the_old_list(self):
         """The old condition at the top of do_GET, spelled out: these and only these GETs asked for the token."""
         gated = {p for (m, p), r in ui_server.ROUTES.items() if m == "GET" and r.token}
-        self.assertEqual(gated, {"/api/more", "/api/llama", "/api/vision", "/api/radar", "/api/model-info", "/api/guard"})
+        self.assertEqual(gated, {"/api/more", "/api/llama", "/api/vision", "/api/radar", "/api/guard"})
         always = {p for (m, p), r in ui_server.ROUTES.items() if m == "GET" and r.token is True}
         self.assertEqual(always, {"/api/more", "/api/llama", "/api/vision"})
-        for path, query in (("/api/radar", "sync=1"), ("/api/model-info", "refresh=1"), ("/api/guard", "full=1")):
+        for path, query in (("/api/radar", "sync=1"), ("/api/guard", "full=1")):
             rule = ui_server.ROUTES[("GET", path)].token
             self.assertTrue(rule(urllib.parse.parse_qs(query)), query)
             name = query.split("=")[0]
@@ -2743,141 +2741,6 @@ class TestInstallCancel(UiBase):
         self.assertGreaterEqual(part.stat().st_size, 1 << 20)
         self.assertFalse((ms.models_dir() / "c.gguf").exists())
         part.unlink()                                          # fails on Windows if the handle was leaked
-
-
-class TestModelInfoApi(UiBase):
-    """GET /api/model-info?repo=owner/name: the Hub's answer, saved for a week and for offline, with the fit here."""
-
-    REPO = "ggml-org/NewModel-3B-GGUF"                   # the repo in tests/fixtures/hf_model_info_full.json
-    FULL = json.loads((HERE / "fixtures" / "hf_model_info_full.json").read_text(encoding="utf-8"))
-
-    def setUp(self):
-        super().setUp()
-        self.info_dir = self.tmp / "info"
-        p = unittest.mock.patch.dict("os.environ", {"LP_INFO_DIR": str(self.info_dir)})
-        p.start()
-        self.addCleanup(p.stop)
-        self.asked = []
-        self.answer = self.FULL
-        p = unittest.mock.patch.object(hub, "http_json", self.fake_json)
-        p.start()
-        self.addCleanup(p.stop)
-
-    def fake_json(self, url):
-        self.asked.append(url)
-        if isinstance(self.answer, Exception):
-            raise self.answer
-        return self.answer
-
-    def ask(self, repo=None, extra="", token=False):
-        repo = self.REPO if repo is None else repo
-        status, _, raw = self.call("GET", f"/api/model-info?repo={urllib.parse.quote(repo)}{extra}",
-                                   headers={"X-LP-Token": self.app.token} if token else None)
-        return status, json.loads(raw)
-
-    def test_the_first_ask_goes_to_the_hub_normalizes_and_saves(self):
-        status, d = self.ask()
-        self.assertEqual(status, 200, d)
-        self.assertEqual(d["source"], "hub")
-        self.assertEqual((d["info"]["license"], d["info"]["arch"], d["info"]["context"]), ("apache-2.0", "llama", 32768))
-        self.assertEqual(d["info"]["repo"], self.REPO)
-        self.assertIn(d["fit"]["fits"], ("gpu", "cpu", "tight", "no", "unknown"))
-        self.assertTrue(d["fit"]["why"])
-        self.assertEqual(d["age"], "just now")
-        self.assertEqual(self.asked, [f"{ms.HF_API}/models/{self.REPO}"], "one GET, to the Hub's model address, nothing else")
-        saved = model_info.load(self.info_dir, self.REPO)
-        self.assertEqual(saved["info"], d["info"])
-
-    def test_the_fit_is_for_this_computer(self):
-        d = self.ask(self.REPO)[1]
-        self.assertEqual(d["fit"], model_info.fit_detail(d["info"], self.hw))
-        self.hw = ms.Hw(ram_mb=1024, cores=2, gpu_kind="none", gpu_name="", vram_mb=0, gpu_usable=False)
-        self.app.hw = self.hw
-        self.assertEqual(self.ask(self.REPO)[1]["fit"]["fits"], model_info.fit_detail(d["info"], self.hw)["fits"])
-
-    def test_a_fresh_copy_is_used_without_asking_again(self):
-        self.ask()
-        self.asked.clear()
-        status, d = self.ask()
-        self.assertEqual((status, d["source"]), (200, "cache"))
-        self.assertEqual(self.asked, [])
-        self.assertEqual(d["age"], "just now")
-
-    def test_a_copy_older_than_seven_days_is_fetched_again(self):
-        self.ask()
-        info = model_info.load(self.info_dir, self.REPO)["info"]
-        model_info.save(self.info_dir, info, now=time.time() - 8 * 86400)
-        self.asked.clear()
-        d = self.ask()[1]
-        self.assertEqual((d["source"], len(self.asked)), ("hub", 1))
-        model_info.save(self.info_dir, info, now=time.time() - 6 * 86400)
-        self.asked.clear()
-        d = self.ask()[1]
-        self.assertEqual((d["source"], len(self.asked), d["age"]), ("cache", 0, "6 days ago"))
-
-    def test_with_no_network_the_old_copy_is_shown_with_its_age(self):
-        self.ask()
-        info = model_info.load(self.info_dir, self.REPO)["info"]
-        model_info.save(self.info_dir, info, now=time.time() - 30 * 86400)
-        for answer in (None, RuntimeError("boom"), {"error": "Repo not found"}, [1]):
-            with self.subTest(answer=answer):
-                self.answer = answer
-                status, d = self.ask()
-                self.assertEqual((status, d["source"], d["age"]), (200, "cache", "30 days ago"))
-                self.assertEqual(d["info"]["license"], "apache-2.0")
-
-    def test_with_no_network_and_no_copy_the_catalog_answers_and_nothing_is_saved(self):
-        row = ms.load_catalog()[0]
-        for answer in (None, RuntimeError("boom")):
-            with self.subTest(answer=answer):
-                self.answer = answer
-                status, d = self.ask(row["repo"])
-                self.assertEqual((status, d["source"], d["age"]), (200, "catalog", "never"))
-                self.assertEqual((d["info"]["repo"], d["info"]["source"]), (row["repo"], "catalog"))
-                self.assertEqual(d["info"]["size_bytes"], row["size"])
-                self.assertIn(d["fit"]["fits"], ("gpu", "cpu", "tight", "no"))
-        self.assertFalse(self.info_dir.exists(), "a guess from the catalog is not a saved copy")
-
-    def test_an_unknown_repo_with_no_network_is_still_an_answer_not_an_error(self):
-        self.answer = None
-        status, d = self.ask("nobody/Unknown-GGUF")
-        self.assertEqual((status, d["source"], d["info"]["repo"], d["fit"]["fits"]), (200, "catalog", "nobody/Unknown-GGUF", "unknown"))
-
-    def test_refresh_forces_a_fetch_and_needs_the_token(self):
-        self.ask()
-        self.asked.clear()
-        self.assertEqual(self.ask(extra="&refresh=1")[0], 403, "a GET with a side effect needs the page token")
-        self.assertEqual(self.call("GET", f"/api/model-info?repo={self.REPO}&refresh=1",
-                                   headers={"X-LP-Token": "wrong"})[0], 403)
-        self.assertEqual(self.asked, [])
-        status, d = self.ask(extra="&refresh=1", token=True)
-        self.assertEqual((status, d["source"], len(self.asked)), (200, "hub", 1))
-
-    def test_a_failed_refresh_falls_back_to_the_saved_copy(self):
-        self.ask()
-        self.answer = None
-        status, d = self.ask(extra="&refresh=1", token=True)
-        self.assertEqual((status, d["source"]), (200, "cache"))
-
-    def test_a_repo_that_is_not_owner_slash_name_is_refused_before_anything_is_asked_or_written(self):
-        for bad in ("", "a", "a/b/c", "../x", "a/..", "a/b c", "a/b;rm", "/a/b", "a/b/", "a\\b", "a/b?x=1"):
-            with self.subTest(repo=bad):
-                self.assertEqual(self.ask(bad)[0], 400)
-        self.assertEqual(self.call("GET", "/api/model-info")[0], 400)
-        self.assertEqual(self.asked, [])
-        self.assertFalse(self.info_dir.exists())
-
-    def test_the_hub_answering_for_another_name_never_writes_another_file(self):
-        self.answer = dict(self.FULL, id="Other/Name-GGUF")
-        d = self.ask()[1]
-        self.assertEqual(d["info"]["repo"], self.REPO, "saved under the name that was asked for")
-        self.assertEqual([p.name for p in self.info_dir.iterdir()], [model_info.cache_path(self.info_dir, self.REPO).name])
-
-    def test_a_cache_folder_that_cannot_be_written_does_not_break_the_answer(self):
-        (self.tmp / "blocker").write_text("a file where the folder should be", encoding="utf-8")
-        with unittest.mock.patch.dict("os.environ", {"LP_INFO_DIR": str(self.tmp / "blocker" / "sub")}):
-            status, d = self.ask()
-        self.assertEqual((status, d["source"]), (200, "hub"))
 
 
 class TestGuardModeAndExport(UiBase):

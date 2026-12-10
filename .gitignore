@@ -35,7 +35,6 @@ Thumbs.db
 .launchpad-state.tmp.*
 *.part
 data/
-data/model_info/
 
 # Python
 __pycache__/

@@ -140,7 +140,7 @@ def split(n=3, size=1000):
 class TestLayering(unittest.TestCase):
     def test_downloads_imports_no_app_module(self):
         code = ("import sys, downloads; "
-                "print(sorted(m for m in ('model_setup', 'ui_server', 'hf_radar', 'barometer', 'model_info', 'chat_server', "
+                "print(sorted(m for m in ('model_setup', 'ui_server', 'hf_radar', 'barometer', 'chat_server', "
                 "'guard', 'llama_install', 'detect_tools', 'local_models', 'compare', 'router', 'clients') "
                 "if m in sys.modules))")
         env = dict(os.environ, PYTHONPATH=str(UTILS))

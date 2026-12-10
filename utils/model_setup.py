@@ -153,7 +153,7 @@ def assess(size_bytes: int, hw: Hw, name: str = "", quant: str = "", total_b: fl
 
 
 def fit(size_bytes: int, hw: Hw, name: str = "", quant: str = "") -> str:
-    """Where would this model run? gpu | cpu | tight | no. The rule lives in hf_discover.fit (model_info uses it too)."""
+    """Where would this model run? gpu | cpu | tight | no. The rule lives in hf_discover.fit."""
     return hf_discover.fit(size_bytes, hw, name, quant)
 
 

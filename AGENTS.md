@@ -53,7 +53,6 @@ local-ai-launchpad/
 │   ├── gguf.py                # Read-only GGUF binary header parser and KV cache memory estimator
 │   ├── llama_install.py       # Official ggml-org/llama.cpp release installer/updater into bin/
 │   ├── local_models.py        # Safe models/ scanner, projector pairing, and constrained model deletion
-│   ├── model_info.py          # Model facts (license, size, context, quantization, fit) from the Hub, cached for offline use (API only: /api/model-info, no setup-page screen yet)
 │   ├── router.py              # llama-server router mode preset INI writer (.launchpad-models.ini)
 │   ├── clients.py             # Config snippets for OpenAI-API clients, Open WebUI, Continue, and aider
 │   └── models.catalog         # Curated pipe-delimited catalog of public GGUF models
@@ -154,7 +153,7 @@ python utils/hf_radar.py --history --cli
 
 ### Environment Variable Overrides
 - `LP_RAM_MB`, `LP_VRAM_MB`, `LP_GPU_USABLE`: Override detected RAM, VRAM, or GPU usability (`1`/`0`).
-- `MODELS_DIR`, `STATE_FILE`, `LP_RADAR_DIR`, `LP_INFO_DIR`: Override storage locations (pinned to temp dirs during tests). `LP_INFO_DIR` holds the saved model-info answers (default `data/model_info`).
+- `MODELS_DIR`, `STATE_FILE`, `LP_RADAR_DIR`: Override storage locations (pinned to temp dirs during tests).
 - `LLAMA_SERVER`, `LLAMA_BENCH`, `PORT`, `EXTRA_ARGS`: Explicit binary paths, server port, and extra flags.
 - `LP_ALLOW_LAN`: `1` allows a non-loopback `--host` in `EXTRA_ARGS` (refused otherwise, as are llama-server's own download flags).
 - `LP_GUARD_LOG`: The guard's log file (pinned to a temp dir during tests).

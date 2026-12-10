@@ -1168,14 +1168,11 @@ class TestSharedPolicies(Base):
 
     def test_repo_names_are_checked_by_one_bounded_pattern(self):
         import hf_discover
-        import model_info
         long = "a" * 97
         for repo in ("a/b", "A-b.c_d/E-f.g_h", "x" * 96 + "/" + "y" * 96):
             self.assertTrue(ms.HF_REPO.fullmatch(repo), repo)
-            self.assertTrue(model_info._REPO.fullmatch(repo), repo)
         for repo in (long + "/b", "a/" + long, "a", "a/b/c", "-a/b", "a/.b", "a b/c", "../x", "a/b\n"):
             self.assertFalse(ms.HF_REPO.fullmatch(repo), repr(repo))
-            self.assertFalse(model_info._REPO.fullmatch(repo), repr(repo))
         self.assertEqual(ms.HF_REPO.pattern, hf_discover.REPO.pattern)
 
 

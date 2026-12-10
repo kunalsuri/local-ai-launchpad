@@ -853,7 +853,7 @@ class TestSuiteLeavesTheProjectAlone(unittest.TestCase):
     overwriting the developer's own setup. The runner (and conftest.py for pytest) points them at a temp dir."""
 
     def test_state_models_and_radar_dirs_point_outside_the_project(self):
-        for var in ("STATE_FILE", "MODELS_DIR", "LP_RADAR_DIR", "LP_GUARD_LOG", "LP_INFO_DIR"):
+        for var in ("STATE_FILE", "MODELS_DIR", "LP_RADAR_DIR", "LP_GUARD_LOG"):
             value = os.environ.get(var)
             self.assertTrue(value, f"{var} is not set: run the tests with tests/run.py or pytest")
             self.assertNotIn(ROOT.resolve(), Path(value).resolve().parents, f"{var}={value} is inside the project")
@@ -1044,7 +1044,7 @@ class TestImportLayers(unittest.TestCase):
 
     LAYERS = {
         "foundation": ["hardware", "gguf", "state", "hub", "hf_discover", "term"],
-        "domain": ["hf_radar", "barometer", "model_info", "local_models", "router", "downloads", "llama_install",
+        "domain": ["hf_radar", "barometer", "local_models", "router", "downloads", "llama_install",
                    "chat_server", "guard", "clients", "detect_tools", "compare", "bench"],
         "app": ["ui_server", "model_setup", "guard_run"],
     }
