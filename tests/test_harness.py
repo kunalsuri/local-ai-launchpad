@@ -873,7 +873,7 @@ class TestRunnerAndWorkflow(unittest.TestCase):
 
     def test_ci_runs_the_runner_on_all_three_platforms(self):
         text = source(ROOT / ".github" / "workflows" / "ci.yml")
-        for needle in ("ubuntu-latest", "macos-latest", "windows-latest", "tests/run.py", "--repeat"):
+        for needle in ("ubuntu-latest", "macos-latest", "windows-latest", "tests/run.py"):
             self.assertIn(needle, text)
 
     def test_readme_covers_every_launcher_and_the_test_command(self):

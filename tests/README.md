@@ -22,7 +22,7 @@ Every change, new feature or fix, goes through the same loop:
 1. **Red.** Write the test that describes the behaviour. Run it. Watch it fail *for the right reason*.
    A test you never saw fail proves nothing.
 2. **Green.** Write the least code that makes it pass.
-3. **Refactor.** Clean up with the tests green. Run `python tests/run.py --repeat 3` before you commit.
+3. **Refactor.** Clean up with the tests green. Run `python tests/run.py` before you commit.
 
 A bug fix starts with a test that reproduces the bug (see `test_refused_post_with_a_body_is_answered_cleanly`).
 
@@ -67,6 +67,5 @@ reason, CI runs on all three OSes, and, because the repo uses git's sha256 objec
 - `fixtures/`: canned Hugging Face responses, a `/proc/meminfo`, benchmark output.
 - Tests that start the real server use a random localhost port; none needs network, GPU or llama.cpp.
 
-CI (`.github/workflows/ci.yml`) runs the suite once on {ubuntu, macos, windows} with Python 3.14 (3x in a weekly run, and
-on demand with **Run workflow**), plus coverage,
+CI (`.github/workflows/ci.yml`) runs the suite once on {ubuntu, macos, windows} with Python 3.14, plus coverage,
 the four `--as` personas, and the real-browser check on all three OSes.

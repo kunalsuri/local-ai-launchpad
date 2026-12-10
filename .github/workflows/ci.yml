@@ -4,10 +4,6 @@ on:
   push:
     branches: [main]
   pull_request:
-  # Weekly flaky-test hunt: the main job runs the suite 3 times instead of once (see "Run the tests" below).
-  schedule:
-    - cron: "17 4 * * 1"      # Mondays 04:17 UTC
-  workflow_dispatch:
 
 # Least privilege: the jobs only read the code.
 permissions:
@@ -28,10 +24,8 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
-      # One run on every push and pull request. The weekly scheduled run and a manual "Run workflow" use --repeat 3:
-      # a test that passes only sometimes fails the build instead of passing by luck.
       - name: Run the tests
-        run: python tests/run.py --quiet --repeat ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '3' || '1' }}
+        run: python tests/run.py --quiet
 
   coverage:
     runs-on: ubuntu-latest

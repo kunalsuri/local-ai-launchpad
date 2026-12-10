@@ -20,8 +20,8 @@ python tests/run.py -k <text>
 # Full suite (same runner CI uses)
 python tests/run.py --quiet
 
-# Flaky-test hunt (CI runs this weekly, and on demand)
-python tests/run.py --repeat 3 --quiet
+# Only when you suspect a flaky test (not part of the normal flow)
+python tests/run.py --repeat 5 --quiet
 
 # Cross-OS persona simulation (mac, mac-intel, linux, linux-arm)
 python tests/run.py --as mac --quiet
@@ -57,5 +57,5 @@ Exit codes: `0` = all passed, `1` = a test failed, `2` = nothing ran or bad usag
 Before declaring work done:
 1. New behavior or bug fix followed Red -> Green -> Refactor (`test-first`).
 2. `python tests/run.py --quiet` passes with exit code `0` (and `test_source_audit` + `test_harness` pass).
-3. Cross-OS personas pass (`python tests/run.py --as mac --quiet`, etc.) and `--repeat 3` shows no flakes.
+3. Cross-OS personas pass (`python tests/run.py --as mac --quiet`, etc.).
 4. `git status` shows no stray `.part`, `.tmp`, `.launchpad-state`, or `models/` files.

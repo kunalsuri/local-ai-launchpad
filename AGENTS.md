@@ -27,7 +27,7 @@ local-ai-launchpad/
 ├── pytest.ini                 # Pytest config (promotes SyntaxWarning/FutureWarning/invalid escape to errors)
 ├── requirements.txt           # Developer Python dependencies only (pytest, coverage)
 ├── package.json               # Developer Node dependencies only (Playwright, xterm for browser tests/docs-media)
-├── .github/workflows/ci.yml   # Matrix CI: {ubuntu, macos, windows} on 3.14, coverage, personas, real browser; weekly 3x run
+├── .github/workflows/ci.yml   # Matrix CI: {ubuntu, macos, windows} on 3.14, coverage, personas, real browser
 ├── .github/dependabot.yml     # Weekly update PRs for the pinned GitHub Actions
 ├── .agents/                   # Shared agent rules and skills (agentskills.io)
 │   ├── rules/                 # code-style.md, security-and-audit.md, testing-standards.md
@@ -131,8 +131,8 @@ python tests/run.py -k <pattern>
 # Full suite (same runner CI uses)
 python tests/run.py --quiet
 
-# Flaky-test hunt (CI runs this weekly, and on demand)
-python tests/run.py --repeat 3 --quiet
+# Only when you suspect a flaky test (not part of the normal flow)
+python tests/run.py --repeat 5 --quiet
 
 # Cross-OS persona simulation (mac, mac-intel, linux, linux-arm)
 python tests/run.py --as mac --quiet

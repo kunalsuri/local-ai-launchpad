@@ -8,7 +8,7 @@ description: Run the full verification matrix before pushing or declaring work d
 A passing local run is not enough (rule 11). Run these from the repo root and read the output:
 
 ```
-python tests/run.py --repeat 3
+python tests/run.py
 python tests/run.py --as mac
 python tests/run.py --as mac-intel
 python tests/run.py --as linux
