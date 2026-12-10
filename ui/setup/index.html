@@ -1119,7 +1119,7 @@ let chatModel = "", chatTimer = null, chatGen = 0;
 const SERVE_TIP = { mac: "Or double-click scripts/mac/serve.command in Finder.", windows: "Or double-click scripts\\win\\serve.bat in File Explorer." };
 
 function serveFromTerminal() {
-  return terminalDetails([{ label: "Or pick the model and interface from a menu in a terminal" + (SERVE_TIP[S.os] ? " (" + SERVE_TIP[S.os].replace(/^Or d/, "or d").replace(/\.$/, "") + ")" : "") + ":", cmd: S.serve_cmd }]);
+  return terminalDetails([{ label: "Or pick the model and an interface (llama.cpp chat, Translation, Tasks) from a menu in a terminal" + (SERVE_TIP[S.os] ? " (" + SERVE_TIP[S.os].replace(/^Or d/, "or d").replace(/\.$/, "") + ")" : "") + ":", cmd: S.serve_cmd }]);
 }
 
 function busyText(b) {
@@ -1231,7 +1231,8 @@ function settingsPanel(pv) {
   const first = pv.presets.find((x) => x.memory_error);
   const ctxIn = h("input", { type: "number", min: "256", max: "1048576", step: "256", inputmode: "numeric", "aria-label": "Context length in tokens", value: chatCtx || "" });
   return h("div", { class: "settings" },
-    h("p", { class: "rows-title" }, "How will you use it?"),
+    h("p", { class: "rows-title" }, "Settings (change before you start)"),
+    h("p", { class: "cmd-label", style: "margin:0 0 8px" }, "How will you use it?"),
     h("div", { class: "presets", role: "group", "aria-label": "Settings" }, ...rows),
     extrasPanel(pv),
     first && !pv.presets.some((x) => x.memory) ? h("p", { class: "muted" }, "Memory needed: could not read the model file (" + first.memory_error + ").") : null,
@@ -1281,7 +1282,7 @@ function renderChatStart(next, pv) {
   } else if (pv.missing) {
     kids.push(h("p", { class: "note" }, pv.missing));
   } else {
-    kids.push(settingsPanel(pv));
+    // The way to start comes first, then the settings: on a laptop screen the button used to sit below all of them.
     const picked = presetPicked(pv);
     if (pv.busy) {
       kids.push(h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" },
@@ -1292,9 +1293,9 @@ function renderChatStart(next, pv) {
     } else {
       kids.push(h("div", { class: "actions" }, h("button", { class: "btn primary", onclick: () => startChat() }, icon("chat"), "Start chatting")),
         h("p", { class: "cmd-label" }, "It runs:"), cmdRow((picked && picked.cmd) || pv.cmd),
-        h("p", { class: "muted", style: "margin-top:10px" }, "It runs while this setup page is open. You can stop it here."));
+        h("p", { class: "muted", style: "margin-top:10px" }, "It runs until you press Stop here, or stop the setup page (Ctrl+C in its terminal)."));
     }
-    kids.push(serveFromTerminal());
+    kids.push(settingsPanel(pv), serveFromTerminal());
   }
   next.replaceChildren(...kids.filter(Boolean));
 }
