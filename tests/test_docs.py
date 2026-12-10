@@ -82,6 +82,53 @@ class TestLinks(unittest.TestCase):
         self.assertTrue("(docs/README.md)" in readme, "README.md never links to docs/README.md")
 
 
+def section(text, start, end):
+    """The text from the first `start` to the next `end` after it (to the end when there is none)."""
+    i = text.index(start)
+    j = text.find(end, i + len(start))
+    return text[i:] if j < 0 else text[i:j]
+
+
+class TestClaims(unittest.TestCase):
+    """What the docs say about the Guard matches what the code does (AGENTS.md rule 14)."""
+
+    def test_readme_names_the_setup_pages_guarded_address(self):
+        """The setup page's chat is llama-server on DEFAULT_PORT with a hidden key; agents use the guarded address
+        the page shows, the next port up (ui_server.guard_tick: listen=port + 1)."""
+        sys.path.insert(0, str(ROOT / "utils"))
+        try:
+            import chat_server
+        finally:
+            sys.path.pop(0)
+        start = section((ROOT / "README.md").read_text(encoding="utf-8"), "\n## Start\n", "\n## ")
+        flat = " ".join(start.split())
+        self.assertIn(f":{chat_server.DEFAULT_PORT + 1}", flat, "README's Start section never names the guarded port")
+        self.assertNotRegex(flat, rf"(?i)localhost:{chat_server.DEFAULT_PORT}[^.]*behind the Guard")
+        self.assertIn("**Install llama.cpp**", flat, "the banner button is called Install llama.cpp")
+        self.assertNotIn("**Get llama.cpp**", flat)
+
+    def test_security_guide_states_what_a_program_running_as_you_can_do(self):
+        """The key file is readable by the same OS user by design (chat_server._write_key_file), so a program running
+        as you can read it and skip the Guard. Both the guide and the README must say so."""
+        guide = (DOCS / "guides" / "security.md").read_text(encoding="utf-8")
+        key = " ".join(section(guide, "**Where the key is kept.**", "\n## ").split())
+        self.assertRegex(key, r"(?i)running as you|same user")
+        self.assertRegex(key, r"(?i)skip the guard")
+        readme = " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
+        self.assertRegex(section(readme, "**The Guard watches**", "**A hash-chained log**"),
+                         r"(?i)running as you|same user")
+
+    def test_the_audits_do_not_say_the_launchers_hold_the_allowlist(self):
+        """EXTRA_ARGS is judged once in Python; test_harness forbids a copy in serve.sh / serve.ps1."""
+        text = " ".join((DOCS / "security-audit.md").read_text(encoding="utf-8").split())
+        self.assertNotRegex(text, r"same in `chat_server.py`, `serve.sh` and `serve.ps1`")
+        self.assertIn("unsafe_extra", text)
+
+    def test_goals_audit_lists_the_same_user_gap_for_the_proxy_key(self):
+        text = (DOCS / "goals-audit.md").read_text(encoding="utf-8")
+        self.assertRegex(text, r"(?m)^\| 3\.\d+ \| Medium \|[^\n]*(?i:running as you|same user)[^\n]*key")
+
+
 class TestMediaManifest(unittest.TestCase):
     def setUp(self):
         self.manifest = json.loads((MEDIA / "manifest.json").read_text(encoding="utf-8"))

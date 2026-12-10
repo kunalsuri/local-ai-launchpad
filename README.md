@@ -53,8 +53,10 @@ The full evidence, with every gap and what to build next, is in the [goals audit
 | macOS | `scripts/mac/launchpad.command` | `./scripts/unix/launchpad.sh` |
 | Linux | | `./scripts/unix/launchpad.sh` |
 
-It opens the setup page at `http://127.0.0.1:8765/`: get llama.cpp if it is missing (**Get llama.cpp**), get a model
-that fits, press **Start chatting**. The chat it starts is a different address, `http://localhost:8080`, behind the Guard.
+It opens the setup page at `http://127.0.0.1:8765/`: get llama.cpp if it is missing (**Install llama.cpp**), get a model
+that fits, press **Start chatting**. The chat it starts is llama-server itself on `localhost:8080`, which needs a hidden key.
+**Open the chat** goes to the guarded address instead (the next port up, normally `http://127.0.0.1:8081`), and agents
+and other programs should use that one too.
 
 **From a terminal instead**, the same steps:
 
@@ -113,7 +115,8 @@ What is built, in plain terms (details and limits: [Watch what the local AI does
 - **The Guard watches** llama-server's sockets every 3 seconds (`lsof`, `ss` or `netstat`), the chat template stored in
   the model file (hidden instructions, web addresses, invisible characters), and every reply and tool call an agent
   gets through the guarded address. `serve` runs llama-server behind it on a private port with a key only the Guard
-  knows. `LP_GUARD_MODE=block` stops the worst tool calls.
+  knows, which keeps out other users of this computer. A program running as you can read that key and skip the Guard
+  ([details](docs/guides/security.md#models-started-from-the-terminal)). `LP_GUARD_MODE=block` stops the worst tool calls.
 - **A hash-chained log** keeps one metadata line per request: which model, token counts, time. No prompt or reply text
   unless you set `LP_GUARD_LOG_CONTENT=1`. The chain shows edits in the middle, not a rewrite of the whole file.
 - **The setup page** listens only on `127.0.0.1`, loads nothing from the internet, and every action that changes
