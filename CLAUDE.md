@@ -1,7 +1,3 @@
-# Rules for working in this repo
+@AGENTS.md
 
-All repository architecture, the 15 golden rules, and canonical commands live in [AGENTS.md](AGENTS.md). Read `AGENTS.md` and [tests/README.md](tests/README.md) first.
-
-Quick reminder:
-- Run tests via `python tests/run.py` (`--fast --quiet` for fast TDD, `--as mac`, `--cov --min 85`).
-- Follow `.claude/skills/test-first` (Red -> Green -> Refactor) and `.claude/skills/pre-push` before declaring work done.
+Run tests with `python tests/run.py` (`--fast --quiet` while working). Before saying "done", follow the `pre-push` skill.

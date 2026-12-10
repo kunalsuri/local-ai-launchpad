@@ -153,7 +153,7 @@ def assess(size_bytes: int, hw: Hw, name: str = "", quant: str = "", total_b: fl
 
 
 def fit(size_bytes: int, hw: Hw, name: str = "", quant: str = "") -> str:
-    """Where would this model run? gpu | cpu | tight | no. The rule lives in hf_discover.fit (model_info uses it too)."""
+    """Where would this model run? gpu | cpu | tight | no. The rule lives in hf_discover.fit."""
     return hf_discover.fit(size_bytes, hw, name, quant)
 
 
@@ -742,6 +742,9 @@ def main(argv: list | None = None) -> int:
     p.add_argument("--weekly-prompt", action="store_true", help=argparse.SUPPRESS)
     p.add_argument("--profile-args", metavar="MODEL_FILE",
                    help="print the settings remembered for this model as llama-server arguments, one per line")
+    p.add_argument("--check-extra-args", action="store_true",
+                   help="judge the EXTRA_ARGS of the environment (what serve.sh and serve.ps1 ask): print the accepted "
+                        "flags one per line, or the reason on stderr and exit 2")
     p.add_argument("--use", choices=["chat", "translation", "coding", "fast"])
     p.add_argument("--yes", "-y", action="store_true", help="accept the defaults")
     a = p.parse_args(argv)
@@ -749,6 +752,15 @@ def main(argv: list | None = None) -> int:
     Ctx.assume_yes = a.yes
     if a.weekly_prompt:
         return weekly_prompt()
+    if a.check_extra_args:
+        extra = str(os.environ.get("EXTRA_ARGS") or "").split()
+        why = chat_server.unsafe_extra(extra, os.environ)
+        if why:
+            err(why)
+            return 2
+        for arg in extra:
+            print(arg)
+        return 0
     if a.profile_args is not None:
         for arg in profile_args(a.profile_args):
             print(arg)
@@ -766,4 +778,7 @@ def main(argv: list | None = None) -> int:
 
 
 if __name__ == "__main__":
+    from term import require_python
+
+    require_python()
     sys.exit(main())

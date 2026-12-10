@@ -25,10 +25,8 @@ sys.path.insert(0, str(HERE))
 import downloads  # noqa: E402
 import guard  # noqa: E402
 import local_models  # noqa: E402
-import model_info  # noqa: E402
 import hub  # noqa: E402
 import model_setup as ms  # noqa: E402
-import openwebui  # noqa: E402
 import state  # noqa: E402
 import test_hf_discover as thd  # noqa: E402  (module import: its test classes are not collected twice)
 import test_model_setup as tms  # noqa: E402
@@ -2363,9 +2361,9 @@ class TestBarometerApi(UiBase):
         self.assertEqual(self.post("/api/barometer/makers", {"remove": "ACME-labs"})[1]["extra_accounts"], [])
 
 
-NEW_POSTS =("/api/models/delete", "/api/models/cleanup", "/api/install/cancel", "/api/openwebui/install",
-             "/api/openwebui/start", "/api/openwebui/stop", "/api/guard/mode")
-NEW_GETS = ("/api/models/plan?ids=a.gguf", "/api/model-info?repo=o/Name", "/api/openwebui", "/api/guard/export")
+NEW_POSTS =("/api/models/delete", "/api/models/cleanup", "/api/install/cancel",
+             "/api/guard/mode")
+NEW_GETS = ("/api/models/plan?ids=a.gguf", "/api/guard/export")
 
 
 class TestNewRouteGuards(UiBase):
@@ -2403,8 +2401,7 @@ class TestRouteTable(UiBase):
     """A4: every route answers by the rule its table entry declares. App is mocked, so no network or disk is touched."""
 
     # The query that makes a query-dependent token rule apply, and one that leaves the route open.
-    GATED = {"/api/radar": ("sync=1", "gpu_only=1"), "/api/model-info": ("refresh=1&repo=o/N", "repo=o/N"),
-             "/api/guard": ("full=1", "")}
+    GATED = {"/api/radar": ("sync=1", "gpu_only=1"), "/api/guard": ("full=1", "")}
 
     def stub_app(self):
         for name in dir(self.app):
@@ -2419,7 +2416,7 @@ class TestRouteTable(UiBase):
     def test_the_table_is_what_the_handler_serves(self):
         self.assertIn(("GET", "/api/state"), ui_server.ROUTES)
         self.assertIn(("POST", "/api/install"), ui_server.ROUTES)
-        self.assertGreaterEqual(len(ui_server.ROUTES), 38)
+        self.assertGreaterEqual(len(ui_server.ROUTES), 36)
 
     def test_every_route_in_the_table_obeys_its_token_rule(self):
         self.stub_app()
@@ -2449,10 +2446,10 @@ class TestRouteTable(UiBase):
     def test_the_get_rules_are_exactly_the_old_list(self):
         """The old condition at the top of do_GET, spelled out: these and only these GETs asked for the token."""
         gated = {p for (m, p), r in ui_server.ROUTES.items() if m == "GET" and r.token}
-        self.assertEqual(gated, {"/api/more", "/api/llama", "/api/vision", "/api/radar", "/api/model-info", "/api/guard"})
+        self.assertEqual(gated, {"/api/more", "/api/llama", "/api/vision", "/api/radar", "/api/guard"})
         always = {p for (m, p), r in ui_server.ROUTES.items() if m == "GET" and r.token is True}
         self.assertEqual(always, {"/api/more", "/api/llama", "/api/vision"})
-        for path, query in (("/api/radar", "sync=1"), ("/api/model-info", "refresh=1"), ("/api/guard", "full=1")):
+        for path, query in (("/api/radar", "sync=1"), ("/api/guard", "full=1")):
             rule = ui_server.ROUTES[("GET", path)].token
             self.assertTrue(rule(urllib.parse.parse_qs(query)), query)
             name = query.split("=")[0]
@@ -2746,398 +2743,6 @@ class TestInstallCancel(UiBase):
         part.unlink()                                          # fails on Windows if the handle was leaked
 
 
-class TestModelInfoApi(UiBase):
-    """GET /api/model-info?repo=owner/name: the Hub's answer, saved for a week and for offline, with the fit here."""
-
-    REPO = "ggml-org/NewModel-3B-GGUF"                   # the repo in tests/fixtures/hf_model_info_full.json
-    FULL = json.loads((HERE / "fixtures" / "hf_model_info_full.json").read_text(encoding="utf-8"))
-
-    def setUp(self):
-        super().setUp()
-        self.info_dir = self.tmp / "info"
-        p = unittest.mock.patch.dict("os.environ", {"LP_INFO_DIR": str(self.info_dir)})
-        p.start()
-        self.addCleanup(p.stop)
-        self.asked = []
-        self.answer = self.FULL
-        p = unittest.mock.patch.object(hub, "http_json", self.fake_json)
-        p.start()
-        self.addCleanup(p.stop)
-
-    def fake_json(self, url):
-        self.asked.append(url)
-        if isinstance(self.answer, Exception):
-            raise self.answer
-        return self.answer
-
-    def ask(self, repo=None, extra="", token=False):
-        repo = self.REPO if repo is None else repo
-        status, _, raw = self.call("GET", f"/api/model-info?repo={urllib.parse.quote(repo)}{extra}",
-                                   headers={"X-LP-Token": self.app.token} if token else None)
-        return status, json.loads(raw)
-
-    def test_the_first_ask_goes_to_the_hub_normalizes_and_saves(self):
-        status, d = self.ask()
-        self.assertEqual(status, 200, d)
-        self.assertEqual(d["source"], "hub")
-        self.assertEqual((d["info"]["license"], d["info"]["arch"], d["info"]["context"]), ("apache-2.0", "llama", 32768))
-        self.assertEqual(d["info"]["repo"], self.REPO)
-        self.assertIn(d["fit"]["fits"], ("gpu", "cpu", "tight", "no", "unknown"))
-        self.assertTrue(d["fit"]["why"])
-        self.assertEqual(d["age"], "just now")
-        self.assertEqual(self.asked, [f"{ms.HF_API}/models/{self.REPO}"], "one GET, to the Hub's model address, nothing else")
-        saved = model_info.load(self.info_dir, self.REPO)
-        self.assertEqual(saved["info"], d["info"])
-
-    def test_the_fit_is_for_this_computer(self):
-        d = self.ask(self.REPO)[1]
-        self.assertEqual(d["fit"], model_info.fit_detail(d["info"], self.hw))
-        self.hw = ms.Hw(ram_mb=1024, cores=2, gpu_kind="none", gpu_name="", vram_mb=0, gpu_usable=False)
-        self.app.hw = self.hw
-        self.assertEqual(self.ask(self.REPO)[1]["fit"]["fits"], model_info.fit_detail(d["info"], self.hw)["fits"])
-
-    def test_a_fresh_copy_is_used_without_asking_again(self):
-        self.ask()
-        self.asked.clear()
-        status, d = self.ask()
-        self.assertEqual((status, d["source"]), (200, "cache"))
-        self.assertEqual(self.asked, [])
-        self.assertEqual(d["age"], "just now")
-
-    def test_a_copy_older_than_seven_days_is_fetched_again(self):
-        self.ask()
-        info = model_info.load(self.info_dir, self.REPO)["info"]
-        model_info.save(self.info_dir, info, now=time.time() - 8 * 86400)
-        self.asked.clear()
-        d = self.ask()[1]
-        self.assertEqual((d["source"], len(self.asked)), ("hub", 1))
-        model_info.save(self.info_dir, info, now=time.time() - 6 * 86400)
-        self.asked.clear()
-        d = self.ask()[1]
-        self.assertEqual((d["source"], len(self.asked), d["age"]), ("cache", 0, "6 days ago"))
-
-    def test_with_no_network_the_old_copy_is_shown_with_its_age(self):
-        self.ask()
-        info = model_info.load(self.info_dir, self.REPO)["info"]
-        model_info.save(self.info_dir, info, now=time.time() - 30 * 86400)
-        for answer in (None, RuntimeError("boom"), {"error": "Repo not found"}, [1]):
-            with self.subTest(answer=answer):
-                self.answer = answer
-                status, d = self.ask()
-                self.assertEqual((status, d["source"], d["age"]), (200, "cache", "30 days ago"))
-                self.assertEqual(d["info"]["license"], "apache-2.0")
-
-    def test_with_no_network_and_no_copy_the_catalog_answers_and_nothing_is_saved(self):
-        row = ms.load_catalog()[0]
-        for answer in (None, RuntimeError("boom")):
-            with self.subTest(answer=answer):
-                self.answer = answer
-                status, d = self.ask(row["repo"])
-                self.assertEqual((status, d["source"], d["age"]), (200, "catalog", "never"))
-                self.assertEqual((d["info"]["repo"], d["info"]["source"]), (row["repo"], "catalog"))
-                self.assertEqual(d["info"]["size_bytes"], row["size"])
-                self.assertIn(d["fit"]["fits"], ("gpu", "cpu", "tight", "no"))
-        self.assertFalse(self.info_dir.exists(), "a guess from the catalog is not a saved copy")
-
-    def test_an_unknown_repo_with_no_network_is_still_an_answer_not_an_error(self):
-        self.answer = None
-        status, d = self.ask("nobody/Unknown-GGUF")
-        self.assertEqual((status, d["source"], d["info"]["repo"], d["fit"]["fits"]), (200, "catalog", "nobody/Unknown-GGUF", "unknown"))
-
-    def test_refresh_forces_a_fetch_and_needs_the_token(self):
-        self.ask()
-        self.asked.clear()
-        self.assertEqual(self.ask(extra="&refresh=1")[0], 403, "a GET with a side effect needs the page token")
-        self.assertEqual(self.call("GET", f"/api/model-info?repo={self.REPO}&refresh=1",
-                                   headers={"X-LP-Token": "wrong"})[0], 403)
-        self.assertEqual(self.asked, [])
-        status, d = self.ask(extra="&refresh=1", token=True)
-        self.assertEqual((status, d["source"], len(self.asked)), (200, "hub", 1))
-
-    def test_a_failed_refresh_falls_back_to_the_saved_copy(self):
-        self.ask()
-        self.answer = None
-        status, d = self.ask(extra="&refresh=1", token=True)
-        self.assertEqual((status, d["source"]), (200, "cache"))
-
-    def test_a_repo_that_is_not_owner_slash_name_is_refused_before_anything_is_asked_or_written(self):
-        for bad in ("", "a", "a/b/c", "../x", "a/..", "a/b c", "a/b;rm", "/a/b", "a/b/", "a\\b", "a/b?x=1"):
-            with self.subTest(repo=bad):
-                self.assertEqual(self.ask(bad)[0], 400)
-        self.assertEqual(self.call("GET", "/api/model-info")[0], 400)
-        self.assertEqual(self.asked, [])
-        self.assertFalse(self.info_dir.exists())
-
-    def test_the_hub_answering_for_another_name_never_writes_another_file(self):
-        self.answer = dict(self.FULL, id="Other/Name-GGUF")
-        d = self.ask()[1]
-        self.assertEqual(d["info"]["repo"], self.REPO, "saved under the name that was asked for")
-        self.assertEqual([p.name for p in self.info_dir.iterdir()], [model_info.cache_path(self.info_dir, self.REPO).name])
-
-    def test_a_cache_folder_that_cannot_be_written_does_not_break_the_answer(self):
-        (self.tmp / "blocker").write_text("a file where the folder should be", encoding="utf-8")
-        with unittest.mock.patch.dict("os.environ", {"LP_INFO_DIR": str(self.tmp / "blocker" / "sub")}):
-            status, d = self.ask()
-        self.assertEqual((status, d["source"]), (200, "hub"))
-
-
-def found_in(*names):
-    return lambda name: ("/usr/bin/" + name) if name in names else ""
-
-
-class FakeRun:
-    """The install steps' runner: records the argument lists, runs nothing (rule 2)."""
-
-    def __init__(self, code=0):
-        self.calls, self.code = [], code
-        self.gate = threading.Event()
-        self.gate.set()
-
-    def __call__(self, argv, timeout=0):
-        self.calls.append(list(argv))
-        self.gate.wait(15)
-        return "output of the step", self.code
-
-
-class TestOpenWebuiApi(UiBase):
-    """/api/openwebui and its install / start / stop. Open WebUI is tests/fake_open_webui.py through the manager's
-    launcher= argument, and install steps go through a FakeRun: nothing real is installed or started."""
-
-    def setUp(self):
-        super().setUp()
-        self.run = FakeRun()
-        self.owui_port = ow_free_port()
-        p = unittest.mock.patch.dict("os.environ", {"LP_OWUI_PORT": str(self.owui_port)})
-        p.start()
-        self.addCleanup(p.stop)
-        self.make_owui()
-        self.addCleanup(lambda: self.app.openwebui.stop())
-
-    def make_owui(self, installed=True, which=None):
-        self.app.openwebui = openwebui.OpenWebUI(
-            self.tmp / ".openwebui", which=which or found_in("uv"), run=self.run, system=lambda: self.app.probe.system,
-            launcher=[sys.executable, str(HERE / "fake_open_webui.py")] if installed else None)
-
-    def fake_guard(self, port=4321):
-        """A running guard address, without a chat behind it (the real one is checked in test_..._real_guard)."""
-        self.app.guard_proxy = unittest.mock.Mock(port=port)
-        self.addCleanup(setattr, self.app, "guard_proxy", None)
-
-    def status(self):
-        return self.get_json("/api/openwebui")
-
-    def wait(self, *states, timeout=30):
-        end = time.monotonic() + timeout
-        while time.monotonic() < end:
-            s = self.status()
-            if s["state"] in states:
-                return s
-            time.sleep(0.1)
-        self.fail(f"never reached {states}: {self.status()}")
-
-    def test_default_wiring_is_the_projects_own_folder_and_this_computers_programs(self):
-        app = ui_server.App(ms, FakeProbe("Linux", path={"uv": "/opt/uv"}))
-        self.addCleanup(app.close)
-        self.assertEqual(app.openwebui.root, ui_server.detect_tools.ROOT / ".openwebui")
-        self.assertEqual(app.openwebui.which("uv"), "/opt/uv", "which follows the app's probe")
-        self.assertEqual(app.openwebui.system, "Linux")
-
-    def test_idle_status_says_what_is_missing(self):
-        self.make_owui(installed=False, which=found_in())
-        s = self.status()
-        self.assertEqual((s["state"], s["installed"], s["url"], s["guarded"], s["log"]), ("idle", False, None, False, []))
-        self.assertEqual([m["id"] for m in s["methods"]], ["uv", "pip", "docker"])
-        self.assertFalse(any(m["available"] for m in s["methods"]), "rule 3: nothing found, nothing offered")
-        self.assertIn("not installed", s["why"])
-        self.make_owui()
-        s = self.status()
-        self.assertTrue(s["installed"])
-        self.assertIn("Start a model first", s["why"])
-        self.fake_guard()
-        s = self.status()
-        self.assertEqual((s["guarded"], s["why"]), (True, ""))
-
-    def test_methods_follow_the_machine_not_the_host(self):
-        for system, scripts in (("Windows", "Scripts"), ("Darwin", "bin"), ("Linux", "bin")):
-            with self.subTest(system):
-                self.app.probe = FakeProbe(system, path={"uv": "uv"})
-                self.make_owui(which=self.app.probe.which)
-                m = {x["id"]: x for x in self.status()["methods"]}
-                self.assertTrue(m["uv"]["available"])
-                self.assertIn(scripts, m["uv"]["steps"][1][4], "the environment's own python, where this OS puts it")
-                self.assertEqual(m["pip"]["steps"], [], "no Python 3.11 / 3.12 on this fake computer")
-                self.assertFalse(m["docker"]["available"], "docker was not found on this fake computer")
-
-    def test_docker_is_open_only_when_no_chat_is_guarded(self):
-        self.make_owui(which=found_in("docker"))
-        m = {x["id"]: x for x in self.status()["methods"]}["docker"]
-        self.assertTrue(m["available"] and "not watched" in m["why"].lower())
-        self.fake_guard()
-        m = {x["id"]: x for x in self.status()["methods"]}["docker"]
-        self.assertFalse(m["available"])
-
-    # --- install ---
-    def test_install_runs_in_the_background_and_one_at_a_time(self):
-        self.run.gate.clear()
-        status, body = self.post("/api/openwebui/install", {"method": "uv"})
-        self.assertEqual(status, 202, body)
-        for _ in range(100):
-            if self.run.calls:
-                break
-            time.sleep(0.05)
-        self.assertEqual(self.status()["state"], "installing")
-        self.assertEqual(self.post("/api/openwebui/install", {"method": "uv"})[0], 409, "one install at a time")
-        status, body = self.post("/api/openwebui/start", {})
-        self.assertEqual(status, 409)
-        self.run.gate.set()
-        s = self.wait("idle")
-        self.assertEqual([c[1] for c in self.run.calls], ["venv", "pip"])
-        self.assertEqual(self.run.calls[0][0], "/usr/bin/uv")
-        self.assertTrue(s["install"]["ok"])
-        self.assertEqual(self.post("/api/openwebui/install", {"method": "uv"})[0], 202, "free again afterwards")
-
-    def test_a_failed_install_step_is_shown_with_its_reason(self):
-        self.run.code = 3
-        self.assertEqual(self.post("/api/openwebui/install", {"method": "uv"})[0], 202)
-        s = self.wait("error")
-        self.assertEqual(len(self.run.calls), 1, "stops at the first step that fails")
-        self.assertIn("exit code 3", s["error"])
-        self.assertFalse(s["install"]["ok"])
-
-    def test_install_refuses_unknown_missing_and_unavailable_methods_and_runs_nothing(self):
-        for bad in ("conda", "", None, 5, ["uv"]):
-            with self.subTest(method=bad):
-                self.assertEqual(self.post("/api/openwebui/install", {"method": bad})[0], 400)
-        self.assertEqual(self.post("/api/openwebui/install", {})[0], 400)
-        status, body = self.post("/api/openwebui/install", {"method": "pip"})
-        self.assertEqual(status, 409)
-        self.assertIn("3.11", body["error"])
-        status, body = self.post("/api/openwebui/install", {"method": "docker"})
-        self.assertEqual(status, 409)
-        self.assertEqual(self.run.calls, [])
-
-    # --- start and stop ---
-    def test_start_needs_the_guard_and_says_so(self):
-        status, body = self.post("/api/openwebui/start", {})
-        self.assertEqual(status, 409)
-        self.assertEqual(body["error"], "Start a model first: Open WebUI talks to it through the guard")
-        self.assertEqual(body["state"], "idle")
-        self.assertIsNone(self.app.openwebui.proc, "nothing was started (rule 3)")
-
-    def test_start_needs_open_webui_to_be_installed(self):
-        self.fake_guard()
-        self.make_owui(installed=False)
-        status, body = self.post("/api/openwebui/start", {})
-        self.assertEqual(status, 409)
-        self.assertIn("not installed", body["error"])
-
-    def test_start_runs_it_on_the_guarded_address_and_never_shows_the_key(self):
-        self.fake_guard(4321)
-        status, body = self.post("/api/openwebui/start", {})
-        self.assertEqual(status, 202, body)
-        self.assertEqual((body["state"], body["port"], body["url"]), ("starting", self.owui_port, f"http://127.0.0.1:{self.owui_port}"))
-        s = self.wait("running")
-        self.assertEqual(s["url"], f"http://127.0.0.1:{self.owui_port}")
-        said = json.loads(next(line for line in s["log"] if line.startswith("fake open-webui: "))[len("fake open-webui: "):])
-        self.assertEqual(said["env"]["OPENAI_API_BASE_URL"], "http://127.0.0.1:4321/v1")
-        self.assertEqual(said["env"]["ENABLE_OLLAMA_API"], "false")
-        self.assertNotIn("WEBUI_AUTH", said["env"], "sign-in stays on")
-        self.assertEqual(said["argv"][:3], ["serve", "--host", "127.0.0.1"])
-        self.assertEqual(self.post("/api/openwebui/start", {})[0], 409, "already running")
-        for text in (json.dumps(s), json.dumps(body), json.dumps(self.get_json("/api/guard")),
-                     json.dumps(self.get_json("/api/state"))):
-            self.assertNotIn(openwebui.KEY, text)
-        self.assertIn("HIDDEN", json.dumps(s["log"]), "the key is hidden wherever Open WebUI repeats it")
-        status, body = self.post("/api/openwebui/stop", {})
-        self.assertEqual((status, body["state"]), (200, "idle"))
-        self.assertNotIn(openwebui.KEY, json.dumps(body))
-        self.assertEqual(self.status()["state"], "idle")
-
-    def test_a_busy_port_falls_to_the_next_free_one(self):
-        import socket
-        self.fake_guard()
-        with socket.socket() as busy:
-            busy.bind(("127.0.0.1", self.owui_port))
-            busy.listen(1)
-            status, body = self.post("/api/openwebui/start", {})
-            self.assertEqual(status, 202, body)
-            self.assertNotEqual(body["port"], self.owui_port)
-            self.assertGreater(body["port"], self.owui_port)
-            self.wait("running")
-
-    def test_the_default_port_is_3000_and_a_bad_override_is_ignored(self):
-        self.fake_guard()
-        seen = []
-        self.app.openwebui.start = lambda port, guard_port, key: seen.append((port, guard_port, key)) or (202, {})
-        with unittest.mock.patch.dict("os.environ", {"LP_OWUI_PORT": ""}):
-            self.post("/api/openwebui/start", {})
-        with unittest.mock.patch.dict("os.environ", {"LP_OWUI_PORT": "banana"}):
-            self.post("/api/openwebui/start", {})
-        with unittest.mock.patch.dict("os.environ", {"LP_OWUI_PORT": "70000"}):
-            self.post("/api/openwebui/start", {})
-        self.assertEqual(seen, [(3000, 4321, openwebui.KEY)] * 3)
-
-    def test_a_failed_start_is_reported_with_its_output(self):
-        self.fake_guard()
-        with unittest.mock.patch.dict("os.environ", {"FAKE_OWUI_EXIT": "5"}):
-            self.assertEqual(self.post("/api/openwebui/start", {})[0], 202)
-            s = self.wait("error")
-        self.assertIn("exit code 5", s["error"])
-        self.assertTrue(any("could not start" in line for line in s["log"]))
-
-    def test_stop_when_idle_is_harmless(self):
-        status, body = self.post("/api/openwebui/stop", {})
-        self.assertEqual((status, body["state"]), (200, "idle"))
-
-    def test_closing_the_page_server_stops_open_webui_too(self):
-        import socket
-        self.fake_guard()
-        self.assertEqual(self.post("/api/openwebui/start", {})[0], 202)
-        self.wait("running")
-        proc = self.app.openwebui.proc
-        self.app.close()
-        self.assertIsNotNone(proc.poll(), "the process is gone")
-        self.assertEqual(self.app.openwebui.status()["state"], "idle")
-        with self.assertRaises(OSError), socket.create_connection(("127.0.0.1", self.owui_port), timeout=1):
-            pass
-
-    def test_with_a_real_chat_the_guard_address_is_the_chats_guard_proxy(self):
-        """The guard address Open WebUI gets is the live proxy in front of the real (fake) llama-server."""
-        import test_chat_server as tcs
-        for k, v in (("PORT", str(tcs.free_port())), ("EXTRA_ARGS", "-c 4096")):
-            p = unittest.mock.patch.dict("os.environ", {k: v})
-            p.start()
-            self.addCleanup(p.stop)
-        self.app.chat.find_server = lambda: list(FAKE_SERVER)
-        self.addCleanup(self.app.chat.stop)
-        self.addCleanup(self.app.close)
-        self.assertEqual(self.post("/api/openwebui/start", {})[0], 409, "no chat yet: no guard")
-        top = self.get_json("/api/recommend?use=chat")["models"][0]
-        self.assertEqual(self.post("/api/install", {"id": top["id"]})[0], 202)
-        for _ in range(200):
-            if self.app.snapshot()["state"] == "done":
-                break
-            time.sleep(0.05)
-        self.assertEqual(self.post("/api/chat/start", {"id": top["id"]})[0], 202)
-        for _ in range(400):
-            if self.get_json("/api/chat")["chat"]["state"] == "running":
-                break
-            time.sleep(0.05)
-        status, body = self.post("/api/openwebui/start", {})
-        self.assertEqual(status, 202, body)
-        self.assertIsNotNone(self.app.guard_proxy, "starting looked at the chat and opened its guarded address")
-        log = self.wait("running")["log"]
-        said = json.loads(next(line for line in log if line.startswith("fake open-webui: "))[len("fake open-webui: "):])
-        self.assertEqual(said["env"]["OPENAI_API_BASE_URL"], f"http://127.0.0.1:{self.app.guard_proxy.port}/v1")
-
-
-def ow_free_port():
-    import socket
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
-
-
 class TestGuardModeAndExport(UiBase):
     """POST /api/guard/mode (saved, so it survives a restart), GET /api/guard/export, and who made each call."""
 
@@ -3198,10 +2803,10 @@ class TestGuardModeAndExport(UiBase):
         self.assertIn("no guard log yet", raw.decode("utf-8"))
 
     def test_every_activity_entry_names_its_client(self):
-        for client in ("open-webui", "opencode", "other", "made-up"):
+        for client in ("opencode", "other", "made-up", "open-webui"):
             self.app.guard.review("/v1/chat/completions", b'{"model": "m"}', b'{"choices": []}', False, client=client)
         seen = [a["client"] for a in self.get_json("/api/guard")["guard"]["activity"]]
-        self.assertEqual(seen, ["open-webui", "opencode", "other", "other"])
+        self.assertEqual(seen, ["opencode", "other", "other", "other"])
 
 
 class TestServerBind(unittest.TestCase):

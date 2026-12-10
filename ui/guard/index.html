@@ -622,13 +622,13 @@ function renderElsewhere(g) {
 }
 
 // Which program asked. The guard only ever names one of three; anything else is shown exactly as received, as text.
-const CLIENT_NAMES = { "open-webui": "Open WebUI", opencode: "OpenCode", other: "Other programs" };
+const CLIENT_NAMES = { opencode: "OpenCode", other: "Other programs" };
 
 function renderClients(g) {
   const all = (g.guard || {}).activity || [];
   if (!all.length) {
-    return fill("#clients", h("p", { class: "muted" }, "Nothing has gone through the guard yet. Start Open WebUI from the setup page's "
-      + "Open WebUI tab, or point OpenCode at the guarded address (Use it from other programs), and each program shows up here."));
+    return fill("#clients", h("p", { class: "muted" }, "Nothing has gone through the guard yet. Start a model from the setup page and point a program at the guarded "
+      + "address (Use it from other programs), and each program shows up here."));
   }
   const by = new Map();
   for (const a of all) {

@@ -272,12 +272,12 @@ const html = fs.readFileSync(process.argv[2], "utf8");
     const evil = '<b onmouseover="x()">Evil</b>';
     const act = (client, t) => ({ time: t, path: "/v1/chat/completions", model: "m", chars: 10, client, tools: [], findings: [] });
     const g = guard(Object.assign({}, RUNNING, { guard: { network: NET_OK,
-      activity: [act("open-webui", 1), act("open-webui", 2), act("opencode", 3), act(evil, 4)] } }));
+      activity: [act("opencode", 1), act("opencode", 2), act("other", 3), act(evil, 4)] } }));
     const p = load(html, { "/api/guard": g });
     await settle();
     const t = p.text("clients");
-    expect(/Open WebUI\D*2/.test(t), "Open WebUI with its 2 requests: " + t);
-    expect(/OpenCode\D*1/.test(t), "OpenCode with its 1 request: " + t);
+    expect(/OpenCode\D*2/.test(t), "OpenCode with its 2 requests: " + t);
+    expect(/Other programs\D*1/.test(t), "Other programs with its 1 request: " + t);
     expect(t.includes(evil), "an unknown client name is shown literally: " + t);
     expect(!p.created.includes("B"), "no element was made from a client name: " + p.created.join(","));
   });
@@ -286,7 +286,7 @@ const html = fs.readFileSync(process.argv[2], "utf8");
     const p = load(html, { "/api/guard": guard(Object.assign({}, RUNNING, { guard: { network: NET_OK } })) });
     await settle();
     expect(p.text("clients").includes("Nothing has gone through the guard yet"), p.text("clients"));
-    expect(p.text("clients").includes("Open WebUI"), "points to the Open WebUI tab: " + p.text("clients"));
+    expect(p.text("clients").includes("guarded address"), "says how to start: " + p.text("clients"));
   });
 
   await check("Guard v2: the mode switch saves through the API with the page token and shows what was saved", async () => {

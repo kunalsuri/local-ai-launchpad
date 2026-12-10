@@ -51,7 +51,7 @@ reason, CI runs on all three OSes, and, because the repo uses git's sha256 objec
   page gone, Check now with the page token, the one-line verdict, activity grouped by client, the log/block mode switch
   and the log export link.
 - `test_release.py`: the project's name and licence: the old name is gone outside the history docs, and the package
-  manifests, README, skills and NOTICE all say Apache-2.0.
+  manifests, README and NOTICE all say Apache-2.0.
 - `browser_check.js` (driven by `test_browser.py`): the real page and real server in Chromium via Playwright, at
   360 / 768 / 1280 px in light and dark. Fails on sideways scrolling, script errors, "null"/"undefined" on screen,
   buttons without a name, tap targets under 32 px on phones; walks choose -> download -> copy, and browser history.

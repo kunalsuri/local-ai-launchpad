@@ -40,8 +40,6 @@ import hf_discover
 import hub
 import llama_install
 import local_models
-import model_info
-import openwebui
 import router
 import state
 
@@ -54,10 +52,6 @@ SEARCH_FOR_USE = {"coding": "coder"}            # extra Hub search text per use
 MAX_BODY = 4096
 LLAMA_RELEASES = "github.com/ggml-org/llama.cpp/releases"
 MAX_IDS = 200                                    # models one delete request may name
-INFO_MAX_AGE = 7 * 86400                         # a saved model-info answer is fresh for a week
-OWUI_BUSY = ("reserved", "starting", "running", "stopping", "installing")     # openwebui.OpenWebUI job states
-OWUI_PORT = 3000                                 # Open WebUI's own default; LP_OWUI_PORT overrides it
-NEEDS_GUARD = "Start a model first: Open WebUI talks to it through the guard"
 DELETE_BLOCKS = {
     "download": "A download is running. Delete models when it has finished.",
     "compare": "A model comparison is running. Delete models when it has finished.",
@@ -281,7 +275,6 @@ class App:
         self.lock = threading.RLock()           # shared by the jobs below: a check and the start that follows are one step
         self.model_dl = Job(self.lock)          # the model download this page runs (see the `job` and `cancel` properties)
         self.vision_dl = Job(self.lock)         # the image-support download (the `vision_job` property)
-        self.owui_job = Job(self.lock, idle={})     # the Open WebUI install; its state is how the last one ended: {ok, error?, log}
         self.barometer_job = Job(self.lock)     # the barometer refresh thread (its progress is barometer.status())
         self.compare = None                     # the running or last compare.Comparison
         self._described = {}                    # (path, mtime, size) -> gguf.describe: see _describe
@@ -309,10 +302,6 @@ class App:
         self.follow = guard.Follow(self.guard)               # the chat server's llama-server: its audit address and pid
         self.guard_lock = threading.Lock()
         self.guard_chain = None                              # the last full check of all the log files (guard_status(full=True))
-        # Open WebUI (openwebui.py): installed into the project's .openwebui folder, started on the guarded address.
-        self.openwebui = openwebui.OpenWebUI(detect_tools.ROOT / openwebui.ROOT_NAME,
-                                             which=lambda name: self.probe.which(name),
-                                             system=lambda: self.probe.system)
 
     # The model download and the image-support download keep their state as plain dicts for the page (and the tests).
     @property
@@ -431,10 +420,9 @@ class App:
             return self.installer.start(variant)
 
     def close(self) -> None:
-        """The page server is stopping: stop the chat and Open WebUI it started (and nothing else), and the guard's
+        """The page server is stopping: stop the chat it started (and nothing else), and the guard's
         address."""
         self.chat.stop()
-        self.openwebui.stop()
         self.guard_tick()
 
     # --- the guard (guard.py) ---------------------------------------------------------------------------------
@@ -509,130 +497,6 @@ class App:
             self.guard.record("warn", "guard", f"The mode is {mode} for now, but it could not be saved ({e}): after a "
                                                "restart the guard starts in the mode LP_GUARD_MODE names.")
         return 200, self.guard_status()
-
-    # --- model details (model_info.py): the Hub's answer, saved for a week and for offline ------------------------
-    def info_dir(self) -> Path:
-        return Path(os.environ.get("LP_INFO_DIR") or detect_tools.ROOT / "data" / "model_info")
-
-    def _hub_model(self, repo: str):
-        """The Hub's answer for one repo (a dict with its id), or None when it could not be asked or said no."""
-        try:
-            data = hub.http_json(f"{hub.HF_API}/models/{repo}")
-        except Exception:                                   # noqa: BLE001 - offline is an answer, never a 500
-            return None
-        return data if isinstance(data, dict) and isinstance(data.get("id"), str) else None
-
-    def model_info(self, repo, refresh: bool = False) -> tuple:
-        """-> (status, {info, fit, source: cache|hub|catalog, age}). A saved copy under a week old is used as it is;
-        else the Hub is asked (GET only) and the answer saved; if that fails the saved copy of any age is shown, and
-        without one what models.catalog knows. refresh skips the fresh-copy shortcut."""
-        root = self.info_dir()
-        try:
-            model_info.cache_path(root, repo)               # only a plain owner/name gets any further
-        except ValueError:
-            return 400, {"error": "Give a Hugging Face repo as owner/name."}
-        cached, now = model_info.load(root, repo), time.time()
-        saved_at = None
-        if cached and not refresh and 0 <= now - cached["saved_at"] < INFO_MAX_AGE:
-            info, saved_at, source = cached["info"], cached["saved_at"], "cache"
-        else:
-            hub_answer = self._hub_model(repo)
-            row = next((r for r in self._catalog() if r["repo"] == repo), None)
-            if hub_answer:
-                info, saved_at, source = model_info.normalize(hub_answer, row), now, "hub"
-                info["repo"] = repo                         # saved under the name that was asked for
-                try:
-                    model_info.save(root, info, now)
-                except OSError:
-                    pass                                    # not saved: still shown
-            elif cached:
-                info, saved_at, source = cached["info"], cached["saved_at"], "cache"
-            else:
-                info, source = model_info.normalize(None, row), "catalog"
-                info["repo"] = repo
-        return 200, {"info": info, "fit": model_info.fit_detail(info, self.hw), "source": source,
-                     "age": model_info.age_text(saved_at)}
-
-    def _catalog(self) -> list:
-        try:
-            return self.ms.load_catalog()
-        except (OSError, ValueError):
-            return []
-
-    # --- Open WebUI (openwebui.py): a chat page that talks to the model through the guard ----------------------------
-    def _guard_port(self) -> int:
-        """The guarded address's port while a chat is guarded, else 0. A chat that started since the watch thread's
-        last round is guarded now (as /api/clients does)."""
-        c = self.chat.status()
-        if (c.get("pid") if c.get("state") in CHAT_BUSY else None) != self.guard_pid:
-            self.guard_tick()
-        return self.guard_proxy.port if self.guard_proxy is not None else 0
-
-    def _owui_installing(self) -> bool:
-        return self.owui_job.running()
-
-    def openwebui_info(self) -> dict:
-        """Everything the page shows about Open WebUI. The key it presents to the guard is never in it."""
-        port = self._guard_port()
-        st = self.openwebui.status()
-        last = self.owui_job.snapshot()
-        if not st["installed"]:
-            why = openwebui.NOT_INSTALLED
-        else:
-            why = "" if port else NEEDS_GUARD
-        out = {"state": "installing" if self._owui_installing() else st["state"], "installed": st["installed"],
-               "url": st.get("url"), "log": st["log"], "methods": self.openwebui.methods(guarded=bool(port)),
-               "guarded": bool(port), "why": why, "install": last or None}
-        out.update({k: st[k] for k in ("error", "exit_code", "port") if k in st})
-        return out
-
-    def openwebui_install(self, body: dict) -> tuple:
-        method = body.get("method")
-        chosen = next((m for m in self.openwebui.methods(guarded=True) if m["id"] == method), None) \
-            if isinstance(method, str) else None
-        if chosen is None:
-            return 400, {"error": "Unknown install method."}
-        if not chosen["available"] or not chosen["steps"]:
-            return 409, {"error": chosen["why"] or "This method has nothing to run."}
-        with self.lock:
-            if self.owui_job.running() or self.openwebui.status()["state"] in OWUI_BUSY:
-                return 409, {"error": "Open WebUI is busy (installing or running). Try again when it is idle."}
-            self.owui_job.replace({})
-            self.owui_job.start(self._owui_install, method)
-        return 202, {"ok": True}
-
-    def _owui_install(self, method: str) -> None:
-        try:
-            result = self.openwebui.install(method)
-        except Exception as e:                              # noqa: BLE001 - say what failed, never crash the page
-            result = {"ok": False, "error": f"The install stopped: {e}", "log": []}
-        text = "\n".join(result.get("log") or []).splitlines()[-30:]
-        done = {"ok": bool(result.get("ok")), "log": text}
-        if result.get("error"):
-            done["error"] = result["error"]
-        self.owui_job.replace(done)
-
-    def _owui_port(self) -> int:
-        raw = (os.environ.get("LP_OWUI_PORT") or "").strip()
-        return int(raw) if raw.isascii() and raw.isdigit() and 0 < int(raw) < 65536 else OWUI_PORT
-
-    def openwebui_start(self) -> tuple:
-        if self._owui_installing():
-            return 409, {"error": "Open WebUI is being installed. Start it when the install has finished."}
-        guard_port = self._guard_port()
-        if not guard_port:                                  # rule 3: it cannot work without a guarded model
-            return 409, dict(self.openwebui_info(), error=NEEDS_GUARD)
-        code, out = self.openwebui.start(self._owui_port(), guard_port, openwebui.KEY)
-        if code == 409 and out.get("free_port"):            # the port is busy: the manager named the next free one
-            code, out = self.openwebui.start(out["free_port"], guard_port, openwebui.KEY)
-        info = self.openwebui_info()
-        if code != 202:
-            info["error"] = out.get("error", "Open WebUI could not be started.")
-        return code, info
-
-    def openwebui_stop(self) -> dict:
-        self.openwebui.stop()
-        return self.openwebui_info()
 
     # --- read-only answers ------------------------------------------------------------------------
     def state(self) -> dict:
@@ -1457,10 +1321,6 @@ ROUTES = {
     ("GET", "/api/guard/export"): Route(_guard_export, token=False),
     ("GET", "/api/models/plan"): Route(
         lambda app, q, body: app.models_plan([i for i in ",".join(q.get("ids") or []).split(",") if i]), token=False),
-    ("GET", "/api/model-info"): Route(
-        lambda app, q, body: app.model_info((q.get("repo") or [""])[0], _flag(q, "refresh")),
-        token=lambda q: _flag(q, "refresh"), effects=True),
-    ("GET", "/api/openwebui"): Route(lambda app, q, body: (200, app.openwebui_info()), token=False),
     ("GET", "/api/state"): Route(lambda app, q, body: (200, app.state()), token=False),
     ("GET", "/api/recommend"): Route(lambda app, q, body: (200, app.recommend(_use(q))), token=False),
     ("GET", "/api/more"): Route(lambda app, q, body: (200, app.more(_use(q), _flag(q, "all"))),
@@ -1489,9 +1349,6 @@ ROUTES = {
     ("POST", "/api/barometer/makers"): Route(lambda app, q, body: app.barometer_makers(body), token=True),
     ("POST", "/api/install/cancel"): Route(lambda app, q, body: (200, app.cancel_install()), token=True),
     ("POST", "/api/models/cleanup"): Route(lambda app, q, body: app.cleanup_models(), token=True),
-    ("POST", "/api/openwebui/install"): Route(lambda app, q, body: app.openwebui_install(body), token=True),
-    ("POST", "/api/openwebui/start"): Route(lambda app, q, body: app.openwebui_start(), token=True),
-    ("POST", "/api/openwebui/stop"): Route(lambda app, q, body: (200, app.openwebui_stop()), token=True),
     ("POST", "/api/llama/install"): Route(lambda app, q, body: app.llama_install(body), token=True),
     ("POST", "/api/router/start"): Route(lambda app, q, body: app.router_start(), token=True),
     ("POST", "/api/compare/start"): Route(lambda app, q, body: app.compare_start(body), token=True),

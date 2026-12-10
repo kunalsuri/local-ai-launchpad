@@ -82,16 +82,13 @@ def guard_mode(environ=None) -> str:
     return mode if mode in MODES else "log"
 
 
-CLIENTS = ("open-webui", "opencode", "other")      # the only values an activity entry's "client" can take
-OPEN_WEBUI_KEY = "sk-open-webui"                    # the placeholder key the Open WebUI setup gives that client
+CLIENTS = ("opencode", "other")                    # the only values an activity entry's "client" can take
 
 
 def client_of(authorization, user_agent) -> str:
-    """Which program sent a request: "open-webui" (its bearer key), "opencode" (User-Agent contains it, any case),
-    else "other". Headers are untrusted: only one of CLIENTS is ever returned, never text taken from the request."""
-    auth = (authorization or "").strip()
-    if auth[:7].lower() == "bearer " and auth[7:].strip() == OPEN_WEBUI_KEY:
-        return "open-webui"
+    """Which program sent a request: "opencode" (User-Agent contains it, any case), else "other". Headers are
+    untrusted: only one of CLIENTS is ever returned, never text taken from the request. (The authorization header
+    is accepted and ignored: no key names a client.)"""
     return "opencode" if "opencode" in (user_agent or "").lower() else "other"
 
 

@@ -36,10 +36,6 @@ make them again.
 - Goals audit, 2026-12-10: does the code deliver fresh verified models, a fresh llama.cpp and safe inference? Verified,
   gaps and what to build next in [goals-audit.md](goals-audit.md).
 - Security audit, 2026-12-06: findings, fixes and open items in [security-audit.md](security-audit.md).
-- Architecture and performance audit, 2026-12-10: measured hot spots and a phased refactor plan in
-  [architecture-audit.md](architecture-audit.md).
-- Lessons learnt: what broke, why, and the rules we now follow, in [lessons-learnt/README.md](lessons-learnt/README.md).
-  Latest: [2026-12-06_1637_failures_ai-agent-review-bugs.md](lessons-learnt/2026-12-06_1637_failures_ai-agent-review-bugs.md).
 - The rules for code in this project are in [AGENTS.md](../AGENTS.md) (referenced by [CLAUDE.md](../CLAUDE.md)) and the test workflow in
   [tests/README.md](../tests/README.md).
 

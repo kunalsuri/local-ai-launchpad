@@ -319,4 +319,7 @@ def main(argv: list | None = None, probe: Probe | None = None) -> int:
 
 
 if __name__ == "__main__":
+    from term import require_python
+
+    require_python()
     sys.exit(main())

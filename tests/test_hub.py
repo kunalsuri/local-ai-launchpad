@@ -55,7 +55,7 @@ class TestHubIsALowLayer(unittest.TestCase):
 
     def test_hub_imports_without_model_setup_or_any_domain_module(self):
         code = ("import sys, hub; "
-                "bad = sorted(m for m in ('model_setup', 'ui_server', 'hf_radar', 'barometer', 'model_info', 'state', "
+                "bad = sorted(m for m in ('model_setup', 'ui_server', 'hf_radar', 'barometer', 'state', "
                 "'chat_server', 'guard', 'llama_install') if m in sys.modules); print(bad)")
         env = dict(os.environ, PYTHONPATH=str(UTILS))
         out = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, timeout=60)

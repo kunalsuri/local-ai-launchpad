@@ -249,11 +249,19 @@ class TestRules(unittest.TestCase):
         # always three runs: a slow baseline must not loosen the limit
         benign = took("x" * 2_000_000)
         limit = max(2.0, 2 * benign)
-        for token in ("curl ", "nc ", "Remove-Item -Recurse "):         # each starts a bounded span
+        line = "curl " * 400_000                                          # the case docs/guides/security.md quotes
+        self.assertEqual(len(line), 2_000_000)
+        self.assertLess(took(line, limit), limit)
+        # The other tokens that start a bounded span, at a fifth of the size and by how the time grows: text twice as
+        # long takes about twice as long (4000-character windows), a pattern that backtracks takes far more.
+        small = 400_000
+        base = took("x" * small)
+        for token in ("curl ", "nc ", "Remove-Item -Recurse "):
             with self.subTest(token=token):
-                line = token * (2_000_000 // len(token))
-                self.assertGreater(len(line), 1_999_000)
-                self.assertLess(took(line, limit), limit)
+                half, full = (token * (n // len(token)) for n in (small // 2, small))
+                t_half, t_full = took(half), took(full)
+                self.assertLess(t_full, max(0.5, 2 * base), "slower than harmless text of the same size")
+                self.assertLess(t_full, 2.7 * t_half + 0.05, "time grew faster than the text did")
 
     def test_a_long_line_is_scanned_in_windows_so_a_match_across_a_cut_is_not_lost(self):
         rules = guard.load_rules()
@@ -1575,12 +1583,9 @@ class TestClientAttribution(GuardBase):
     """WP-D: every audit-proxy activity entry says which client sent the request."""
 
     def test_client_of_reads_the_bearer_and_the_user_agent(self):
-        cases = (("Bearer sk-open-webui", "python-requests/2", "open-webui"),
-                 ("bearer sk-open-webui", "", "open-webui"),
-                 ("", "opencode/1.2.3", "opencode"), ("Bearer sk-local", "OpenCode/0.9 (linux)", "opencode"),
-                 ("Bearer sk-open-webui", "opencode/1", "open-webui"),
+        cases = (("", "opencode/1.2.3", "opencode"), ("Bearer sk-local", "OpenCode/0.9 (linux)", "opencode"),
                  ("Bearer sk-local", "curl/8", "other"), ("", "", "other"), (None, None, "other"),
-                 ("Bearer sk-open-webui-evil", "", "other"), ("sk-open-webui", "", "other"))
+                 ("Bearer sk-open-webui", "python-requests/2", "other"))   # no key names a client: only the User-Agent does
         for auth, agent, want in cases:
             with self.subTest(auth=auth, agent=agent):
                 self.assertEqual(guard.client_of(auth, agent), want)
@@ -1601,7 +1606,7 @@ class TestClientAttribution(GuardBase):
         proxy = guard.AuditProxy(self.g, up.server_address[1])
         port = proxy.start(0)
         self.addCleanup(proxy.stop)
-        cases = (({"Authorization": "Bearer sk-open-webui"}, "open-webui"),
+        cases = (({"Authorization": "Bearer sk-open-webui"}, "other"),
                  ({"User-Agent": "opencode/1.0"}, "opencode"),
                  ({"User-Agent": "Mozilla <script>", "Authorization": "Bearer sk-local"}, "other"))
         for n, (extra, want) in enumerate(cases, 1):

@@ -518,7 +518,8 @@ function speedText(row) {
 function metaText(row) {
   const best = obj(row.best), params = num(best.params_b);
   const who = str(row.europe_text) || (str(row.maker) ? "From " + str(row.maker) : "");
-  return [who, params ? params + "B" + (best.moe ? " MoE" : "") : "", timeAgo(row.created) ? "released " + timeAgo(row.created) : ""].filter(Boolean).join(" · ");
+  return [who, params ? params + "B" + (best.moe ? " MoE" : "") : "", str(row.license) ? "Licence: " + str(row.license) : "",
+          timeAgo(row.created) ? "released " + timeAgo(row.created) : ""].filter(Boolean).join(" · ");
 }
 function fileText(row) {
   const best = obj(row.best);

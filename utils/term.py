@@ -9,6 +9,17 @@ import os
 import platform
 import sys
 
+MIN_PYTHON = (3, 14)   # the one place the minimum is written; every program with a command line checks it
+
+
+def require_python(version=None) -> None:
+    """Exit with the version and a way to get the right one when this Python is older than MIN_PYTHON."""
+    version = tuple(version or sys.version_info[:3])
+    if version[:2] < MIN_PYTHON:
+        need = ".".join(map(str, MIN_PYTHON))
+        sys.exit(f"local-ai-launchpad needs Python {need} or newer; this is Python {'.'.join(map(str, version))}.\n"
+                 f"Install it:  uv python install {need}   (or download Python from python.org)")
+
 
 class Style:
     on = False

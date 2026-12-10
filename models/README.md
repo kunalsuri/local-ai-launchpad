@@ -13,11 +13,8 @@ Run these from inside this `models/` folder (`curl` is built into Linux, macOS a
 | Qwen3 1.7B | ~1.3 GB | `curl -L -O https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf` |
 | Gemma 3 4B (better answers, more RAM) | ~2.5 GB | `curl -L -O https://huggingface.co/ggml-org/gemma-3-4b-it-GGUF/resolve/main/gemma-3-4b-it-Q4_K_M.gguf` |
 
-Or with the Hugging Face CLI (`pip install -U huggingface_hub`):
-
-```bash
-hf download ggml-org/gemma-3-1b-it-GGUF gemma-3-1b-it-Q4_K_M.gguf --local-dir .
-```
+Files downloaded this way are not checksum-verified. The setup page and `model-setup` download the same models and
+check each against the SHA-256 Hugging Face publishes.
 
 ## Other models
 

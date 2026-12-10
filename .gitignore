@@ -35,7 +35,6 @@ Thumbs.db
 .launchpad-state.tmp.*
 *.part
 data/
-data/model_info/
 
 # Python
 __pycache__/
@@ -56,5 +55,3 @@ test-results/
 .launchpad-models.ini
 .launchpad-models.ini.tmp
 
-# Open WebUI environment and data (utils/openwebui.py)
-.openwebui/
