@@ -370,6 +370,60 @@ const first = (v, label) => Object.entries(v.snapshot.rows).find(([, r]) => r.la
     expect(!q.el("refresh-btn").disabled && !q.el("banner").hidden && q.text("banner").includes("no saved snapshot"), q.text("banner") + " / " + q.text("progress"));
   });
 
+  await check("P7b a failed refresh is said once: the banner carries the message, the progress line does not repeat it", async () => {
+    const said = (p, msg) => p.everything().split(msg).length - 1;
+    // Refresh pressed with nothing saved, and it ends offline.
+    const msg = "No answer from Hugging Face, and no saved snapshot yet.";
+    let posted = false;
+    const r = routes(EMPTY, { "/api/barometer": () => (posted ? Object.assign(clone(EMPTY), { refresh: { state: "offline", message: msg } }) : EMPTY),
+      "/api/barometer/refresh": () => { posted = true; return { __status: 202 }; } });
+    const p = load(html, r);
+    await settle();
+    p.el("refresh-btn").click();
+    await settle();
+    await p.tick(); await p.tick(); await p.tick();
+    expect(!p.el("refresh-btn").disabled && !p.el("banner").hidden, "the refresh ended and the banner is shown");
+    expect(said(p, msg) === 1, "the message is on the page " + said(p, msg) + " times: " + p.everything());
+    expect(p.text("progress").includes("Refresh finished"), "the progress line says the refresh finished: " + p.text("progress"));
+    // The same with a saved snapshot, an error state and a different message.
+    const msg2 = "The Hub answered with something this page cannot read.";
+    let posted2 = false;
+    const base = view();
+    const r2 = routes(base, { "/api/barometer": () => (posted2 ? Object.assign(clone(base), { refresh: { state: "error", message: msg2 } }) : base),
+      "/api/barometer/refresh": () => { posted2 = true; return { __status: 202 }; } });
+    const q = load(html, r2);
+    await settle();
+    q.el("refresh-btn").click();
+    await settle();
+    await q.tick(); await q.tick(); await q.tick();
+    expect(!q.el("refresh-btn").disabled && !q.el("banner").hidden, "the refresh ended and the banner is shown");
+    expect(said(q, msg2) === 1, "the message is on the page " + said(q, msg2) + " times: " + q.text("progress") + " | " + q.text("banner"));
+    // A refresh that works still reports its message in the progress line, and the banner is not shown for it.
+    const ok = routes(EMPTY, { "/api/barometer": () => (posted ? view((x) => { x.refresh = { state: "idle", message: "Your hardware changed: Memory 16 GB -> 32 GB" }; x.snapshot.updated_ts = (x.snapshot.updated_ts || 0) + 1; }) : EMPTY),
+      "/api/barometer/refresh": () => { posted = true; return { __status: 202 }; } });
+    posted = false;
+    const g = load(html, ok);
+    await settle();
+    g.el("refresh-btn").click();
+    await settle();
+    await g.tick(); await g.tick(); await g.tick();
+    expect(g.text("progress").includes("Updated just now") && g.text("progress").includes("Your hardware changed"), g.text("progress"));
+  });
+
+  await check("P7c after a failed first refresh the Overview does not say 'Not refreshed yet' as if nothing was tried", async () => {
+    const msg = "No answer from Hugging Face, and no saved snapshot yet.";
+    const p = load(html, routes(Object.assign(clone(EMPTY), { refresh: { state: "offline", message: msg } })));
+    await settle();
+    const ov = p.text("panel-overview");
+    expect(!ov.includes("Not refreshed yet"), "overview: " + ov);
+    expect(ov.includes("Refresh now"), "the Overview still points at the button: " + ov);
+    expect(p.text("banner").includes(msg), "the banner has the message");
+    // Never tried: the first-run wording stays.
+    const n = load(html, routes(EMPTY));
+    await settle();
+    expect(n.text("panel-overview").includes("Not refreshed yet"), n.text("panel-overview"));
+  });
+
   await check("P8 text from the Hub is shown as text, never as markup", async () => {
     const evil = '<img src=x onerror="alert(1)">';
     const script = "</script><script>bad()</script>";

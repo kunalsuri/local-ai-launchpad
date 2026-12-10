@@ -582,8 +582,9 @@ const NOT_YET = "Nothing to show yet. This page asks Hugging Face for nothing un
 function renderOverview() {
   const p = $("#panel-overview");
   if (!hasData()) {
+    const failed = ["offline", "error"].includes(obj(obj(data).refresh).state);   // the banner above says why; here only the heading changes
     return fill(p, h("div", { class: "card" },
-      h("h2", {}, "Not refreshed yet"),
+      h("h2", {}, failed ? "No snapshot yet" : "Not refreshed yet"),
       h("p", {}, "The barometer shows what is new from the model makers and from the GGUF quantizers (Unsloth, LM Studio, ggml-org), and whether this computer can run each model."),
       h("p", {}, "Nothing is asked from Hugging Face when this page opens. Press ", h("b", {}, "Refresh now"), " to look: one click, about 30 requests, and the answer is kept on this computer."),
       h("p", { class: "muted" }, "Downloads are offered only for files whose SHA-256 Hugging Face publishes.")));
@@ -861,7 +862,9 @@ async function poll(before, n, seen) {
   data = v;
   renderAll();
   const done = ts !== before;
-  setBusy(false, done ? "Updated just now. " + (str(st.message) || "") : str(st.message) || "Nothing changed.");
+  // A refresh that ended offline or in error has its message in the banner (renderBanner); say it once.
+  const down = st.state === "offline" || st.state === "error";
+  setBusy(false, down ? "Refresh finished." : done ? "Updated just now. " + (str(st.message) || "") : str(st.message) || "Nothing changed.");
 }
 $("#refresh-btn").onclick = refresh;
 
