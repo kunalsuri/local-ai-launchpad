@@ -44,7 +44,7 @@ import hf_discover
 import hub
 import state
 from hardware import Hw, detect_hw, find_llama_server, gb, run_cmd
-from term import Style, err, human_size, init_style, say        # noqa: F401  (terminal output lives in term.py)
+from term import Style, err, human_size, init_style, install_llama_line, say        # noqa: F401  (terminal output lives in term.py)
 
 # The speed test, the speed table and the hardware-change notes live in bench.py (a domain module: the radar and the
 # barometer use them too). These names stay here as re-exports, so model_setup's own code and older callers keep working.
@@ -484,7 +484,7 @@ def wizard(use_arg: str | None, list_only: bool) -> int:
         say(f"{Style.RED}Could not read your RAM.{Style.R} Set LP_RAM_MB=<megabytes> and run again.")
         return 1
     if not find_llama_server():
-        say(f"{Style.YELLOW}llama-server was not found.{Style.R} Install it before launching (README step 1).")
+        say(f"{Style.YELLOW}llama-server was not found.{Style.R} {install_llama_line()}")
     say(f"\n{Style.B}2/3{Style.R} Choose a use")
     use = use_arg or ask_use()
     state.set("use", use)

@@ -19,6 +19,7 @@ import bench  # noqa: E402
 import hardware as hwmod  # noqa: E402
 import model_setup as ms  # noqa: E402
 import state  # noqa: E402
+import term  # noqa: E402
 import test_model_setup as tms  # noqa: E402
 
 GB = 1073741824
@@ -169,6 +170,20 @@ class TestBench(tms.Base):
         self.assertIn("did not load", buf.getvalue())
         with mock.patch.object(bench, "run_bench", side_effect=FileNotFoundError), contextlib.redirect_stdout(buf):
             self.assertEqual(bench.check_model_speed(Path("m.gguf"), size, h), 2)
+
+
+class TestMissingBench(tms.Base):
+    def test_a_missing_llama_bench_names_the_setup_page_not_a_readme_step(self):
+        for system, launcher in (("Linux", "./scripts/unix/launchpad.sh"), ("Windows", "scripts\\win\\launchpad.bat")):
+            buf = io.StringIO()
+            with self.subTest(system=system), mock.patch.object(term, "platform", mock.Mock(system=lambda: system)), \
+                    mock.patch.object(bench, "run_bench", side_effect=FileNotFoundError), contextlib.redirect_stdout(buf):
+                self.assertEqual(bench.check_model_speed(Path("m.gguf"), 2489757856, self.hw()), 2)
+            out = buf.getvalue()
+            self.assertIn("llama-bench not found, skipping the speed test", out)
+            self.assertIn(f"run {launcher} and press the Install llama.cpp button", out)
+            self.assertIn("After that, run: model-setup --test", out)
+            self.assertNotIn("README step", out)
 
 
 class TestSpeedDiagnosis(tms.Base):

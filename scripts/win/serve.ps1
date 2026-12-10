@@ -70,7 +70,9 @@ if (-not $Server -or -not (Test-Path $Server)) {
     Write-Host 'Could not find llama-server.' -ForegroundColor Red
     Write-Host "Looked in: `$env:LLAMA_SERVER, your PATH, $RootDir\bin"
     Write-Host ''
-    Write-Host 'Install llama.cpp, for example:  winget install llama.cpp'
+    Write-Host 'The setup page can install llama.cpp or show how: run scripts\win\launchpad.bat and press the Install llama.cpp button.'
+    Write-Host ''
+    Write-Host 'Or install llama.cpp yourself, for example:  winget install ggml.llamacpp'
     Write-Host 'Then open a NEW terminal so it is on your PATH (see README.md), or run:'
     Write-Host '  $env:LLAMA_SERVER = "C:\path\to\llama-server.exe"'
     exit 1
