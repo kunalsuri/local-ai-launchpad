@@ -7,7 +7,8 @@ Usage (run with the project's own Python; utils/external_apps.py starts it as an
         1. uv python install --no-bin <python>      the Python the app needs, under <project>/.python (as the bootstrap)
         2. uv venv --managed-python --python <python> D/<name>/env     only when env/ has no Python yet
         3. uv pip install --python D/<name>/env/... <package==version>
-        4. D/<name>/data/, and D/<name>/key and D/<name>/secret when they do not exist yet (kept on a reinstall)
+        4. D/<name>/data/, and D/<name>/key, secret and admin (its sign-in password) when they do not exist yet
+           (kept on a reinstall)
       Each step's exit status ends the install when it is not 0, and is returned (rule 7).
 
 Standard library only. It never uses a Python found on the system for the app: uv puts the one the recipe names under
@@ -111,6 +112,7 @@ def install(name: str, apps: Path, recipes: Path) -> int:
     (home / "data").mkdir(parents=True, exist_ok=True)
     write_once(home / "key", "lp-app-" + secrets.token_urlsafe(18))
     write_once(home / "secret", secrets.token_urlsafe(32))
+    write_once(home / "admin", secrets.token_urlsafe(24))   # the app's one sign-in (login stays on, D-12)
     print(f"{data['title']} is installed.", flush=True)
     return 0
 

@@ -153,7 +153,7 @@ class TestExternalApps(UiBase):
         prog = self.ea.program_path({"name": "demo", "program": "demo-app"}, self.apps_root)
         prog.parent.mkdir(parents=True)
         prog.write_text("", encoding="utf-8")
-        for name, text in (("key", "lp-app-k"), ("secret", "s3")):
+        for name, text in (("key", "lp-app-k"), ("secret", "s3"), ("admin", "pw-1")):
             (self.apps_root / "demo" / name).write_text(text, encoding="utf-8")
         (self.apps_root / "demo" / "data").mkdir()
 
@@ -163,6 +163,15 @@ class TestExternalApps(UiBase):
         demo = d["apps"][0]
         self.assertEqual((demo["name"], demo["state"]), ("demo", "installed"))
         self.assertIn("Start a chat", demo["blocked"])
+
+    def test_the_sign_in_password_needs_the_token_and_is_never_in_the_open_list(self):
+        self.install_files()
+        status, _ = self.post("/api/apps/credentials", {"name": "demo"}, token=False)
+        self.assertEqual(status, 403)
+        status, body = self.post("/api/apps/credentials", {"name": "demo"})
+        self.assertEqual((status, body["password"]), (200, "pw-1"))
+        self.assertNotIn("pw-1", json.dumps(self.get_json("/api/apps", token=False)))
+        self.assertEqual(self.post("/api/apps/credentials", {"name": "nope"})[0], 404)
 
     def test_the_actions_need_the_token(self):
         for action in ("install", "start", "stop"):

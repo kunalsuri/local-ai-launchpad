@@ -390,7 +390,8 @@ class TestSourceAudit(unittest.TestCase):
         self.assertIn('env / "Scripts" / (app["program"] + ".exe") if windows else env / "bin" / app["program"]', text)
         self.assertNotRegex(text, r"(shell=True|os\.system|os\.popen|write_text|write_bytes|unlink|rmtree|shutil|"
                                   r"urllib|open\([^)]*['\"][wax])")
-        self.assertNotRegex(text, r"https?://(?!127\.0\.0\.1)[A-Za-z0-9]", "names no address but this computer's")
+        # localhost: the app's own address as an allowed web origin (CORS_ALLOW_ORIGIN, start_env)
+        self.assertNotRegex(text, r"https?://(?!127\.0\.0\.1[:/]|localhost:)[A-Za-z0-9]", "names no address but this computer's")
 
     def test_compare_starts_servers_only_through_chat_server_and_talks_only_to_them(self):
         text = (UTILS / "compare.py").read_text(encoding="utf-8")

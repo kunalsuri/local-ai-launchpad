@@ -45,8 +45,10 @@ by its process id could hit another program that reused the id.
 
 ## What is set for you
 
-Open WebUI listens on `127.0.0.1:3000` only (its own default would be the whole network). It has no login: you are its one
-user. It uses your local model only, through the guarded address with a key of its own, so the Guard page counts its
+Open WebUI listens on `127.0.0.1:3000` only (its own default would be the whole network). Its login stays on, with one
+account made at install and sign-up off: sign in as `you@launchpad.local` with the password that **Copy password** on its
+card copies (or that `launchpad app start` says where to find). Without a login, any web page open in your browser could
+use Open WebUI, because it answers every web origin by default. It uses your local model only, through the guarded address with a key of its own, so the Guard page counts its
 requests as `open-webui` ([Watch what the local AI does](security.md#external-apps)). Its update check, community sharing,
 Ollama connection and web search are off. The full list, with the reason for each, is in the
 [recipe's README](../../external-apps/open-webui/README.md#how-it-is-started).

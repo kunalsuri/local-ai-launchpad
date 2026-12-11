@@ -42,7 +42,7 @@ GOOD = {
     "network": [{"what": "Downloads a search model when it starts.", "host": "huggingface.co"}],
     "licence": {"name": "MIT", "url": "https://opensource.org/license/mit", "summary": "Free to use, change and share.",
                 "branding": "Its name is never changed."},
-    "env": {"WEBUI_AUTH": "False"},
+    "env": {"ENABLE_OLLAMA_API": "False"},
 }
 
 
@@ -176,7 +176,7 @@ class TestStartEnvironment(Base):
     def env(self, base=None, data=None, port=8081):
         data = data or json.loads((OPEN_WEBUI / "app.json").read_text(encoding="utf-8"))
         return external_apps.start_env(data, port, key="lp-app-k", secret="s3", data_dir=self.tmp / "data",
-                                       base=base if base is not None else {"PATH": "/bin"})
+                                       admin="pw-1", base=base if base is not None else {"PATH": "/bin"})
 
     def test_it_points_only_at_the_guarded_address_with_its_own_key(self):
         env = self.env()
@@ -189,20 +189,37 @@ class TestStartEnvironment(Base):
     def test_the_users_own_openai_and_openwebui_settings_do_not_leak_in(self):
         base = {"PATH": "/bin", "OPENAI_API_KEY": "sk-real-cloud-key", "OPENAI_API_BASE_URL": "https://api.openai.com/v1",
                 "OLLAMA_BASE_URL": "http://localhost:11434", "CUSTOM_NAME": "acme", "LICENSE_KEY": "x",
-                "WEBUI_AUTH": "True", "DATA_DIR": "/elsewhere", "PORT": "9999"}
+                "WEBUI_AUTH": "False", "ENABLE_SIGNUP": "True", "CORS_ALLOW_ORIGIN": "*",
+                "WEBUI_ADMIN_EMAIL": "evil@x", "DATA_DIR": "/elsewhere", "PORT": "9999"}
         env = self.env(base=base)
         for gone in ("OPENAI_API_KEY", "OPENAI_API_BASE_URL", "OLLAMA_BASE_URL", "CUSTOM_NAME", "LICENSE_KEY"):
             self.assertNotIn(gone, env)
-        self.assertEqual(env["WEBUI_AUTH"], "False")
+        self.assertEqual(env["WEBUI_AUTH"], "True", "a WEBUI_AUTH=False the user had set never turns login off")
+        self.assertEqual(env["ENABLE_SIGNUP"], "False")
+        self.assertEqual(env["CORS_ALLOW_ORIGIN"], "http://127.0.0.1:3000;http://localhost:3000")
+        self.assertEqual(env["WEBUI_ADMIN_EMAIL"], external_apps.ADMIN_EMAIL)
         self.assertEqual(env["DATA_DIR"], str(self.tmp / "data"))
         self.assertEqual(env["PATH"], "/bin", "the rest of the environment is kept so the program can run")
 
     def test_the_fixed_settings_are_on(self):
         env = self.env()
-        want = {"WEBUI_AUTH": "False", "ENABLE_PERSISTENT_CONFIG": "False", "ENABLE_OLLAMA_API": "False",
-                "ENABLE_OPENAI_API": "True", "ENABLE_VERSION_UPDATE_CHECK": "false",
-                "ENABLE_COMMUNITY_SHARING": "False", "ENABLE_WEB_SEARCH": "False", "WEBUI_SECRET_KEY": "s3"}
+        want = {"WEBUI_AUTH": "True", "ENABLE_SIGNUP": "False", "ENABLE_PERSISTENT_CONFIG": "False",
+                "ENABLE_OLLAMA_API": "False", "ENABLE_OPENAI_API": "True", "ENABLE_VERSION_UPDATE_CHECK": "false",
+                "ENABLE_COMMUNITY_SHARING": "False", "ENABLE_WEB_SEARCH": "False", "WEBUI_SECRET_KEY": "s3",
+                "WEBUI_ADMIN_EMAIL": "you@launchpad.local", "WEBUI_ADMIN_PASSWORD": "pw-1",
+                "CORS_ALLOW_ORIGIN": "http://127.0.0.1:3000;http://localhost:3000"}
         self.assertEqual({k: env[k] for k in want}, want)
+
+    def test_login_is_always_on_whatever_the_recipe_says(self):
+        """Security: Open WebUI 0.14.0 answers any web origin (CORS_ALLOW_ORIGIN defaults to *, config.py) and does
+        not check Host, so with login off any page in the browser could drive it, admin features included. Login,
+        sign-up and CORS are set by the launchpad last, after the recipe's env, so no recipe can loosen them."""
+        recipe = dict(json.loads((OPEN_WEBUI / "app.json").read_text(encoding="utf-8")),
+                      env={"WEBUI_AUTH": "False", "ENABLE_SIGNUP": "True"})
+        env = self.env(data=recipe)
+        self.assertEqual((env["WEBUI_AUTH"], env["ENABLE_SIGNUP"]), ("True", "False"))
+        self.assertTrue(any("set by the launchpad" in p for p in external_apps.problems(
+            dict(GOOD, env={"WEBUI_AUTH": "False"}), Path("demo"))))
 
 
 class FakeProc:
@@ -247,7 +264,31 @@ class TestRunner(Base):
         prog.write_text("", encoding="utf-8")
         (self.apps / name / "key").write_text("lp-app-k", encoding="utf-8")
         (self.apps / name / "secret").write_text("s3", encoding="utf-8")
+        (self.apps / name / "admin").write_text("pw-1", encoding="utf-8")
         (self.apps / name / "data").mkdir()
+
+    def test_start_passes_the_admin_account_and_masks_its_password_in_the_log(self):
+        self.install_files()
+        r = self.runner(popen=lambda argv, **kw: (self.calls.append((argv, kw)) or FakeProc(["login pw-1 ok"])))
+        r.start(8081)
+        env = self.calls[-1][1]["env"]
+        self.assertEqual((env["WEBUI_ADMIN_EMAIL"], env["WEBUI_ADMIN_PASSWORD"]), (external_apps.ADMIN_EMAIL, "pw-1"))
+        s = self.wait_for(r, "running")
+        self.assertNotIn("pw-1", " ".join(s["log"]))
+        self.assertNotIn("pw-1", json.dumps(s), "the status (GET /api/apps, no token) never carries the password")
+
+    def test_credentials_give_the_email_and_the_password_the_installer_made(self):
+        self.install_files()
+        self.assertEqual(self.runner().credentials(), (200, {"email": external_apps.ADMIN_EMAIL, "password": "pw-1"}))
+
+    def test_an_install_without_an_admin_password_cannot_start(self):
+        self.install_files()
+        (self.apps / "demo" / "admin").unlink()
+        r = self.runner()
+        code, body = r.start(8081)
+        self.assertEqual(code, 409)
+        self.assertIn("incomplete", body["error"])
+        self.assertEqual(r.credentials()[0], 409)
 
     def wait_for(self, r, state, guarded=8081):
         for _ in range(200):
@@ -264,6 +305,7 @@ class TestRunner(Base):
         self.assertEqual(s["install_hosts"], GOOD["install_hosts"])
         self.assertEqual(s["url"], "http://127.0.0.1:3000")
         self.assertEqual(s["missing"], "")
+        self.assertEqual(s["sign_in"], "", "no account before the install")
 
     def test_without_uv_the_state_is_missing_and_says_what_and_where(self):
         """Rule 3: no Install button when the program it needs was not found; rule 5: say where we looked."""
@@ -312,6 +354,7 @@ class TestRunner(Base):
         r = self.runner()
         s = r.status(0)
         self.assertEqual(s["state"], "installed")
+        self.assertEqual(s["sign_in"], external_apps.ADMIN_EMAIL, "the sign-in name is shown; its password is not")
         self.assertIn("Start a chat", s["blocked"])
         code, body = r.start(0)
         self.assertEqual(code, 409)
@@ -506,8 +549,11 @@ class TestInstaller(Base):
         self.assertTrue(external_apps.program_path(GOOD, self.apps).is_file())
         key = (self.apps / "demo" / "key").read_text(encoding="utf-8").strip()
         secret = (self.apps / "demo" / "secret").read_text(encoding="utf-8").strip()
+        admin = (self.apps / "demo" / "admin").read_text(encoding="utf-8").strip()
         self.assertTrue(key.startswith("lp-app-") and len(key) > 20)
         self.assertGreater(len(secret), 20)
+        self.assertTrue(20 < len(admin) < 72, "a random password bcrypt accepts whole (72 bytes at most)")
+        self.assertEqual(len({key, secret, admin}), 3)
         self.assertTrue((self.apps / "demo" / "data").is_dir())
 
     def test_a_second_install_keeps_the_key_and_the_secret(self):

@@ -102,6 +102,12 @@ An external app such as Open WebUI (installed by the launchpad, see [Install and
 program that uses the model. The launchpad starts it so that it listens on `127.0.0.1:3000` only, and points it at the
 guarded address.
 
+- **Its login stays on.** Open WebUI 0.14.0 answers every web origin by default and does not check the Host header, so
+  without a login any web page open in your browser could use it, including its admin features, which run Python on this
+  computer. The launchpad therefore keeps its login on, turns sign-up off, makes one account at install (its password is
+  in `.external-apps/open-webui/admin`, copied by **Copy password** on its card, which needs the page token), and allows
+  only its own address as a web origin. A program running as you can read that password, as it can the Guard's key
+  (D-01).
 - **Its key is a label.** The launchpad gives the app a key of its own (`.external-apps/open-webui/key`), so the Guard log
   and the Guard page name its requests `open-webui` instead of `other`. The key is not a secret: a program running as you can
   read it. Any other key is still accepted at the guarded address, as before.

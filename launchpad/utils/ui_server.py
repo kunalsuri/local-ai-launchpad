@@ -1386,6 +1386,8 @@ ROUTES = {
     ("POST", "/api/apps/install"): Route(lambda app, q, body: app.apps.install(body.get("name")), token=True),
     ("POST", "/api/apps/start"): Route(lambda app, q, body: app.apps_start(body), token=True),
     ("POST", "/api/apps/stop"): Route(lambda app, q, body: app.apps.stop(body.get("name")), token=True),
+    # The app's sign-in password: only with the token (GET /api/apps, open, never carries it).
+    ("POST", "/api/apps/credentials"): Route(lambda app, q, body: app.apps.credentials(body.get("name")), token=True),
     ("POST", "/api/install"): Route(_install, token=True),
     ("POST", "/api/chat/start"): Route(lambda app, q, body: app.chat_start(body), token=True),
     ("POST", "/api/chat/stop"): Route(lambda app, q, body: (200, app.chat.stop()), token=True),

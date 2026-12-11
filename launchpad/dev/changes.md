@@ -206,6 +206,19 @@ Proof:
 - The Open WebUI facts in the recipe and README were read in its v0.14.0 source (env.py, config.py,
   models/config.py, main.py, routers/retrieval.py, retrieval/utils.py, and the package's serve command).
 
+Security fix before the PR: an automated review of the first push found that the recipe ran Open WebUI with its login
+off (`WEBUI_AUTH=False`). Its v0.14.0 source answers every web origin (`CORS_ALLOW_ORIGIN` defaults to `*`, config.py)
+and has no Host check, so any web page could have driven it, admin features that run Python included. The owner chose
+to keep login on:
+- `start_env` sets `WEBUI_AUTH=True`, `ENABLE_SIGNUP=False`, its own address as the only CORS origin, and the one
+  account (`WEBUI_ADMIN_EMAIL` and `_PASSWORD`, env.py and main.py). These are set after the recipe, so no recipe can
+  loosen them.
+- The installer writes `admin`, a random password.
+- `POST /api/apps/credentials` (needs the token) lets the card's **Copy password** copy it. It is never shown and never
+  in `GET /api/apps`.
+- Test first: `test_login_is_always_on_whatever_the_recipe_says`, the credentials tests, and a page-harness scenario.
+- The audit rule now also allows `http://localhost:<port>`, the CORS origin.
+
 Not run:
 - The real install of Open WebUI (the owner chose not to; B-91).
 - macOS and Linux for real (CI only).

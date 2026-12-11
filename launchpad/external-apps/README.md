@@ -29,7 +29,7 @@ breaks the rules below.
 | Where | In git? | What it holds |
 | --- | --- | --- |
 | `launchpad/external-apps/<name>/` | yes | `app.json` and a README: the recipe |
-| `.external-apps/<name>/` | no (git-ignored) | `env` (the app's own Python environment), `data` (its chats and settings) and `key` (the label the Guard uses to name it) |
+| `.external-apps/<name>/` | no (git-ignored) | `env` (the app's own Python environment), `data` (its chats and settings), `key` (the label the Guard uses to name it), `secret` (its session secret) and `admin` (the password of its one sign-in) |
 
 `LP_APPS_DIR` moves `.external-apps/` ([Configuration](../docs/reference.md#configuration)). To remove an app and its data,
 delete its folder there.

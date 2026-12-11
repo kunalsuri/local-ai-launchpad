@@ -1568,7 +1568,7 @@ async function loadTools() {
 }
 function openTools() { show("v-tools"); loadTools(); loadApps(); }
 
-// --- Apps the launchpad installs and starts (utils/apps.py, D-12): Open WebUI first -------------------------------
+// --- Apps the launchpad installs and starts (utils/external_apps.py, D-12): Open WebUI first --------------------------
 // Pressing Install is the user's consent, so the licence and the internet warning are in the card, never collapsed.
 const APP_STATE = { missing: ["Cannot be installed", "warn"], not_installed: ["Not installed", ""], installing: ["Installing", "accent"],
   installed: ["Installed", "good"], starting: ["Starting", "accent"], running: ["Running", "good"], failed: ["Failed", "bad"] };
@@ -1594,7 +1594,12 @@ function appCard(a) {
   else if (a.state === "not_installed") kids.push(h("div", { class: "actions" }, act("install", "Install", true, "download")));
   else if (APP_BUSY.includes(a.state)) kids.push(h("p", {}, h("b", {}, (a.state === "installing" ? "Installing " : "Starting ") + a.title + "… "), "This can take a few minutes."),
     h("div", { class: "progress busy" }, h("i", {})), log());
-  else if (a.state === "installed") kids.push(a.blocked ? appNotice(a.blocked, "") : h("div", { class: "actions" }, act("start", "Start", true, "check")));
+  // Login stays on (anyone's web page could drive the app otherwise): one account, made at install. Its password is
+  // fetched with the page token and copied, never shown (GET /api/apps, which needs no token, never carries it).
+  if (a.sign_in && ["installed", "running"].includes(a.state)) kids.push(h("p", { class: "muted" }, "Sign in as ", h("b", {}, a.sign_in),
+    " with the password the launchpad made (if you changed it in the app, use yours). ",
+    h("button", { class: "copy-btn", type: "button", onclick: (e) => appPassword(a.name, e.currentTarget) }, icon("copy"), "Copy password")));
+  if (a.state === "installed") kids.push(a.blocked ? appNotice(a.blocked, "") : h("div", { class: "actions" }, act("start", "Start", true, "check")));
   else if (a.state === "running") kids.push(h("div", { class: "actions" },
     h("a", { class: "btn small primary", href: a.url, target: "_blank", rel: "noopener noreferrer" }, icon("external"), "Open"), act("stop", "Stop", false, "xCircle")));
   else if (a.state === "failed") kids.push(appNotice(a.error || "The app stopped."), log(), h("div", { class: "actions" }, act("install", "Install again", true, "download")));
@@ -1612,6 +1617,12 @@ async function loadApps() {
   const apps = d && Array.isArray(d.apps) ? d.apps : [];
   renderApps(apps);
   if (apps.some((a) => APP_BUSY.includes(a.state))) appsTimer = setTimeout(loadApps, 1000);
+}
+async function appPassword(name, btn) {
+  let r;
+  try { r = await apiSoft("/api/apps/credentials", { name }); } catch (e) { r = { error: UNREACHABLE }; }
+  if (r.error || !r.password) { appsError = { [name]: r.error || "The password could not be read." }; say(appsError[name]); loadApps(); return; }
+  copy(r.password, btn);
 }
 async function appAct(name, what) {
   let r;

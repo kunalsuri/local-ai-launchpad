@@ -1683,6 +1683,24 @@ Object.assign(scenarios, {
     if (!stop || stop.path !== "/api/apps/stop" || stop.body.name !== "open-webui" || stop.token !== STATE.token) return "wrong stop request: " + JSON.stringify(p.posts);
   },
 
+  async "an installed app says who to sign in as, and Copy password fetches it with the token without showing it"() {
+    for (const state of ["installed", "running"]) {
+      const p = appsPage(app({ state, sign_in: "you@launchpad.local" }));
+      await p.start(); await p.click("tools-btn");
+      if (!p.text("apps-list").includes("you@launchpad.local")) return state + ": the sign-in name is not shown: " + p.text("apps-list");
+      const btn = p.button("apps-list", "Copy password");
+      if (!btn) return state + ": no Copy password button";
+      btn.click(); await p.settle();
+      const post = p.posts[p.posts.length - 1];
+      if (!post || post.path !== "/api/apps/credentials" || post.body.name !== "open-webui" || post.token !== STATE.token) return "wrong credentials request: " + JSON.stringify(p.posts);
+      if (p.state.copied[0] !== "pw-secret-9") return "the password was not copied: " + JSON.stringify(p.state.copied);
+      if (p.text("apps-list").includes("pw-secret-9") || p.text("apps-list").includes("pw-secret")) return "the password is shown on the page";
+    }
+    const q = appsPage(app());
+    await q.start(); await q.click("tools-btn");
+    if (q.button("apps-list", "Copy password")) return "Copy password offered before the install";
+  },
+
   async "a failed app shows what went wrong and its log, and can be installed again"() {
     const p = appsPage(app({ state: "failed", error: "pip exited with status 1", log: ["ERROR: no matching distribution"] }));
     await p.start(); await p.click("tools-btn");
@@ -1720,6 +1738,7 @@ function appsPage(first, { refuse = "" } = {}) {
     if (path === "/api/apps" && !(opts && opts.method === "POST")) return { apps: [cur] };
     if (path.startsWith("/api/apps/")) {
       posts.push({ path, body: JSON.parse(opts.body), token: opts.headers["X-LP-Token"] });
+      if (path === "/api/apps/credentials") return { email: "you@launchpad.local", password: "pw-secret-9" };
       if (!refuse) cur = { ...cur, ...p.onPost };           // the server's state after it accepted the action
       return refuse ? { __status: 409, error: refuse } : { ok: true };
     }

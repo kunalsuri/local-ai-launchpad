@@ -4,14 +4,15 @@ An engine (engines.py, D-10) runs a model; an external app talks to one. Each ap
   a recipe in git     launchpad/external-apps/<name>/app.json (what this module checks) and README.md
   an install          <LP_APPS_DIR>/<name>/ (default .external-apps/, git-ignored): env/ (its own environment, built
                       from the Python its package needs), data/ (its chats and settings), key (the label the Guard
-                      names it by; not a secret, D-01) and secret (its session secret)
+                      names it by; not a secret, D-01), secret (its session secret) and admin (the password of its
+                      one sign-in: login stays on, see OURS)
 
 What this module may start, and nothing else (test_source_audit pins it):
   - the installer, launchpad/scripts/lib/app_install.py, with this Python, as an argument list. Only the installer
     and the bootstrap name the package tool; this module asks the installer (`--probe`) whether that tool was found.
   - the app's own program from its env/, with the arguments in its recipe ({port} filled in), in its data/ folder,
     with the environment start_env() builds: pointed at the guarded address with its key, nothing else.
-It writes no file: the installer makes env/, data/, key and secret.
+It writes no file: the installer makes env/, data/, key, secret and admin.
 
 Python standard library only.
   python launchpad/utils/external_apps.py list [--check | --json]   every recipe, installed or not, its licence
@@ -46,8 +47,14 @@ PYTHON = re.compile(r"3\.\d{1,2}")
 PROGRAM = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 ARG = re.compile(r"[A-Za-z0-9{}._:/=-]+")
 ENV_NAME = re.compile(r"[A-Z][A-Z0-9_]*")
-# Set by start_env() on every start, never by a recipe: where the app's data and model connection are.
-OURS = ("DATA_DIR", "WEBUI_SECRET_KEY", "OPENAI_API_BASE_URLS", "OPENAI_API_KEYS")
+# Set by start_env() on every start, after the recipe, never by a recipe: where the app's data and model connection
+# are, and its login. Login stays on (security): Open WebUI 0.14.0 answers any web origin by default
+# (CORS_ALLOW_ORIGIN "*", config.py) and does not check Host, so with login off any page open in the browser could
+# drive it, admin features that run Python included. Sign-up is off and the one account is made at first start
+# (WEBUI_ADMIN_EMAIL / _PASSWORD, env.py; main.py creates it when no user exists).
+OURS = ("DATA_DIR", "WEBUI_SECRET_KEY", "OPENAI_API_BASE_URLS", "OPENAI_API_KEYS", "WEBUI_AUTH", "ENABLE_SIGNUP",
+        "CORS_ALLOW_ORIGIN", "WEBUI_ADMIN_EMAIL", "WEBUI_ADMIN_PASSWORD", "WEBUI_ADMIN_NAME")
+ADMIN_EMAIL = "you@launchpad.local"              # the sign-in name of the one account (not a real address)
 # Taken out of the environment the app inherits, so a setting meant for something else cannot point it elsewhere
 # (a cloud key, another server, Open WebUI's branding and licence calls to api.openwebui.com). See start_env().
 DROP_PREFIXES = ("OPENAI_", "OLLAMA_", "WEBUI_", "ENABLE_", "RAG_", "EMBEDDING_", "RERANKING_", "AUDIO_", "IMAGES_",
@@ -202,16 +209,22 @@ def app_keys(root: Path | None = None) -> dict:
     return keys
 
 
-def start_env(app: dict, guarded: int, key: str, secret: str, data_dir: Path, base=None) -> dict:
+def start_env(app: dict, guarded: int, key: str, secret: str, data_dir: Path, admin: str, base=None) -> dict:
     """The environment the app starts with. It inherits this process's environment (PATH, the user's folders, a
     proxy the user set) without anything that could point it somewhere else, then the recipe's fixed settings, then
-    ours: its data folder, its secret, and the guarded address with its key as the one and only model connection."""
+    ours (OURS), last so nothing can loosen them: its data folder, its secret, the guarded address with its key as
+    the one and only model connection, login on with one account and no sign-up, and only its own address as a web
+    origin."""
     base = os.environ if base is None else base
     env = {k: v for k, v in base.items()
            if not k.upper().startswith(DROP_PREFIXES) and k.upper() not in DROP_NAMES}
-    env.update(app.get("env") or {})
+    env.update({k: v for k, v in (app.get("env") or {}).items() if k not in OURS})
+    port = int(app["port"])
     env.update({"DATA_DIR": str(data_dir), "WEBUI_SECRET_KEY": secret,
-                "OPENAI_API_BASE_URLS": f"http://127.0.0.1:{int(guarded)}/v1", "OPENAI_API_KEYS": key})
+                "OPENAI_API_BASE_URLS": f"http://127.0.0.1:{int(guarded)}/v1", "OPENAI_API_KEYS": key,
+                "WEBUI_AUTH": "True", "ENABLE_SIGNUP": "False",
+                "CORS_ALLOW_ORIGIN": f"http://127.0.0.1:{port};http://localhost:{port}",
+                "WEBUI_ADMIN_EMAIL": ADMIN_EMAIL, "WEBUI_ADMIN_PASSWORD": admin, "WEBUI_ADMIN_NAME": "You"})
     return env
 
 
@@ -269,6 +282,7 @@ class Runner:
                 "licence": a["licence"], "network": a["network"], "install_hosts": a["install_hosts"],
                 "state": state, "missing": missing,
                 "blocked": self.blocked(guarded) if state == "installed" else "",
+                "sign_in": ADMIN_EMAIL if state in ("installed", "starting", "running") else "",   # never the password
                 "url": f"http://127.0.0.1:{int(a['port'])}", "log": log, "error": job.get("error", "")}
 
     # --- install ---
@@ -302,13 +316,24 @@ class Runner:
         if port_in_use(int(self.app["port"])):
             return refuse(409, f"Port {self.app['port']} is already in use by another program, so "
                                f"{self.app['title']} cannot start. Stop that program and try again.")
-        key, secret = _read_text(self.home() / "key"), _read_text(self.home() / "secret")
-        if not (key and secret):
-            return refuse(409, f"The install of {self.app['title']} is incomplete (no key or secret in "
-                               f"{self.home()}). Press Install again.")
-        env = start_env(self.app, guarded, key, secret, self.home() / "data")
+        key, secret, admin = (_read_text(self.home() / n) for n in ("key", "secret", "admin"))
+        if not (key and secret and admin):
+            return refuse(409, self.incomplete())
+        env = start_env(self.app, guarded, key, secret, self.home() / "data", admin)
         return self._spawn("app", start_command(self.app, self.root), {"cwd": str(self.home() / "data"), "env": env},
-                           mask=(key, secret))
+                           mask=(key, secret, admin))
+
+    def incomplete(self) -> str:
+        return (f"The install of {self.app['title']} is incomplete (no key, secret or admin password in "
+                f"{self.home()}). Press Install again.")
+
+    def credentials(self) -> tuple:
+        """The sign-in the installer made (POST /api/apps/credentials, which needs the page token). Never in status():
+        GET /api/apps answers without the token."""
+        admin = _read_text(self.home() / "admin")
+        if not admin:
+            return 409, {"error": self.incomplete()}
+        return 200, {"email": ADMIN_EMAIL, "password": admin}
 
     def _spawn(self, kind: str, argv: list, extra: dict, mask=()) -> tuple:
         try:
@@ -421,6 +446,10 @@ class Apps:
         r = self._get(name)
         return (200, r.stop()) if r else (404, {"error": f"No external app named {name!r}."})
 
+    def credentials(self, name) -> tuple:
+        r = self._get(name)
+        return r.credentials() if r else (404, {"error": f"No external app named {name!r}."})
+
     def close(self) -> None:
         for r in self.runners.values():
             r.stop()
@@ -521,6 +550,8 @@ def main(argv: list | None = None) -> int:
         while (s := runner.status(args.port))["state"] in ("starting", "running"):
             if s["state"] == "running" and not shown:
                 print(f"{app['title']} is running: {s['url']} (Ctrl+C stops it)")
+                _, who = runner.credentials()
+                print(f"Sign in as {who.get('email')} with the password in {runner.home() / 'admin'}")
                 shown = True
             time.sleep(0.5)
     except KeyboardInterrupt:

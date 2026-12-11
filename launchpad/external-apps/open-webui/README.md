@@ -37,7 +37,9 @@ whole network, and the port llama-server uses. This was read in the Open WebUI v
 | --- | --- |
 | `DATA_DIR=.external-apps/open-webui/data` | Open WebUI otherwise keeps its data inside its package folder. Set from the first start |
 | `WEBUI_SECRET_KEY` from a file made at install | Open WebUI would otherwise write `.webui_secret_key` in the current folder |
-| `WEBUI_AUTH=False` | One user, no login |
+| `WEBUI_AUTH=True`, `ENABLE_SIGNUP=False` | Login stays on and nobody can sign up. Open WebUI answers every web origin by default (`CORS_ALLOW_ORIGIN` is `*` in its config.py) and does not check the Host header, so with login off any page open in your browser could drive it, admin features that run Python included |
+| `WEBUI_ADMIN_EMAIL=you@launchpad.local`, `WEBUI_ADMIN_PASSWORD` from a file made at install (`admin`) | The one account, made by Open WebUI at its first start when it has no user (its main.py). **Copy password** on the card copies it; it is never shown on the page |
+| `CORS_ALLOW_ORIGIN=http://127.0.0.1:3000;http://localhost:3000` | Only its own pages may call its API from a browser |
 | `ENABLE_PERSISTENT_CONFIG=False` | Settings come from the environment on every start, so a moved guarded address is picked up |
 | `ENABLE_OLLAMA_API=False` | No Ollama connection, and no probe of `localhost:11434` |
 | `ENABLE_OPENAI_API=True` | The model is reached as an OpenAI-API server |
