@@ -48,6 +48,20 @@ Environment variables, on every platform:
 | `INCLUDE_ALL` | off | `1` = also suggest community fine-tunes and unknown authors |
 | `LP_RAM_MB`, `LP_VRAM_MB` | detected | Override detected RAM / graphics memory |
 | `LP_ALLOW_LAN` | off | `1` = allow a network `--host` in `EXTRA_ARGS` (refused otherwise: anyone on your network could use the model) |
+| `LP_ALLOW_ANY_ARGS` | off | `1` = turn off the allowlist of `EXTRA_ARGS` flags, so any llama-server flag is passed on. Flags that make llama-server download a model are still refused, and so is a network `--host` unless `LP_ALLOW_LAN=1` is also set |
+| `LP_GPU_USABLE` | detected | With an NVIDIA graphics card: `1` = treat your llama.cpp build as able to use it, any other value = as unable (unset: decided by whether `llama-server --list-devices` shows a GPU backend) |
+| `LLAMA_BENCH` | auto-detected | Path to the `llama-bench` program the speed test uses (it is looked for next to `llama-server`, on PATH and in `bin/` otherwise; a path that is not an executable file is skipped) |
+| `LP_BAROMETER_OLLAMA` | `1` | `0` = the barometer does not read ollama.com's library page (one read per refresh); its Ollama tab then says it is off |
+| `LP_HTTP_TIMEOUT` | `25` | Seconds to wait for each Hugging Face or Ollama lookup, as a whole number. A model download keeps its own fixed 60-second wait |
+| `STATE_FILE` | `.launchpad-state` in the project folder | The file where setup remembers your choices and the date of the last model check (lines of `key=value`) |
+| `LP_RADAR_DIR` | `data/hf_history/` | Folder for the radar's saved scans and history; the barometer keeps its snapshot in `barometer/` inside it. Created when missing |
+| `MIN_DL` | `100` | The fewest downloads a Hugging Face repo needs to be suggested by the new-model check, by `--discover`, and in the radar's list of newest models |
+| `EXCLUDE_RE` | the words `abliterated`, `uncensored`, `nsfw` | A regular expression (case does not matter): repos whose name matches are not suggested by the new-model check or `--discover`, unless `INCLUDE_ALL=1` (or `--all` / `--author` for `--discover`) |
+| `LP_MAX_LOOKUPS` | `20` | Most repos the new-model check (`--check-updates`) looks into, one request each (`--discover` has its own `--max-lookups`, default 30) |
+| `NO_COLOR` | unset | Set to anything (even empty) = no colour in terminal output (colour is used only when the output is a terminal) |
+| `HF_BASE` | `https://huggingface.co` | For developers and mirrors: where model files are downloaded from (`<HF_BASE>/<repo>/resolve/main/<file>`). Read once when the program starts. A redirect that leaves `https` is refused |
+| `HF_API` | `https://huggingface.co/api` | For developers and mirrors: the Hugging Face API address for setup's lookups, checksum lookups and the barometer. Read once when the program starts. The radar's own scan (`hf_radar.py`) keeps `huggingface.co` |
+| `CATALOG` | `utils/models.catalog` | For developers: another curated model list to recommend from, in the same line format as that file |
 | `LP_GUARD` | on | `0` = `serve` starts `llama-server` without the guard (`serve` needs Python 3.14 or newer either way) |
 | `LP_GUARD_LOG` | `.launchpad-guard.log` | Where the guard keeps its log |
 | `LP_GUARD_LOG_CONTENT` | off | `1` = the log also keeps the first 2000 characters of each prompt and reply (otherwise only who, which model, how many tokens, how long) |

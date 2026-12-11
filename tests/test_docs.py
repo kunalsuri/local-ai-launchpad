@@ -6,6 +6,7 @@ fake llama-server is refused, because it shows replies and speeds no real model 
 show what did not happen). The checks on one entry live in tools/docs-media/capture.py, so the tool that writes the
 manifest and this test agree on what a complete entry is.
 """
+import ast
 import json
 import re
 import sys
@@ -89,8 +90,99 @@ def section(text, start, end):
     return text[i:] if j < 0 else text[i:j]
 
 
+SETTING_NAME = re.compile(r"[A-Z][A-Z0-9_]+")
+# Read by utils/ but kept out of docs/reference.md on purpose. Every entry must still be read by the code (a stale entry
+# fails the test), and every other name the code reads must be a row of the reference table.
+TEST_HOOKS = {
+    "LP_TODAY": "pins today's date (tests/test_model_setup.py)",
+    "MEMINFO_FILE": "replaces /proc/meminfo (tests/test_hardware.py)",
+    "LP_ASSUME_TTY": "pretends stdin is a terminal for the weekly prompt (tests/test_model_setup.py)",
+}
+OS_VARIABLES = {
+    "LOCALAPPDATA": "set by Windows, read to find an installed program (utils/detect_tools.py)",
+}
+
+
+def settings_read(source):
+    """The upper-case names the code of `source` reads from an environment, by call shape only (a bare string constant
+    such as a default regex is not a read): os.environ.get("X"), os.getenv("X"), os.environ["X"], "X" in os.environ,
+    and .get("X") / ["X"] / `in` on something called env or environ (a parameter, self.environ, p.env). A name held in
+    a module-level constant (OLLAMA_ENV = "LP_BAROMETER_OLLAMA") is followed. -> {name: [line, ...]}."""
+    tree = ast.parse(source)
+    constants = {t.id: n.value.value for n in tree.body if isinstance(n, ast.Assign)
+                 and isinstance(n.value, ast.Constant) and isinstance(n.value.value, str)
+                 for t in n.targets if isinstance(t, ast.Name)}
+
+    def text(node):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            return node.value
+        return constants.get(node.id) if isinstance(node, ast.Name) else None
+
+    def is_env(node):       # os.environ, a name env / environ, or an attribute .env / .environ
+        return ((isinstance(node, ast.Name) and node.id in ("env", "environ"))
+                or (isinstance(node, ast.Attribute) and node.attr in ("env", "environ")))
+
+    found = {}
+    for node in ast.walk(tree):
+        name = None
+        if isinstance(node, ast.Call) and node.args and isinstance(node.func, ast.Attribute):
+            func = node.func
+            if (func.attr == "get" and is_env(func.value)) or (
+                    func.attr == "getenv" and isinstance(func.value, ast.Name) and func.value.id == "os"):
+                name = text(node.args[0])
+        elif isinstance(node, ast.Subscript) and is_env(node.value):
+            name = text(node.slice)
+        elif isinstance(node, ast.Compare) and len(node.ops) == 1 and isinstance(node.ops[0], (ast.In, ast.NotIn)) \
+                and is_env(node.comparators[0]):
+            name = text(node.left)
+        if name and SETTING_NAME.fullmatch(name):
+            found.setdefault(name, []).append(node.lineno)
+    return found
+
+
 class TestClaims(unittest.TestCase):
     """What the docs say about the Guard matches what the code does (AGENTS.md rule 14)."""
+
+    def test_the_scan_for_settings_follows_the_call_shape_not_any_upper_case_string(self):
+        found = settings_read(
+            'import os\n'
+            'ENV = "LP_VIA_CONSTANT"\n'
+            'DEFAULT_RE = "LP_BARE_CONSTANT"\n'
+            'a = os.environ.get("LP_A", "1")\n'
+            'b = os.getenv("LP_B")\n'
+            'c = os.environ["LP_C"]\n'
+            'd = "LP_D" in os.environ\n'
+            'def f(env, environ, p):\n'
+            '    return env.get("LP_E"), environ.get(ENV), p.env.get("LP_F"), self.environ.get("LP_G"), env.get(var)\n'
+            'x = {"LP_NOT_A_READ": 1}.get("LP_DICT")\n'
+            'y = re.compile(os.environ.get("LP_H", DEFAULT_RE))\n')
+        self.assertEqual(sorted(found), ["LP_A", "LP_B", "LP_C", "LP_D", "LP_E", "LP_F", "LP_G", "LP_H", "LP_VIA_CONSTANT"])
+
+    def test_every_setting_read_by_utils_is_in_the_reference(self):
+        """A variable the code reads and the user can set belongs in the table of docs/reference.md (Configuration), with
+        its default and what it does. Test hooks and OS variables are listed above with the reason they are not."""
+        read = {}
+        for source in sorted((ROOT / "utils").glob("*.py")):
+            for name, lines in settings_read(source.read_text(encoding="utf-8")).items():
+                read.setdefault(name, []).append(f"{source.name}:{lines[0]}")
+        table = section((DOCS / "reference.md").read_text(encoding="utf-8"), "\n## Configuration\n", "\n## ")
+        documented = set(re.findall(r"`([A-Z][A-Z0-9_]+)`", "\n".join(l for l in table.splitlines() if l.startswith("|"))))
+        missing = sorted(f"{name} ({', '.join(where)})" for name, where in read.items()
+                         if name not in documented and name not in TEST_HOOKS and name not in OS_VARIABLES)
+        self.assertEqual(missing, [], "read by utils/ but not a row of docs/reference.md's Configuration table")
+        stale = sorted((set(TEST_HOOKS) | set(OS_VARIABLES)) - set(read))
+        self.assertEqual(stale, [], "listed as a hook or OS variable, but nothing reads it any more")
+
+    def test_the_allow_any_args_row_says_what_the_refusal_message_promises(self):
+        """chat_server.unsafe_extra tells the user 'set LP_ALLOW_ANY_ARGS=1 to pass any flag (downloads and a network
+        --host stay refused)'; the row must say the same, and a network --host is lifted only by LP_ALLOW_LAN."""
+        table = (DOCS / "reference.md").read_text(encoding="utf-8")
+        row = next((l for l in table.splitlines() if l.startswith("| `LP_ALLOW_ANY_ARGS`")), "")
+        self.assertTrue(row, "reference.md has no LP_ALLOW_ANY_ARGS row")
+        self.assertRegex(row, r"(?i)allowlist")
+        self.assertRegex(row, r"(?i)download")
+        self.assertRegex(row, r"--host")
+        self.assertIn("LP_ALLOW_LAN", row)
 
     def test_readme_names_the_setup_pages_guarded_address(self):
         """The setup page's chat is llama-server on DEFAULT_PORT with a hidden key; agents use the guarded address
