@@ -24,7 +24,7 @@ local-ai-launchpad/
 ├── .python-version            # 3.14, for uv and pyenv
 ├── data/                      # Created at run time, git-ignored: radar snapshots (hf_history/)
 ├── .engines/                  # Created by hand for now, git-ignored: one environment per engine (D-10)
-├── .external-apps/            # Created at run time, git-ignored: one folder per installed external app (env/, data/, key) (D-12)
+├── .external-apps/            # Created at run time, git-ignored: one folder per installed external app (env/, data/, key) (D-13)
 ├── models/                    # Target directory for downloaded .gguf models (the .gguf files are git-ignored)
 │   ├── README.md              # How to add a model by hand
 │   └── engines/               # What an engine's setup step downloads; its contents are git-ignored (D-10)
@@ -58,7 +58,8 @@ local-ai-launchpad/
     │   ├── local_models.py        # Safe models/ scanner, projector pairing, and constrained model deletion
     │   ├── router.py              # llama-server router mode preset INI writer (.launchpad-models.ini)
     │   ├── engines.py             # Registry of engines (D-10): checks each engine.json, lists them, builds their command lines; reads only
-    │   ├── external_apps.py       # Registry, install, start and stop of external apps (D-12): reads app.json, starts only the installer and the app's own program
+    │   ├── ocr_engine.py          # The OCR page's engine (D-12): starts/stops the OCR engine for the setup page, forwards a file to it
+    │   ├── external_apps.py       # Registry, install, start and stop of external apps (D-13): reads app.json, starts only the installer and the app's own program
     │   ├── clients.py             # Config snippets for OpenAI-API clients, Open WebUI, Continue, aider and OpenCode
     │   └── models.catalog         # Curated pipe-delimited catalog of public GGUF models
     ├── engines/                   # Programs that run a model llama.cpp does not, each in its own environment (D-10)
@@ -74,7 +75,7 @@ local-ai-launchpad/
     │       ├── requirements.txt   # liteparse, pinned
     │       ├── server.py          # --pull, --port (POST /v1/ocr, GET /health), --file
     │       └── README.md          # Licence, setup by hand, use, what is unchecked
-    ├── external-apps/             # Recipes of programs that use the model, installed on demand into .external-apps/ (D-12)
+    ├── external-apps/             # Recipes of programs that use the model, installed on demand into .external-apps/ (D-13)
     │   ├── README.md              # What an external app is, the app.json fields, how to add one
     │   └── open-webui/            # Open WebUI 0.14.0 from PyPI
     │       ├── app.json           # The recipe: package, Python, port, licence, hosts, environment
@@ -87,7 +88,8 @@ local-ai-launchpad/
     │   ├── setup/index.html       # Setup, model radar, installed tools, My models, Compare, Router, Chat launcher
     │   ├── guard/index.html       # Guard page (/guard): verdict, clients, log/block mode, connections, agent activity, runs started elsewhere (terminal), events, log export
     │   ├── tasks/index.html       # Summarize, Explain code, Rewrite UI with file drop and browser history
-    │   └── translation/index.html # Translation UI with vous/tu switch and browser history
+    │   ├── translation/index.html # Translation UI with vous/tu switch and browser history
+    │   └── ocr/index.html         # OCR page (/ocr): start/stop the OCR engine, then a PDF or a picture in, Markdown and plain text out
     ├── docs/                      # User documentation (start at README.md); checked by tests/test_docs.py
     │   ├── README.md              # Documentation home, and the style rules for these pages
     │   ├── getting-started.md     # From nothing to a first reply, on every OS
@@ -97,6 +99,7 @@ local-ai-launchpad/
     │   │   ├── serve.md           # Run a model from the terminal
     │   │   ├── tasks.md           # The Tasks interface
     │   │   ├── translation.md     # The Translation interface
+    │   │   ├── ocr.md             # The OCR page: set up the engine, read a scan or a photo
     │   │   ├── other-programs.md  # Use the model from OpenAI-API programs, Open WebUI, Continue, aider, OpenCode
     │   │   ├── external-apps.md   # Install, start and remove Open WebUI; what it may connect to
     │   │   └── security.md        # The Guard page, how to check it yourself, what it cannot do
@@ -108,10 +111,10 @@ local-ai-launchpad/
     │   └── decisions.md           # Owner decisions, binding
     ├── scripts/                   # The bootstrap every launcher calls, and the Windows developer setup
     │   ├── lib/                   # The bootstrap every launcher calls (bootstrap.bat, bootstrap.sh) and venv_check.py: uv, .python/, .venv, requirements.txt (D-08)
-    │   │   └── app_install.py     # The external apps' installer: the only code besides the bootstrap that names uv (D-12)
+    │   │   └── app_install.py     # The external apps' installer: the only code besides the bootstrap that names uv (D-13)
     │   └── dev-setup.ps1          # Windows developer setup: runs the bootstrap, then checks llama.cpp, Ollama and LM Studio
     ├── tools/                     # Developer tools, not part of the app
-    │   ├── ui_sync.py             # Copies ui/_shared/ into the five pages between LP-SHARED markers (--check fails on drift)
+    │   ├── ui_sync.py             # Copies ui/_shared/ into the six pages between LP-SHARED markers (--check fails on drift)
     │   └── docs-media/            # Real-program screenshot/GIF/video capture & manifest validation (capture.py); README.md: how the pictures are made
     └── tests/                     # Offline test suite, AST source audit, harness checks, fakes, and JS harnesses
         ├── README.md              # Test runner flags, doubles, harnesses, what each test file guards
@@ -119,17 +122,21 @@ local-ai-launchpad/
         ├── conftest.py            # Pytest safety net reusing run.isolate_user_state()
         ├── fakes.py               # FakeProbe virtual machine for cross-OS testing without executing host tools
         ├── fake_llama_server.py   # Real localhost subprocess stand-in for llama-server
+        ├── fake_ocr_engine.py     # Real localhost subprocess stand-in for the OCR engine (health, /v1/ocr, failure knobs)
         ├── barometer_fixture.py   # Builds the barometer snapshot the barometer harness reads
         ├── fixtures/              # Canned Hugging Face responses, llama.cpp output, GGUF headers, a /proc/meminfo
-        ├── fake_dom.js            # The fake browser the four Node harnesses share (DOM, fetch, timers, scenario runner)
+        ├── fake_dom.js            # The fake browser the five Node harnesses share (DOM, fetch, timers, scenario runner)
         ├── page_harness.js        # Node fake-DOM scenario harness for ui/setup/index.html
         ├── subpages_harness.js    # Node fake-DOM scenario harness for ui/tasks/index.html & ui/translation/index.html
         ├── guard_harness.js       # Node fake-DOM scenario harness for ui/guard/index.html
         ├── barometer_harness.js   # Node fake-DOM scenario harness for ui/barometer/index.html (snapshot from tests/barometer_fixture.py)
+        ├── ocr_harness.js         # Node fake-DOM scenario harness for ui/ocr/index.html against a stand-in for /api/state and /api/ocr*
         ├── browser_check.js       # Playwright Chromium layout/flow check for setup page (run via test_browser.py)
-        ├── shared_check.js        # Playwright check: the five pages share accent, font, .btn.primary height and header markup
+        ├── shared_check.js        # Playwright check: the six pages share accent, font, .btn.primary height and header markup
         ├── tasks_check.js         # Playwright Chromium check for ui/tasks/index.html
         ├── translation_check.js   # Playwright Chromium check for ui/translation/index.html
+        ├── ocr_check.js           # Playwright Chromium check for ui/ocr/index.html against a stand-in for the setup server's /api
+        ├── ocr_e2e_check.js       # Playwright: the OCR tab on the real setup server, Start (fake engine), read, Stop
         ├── test_external_apps.py  # External apps: recipe checks, install, start, Guard key (fakes stand in for uv and the app)
         ├── test_source_audit.py   # Static AST security and sandbox audit over utils/*.py; its rules are its docstrings
         ├── test_harness.py        # Mechanical enforcement of repo/TDD/launcher/CI invariants

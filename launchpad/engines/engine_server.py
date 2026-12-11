@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import json
 import sys
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 
 HOST = "127.0.0.1"
 CHUNK = 64 * 1024
@@ -27,6 +27,12 @@ class LocalServer(ThreadingHTTPServer):
     allow_reuse_address = False      # a port another program holds is refused, never shared (backlog B-12)
     allow_reuse_port = False
     daemon_threads = True
+
+    def server_bind(self):
+        # Bind only. HTTPServer.server_bind also runs socket.getfqdn(), which can take tens of seconds on macOS (seen on
+        # the CI runner): the engine would listen that much later. ui_server.Server and chat_server do the same.
+        super(HTTPServer, self).server_bind()
+        self.server_name, self.server_port = "127.0.0.1", self.server_address[1]
 
 
 def make_server(port: int, *, name: str, health, post_routes: dict, max_body: int = DEFAULT_MAX_BODY) -> LocalServer:

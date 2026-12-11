@@ -116,7 +116,7 @@ guarded address.
   page loads in your browser is not checked. The list is in the
   [recipe's README](../../external-apps/open-webui/README.md#what-it-may-still-connect-to).
 - **The Guard does not watch the app's own connections.** It watches llama-server and the traffic through the guarded
-  address. An outgoing-traffic monitor for apps is not built (B-90 in [the backlog](../../dev/backlog.md)).
+  address. An outgoing-traffic monitor for apps is not built (B-95 in [the backlog](../../dev/backlog.md)).
 
 ## The setup page's token
 

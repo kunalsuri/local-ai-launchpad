@@ -1607,7 +1607,7 @@ Object.assign(scenarios, {
     if (p.text("chat-box").split(note).length !== 2) return "the note is not shown exactly once: " + p.text("chat-box");
   },
 
-  // --- Apps the launchpad installs and starts (D-12): one card per app on the Installed tools screen -----------------
+  // --- Apps the launchpad installs and starts (D-13): one card per app on the Installed tools screen -----------------
   async "an app that is not installed shows its licence and internet warning, in the open, before Install"() {
     const p = appsPage(app());
     await p.start(); await p.click("tools-btn");

@@ -5,7 +5,7 @@
 #   launchpad.sh setup           the terminal wizard (what the setup page does, in the terminal)
 #   launchpad.sh radar           Model Radar: what is new on Hugging Face, and its history
 #   launchpad.sh detect          list the local AI tools found on this computer
-#   launchpad.sh app             install, start and list external apps such as Open WebUI (D-12)
+#   launchpad.sh app             install, start and list external apps such as Open WebUI (D-13)
 # It runs on the project's own Python (.venv, built from the Python uv installs under .python), never one from the
 # system: the bootstrap checks it on every start and sets up only what is missing (launchpad/scripts/lib/bootstrap.sh).
 HERE="$(cd "$(dirname "$0")" && pwd)"

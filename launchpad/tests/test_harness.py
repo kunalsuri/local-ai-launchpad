@@ -108,14 +108,14 @@ class TestEveryModuleHasTests(unittest.TestCase):
 class TestLaunchers(unittest.TestCase):
     def test_every_unix_launcher_has_windows_and_mac_siblings(self):
         stems = {p.stem for ext in (".sh", ".bat", ".command") for p in REPO.glob(f"*{ext}")}
-        self.assertEqual(stems, {"launchpad"}, "one launcher per OS; serve, setup, radar, detect and app are words after it (D-09, D-12)")
+        self.assertEqual(stems, {"launchpad"}, "one launcher per OS; serve, setup, radar, detect and app are words after it (D-09, D-13)")
         for name in ("launchpad.sh", "launchpad.bat", "launchpad.command"):
             self.assertTrue((REPO / name).is_file(), f"{name} missing from the repository root")
         self.assertFalse((ROOT / "scripts" / "win").exists() or (ROOT / "scripts" / "unix").exists(),
                          "launchers live in the repository root; launchpad/scripts holds the bootstrap and dev-setup only")
 
     def test_the_app_word_runs_external_apps_and_passes_the_rest_on(self):
-        """D-12: `launchpad app list|install|start ...` runs utils/external_apps.py on the project Python, like the other
+        """D-13: `launchpad app list|install|start ...` runs utils/external_apps.py on the project Python, like the other
         words. Checked on the launcher text, so it holds before and after the module exists."""
         bat = source(REPO / "launchpad.bat")
         self.assertRegex(bat, r'(?im)^if /i "%~1"=="app" goto :app\s*$')
@@ -498,7 +498,7 @@ class TestPythonMinimum(unittest.TestCase):
 
     def test_nothing_names_an_older_python_as_enough(self):
         """README, docs, scripts and the workflow say 3.14 and only 3.14 (the history under docs/history is exempt).
-        One narrow exemption (D-12, approved by the owner 2026-12-11, C-08): a line that names Open WebUI may say which
+        One narrow exemption (D-13, approved by the owner 2026-12-11, C-10): a line that names Open WebUI may say which
         older Python that app needs, because the launchpad installs it for the app only, beside its own 3.14."""
         old = re.compile(r"(?i)python(?:\.python)?[ .]?3[ .](?:[0-9]|1[0-3])\b|python-version:\s*[\"']?3\.(?:[0-9]|1[0-3])\b")
         app_line = re.compile(r"Open WebUI")
@@ -888,7 +888,7 @@ class TestSuiteLeavesTheProjectAlone(unittest.TestCase):
     overwriting the developer's own setup. The runner (and conftest.py for pytest) points them at a temp dir."""
 
     def test_state_models_and_radar_dirs_point_outside_the_project(self):
-        for var in ("STATE_FILE", "MODELS_DIR", "LP_RADAR_DIR", "LP_GUARD_LOG", "LP_APPS_DIR"):   # apps: D-12
+        for var in ("STATE_FILE", "MODELS_DIR", "LP_RADAR_DIR", "LP_GUARD_LOG", "LP_APPS_DIR"):   # apps: D-13
             value = os.environ.get(var)
             self.assertTrue(value, f"{var} is not set: run the tests with tests/run.py or pytest")
             self.assertNotIn(ROOT.resolve(), Path(value).resolve().parents, f"{var}={value} is inside the project")
@@ -1045,7 +1045,12 @@ class TestRepoCanBeCheckedOutByCi(unittest.TestCase):
 
 
 class TestSharedUiIsInSync(unittest.TestCase):
-    """The five pages share ui/_shared/ by copy (tools/ui_sync.py); a stale copy is a failing test."""
+    """The six pages share ui/_shared/ by copy (tools/ui_sync.py); a stale copy is a failing test."""
+
+    def test_every_page_folder_is_synced(self):
+        """A page folder ui_sync.py does not know would keep an old copy of the look forever, with no test failing."""
+        folders = {p.name for p in (ROOT / "ui").iterdir() if p.is_dir() and p.name != "_shared"}
+        self.assertEqual(folders, set(self.sync_tool().PAGES))
 
     @staticmethod
     def sync_tool():
@@ -1062,7 +1067,7 @@ class TestSharedUiIsInSync(unittest.TestCase):
         want = {
             "setup": ["design", "core", "header"], "barometer": ["design", "core", "header"],
             "guard": ["design", "core", "header"], "tasks": ["design", "core", "history", "header"],
-            "translation": ["design", "core", "history", "header"],
+            "translation": ["design", "core", "history", "header"], "ocr": ["design", "core", "header"],
         }
         for page, names in want.items():
             text = source(ROOT / "ui" / page / "index.html")
@@ -1080,7 +1085,9 @@ class TestImportLayers(unittest.TestCase):
     LAYERS = {
         "foundation": ["hardware", "gguf", "state", "hub", "hf_discover", "term"],
         "domain": ["hf_radar", "barometer", "local_models", "router", "downloads", "llama_install",
-                   "chat_server", "guard", "clients", "detect_tools", "compare", "bench", "engines", "external_apps"],
+                   "chat_server", "guard", "clients", "detect_tools", "compare", "bench", "engines",
+                   "ocr_engine",      # the OCR page's engine: uses engines and chat_server, used by ui_server
+                   "external_apps"],  # D-13: uses engines and chat_server, used by ui_server and guard_run
         "app": ["ui_server", "model_setup", "guard_run", "serve"],
     }
     # (module, imported module) -> why it is still an upward import. Each one is a large change, left for later.

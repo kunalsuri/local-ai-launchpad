@@ -79,6 +79,22 @@ def port_in_use(port: int) -> bool:
     return False
 
 
+class _StrictProbe(_BindProbe):
+    allow_reuse_address = False     # binds as engine_server.LocalServer does: a port in TIME_WAIT is busy on macOS too
+
+
+def held_for_a_strict_bind(port: int) -> bool:
+    """Would a server that binds without SO_REUSEADDR (an engine, engine_server.LocalServer) fail on 127.0.0.1:port?
+    port_in_use() binds as llama-server does, with reuse, so on macOS it calls a port in TIME_WAIT free (seen on the
+    macOS CI runner: the OCR engine then failed with "Address already in use")."""
+    try:
+        probe = _StrictProbe(("127.0.0.1", port), BaseHTTPRequestHandler)
+    except OSError:
+        return True
+    probe.server_close()
+    return False
+
+
 def next_free_port(port: int) -> int:
     for p in range(port + 1, min(port + 101, 65536)):
         if not port_in_use(p):

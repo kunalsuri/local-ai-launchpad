@@ -1,4 +1,4 @@
-"""Tests for utils/external_apps.py and scripts/lib/app_install.py: apps that use the model (D-12), Open WebUI first.
+"""Tests for utils/external_apps.py and scripts/lib/app_install.py: apps that use the model (D-13), Open WebUI first.
 
 An external app is a recipe in launchpad/external-apps/<name>/ (app.json + README) and, once installed, a folder
 <LP_APPS_DIR>/<name>/ with its own environment (env/), its data (data/), its Guard key (key) and its secret (secret).
@@ -171,7 +171,7 @@ class TestPlaces(Base):
 
 
 class TestStartEnvironment(Base):
-    """The environment Open WebUI starts with (verified against Open WebUI v0.14.0 source, D-12 rule 5)."""
+    """The environment Open WebUI starts with (verified against Open WebUI v0.14.0 source, D-13 rule 5)."""
 
     def env(self, base=None, data=None, port=8081):
         data = data or json.loads((OPEN_WEBUI / "app.json").read_text(encoding="utf-8"))

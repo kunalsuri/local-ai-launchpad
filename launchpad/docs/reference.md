@@ -65,6 +65,7 @@ Environment variables, on every platform:
 | `LP_GUARD_LOG` | `.launchpad-guard.log` | Where the guard keeps its log |
 | `LP_GUARD_LOG_CONTENT` | off | `1` = the log also keeps the first 2000 characters of each prompt and reply (otherwise only who, which model, how many tokens, how long) |
 | `LP_APPS_DIR` | `.external-apps` in the project folder | Where external apps (Open WebUI) are installed: each gets its own environment, data and Guard key there. See [Install and run an app](guides/external-apps.md) |
+| `LITEPARSE_MODEL_DIR` | `models/engines/` | Where the OCR engine keeps its model (LiteParse's own setting; the model is the `ocria-nano` folder inside it). The setup page's OCR screen looks there to say whether the model is installed, and the engine it starts reads it too. Set it before `--pull` and before starting the engine |
 | `LP_GUARD_MODE` | `log` | `block` = the guard does not pass on a tool call that breaks an alert-level rule (also switchable on the Guard page) |
 
 ```bash

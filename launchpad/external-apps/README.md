@@ -2,7 +2,7 @@
 
 An **external app** is a program the launchpad did not write that uses your local model, such as a chat app with
 conversation history. The launchpad can install it into this project folder, start it, point it at the Guard and open it.
-The owner's decision is [D-12](../dev/decisions.md); the entry point for agents is [AGENTS.md](../../AGENTS.md). The guide
+The owner's decision is [D-13](../dev/decisions.md); the entry point for agents is [AGENTS.md](../../AGENTS.md). The guide
 for users is [Install and run an app](../docs/guides/external-apps.md).
 
 An external app is not an [engine](../engines/README.md). An engine runs a model llama.cpp cannot run, and the launchpad
@@ -66,4 +66,4 @@ delete its folder there.
 ## Not built yet
 
 A Docker mode, an outgoing-traffic monitor for apps and AnythingLLM are open rows in
-[the backlog](../dev/backlog.md) (B-89, B-90).
+[the backlog](../dev/backlog.md) (B-94, B-95).

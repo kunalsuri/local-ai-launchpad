@@ -79,7 +79,7 @@ README, the licence files and `models/` moves into one folder named launchpad. T
 old launcher names is kept, and the release version will be taken as the base. D-08 and D-03 stand.
 
 ## D-10: Engines and the lab: models that llama.cpp does not run
-Status: accepted. Step 1 (the registry, the folder contract, the OCRia-nano engine and the lab) was done on 2026-12-11 (C-06); steps 2 and 3 are open rows B-80 to B-83
+Status: accepted. Step 1 (the registry, the folder contract, the OCRia-nano engine and the lab) was done on 2026-12-11 (C-06); step 3's page was done on 2026-12-11 (C-08, B-82) and moved to the setup page, which starts the OCR engine (D-12, C-09); step 2 and step 3's measure are open rows B-80, B-81, B-83
 Decided: 2026-12-11
 Why: the owner wants to try local models that do not run in llama.cpp (first OCRia-nano, an ONNX OCR pipeline run by
 LiteParse) without breaking the standard-library promise. The line the project already draws for llama-server, a
@@ -114,8 +114,21 @@ one is shown with a request to read it first. The 13 models it held before are k
 added to the list also needs its row in the README's licence table (a test checks it). Hugging Face searches, the radar
 and the barometer still offer any model.
 
-## D-12: External apps: programs that use the model, installed into the project (Open WebUI first)
-Status: accepted. Step 1 (Open WebUI) was built on 2026-12-11 (C-08); AnythingLLM and Docker are open rows B-89 and B-90
+## D-12: The setup page starts and stops the OCR engine
+Status: accepted
+Decided: 2026-12-11
+Why: the owner asked for an OCR tab on the setup page where the user starts and stops the OCR model and reads files,
+without starting the engine by hand. This moves "start an engine" from the launchers (D-10 step 2, B-80) to the setup
+server for this one engine; setting it up (its environment, its model download) stays by hand until B-80. The rules:
+(1) `launchpad/utils/ocr_engine.py` starts only the engine `launchpad/utils/engines.py` names, with the engine's own
+Python (`engines.serve_command`), on 127.0.0.1, and stops only the process it started; `utils/` still never imports an
+engine's packages (D-10 rule 1). (2) The page talks only to the setup server, with its token; the setup server passes
+files to the engine with no Origin header, so the engine's Host and Origin checks stay as D-10 rule 3 has them and no
+CORS is opened. (3) The OCR model runs beside the chat model; starting one does not stop the other. Closing the setup
+page stops the engine. (4) Every refusal is said in words on the page (`launchpad/docs/guides/ocr.md`, "When it fails").
+
+## D-13: External apps: programs that use the model, installed into the project (Open WebUI first)
+Status: accepted. Step 1 (Open WebUI) was built on 2026-12-11 (C-10); AnythingLLM and Docker are open rows B-94 and B-95
 Decided: 2026-12-11
 Why: the owner wants the launchpad to install, start and open other local-AI apps that use the model, as opposed to
 engines (D-10), which run one. Open WebUI is the first. The rules:
@@ -143,5 +156,5 @@ from the card with the page token, never shown, and never in `GET /api/apps`. Ch
 survive a restart; its README says so.
 (6) The Guard names a request `open-webui` when it carries that app's key. The key is a label, not a secret (D-01): any
 other key is still accepted, as before.
-Steps: (1) Open WebUI from the setup page and `launchpad app`; later rows: AnythingLLM (B-89), a Docker mode and an
-outgoing-traffic monitor (B-90).
+Steps: (1) Open WebUI from the setup page and `launchpad app`; later rows: AnythingLLM (B-94), a Docker mode and an
+outgoing-traffic monitor (B-95).

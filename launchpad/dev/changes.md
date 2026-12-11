@@ -167,22 +167,79 @@ test_engine` under `--as mac`, `mac-intel`, `linux`, `linux-arm`: 485 passed eac
 `Licence: apache-2.0` under both models.
 Not run: the full suite under the personas; `--cov --min 85`; the page in a real browser (only the Node harness); CI.
 
-## C-08: External apps, Open WebUI first (D-12)
+## C-08: The OCR page, served by the OCR engine (D-10 step 3, B-82)
+Date: 2026-12-11
+Decision: D-10
+What: new page `launchpad/ui/ocr/index.html` (drop a PDF or a picture, get Markdown and plain text, Copy, Save). The OCR
+engine serves it at `GET /`: `engine_server.make_server` takes an optional `page`, sent with a fresh script nonce and
+the setup page's policy (`connect-src 'self'`, `frame-ancestors 'none'`); `engine.json` gains `api.page`. `ui_sync.py`
+knows the sixth page (header-solo). New tests: `TestEnginePage` and `TestRun` (engine_server), the page and manifest
+tests in `test_engine_ocria.py`, `test_harness.TestSharedUiIsInSync.test_every_page_folder_is_synced`,
+`ocr_harness.js` (15 scenarios, `TestPageScript.test_ocr_page_scenarios`) and `ocr_check.js` (`test_browser.TestOcrPage`,
+real Chromium against the real engine server with a fake parser). New guide `launchpad/docs/guides/ocr.md`.
+Tests changed, with the reason: `shared_check.js` now measures six pages, and its test was renamed from
+`test_the_five_pages_share_...` to `test_the_six_pages_share_...` (same checks, one more page); the marker list in
+`test_every_page_carries_the_shared_markers` gained `ocr`. Nothing was loosened.
+Why: the owner asked for an OCR interface. Serving the page from the engine keeps the engine's refusal of every other
+web page as it is (B-82 asked how a llama-server page would reach the engine; this avoids the question rather than
+opening CORS).
+Proof: the new engine tests failed first (`make_server() got an unexpected keyword argument 'page'`, no `PAGE`, no
+`api.page`). The harness was run against a copy of the page with three faults put in (the file not sent as the body, no
+"model ready" check, the text view showing Markdown) and failed five scenarios. Results of the full runs: see the PR.
+Not run: the page with LiteParse and the real model (B-89); Firefox and Safari; Windows and macOS locally (CI only).
+
+## C-09: The OCR page moves to the setup page, which starts and stops the engine (D-12, B-90)
 Date: 2026-12-11
 Decision: D-12
+What: the setup server serves `/ocr` (nonce policy, no token in the page) and `GET /api/ocr`, `POST /api/ocr/start`,
+`/api/ocr/stop`, `/api/ocr/read` (token, Host and Origin checked, raw body read before any refusal, 32 MB cap). New
+`launchpad/utils/ocr_engine.py` (OcrEngine) runs the engine. Every app page's header gains an OCR tab
+(`launchpad/ui/_shared/header-app.html`; the OCR page moves from header-solo to header-app in `ui_sync.py`). The OCR page
+gains an engine panel: state, Start OCR model, Stop OCR model, Check again, the setup commands, the licence, the engine's
+output. The engine no longer serves a page: `launchpad/engines/engine_server.py`, `launchpad/engines/ocria/server.py`, `launchpad/engines/ocria/engine.json`
+and their tests are back to their state before C-08. New tests: `test_ocr_engine.py` with `launchpad/tests/fake_ocr_engine.py`,
+`test_ui_server.TestOcrApi`, `ocr_e2e_check.js` (`test_browser.TestOcrEndToEnd`), and the audit test
+`test_ocr_engine_runs_only_the_engine_with_its_own_python_and_talks_only_to_it`; `ocr_harness.js` grows to 38 scenarios and
+`ocr_check.js` uses stand-in answers.
+Tests changed, with the reason: removed `test_engine_server.TestEnginePage`, `TestRun.test_an_engine_with_a_page_says_which_address_to_open`,
+and `test_engine_ocria`'s two page tests, all added by C-08 for the engine-served page, which no longer exists; against the
+branch C-08 started from, no test is removed. `test_browser.TestOcrPage`'s test was renamed (`test_ocr_page_in_a_real_browser`) because it now runs the page against
+stand-ins instead of the engine server. The source audit's allowlists gain `ocr_engine` (it imports `engines`, uses `http.client`
+for 127.0.0.1 only, and starts one program: the engine's Python); a new test pins each of those. Nothing was loosened.
+Why: the owner asked for an OCR tab on the main page with its own start and stop (D-12).
+Proof: as reported by the agents that wrote them, not re-run afterwards: the new server tests failed first, and all 38
+harness scenarios failed against the C-08 page. Checked directly: `ocr_e2e_check.js` failed with a wrong token put in and passed with it restored. Results of the
+full runs: see the PR.
+Found by CI on the first push and fixed: (1) on Windows, `ocr_engine.shown` kept backslashes when asked for the macOS and
+Linux steps (three `TestStatus` tests red on `windows-latest`); paths are now written with `/` first. (2) On macOS, the
+fake engine and `launchpad/engines/engine_server.py` called `socket.getfqdn()` in `HTTPServer.server_bind`, so the fake
+never listened within a test's 15 s (nine tests red on `macos-latest`); both now only bind, as `ui_server.Server`,
+`chat_server` and `fake_llama_server.py` already did. New tests `TestEngineServer.test_binds_without_a_host_name_lookup`
+and `TestFakeEngine.test_the_fake_binds_without_a_host_name_lookup` failed first with "getfqdn called". (3) Then on macOS
+the engine was given a port that `chat_server.port_in_use` calls free (it binds with SO_REUSEADDR, as llama-server does)
+but the engine, binding without it, could not take: a port in TIME_WAIT. `ocr_engine` now also asks
+`chat_server.held_for_a_strict_bind`. `TestStartStop.test_a_port_in_time_wait_is_not_chosen` failed first on Linux
+(the engine got the TIME_WAIT port) with a listener set up so Linux behaves as macOS does; `test_chat_server.TestStrictBind`
+pins the new check. The same gap would have met a user who stops and starts the OCR model again soon after a read.
+Not run: LiteParse and the real model through the tab (B-89); Windows and macOS locally (CI only); Firefox and Safari;
+stopping a real engine on Windows (B-92).
+
+## C-10: External apps, Open WebUI first (D-13)
+Date: 2026-12-11
+Decision: D-13
 What: new folder `launchpad/external-apps/` (README with the `app.json` fields, and `open-webui/` with its `app.json` and README),
 new module `launchpad/utils/external_apps.py` (registry, install, start and stop), new installer
 `launchpad/scripts/lib/app_install.py` (the only code besides the bootstrap that names `uv`), `launchpad app install|start|list`,
 an Open WebUI card on the setup page, a Guard key per app (requests named `open-webui`), the setting `LP_APPS_DIR`, and
 `.external-apps/` (git-ignored). New user guide `launchpad/docs/guides/external-apps.md`; `other-programs.md`, `security.md`,
 `reference.md`, AGENTS.md and `launchpad/dev/layout.md` updated.
-Why: D-12. The owner wants the launchpad to install, start and open apps that use the model, starting with Open WebUI.
+Why: D-13. The owner wants the launchpad to install, start and open apps that use the model, starting with Open WebUI.
 Tests changed, each with its reason (nothing deleted or skipped):
 - New: `test_external_apps.py` (the recipe contract, the start environment, install, start and stop, the CLI, and the
   installer against a fake `uv`), `TestExternalApps` in `test_ui_server.py`, Guard naming tests in `test_guard.py` and
   `test_guard_run.py`, Open WebUI scenarios in `page_harness.js` and `guard_harness.js`, and the `app` word in the
   launcher tests.
-- `test_source_audit`, approved by the owner as D-12 rule 3:
+- `test_source_audit`, approved by the owner as D-13 rule 3:
   - `external_apps.py` joins the modules that may start a program (2 `subprocess.run` calls), and the docstring now names
     the installer and the app.
   - A new rule pins exactly what it starts: the installer, its `--probe`, and the app from its environment. It writes no
@@ -192,7 +249,7 @@ Tests changed, each with its reason (nothing deleted or skipped):
 - `TestSuiteLeavesTheProjectAlone` and `run.py`: `LP_APPS_DIR` is isolated like the other storage settings (stricter).
 - `TestPythonMinimum`, approved by the owner on 2026-12-11: a line naming Open WebUI may name the older Python that app
   needs, but only when it also states the project's own 3.14.
-- `test_every_activity_entry_names_its_client`: `open-webui` is now a known client (D-12 rule 6). A made-up name is
+- `test_every_activity_entry_names_its_client`: `open-webui` is now a known client (D-13 rule 6). A made-up name is
   still kept as "other".
 Proof:
 - Each new test failed first: the missing module, the missing launcher word, `client_of`'s missing argument, the
@@ -220,7 +277,7 @@ to keep login on:
 - The audit rule now also allows `http://localhost:<port>`, the CORS origin.
 
 Not run:
-- The real install of Open WebUI (the owner chose not to; B-91).
+- The real install of Open WebUI (the owner chose not to; B-96).
 - macOS and Linux for real (CI only).
 - The card in a real browser (Node harness only).
 - The four personas and coverage were still running when this entry was written (see the PR).

@@ -8,7 +8,7 @@ rem   launchpad.bat serve      pick a model and an interface in the terminal, th
 rem   launchpad.bat setup      the terminal wizard (what the setup page does, in the terminal)
 rem   launchpad.bat radar      Model Radar: what is new on Hugging Face, and its history
 rem   launchpad.bat detect     list the local AI tools found on this computer
-rem   launchpad.bat app        install, start and list external apps such as Open WebUI (D-12)
+rem   launchpad.bat app        install, start and list external apps such as Open WebUI (D-13)
 rem It runs on the project's own Python (.venv, built from the Python uv installs under .python), never one from the
 rem system: the bootstrap checks it on every start and sets up only what is missing (launchpad\scripts\lib\bootstrap.bat).
 rem (cmd's shift does not change %*, so the arguments after the word are passed as %2 to %9.)

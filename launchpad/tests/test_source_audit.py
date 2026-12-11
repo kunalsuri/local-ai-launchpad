@@ -30,7 +30,9 @@ ALLOWED_IMPORTS = {"__future__", "argparse", "csv", "ctypes", "datetime", "io", 
                    "hardware", "bench", "hf_discover", "ui_server", "detect_tools", "hf_radar", "model_setup", "state", "hub", "downloads", "term",
                    "chat_server", "llama_install", "gguf", "local_models", "compare", "router",
                    "clients", "guard", "guard_run",
-                   "engines", "external_apps",       # external_apps.py (D-12) reuses engines.py's name and host rules
+                   "engines", "ocr_engine",          # the OCR page (owner's request, D-10 step 3): ocr_engine.py reads the
+                                                     # engines registry; ui_server.py runs the OCR engine through ocr_engine
+                   "external_apps",                  # D-13: reuses engines.py's name and host rules
                    "termios", "tty", "select",       # serve.py: arrow-key menus on macOS and Linux (msvcrt does it on Windows)
                    "barometer"}           # barometer.py: what is new on the Hub, rated for this machine (see its audit test)
 LOCAL_MODULES = {p.stem for p in SOURCES}
@@ -203,8 +205,9 @@ class TestSourceAudit(unittest.TestCase):
 
     def test_only_hub_and_llama_install_open_network_connections(self):
         """A1b: hub.py is the one door to Hugging Face and Ollama, llama_install.py the one to GitHub. No other module
-        contains urlopen(, urllib.request or an opener. http.client is for the three modules that talk to a server on
-        this computer (llama-server, the guard's proxy), and each connects to 127.0.0.1 only."""
+        contains urlopen(, urllib.request or an opener. http.client is for the modules that talk to a server on
+        this computer (llama-server, the guard's proxy, and the OCR engine the setup page started: ocr_engine.py,
+        added on the owner's request for the OCR page), and each connects to 127.0.0.1 only."""
         for path in SOURCES:
             if path.name in ("hub.py", "llama_install.py"):
                 continue
@@ -212,7 +215,7 @@ class TestSourceAudit(unittest.TestCase):
             self.assertNotRegex(text, r"(urlopen\(|urllib\.request|from urllib import|build_opener|HTTPSConnection)",
                                 f"{path.name} may not open a connection: go through hub.py")
         with_client = [p.name for p in SOURCES if "http.client" in p.read_text(encoding="utf-8")]
-        self.assertEqual(with_client, ["chat_server.py", "guard.py"], "loopback servers only, on purpose")
+        self.assertEqual(with_client, ["chat_server.py", "guard.py", "ocr_engine.py"], "loopback servers only, on purpose")
         for name in with_client:
             text = (UTILS / name).read_text(encoding="utf-8")
             self.assertTrue(set(re.findall(r"HTTPConnection\(([^,]*)", text)) <= {'"127.0.0.1"', "HOST"}, name)
@@ -341,9 +344,12 @@ class TestSourceAudit(unittest.TestCase):
 
     def test_only_listed_modules_start_a_program_and_none_names_uv_docker_or_a_python(self):
         """The programs a module may start are listed here, on purpose. No module names uv, docker, py or a versioned
-        Python as a program: the launchpad installs and runs llama.cpp's own binaries, and (D-12, approved by the owner)
-        the external apps' installer (scripts/lib/app_install.py, which alone names uv) and each app's own program from
-        its own environment; test_external_apps_starts_only_its_installer_and_the_apps_own_program pins that."""
+        Python as a program. The launchpad runs llama.cpp's own binaries; from ocr_engine.py (the OCR page, the owner's
+        request) the OCR engine with the engine's own Python from .engines/ocria/, a path engines.env_python builds (see
+        test_ocr_engine_runs_only_the_engine_with_its_own_python_and_talks_only_to_it); and from external_apps.py (D-13,
+        approved by the owner) the external apps' installer (scripts/lib/app_install.py, which alone names uv) and each
+        app's own program from its own environment (see
+        test_external_apps_starts_only_its_installer_and_the_apps_own_program)."""
         for path in SOURCES:
             text = path.read_text(encoding="utf-8")
             self.assertNotRegex(text, r"""["'](uv|docker|py|python3\.\d+)["']""", f"{path.name} names a program it may not start")
@@ -351,7 +357,7 @@ class TestSourceAudit(unittest.TestCase):
                    for p in SOURCES}
         self.assertEqual({k: v for k, v in started.items() if v},
                          {"bench.py": 1, "chat_server.py": 1, "external_apps.py": 2, "hardware.py": 1,
-                          "llama_install.py": 2, "serve.py": 1},
+                          "llama_install.py": 2, "ocr_engine.py": 1, "serve.py": 1},
                          "a module that starts a program must be listed here, on purpose")
         self.assertNotRegex(text, r"(getpass|gethostname|getlogin|node\(\)|platform\.(node|uname)|os\.environ\.copy|getnode)")
 
@@ -373,7 +379,7 @@ class TestSourceAudit(unittest.TestCase):
         self.assertNotRegex(text, r"(?m)^\s*(import|from)\s+(liteparse|onnxruntime)")
 
     def test_external_apps_starts_only_its_installer_and_the_apps_own_program(self):
-        """external_apps.py (D-12) starts three things, each as an argument list with no shell: the installer's
+        """external_apps.py (D-13) starts three things, each as an argument list with no shell: the installer's
         `--probe` and the installer itself (scripts/lib/app_install.py, run by this Python), and the app's own program
         from <apps>/<name>/env with its recipe's arguments. It writes no file (the installer makes env, data, key and
         secret), deletes nothing, and talks only to 127.0.0.1 (chat_server.http_get and port_in_use)."""
@@ -392,6 +398,21 @@ class TestSourceAudit(unittest.TestCase):
                                   r"urllib|open\([^)]*['\"][wax])")
         # localhost: the app's own address as an allowed web origin (CORS_ALLOW_ORIGIN, start_env)
         self.assertNotRegex(text, r"https?://(?!127\.0\.0\.1[:/]|localhost:)[A-Za-z0-9]", "names no address but this computer's")
+
+    def test_ocr_engine_runs_only_the_engine_with_its_own_python_and_talks_only_to_it(self):
+        """ocr_engine.py (the OCR page, the owner's request, D-10 step 3) starts one program: the engine's server.py
+        with the engine's own Python (engines.serve_command, .engines/ocria/), as a list, or the command a test gives.
+        It writes no file, never imports the engine's packages, and talks over HTTP to 127.0.0.1 only (the engine)."""
+        text = (UTILS / "ocr_engine.py").read_text(encoding="utf-8")
+        self.assertEqual(text.count("subprocess.Popen("), 1, "one place starts a process: the OCR engine")
+        self.assertEqual(re.findall(r"subprocess\.Popen\((\w+)", text), ["argv"])
+        self.assertIn("argv = self.argv(port)", text)
+        self.assertIn("return engines.serve_command(manifest, self.folder, port, self.env_root, self.windows)", text)
+        self.assertEqual(write_calls(text), [], "it writes nothing: the engine's output is kept in memory")
+        self.assertEqual(set(re.findall(r"HTTPConnection\(([^,]*)", text)), {'"127.0.0.1"'})
+        self.assertNotRegex(text, r"https?://(?!127\.0\.0\.1)", "talks only to the engine on this computer")
+        self.assertNotRegex(text, r"(?m)^\s*(import|from)\s+(liteparse|onnxruntime|socket)")
+        self.assertNotRegex(text, r"(urllib|run_cmd|os\.system|unlink|rmtree|os\.remove)")
 
     def test_compare_starts_servers_only_through_chat_server_and_talks_only_to_them(self):
         text = (UTILS / "compare.py").read_text(encoding="utf-8")

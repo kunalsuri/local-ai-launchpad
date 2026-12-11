@@ -54,14 +54,14 @@ The file-by-file map is [launchpad/dev/layout.md](launchpad/dev/layout.md); `tes
 | Folder | What is in it |
 | --- | --- |
 | `utils/` | The program. Python standard library only, one module per job, each with a `launchpad/tests/test_<name>.py`. |
-| `ui/` | The five single-file pages. `launchpad/ui/_shared/` is the one source of the common look (rule 15). |
+| `ui/` | The six single-file pages. `launchpad/ui/_shared/` is the one source of the common look (rule 15). |
 | `scripts/` | Launchers for Windows, macOS and Linux (`win`, `unix`, `mac`) and the bootstrap every one calls (`lib`, D-08). |
 | `tests/` | The offline suite and its doubles ([launchpad/tests/README.md](launchpad/tests/README.md)). |
 | `tools/` | Developer tools, not part of the app (`ui_sync.py`, the documentation media). |
 | `docs/` | User documentation, checked by `launchpad/tests/test_docs.py`. |
 | `dev/` | The ledger that survives sessions: backlog, decisions, layout, change log (rule 16). |
 | `engines/` | Programs that run a model llama.cpp does not (OCR first), each in its own environment, outside `utils/` (D-10). The contract: [launchpad/engines/README.md](launchpad/engines/README.md); `launchpad/utils/engines.py --check` enforces it. |
-| `external-apps/` | Recipes of apps that use the model (Open WebUI first), installed on demand into `.external-apps/` and never shipped with the code (D-12). The rules: [launchpad/external-apps/README.md](launchpad/external-apps/README.md). |
+| `external-apps/` | Recipes of apps that use the model (Open WebUI first), installed on demand into `.external-apps/` and never shipped with the code (D-13). The rules: [launchpad/external-apps/README.md](launchpad/external-apps/README.md). |
 | `lab/` | Experiments, never shipped or started by the launchers ([launchpad/lab/README.md](launchpad/lab/README.md), D-10). |
 | `models/`, `bin/`, `data/`, `.venv/`, `.python/`, `.engines/`, `.external-apps/` | Made or filled at run time, git-ignored (models, llama.cpp, radar snapshots, the project's own Python, the engines' environments, installed external apps). |
 

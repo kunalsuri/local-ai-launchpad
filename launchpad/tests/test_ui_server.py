@@ -2,6 +2,7 @@
 a fake Hugging Face, a fake downloader. No network, GPU or llama.cpp needed.
 Run: python3 -m unittest discover -s tests -v
 """
+import hashlib
 import http.client
 import io
 import json
@@ -127,7 +128,7 @@ class UiBase(tms.Base):
 
 
 class TestExternalApps(UiBase):
-    """D-12: GET /api/apps and its POST routes, backed by external_apps.Apps (here a fake recipe and a fake probe,
+    """D-13: GET /api/apps and its POST routes, backed by external_apps.Apps (here a fake recipe and a fake probe,
     so neither this machine's uv nor a real install is touched; rule 2)."""
 
     def setUp(self):
@@ -414,6 +415,20 @@ class TestPageScript(unittest.TestCase):
             with self.subTest(r["name"]):
                 self.assertTrue(r["ok"], r["detail"])
         self.assertEqual(done.returncode, 0, done.stderr)
+
+    def test_ocr_page_scenarios(self):
+        """The OCR page's real script (tests/ocr_harness.js) against a fake setup server: the engine panel in every state
+        (not set up, idle, starting, running, stopping, failed, model missing), Start and Stop with their refusals,
+        the token on every POST, reading and every failure message, and no runaway polling. Its real-browser check is
+        test_browser.TestOcrPage."""
+        done = subprocess.run(["node", str(HERE / "ocr_harness.js"), str(HERE.parent / "ui" / "ocr" / "index.html")],
+                              capture_output=True, text=True, encoding="utf-8", timeout=120)
+        results = [json.loads(line) for line in done.stdout.splitlines() if line.startswith("{")]
+        self.assertGreaterEqual(len(results), 38, done.stdout + done.stderr)
+        for r in results:
+            with self.subTest(r["name"]):
+                self.assertTrue(r["ok"], r["detail"])
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
 
     def test_tasks_and_translation_scenarios(self):
         done = subprocess.run(["node", str(HERE / "subpages_harness.js"), str(HERE.parent / "ui")],
@@ -3001,7 +3016,7 @@ class TestGuardModeAndExport(UiBase):
         self.assertIn("no guard log yet", raw.decode("utf-8"))
 
     def test_every_activity_entry_names_its_client(self):
-        # "open-webui" became a known client with D-12 (named by the key the launchpad gave it); "Open WebUI" and
+        # "open-webui" became a known client with D-13 (named by the key the launchpad gave it); "Open WebUI" and
         # "made-up" are still not names the guard uses, so they are kept as "other".
         for client in ("opencode", "other", "made-up", "open-webui", "Open WebUI"):
             self.app.guard.review("/v1/chat/completions", b'{"model": "m"}', b'{"choices": []}', False, client=client)
@@ -3240,6 +3255,129 @@ class TestConflictMatrix(UiBase):
         with unittest.mock.patch.object(self.app.chat, "status", lambda: dict(chat)):
             self.assertEqual(self.app.delete_model({"id": "a.gguf"})[0], 409)
             self.assertEqual(self.app.delete_model({"id": "gone.gguf"})[0], 200)
+
+
+class TestOcrApi(UiBase):
+    """The OCR page (GET /ocr) and its API: /api/ocr (status), /api/ocr/start, /api/ocr/stop and /api/ocr/read
+    (the file's bytes as the body, forwarded to the engine). The engine is tests/fake_ocr_engine.py, a real process;
+    its own Python is a placeholder in a temporary folder, and the OS and LITEPARSE_MODEL_DIR are pinned (rule 2)."""
+
+    PNG = b"\x89PNG\r\n\x1a\n" + bytes(range(256)) * 800          # about 200 KB
+
+    def setUp(self):
+        super().setUp()
+        import engines
+        import ocr_engine
+        import test_ocr_engine as toe
+        self.ocr_engine = ocr_engine
+        env_root = self.tmp / "engines-env"
+        python = engines.env_python("ocria", env_root, windows=False)
+        python.parent.mkdir(parents=True)
+        python.write_bytes(b"")
+        self.app.ocr = ocr_engine.OcrEngine(
+            system="Linux", environ=toe.pinned_environ(), env_root=env_root, model_dir=self.tmp / "models-engines",
+            base_port=ui_server.chat_server.free_port(),
+            command=lambda port: [sys.executable, str(toe.FAKE), "--port", str(port)])
+        self.addCleanup(self.app.ocr.stop)
+
+    def raw_post(self, path, data: bytes, token=True, headers=None, host=None):
+        """POST raw bytes -> (status, parsed JSON). A reset connection raises, which fails the test (rule 8)."""
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
+        try:
+            conn.putrequest("POST", path, skip_host=True)
+            conn.putheader("Host", host or f"127.0.0.1:{self.port}")
+            conn.putheader("Content-Type", "application/octet-stream")
+            if token:
+                conn.putheader("X-LP-Token", self.app.token)
+            for k, v in (headers or {}).items():
+                conn.putheader(k, v)
+            if "Transfer-Encoding" not in (headers or {}):
+                conn.putheader("Content-Length", str(len(data)))
+            conn.endheaders()
+            for start in range(0, len(data), 64 * 1024):
+                conn.send(data[start:start + 64 * 1024])
+            reply = conn.getresponse()
+            return reply.status, json.loads(reply.read())
+        finally:
+            conn.close()
+
+    def wait_ocr(self, *states):
+        for _ in range(300):
+            s = self.get_json("/api/ocr", token=False)
+            if s["state"] in states:
+                return s
+            time.sleep(0.05)
+        self.fail(f"the OCR engine never reached {states}: {self.app.ocr.status()}")
+
+    def test_the_page_is_served_with_a_nonce_policy_and_no_token(self):
+        status, reply, body = self.call("GET", "/ocr")
+        self.assertEqual(status, 200)
+        self.assertEqual(reply.getheader("Content-Type"), "text/html; charset=utf-8")
+        csp = reply.getheader("Content-Security-Policy")
+        nonce = re.search(r"'nonce-([^']+)'", csp).group(1)
+        self.assertIn(f'<script nonce="{nonce}"'.encode(), body)
+        self.assertIn("connect-src 'self'", csp)
+        self.assertEqual(reply.getheader("X-Frame-Options"), "DENY")
+        self.assertEqual(self.call("GET", "/ocr", host="evil.example:80")[0], 403)
+
+    def test_the_status_needs_no_token_and_says_everything_the_page_shows(self):
+        s = self.get_json("/api/ocr", token=False)
+        for key in ("engine", "title", "licence", "set_up", "setup_steps", "model_installed", "pull_command",
+                    "state", "port", "log"):
+            self.assertIn(key, s)
+        self.assertEqual((s["engine"], s["state"], s["set_up"], s["model_installed"]), ("ocria", "idle", True, False))
+        self.assertEqual(self.call("GET", "/api/ocr", host="evil.example:80")[0], 403)
+
+    def test_every_ocr_post_needs_the_token_host_and_origin_and_reads_the_body_first(self):
+        """Each route gets the body it takes: a file for read (200 KB, several pieces), a small JSON body under
+        MAX_BODY for start and stop (the JSON routes' rule, as in TestNewRouteGuards). Refused with 403, never a reset."""
+        small = json.dumps({"pad": "x" * 3000}).encode()
+        for path, data in (("/api/ocr/start", small), ("/api/ocr/stop", small), ("/api/ocr/read", self.PNG)):
+            with self.subTest(path=path):
+                self.assertEqual(self.raw_post(path, data, token=False)[0], 403)
+                self.assertEqual(self.raw_post(path, data, token=False, headers={"X-LP-Token": "wrong"})[0], 403)
+                self.assertEqual(self.raw_post(path, data, host="evil.example:80")[0], 403)
+                self.assertEqual(self.raw_post(path, data, headers={"Origin": "http://evil.example"})[0], 403)
+                self.assertEqual(self.post(path, {}, token=False)[0], 403)
+        self.assertIsNone(self.app.ocr.proc, "nothing was started")
+
+    def test_a_file_over_32_mb_is_413_not_a_reset(self):
+        big = b"\0" * (32 * 1024 * 1024 + 1)
+        self.assertEqual(self.raw_post("/api/ocr/read", big), (413, {"error": "The file is larger than 32 MB."}))
+        self.assertEqual(self.raw_post("/api/ocr/read", big, token=False)[0], 403, "refused, still not a reset")
+
+    def test_a_body_without_a_length_is_refused_in_words(self):
+        status, data = self.raw_post("/api/ocr/read", b"", headers={"Transfer-Encoding": "chunked"})
+        self.assertEqual(status, 411)
+        self.assertIn("Content-Length", data["error"])
+
+    def test_reading_with_no_engine_running_is_409(self):
+        self.assertEqual(self.raw_post("/api/ocr/read", self.PNG),
+                         (409, {"error": "The OCR engine is not running. Press Start first."}))
+
+    def test_start_read_and_stop_through_the_setup_server(self):
+        status, body = self.post("/api/ocr/start", {})
+        self.assertEqual(status, 202, body)
+        self.assertEqual(body["state"], "starting")
+        s = self.wait_ocr("running", "failed")
+        self.assertEqual(s["state"], "running", s)
+        self.assertEqual(self.post("/api/ocr/start", {})[0], 409)
+        status, data = self.raw_post("/api/ocr/read", self.PNG)
+        self.assertEqual(status, 200, data)
+        self.assertEqual((data["bytes"], data["sha256"]), (len(self.PNG), hashlib.sha256(self.PNG).hexdigest()))
+        self.assertEqual(self.raw_post("/api/ocr/read", b"plain text")[0], 415, "the engine's own answer")
+        proc = self.app.ocr.proc
+        status, body = self.post("/api/ocr/stop", {})
+        self.assertEqual((status, body["state"]), (200, "stopped"))
+        self.assertIsNotNone(proc.poll())
+
+    def test_closing_the_setup_server_stops_the_engine(self):
+        self.assertEqual(self.post("/api/ocr/start", {})[0], 202)
+        self.wait_ocr("running")
+        proc = self.app.ocr.proc
+        self.app.close()
+        self.assertIsNotNone(proc.poll())
+        self.assertEqual(self.app.ocr.status()["state"], "stopped")
 
 
 if __name__ == "__main__":

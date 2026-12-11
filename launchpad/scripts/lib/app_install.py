@@ -1,4 +1,4 @@
-"""local-ai-launchpad: the installer of external apps (D-12). With the bootstrap, the only code that names uv (D-08).
+"""local-ai-launchpad: the installer of external apps (D-13). With the bootstrap, the only code that names uv (D-08).
 
 Usage (run with the project's own Python; utils/external_apps.py starts it as an argument list, never a shell):
   app_install.py --probe                         print {"found": <uv's path or "">} as JSON
@@ -112,13 +112,13 @@ def install(name: str, apps: Path, recipes: Path) -> int:
     (home / "data").mkdir(parents=True, exist_ok=True)
     write_once(home / "key", "lp-app-" + secrets.token_urlsafe(18))
     write_once(home / "secret", secrets.token_urlsafe(32))
-    write_once(home / "admin", secrets.token_urlsafe(24))   # the app's one sign-in (login stays on, D-12)
+    write_once(home / "admin", secrets.token_urlsafe(24))   # the app's one sign-in (login stays on, D-13)
     print(f"{data['title']} is installed.", flush=True)
     return 0
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description="Install an external app into the project (D-12).")
+    parser = argparse.ArgumentParser(description="Install an external app into the project (D-13).")
     parser.add_argument("name", nargs="?")
     parser.add_argument("--probe", action="store_true", help="say whether uv was found, as JSON")
     parser.add_argument("--apps-dir", default=os.environ.get("LP_APPS_DIR") or str(ROOT / ".external-apps"))
