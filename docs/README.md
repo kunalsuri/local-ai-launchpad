@@ -44,5 +44,5 @@ Pictures here are made by a script from the real program, never mocked up:
   menu items and options in italics, commands and files in `code`.
 - **Commands for every OS** the step applies to: `scripts\win\…` for Windows, `./scripts/unix/…` for Linux and macOS.
 - **Pictures come from `tools/docs-media/capture.py`** only ([rules](../tools/docs-media/README.md)), and only files
-  listed in [media/manifest.json](media/manifest.json) may appear on a page. `tests/test_docs.py` checks this, and that every link and `#anchor` in
-  these pages resolves.
+  listed in [media/manifest.json](media/manifest.json) may appear on a page. `tests/test_docs.py` checks this, and that
+  every link and `#anchor` in these pages resolves.
