@@ -424,7 +424,8 @@ def sync_radar(hw: hardware.Hw | None = None, hdir: Path | None = None,
         if cached and cached.get("models"):
             return dict(cached, offline=offline)
     return {
-        "updated_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+        # Offline with nothing evaluated and nothing saved: there was no sync, so there is no date ("" = none).
+        "updated_at": "" if offline else dt.datetime.now(dt.timezone.utc).isoformat(),
         "total_scanned": len(repos_to_check),
         "total_compatible": len(evaluated),
         "models": evaluated,
@@ -448,7 +449,7 @@ def render_dashboard(data: dict, gpu_only: bool = False, cluster: str = "all", l
     lines = []
     lines.append("=" * 80)
     lines.append("  HUGGING FACE LOCAL MODEL RADAR & HISTORICAL DASHBOARD")
-    lines.append(f"  Last Updated: {data.get('updated_at', 'unknown')} | Models: {len(models)}")
+    lines.append(f"  Last Updated: {data.get('updated_at') or 'unknown'} | Models: {len(models)}")
     lines.append("=" * 80)
     lines.append(
         f"{'#':<3} {'Model Repository':<34} {'Quant':<8} {'Size':<8} "
