@@ -24,5 +24,6 @@ Then:
 1. Look at `git status` and `git diff`: no stray files (models, `.webui_secret_key`, `.launchpad-state`).
 2. After pushing, read CI (`.github/workflows/ci.yml` runs {ubuntu, macos, windows} on 3.14, coverage and the
    personas). Real macOS and Linux are only covered by CI.
-3. Report plainly: what passed, what failed, and which platforms were **not** run locally (usually everything except
+3. Update the ledger (rule 16): every finding you did not fix is a row in `dev/backlog.md`, every row you fixed is `done` with its PR or commit.
+4. Report plainly: what passed, what failed, and which platforms were **not** run locally (usually everything except
    the host OS and the `--as` personas). Do not say "done" until CI is read.

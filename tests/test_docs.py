@@ -389,6 +389,68 @@ class TestClaims(unittest.TestCase):
                     self.assertRegex(row, r"Install llama\.cpp\*\*.*Install with Homebrew")
 
 
+class TestDevLedger(unittest.TestCase):
+    """dev/ is the project's memory between sessions: what was found, what is open, what the owner decided and must
+    not be undone. It only works if it stays small, parseable and true, so the format is checked (AGENTS.md rule 16).
+    A row names a place by path plus a function or heading, never by line number: line numbers rotted in
+    docs/goals-audit.md within one change."""
+    DEV = ROOT / "dev"
+    STATUSES = {"open", "doing", "done", "wontfix"}
+    PATH_LIKE = re.compile(r"/|\.(py|js|md|sh|ps1|html|json|css|yml|catalog|command)$")
+
+    @classmethod
+    def rows(cls):
+        text = (cls.DEV / "backlog.md").read_text(encoding="utf-8")
+        return [[c.strip() for c in line.strip().strip("|").split("|")]
+                for line in text.splitlines() if re.match(r"\|\s*B-\d+\s*\|", line)]
+
+    def test_the_three_files_exist(self):
+        for name in ("README.md", "backlog.md", "decisions.md"):
+            self.assertTrue((self.DEV / name).is_file(), f"dev/{name} is missing")
+
+    def test_backlog_rows_have_the_six_columns_a_valid_status_and_a_unique_id(self):
+        rows = self.rows()
+        self.assertGreaterEqual(len(rows), 10, "the ledger was seeded with the audit findings; it must not be emptied")
+        ids = [r[0] for r in rows]
+        self.assertEqual(len(ids), len(set(ids)), "duplicate backlog IDs")
+        for r in rows:
+            self.assertEqual(len(r), 6, f"{r[0]}: needs ID | Status | What | Where | Found by | Ref")
+            self.assertIn(r[1], self.STATUSES, f"{r[0]}: status must be one of {sorted(self.STATUSES)}")
+            self.assertTrue(r[2] and r[3] and r[4], f"{r[0]}: What, Where and Found by may not be empty")
+            if r[1] in ("done", "wontfix"):
+                self.assertTrue(r[5], f"{r[0]}: a {r[1]} row names the commit, PR or decision (Ref)")
+
+    def test_where_names_real_paths_and_no_line_numbers(self):
+        for r in self.rows():
+            self.assertNotRegex(r[3], r"\.\w+:\d+|:\d+(-\d+)?\b", f"{r[0]}: name a function or heading, not a line number")
+            for token in re.findall(r"`([^`]+)`", r[3]):
+                if self.PATH_LIKE.search(token) and " " not in token and "*" not in token:
+                    self.assertTrue((ROOT / token).exists(), f"{r[0]}: `{token}` is not a path in this repository")
+
+    def test_decisions_have_a_status_a_date_and_unique_ids_and_backlog_refs_resolve(self):
+        text = (self.DEV / "decisions.md").read_text(encoding="utf-8")
+        heads = re.findall(r"(?m)^## (D-\d+): \S", text)
+        self.assertGreaterEqual(len(heads), 4, "the owner's decisions from the UX-simulation fix series are recorded")
+        self.assertEqual(len(heads), len(set(heads)), "duplicate decision IDs")
+        for block in re.split(r"(?m)^## ", text)[1:]:
+            name = block.split(":", 1)[0]
+            self.assertRegex(block, r"(?m)^Status: (accepted|superseded)\b", f"{name}: Status: accepted|superseded")
+            self.assertRegex(block, r"(?m)^Decided: \d{4}-\d{2}-\d{2}\b", f"{name}: Decided: YYYY-MM-DD")
+            self.assertRegex(block, r"(?m)^Why: \S", f"{name}: Why: the reason, so nobody re-opens it unknowingly")
+        for r in self.rows():
+            for ref in re.findall(r"\bD-\d+\b", r[5]):
+                self.assertIn(ref, heads, f"{r[0]} cites {ref}, which decisions.md does not define")
+
+    def test_agents_md_makes_the_ledger_a_rule_and_the_readme_says_how(self):
+        agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+        self.assertRegex(agents, r"(?m)^16\. \*\*[^\n]*\*\*[^\n]*dev/backlog\.md")
+        self.assertIn("dev/decisions.md", agents)
+        readme = (self.DEV / "README.md").read_text(encoding="utf-8")
+        self.assertLessEqual(len(readme.splitlines()), 40, "dev/README.md is a page, not a manual")
+        for word in ("backlog.md", "decisions.md", "Status"):
+            self.assertIn(word, readme)
+
+
 class TestMediaManifest(unittest.TestCase):
     def setUp(self):
         self.manifest = json.loads((MEDIA / "manifest.json").read_text(encoding="utf-8"))

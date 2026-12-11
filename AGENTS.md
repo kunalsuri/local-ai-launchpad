@@ -67,6 +67,7 @@ local-ai-launchpad/
 │   ├── win/                   # Windows .bat, serve.ps1, dev-setup.ps1
 │   ├── unix/                  # Linux/macOS .sh launchers
 │   └── mac/                   # Double-clickable macOS .command wrappers (mode 100755)
+├── dev/                       # The ledger that survives sessions: backlog.md (what was found, open/done), decisions.md (owner decisions, binding), README.md
 ├── tools/ui_sync.py           # Copies ui/_shared/ into the five pages between LP-SHARED markers (--check fails on drift)
 ├── tools/docs-media/          # Real-program screenshot/GIF/video capture & manifest validation (capture.py)
 ├── data/hf_history/           # Radar historical snapshots (snapshots/, latest.json, previous.json, history.jsonl)
@@ -108,6 +109,7 @@ local-ai-launchpad/
 13. **CI must be able to check the repo out.** This repo uses git's sha256 object format, which `actions/checkout` v4 cannot fetch (every job died at checkout and no test ran). Keep `actions/checkout` on a release whose source handles sha256 (currently v7.0.1) or recreate the repo as sha1. Enforced by `test_harness.TestRepoCanBeCheckedOutByCi`. A CI run whose failed step is `checkout` says nothing about the tests: fix the setup, not the tests.
 14. **Verify before you say "unsupported", and never put an unverified claim in the repo.** "Tool X can't do Y" is a claim about the *current* version: read its source, release notes or docs (cite what you read), or reproduce it, before stating it or recommending a fix built on it. If you cannot check, say "unchecked" and do not build a destructive recommendation on it. Order of attempts: the cheapest reversible fix first (bump or pin a newer version, change a flag), and history rewrites, repo recreation or dropping a tool last. Docs, test docstrings and comments need the same evidence as a chat answer. (Origin: CI failed at `actions/checkout` on this sha256 repo; "GitHub can't check out sha256" was recalled, not verified, and wrong: only the pinned v4 could not, and v7.0.1 can. Three tool calls on its source would have shown this.)
 15. **One source for the look.** Colours, buttons, tabs, pills, the header and the common JS (`api`, `h`, `icon`, theme, copy) live in `ui/_shared/` and nowhere else. Never edit between `LP-SHARED` markers in a page: change the master and run `python tools/ui_sync.py`. Pages stay single-file (no static route), so the copy is the delivery; `test_harness.TestSharedUiIsInSync` fails on drift and `tests/shared_check.js` fails when the look diverges. Use icons plus words, never emoji, for state.
+16. **Leave a trace.** `dev/` is the memory that survives the session. Before non-trivial work read `dev/backlog.md` and `dev/decisions.md`; a decision in `decisions.md` is binding, so do not undo it because it looks wrong (propose a superseding entry to the owner instead). Anything you found and are not fixing in this change gets a row in `dev/backlog.md` in the same change, with a path plus function or heading (never a line number); a row you fix is set to `done` with its PR or commit. A finding that lives only in chat, a PR comment or a scratch file is lost. `test_docs.TestDevLedger` checks the format. (Origin: a UX-simulation fix series left its backlog, its audits and the owner's decisions in a session scratchpad.)
 
 ---
 
@@ -177,4 +179,5 @@ python utils/hf_radar.py --history --cli
 
 - Test harness, doubles and isolation: [tests/README.md](tests/README.md). The security audit's rules are the docstrings
   of `tests/test_source_audit.py`.
+- What is open and what the owner decided: [dev/backlog.md](dev/backlog.md) and [dev/decisions.md](dev/decisions.md) (rule 16).
 - Before saying "done": the `pre-push` skill (`.claude/skills/pre-push`).
