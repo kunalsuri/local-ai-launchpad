@@ -1,6 +1,10 @@
 # Model files are large; never commit them
 *.gguf
 *.bin
+*.safetensors
+*.onnx
+# The note the setup page writes beside a downloaded model (where it came from)
+*.gguf.source
 # ...except the tiny metadata-only headers the tests read (launchpad/tests/fixtures/make_gguf_fixtures.py)
 !launchpad/tests/fixtures/*.gguf
 
