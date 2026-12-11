@@ -4,8 +4,6 @@
 browser. Use it once you have a model (the [setup page](../getting-started.md) gets one), when you want the **Tasks**
 or **Translation** interface, or to start a model from a script. Back to the [documentation home](../README.md).
 
-> **Screenshots and video:** not recorded yet; see [How the pictures are made](../media/README.md).
-
 ## Start it
 
 | OS | Double-click | Or, in a terminal in the project folder |

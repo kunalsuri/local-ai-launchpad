@@ -4,9 +4,6 @@ From nothing to a first reply from a model running on your computer. It takes tw
 already have it) and one model (about 1–3 GB for the small models suggested first); chatting after that needs no
 connection. Back to the [documentation home](README.md).
 
-> **Screenshots and video:** not recorded yet. They will be made from a real run by
-> [`tools/docs-media/capture.py`](media/README.md) and added here with the machine they were recorded on.
-
 ## What you need
 
 - **Python 3.14 or newer.** Nothing else to install for the launcher itself: no `pip install`, no virtual environment.

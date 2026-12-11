@@ -20,7 +20,7 @@ MEDIA = DOCS / "media"
 sys.path.insert(0, str(ROOT / "tools" / "docs-media"))
 import capture  # noqa: E402
 
-PAGES = [ROOT / "README.md"] + sorted(DOCS.rglob("*.md"))
+PAGES = [ROOT / "README.md", ROOT / "models" / "README.md", ROOT / "tools" / "docs-media" / "README.md"] + sorted(DOCS.rglob("*.md"))
 # The guides agents and contributors read: their links are checked too, so a moved rule cannot leave a dead link.
 GUIDES = [ROOT / "AGENTS.md", ROOT / "CLAUDE.md", HERE / "README.md"] + sorted((ROOT / ".claude" / "skills").rglob("*.md"))
 LINK = re.compile(r"!?\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)|<(?:img|video|source|a)\b[^>]*?(?:src|href)=\"([^\"]+)\"")
@@ -636,6 +636,40 @@ class TestOneSourcePerFact(unittest.TestCase):
         self.assertIn("getting-started.md#1-open-the-setup-page", page)
         for name in ("README.md", "docs/getting-started.md"):
             self.assertIn("| macOS | `scripts/mac/launchpad.command` |", read(name), name)
+
+
+class TestDocsHomeAndMedia(unittest.TestCase):
+    """The pages promise nothing that does not exist; the rules for making pictures are tool material and live beside
+    the tool, the manifest stays where TestMediaManifest reads it."""
+
+    def test_no_page_has_a_not_recorded_yet_banner(self):
+        for page in PAGES:
+            self.assertNotIn("Screenshots and video", page.read_text(encoding="utf-8"), page.relative_to(ROOT))
+
+    def test_the_picture_rules_live_beside_the_capture_tool(self):
+        self.assertFalse((MEDIA / "README.md").exists(), "moved to tools/docs-media/README.md")
+        rules = ROOT / "tools" / "docs-media" / "README.md"
+        self.assertTrue(rules.is_file())
+        self.assertTrue((MEDIA / "manifest.json").is_file(), "the manifest stays where the tests and the tool read it")
+        self.assertIn("(../../docs/media/manifest.json)", rules.read_text(encoding="utf-8"))
+        self.assertIn("(capture.py)", rules.read_text(encoding="utf-8"))
+        self.assertIn("](../tools/docs-media/README.md)", read("docs/README.md"))
+
+    def test_the_picture_rules_are_checked_for_dead_links_like_the_pages(self):
+        self.assertIn(ROOT / "tools" / "docs-media" / "README.md", PAGES)
+        self.assertIn(ROOT / "models" / "README.md", PAGES)
+
+    def test_pictures_and_videos_is_a_line_that_links_the_rules(self):
+        text = part(read("docs/README.md"), "\n## Pictures and videos\n", "\n## ")
+        self.assertLessEqual(len([l for l in text.splitlines() if l.strip() and not l.startswith("#")]), 2)
+        self.assertIn("tools/docs-media/README.md", text)
+
+    def test_for_contributors_points_at_the_ledger_the_rules_and_the_tests_not_at_dated_audits(self):
+        text = part(read("docs/README.md"), "\n## For contributors\n", "\n### ")
+        for target in ("../dev/README.md", "../AGENTS.md", "../tests/README.md"):
+            self.assertIn(f"]({target})", text)
+        self.assertNotIn("goals-audit", text)
+        self.assertNotIn("security-audit", text)
 
 
 class TestMediaManifest(unittest.TestCase):

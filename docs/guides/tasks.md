@@ -4,8 +4,6 @@ A page for three everyday jobs, answered by the model running on your computer: 
 **Rewrite** a draft. It is one HTML file (`ui/tasks/index.html`) that `llama-server` serves. Back to the
 [documentation home](../README.md).
 
-> **Screenshots and video:** not recorded yet; see [How the pictures are made](../media/README.md).
-
 ## Open it
 
 Start `serve` and choose *Tasks* in the interface menu, or skip the menu:

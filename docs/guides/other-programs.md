@@ -4,8 +4,6 @@ While a model runs, `llama-server` answers the OpenAI API on this computer. Any 
 "OpenAI-compatible" address can use your local model instead of a cloud service. Back to the
 [documentation home](../README.md).
 
-> **Screenshots and video:** not recorded yet; see [How the pictures are made](../media/README.md).
-
 ## The values
 
 The setup page shows these, filled in, while a chat it started is running (under **Use it from other programs**).
