@@ -10,6 +10,7 @@ import http.client
 import json
 import os
 import random
+import socket
 import sys
 import tempfile
 import threading
@@ -1445,6 +1446,16 @@ class TestAuditProxy(GuardBase):
         self.assertNotEqual(loose.start(taken), 0, "without strict, a neighbouring port is taken")
         self.assertNotEqual(loose.port, taken)
 
+    def test_the_guarded_address_can_be_reopened_at_once_except_on_windows(self):
+        """chat_server.port_in_use() reuses the address off Windows, so a port in TIME_WAIT looks free and llama-server
+        starts; a proxy that binds without the same option then fails with "Port already in use". On Windows reuse
+        would let another program share the port, so it stays off there. The OS is pinned (rule 2)."""
+        for system, reuse in (("Linux", True), ("Darwin", True), ("Windows", False)):
+            with self.subTest(system=system), mock.patch("platform.system", return_value=system):
+                server = guard._Server(("127.0.0.1", 0), BaseHTTPRequestHandler)
+                self.addCleanup(server.server_close)
+                self.assertEqual(bool(server.socket.getsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR)), reuse)
+
     def test_a_strict_start_on_a_free_port_binds_it(self):
         probe = QuickServer(("127.0.0.1", 0), Upstream)
         free = probe.server_address[1]
@@ -1569,6 +1580,30 @@ class TestMode(unittest.TestCase):
         self.assertEqual(guard.guard_mode({"LP_GUARD_MODE": "log"}), "log")
         self.assertEqual(guard.guard_mode({"LP_GUARD_MODE": "ask"}), "log", "ask is planned, not built: log, never silently block")
         self.assertEqual(guard.guard_mode({"LP_GUARD_MODE": "nonsense"}), "log")
+
+    def test_the_mode_says_where_it_came_from_and_names_an_unknown_value(self):
+        mode, text = guard.mode_choice({"LP_GUARD_MODE": "blok"}, None)
+        self.assertEqual(mode, "log", "a typo is never a silent block")
+        self.assertIn("blok", text)
+        self.assertIn("log", text)
+        mode, text = guard.mode_choice({"LP_GUARD_MODE": "block"}, "log")
+        self.assertEqual(mode, "log", "the mode saved on the Guard page wins, as docs/guides/security.md says")
+        self.assertIn("Guard page", text)
+        self.assertIn("LP_GUARD_MODE=block is not used", text)
+        mode, text = guard.mode_choice({}, None)
+        self.assertEqual(mode, "log")
+        self.assertIn("default", text)
+        mode, text = guard.mode_choice({"LP_GUARD_MODE": " Block "}, None)
+        self.assertEqual(mode, "block")
+        self.assertIn("LP_GUARD_MODE", text)
+        self.assertEqual(guard.mode_choice({}, "block")[0], "block")
+        self.assertEqual(guard.mode_choice({"LP_GUARD_MODE": "log"}, "whatever")[0], "log", "a saved word that is no mode is not used")
+        for env, saved in (({"LP_GUARD_MODE": "blok"}, None), ({"LP_GUARD_MODE": "x" * 500 + "é\x1b[31m"}, "block"),
+                           ({"LP_GUARD_MODE": "block"}, "log"), ({}, None), ({}, "block")):
+            with self.subTest(env=env, saved=saved):
+                text = guard.mode_choice(env, saved)[1]
+                self.assertTrue(text.startswith("Guard mode: "), text)
+                self.assertTrue(text.isascii() and text.isprintable() and len(text) < 300, "one short ASCII line: " + ascii(text))
 
     def test_a_guard_reports_its_mode_to_the_page(self):
         tmp = Path(tempfile.mkdtemp())

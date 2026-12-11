@@ -1,14 +1,14 @@
 # How the pictures are made
 
-Every screenshot, GIF, video and terminal recording in this documentation is made by
-[`tools/docs-media/capture.py`](../../tools/docs-media/capture.py) from the real program on a real machine, and
-listed in [`manifest.json`](manifest.json) with how it was made. Back to the [documentation home](../README.md).
+Every screenshot, GIF, video and terminal recording in the documentation is made by [`capture.py`](capture.py) from the
+real program on a real machine, and listed in [`docs/media/manifest.json`](../../docs/media/manifest.json) with how it
+was made. Back to the [documentation home](../../docs/README.md).
 
-**Status:** no media has been captured yet. The pages say where pictures will go.
+**Status:** no media has been captured yet, so no page shows a picture.
 
 ## The rules
 
-1. **The real program only.** The setup page is started by `model-setup.py --ui`, as `launchpad.sh` does; `serve.sh` is
+1. **The real program only.** The setup page is started by `utils/model_setup.py --ui`, as `launchpad.sh` does; `serve.sh` is
    typed into a real terminal; the Tasks and Translation pages are served by that `llama-server`. Publishing into
    `docs/media/` is refused when `llama-server` is the test suite's fake (`tests/fake_llama_server.py`) or any other
    program that does not report a llama.cpp version.

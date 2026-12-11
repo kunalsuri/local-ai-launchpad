@@ -78,7 +78,9 @@ button:disabled { cursor: default; opacity: .6; }
 h1, h2, h3 { margin: 0; line-height: 1.25; letter-spacing: -.015em; }
 h1:focus { outline: none; }
 p { margin: 6px 0; }
-:focus-visible { outline: none; box-shadow: var(--ring); border-radius: var(--r-sm); }
+/* The keyboard focus ring is an outline: component box-shadows (.btn.primary, .card, selected .tab) cannot override it, and it adds no layout. */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.site-nav a:focus-visible { outline-offset: -2px; }   /* .site-nav scrolls, so it clips anything outside the link; a .tab's 2px + 2px fits the 4px padding of .tabs */
 svg { width: 1.1em; height: 1.1em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 code, kbd, pre { font-family: var(--mono); font-size: .92em; }
 kbd { border: 1px solid var(--border-strong); border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; font-size: 11px; color: var(--text-3); background: var(--surface); }
@@ -181,7 +183,7 @@ button.pill:hover { background: var(--surface-3); color: var(--text); }
 /* --- Form controls --- */
 input:not([type]), input[type=text], input[type=search], input[type=number], select, textarea {
   min-height: 42px; padding: 8px 12px; border: 1px solid var(--border-strong); border-radius: var(--r-sm); background: var(--surface); color: var(--text); max-width: 100%; }
-input:focus-visible, select:focus-visible, textarea:focus-visible { border-color: var(--accent); }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; border-color: var(--accent); box-shadow: var(--ring); }   /* fields keep the soft ring: nothing overrides their box-shadow */
 textarea { resize: vertical; }
 input::placeholder, textarea::placeholder { color: var(--text-3); }
 select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor: pointer;
@@ -206,6 +208,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
 @media (forced-colors: active) {
   .btn, .tab, .pill, .copy-btn, .theme-btn, .card, .notice, .nav[aria-current="page"], .tab[aria-selected="true"], .tab[aria-pressed="true"] { border: 1px solid CanvasText; }
   :focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
+  input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid Highlight; outline-offset: 0; }   /* box-shadow is dropped here, and the field rule above sets outline: none */
 }
 /* LP-SHARED:design END */
 
@@ -582,8 +585,9 @@ const NOT_YET = "Nothing to show yet. This page asks Hugging Face for nothing un
 function renderOverview() {
   const p = $("#panel-overview");
   if (!hasData()) {
+    const failed = ["offline", "error"].includes(obj(obj(data).refresh).state);   // the banner above says why; here only the heading changes
     return fill(p, h("div", { class: "card" },
-      h("h2", {}, "Not refreshed yet"),
+      h("h2", {}, failed ? "No snapshot yet" : "Not refreshed yet"),
       h("p", {}, "The barometer shows what is new from the model makers and from the GGUF quantizers (Unsloth, LM Studio, ggml-org), and whether this computer can run each model."),
       h("p", {}, "Nothing is asked from Hugging Face when this page opens. Press ", h("b", {}, "Refresh now"), " to look: one click, about 30 requests, and the answer is kept on this computer."),
       h("p", { class: "muted" }, "Downloads are offered only for files whose SHA-256 Hugging Face publishes.")));
@@ -861,7 +865,9 @@ async function poll(before, n, seen) {
   data = v;
   renderAll();
   const done = ts !== before;
-  setBusy(false, done ? "Updated just now. " + (str(st.message) || "") : str(st.message) || "Nothing changed.");
+  // A refresh that ended offline or in error has its message in the banner (renderBanner); say it once.
+  const down = st.state === "offline" || st.state === "error";
+  setBusy(false, down ? "Refresh finished." : done ? "Updated just now. " + (str(st.message) || "") : str(st.message) || "Nothing changed.");
 }
 $("#refresh-btn").onclick = refresh;
 

@@ -78,7 +78,9 @@ button:disabled { cursor: default; opacity: .6; }
 h1, h2, h3 { margin: 0; line-height: 1.25; letter-spacing: -.015em; }
 h1:focus { outline: none; }
 p { margin: 6px 0; }
-:focus-visible { outline: none; box-shadow: var(--ring); border-radius: var(--r-sm); }
+/* The keyboard focus ring is an outline: component box-shadows (.btn.primary, .card, selected .tab) cannot override it, and it adds no layout. */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.site-nav a:focus-visible { outline-offset: -2px; }   /* .site-nav scrolls, so it clips anything outside the link; a .tab's 2px + 2px fits the 4px padding of .tabs */
 svg { width: 1.1em; height: 1.1em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 code, kbd, pre { font-family: var(--mono); font-size: .92em; }
 kbd { border: 1px solid var(--border-strong); border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; font-size: 11px; color: var(--text-3); background: var(--surface); }
@@ -181,7 +183,7 @@ button.pill:hover { background: var(--surface-3); color: var(--text); }
 /* --- Form controls --- */
 input:not([type]), input[type=text], input[type=search], input[type=number], select, textarea {
   min-height: 42px; padding: 8px 12px; border: 1px solid var(--border-strong); border-radius: var(--r-sm); background: var(--surface); color: var(--text); max-width: 100%; }
-input:focus-visible, select:focus-visible, textarea:focus-visible { border-color: var(--accent); }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; border-color: var(--accent); box-shadow: var(--ring); }   /* fields keep the soft ring: nothing overrides their box-shadow */
 textarea { resize: vertical; }
 input::placeholder, textarea::placeholder { color: var(--text-3); }
 select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor: pointer;
@@ -206,6 +208,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
 @media (forced-colors: active) {
   .btn, .tab, .pill, .copy-btn, .theme-btn, .card, .notice, .nav[aria-current="page"], .tab[aria-selected="true"], .tab[aria-pressed="true"] { border: 1px solid CanvasText; }
   :focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
+  input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid Highlight; outline-offset: 0; }   /* box-shadow is dropped here, and the field rule above sets outline: none */
 }
 /* LP-SHARED:design END */
 
@@ -240,16 +243,17 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
   .composer:focus-within { border-color: var(--accent); box-shadow: var(--ring); }
   .composer textarea { display: block; width: 100%; min-height: 52px; max-height: 40vh; resize: none; border: 0; outline: 0; box-shadow: none; background: transparent;
     padding: 8px 8px 4px; font-size: 16px; line-height: 1.5; }
-  .bar { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
-  .bar .spacer { flex: 1; }
-  .pills { display: flex; align-items: center; gap: 4px; min-width: 0; }
+  .bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+  .pills { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; min-width: 0; }   /* wraps instead of squeezing the swap button when the row is too narrow (641-676px) */
+  .pills .tabs { flex: none; }
+  .settings-bar { display: none; margin-left: auto; }
   .pills select { min-height: 36px; padding-block: 4px; font-size: 14px; max-width: 160px; text-overflow: ellipsis; }
   .tabs[hidden] { display: none; }
-  .swap { width: 36px; height: 36px; border-radius: var(--r-full); display: grid; place-items: center; color: var(--text-3); font-size: 16px; }
+  .swap { flex: none; width: 36px; height: 36px; border-radius: var(--r-full); display: grid; place-items: center; color: var(--text-3); font-size: 16px; }
   .swap:hover { background: var(--surface-2); color: var(--text); }
-  .model-badge { flex: 0 1 auto; min-width: 0; max-width: 220px; }
+  .model-badge { flex: 1 1 0; min-width: 44px; max-width: 220px; margin-left: auto; }
   .model-badge span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .send { flex: none; margin-left: auto; width: 40px; padding: 0; }
+  .send { flex: none; width: 40px; padding: 0; }
   .send[disabled] { opacity: .5; cursor: default; }
   .hint { text-align: center; margin: 10px 0 0; font-size: 12px; color: var(--text-3); }
 
@@ -303,6 +307,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
     .model-badge { display: none; }
     .hero p { font-size: 16px; }
     .bar, .pills { flex-wrap: wrap; }
+    .settings-bar { display: inline-flex; }
   }
 </style>
 </head>
@@ -354,7 +359,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
                 <button type="button" class="tab" data-form="tu" aria-pressed="false" title="Normal: use tu">Normal (tu)</button>
               </div>
             </div>
-            <div class="spacer"></div>
+            <button type="button" class="btn small settings-bar" id="settings-bar" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M12.2 2h-.4a2 2 0 0 0-2 2v.2a2 2 0 0 1-1 1.7l-.4.3a2 2 0 0 1-2 0l-.1-.1a2 2 0 0 0-2.7.7l-.2.4a2 2 0 0 0 .7 2.7l.2.1a2 2 0 0 1 1 1.7v.5a2 2 0 0 1-1 1.8l-.2.1a2 2 0 0 0-.7 2.7l.2.4a2 2 0 0 0 2.7.7l.1-.1a2 2 0 0 1 2 0l.4.3a2 2 0 0 1 1 1.7v.2a2 2 0 0 0 2 2h.4a2 2 0 0 0 2-2v-.2a2 2 0 0 1 1-1.7l.4-.3a2 2 0 0 1 2 0l.1.1a2 2 0 0 0 2.7-.7l.2-.4a2 2 0 0 0-.7-2.7l-.2-.1a2 2 0 0 1-1-1.8v-.5a2 2 0 0 1 1-1.7l.2-.1a2 2 0 0 0 .7-2.7l-.2-.4a2 2 0 0 0-2.7-.7l-.1.1a2 2 0 0 1-2 0l-.4-.3a2 2 0 0 1-1-1.7V4a2 2 0 0 0-2-2Z"/><circle cx="12" cy="12" r="3"/></svg>Settings</button>
             <div class="pill outline model-badge" title="Model"><svg viewBox="0 0 24 24"><path d="M21 8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4a2 2 0 0 0 1-1.7Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg><span id="model">connecting...</span></div>
             <button type="submit" class="btn primary send" id="send" aria-label="Translate" disabled><svg viewBox="0 0 24 24"><path d="m5 12 7-7 7 7M12 19V5"/></svg></button>
           </div>
@@ -617,6 +622,23 @@ function historyList(cfg) {
   return { init, add: addEntry, get count() { return items.length; } };
 }
 
+// One sentence for an HTTP error from llama-server. Its error bodies are JSON like {"error":{"message","code"}}; a 503
+// whose message is empty or has the word "load", "loading" or "loaded" means the model is still loading (a word match:
+// "overloaded" and "payload" are not loading). That llama-server words it "Loading model" is from memory, unverified;
+// the fake server in tests uses it for /health. Any other JSON error shows its message. A body that is not JSON (or has
+// no message) shows its first 300 characters, and an empty body gets a sentence of its own instead of a bare colon.
+function describeChatError(status, bodyText) {
+  let msg = "";
+  try {
+    const j = JSON.parse(bodyText), e = j && j.error;
+    msg = typeof e === "string" ? e : (e && typeof e.message === "string" ? e.message : "");
+    if (status === 503 && e && (!msg || /\bload(ing|ed)?\b/i.test(msg))) return "The model is still loading. Try again in a few seconds.";
+  } catch (ignore) { /* not JSON: the raw text is shown below */ }
+  const detail = String(msg || bodyText || "").trim().slice(0, 300);
+  if (!detail) return status === 503 ? "llama-server is not ready (HTTP 503)." : "llama-server answered HTTP " + status + " with no message.";
+  return "llama-server answered " + status + ": " + detail;
+}
+
 // Streams a chat answer from the llama-server that serves this page (OpenAI-style /v1/chat/completions, server-sent
 // events). Calls onText(textSoFar) after each read. Returns { text, tokens, secs }; tokens is what the server counted,
 // else the number of pieces. Throws on an HTTP error, and an AbortError when `signal` is aborted.
@@ -626,7 +648,7 @@ async function streamChat(messages, temperature, signal, onText) {
     method: "POST", headers: { "Content-Type": "application/json" }, signal,
     body: JSON.stringify({ messages, stream: true, stream_options: { include_usage: true }, temperature }),
   });
-  if (!res.ok) throw new Error("llama-server answered " + res.status + ": " + (await res.text()).slice(0, 300));
+  if (!res.ok) throw new Error(describeChatError(res.status, await res.text()));
   const reader = res.body.getReader(), dec = new TextDecoder();
   let buf = "", text = "", pieces = 0, usage = null;
   while (true) {
@@ -835,9 +857,26 @@ async function streamChat(messages, temperature, signal, onText) {
       if (controller) controller.abort();
       messages = []; render(); resetToDefaults(); $("#text").focus();
     };
-    $("#settings").onclick = function (e) { e.stopPropagation(); $("#pop").classList.toggle("open"); };
-    document.addEventListener("click", function (e) { if (!$("#pop").contains(e.target)) $("#pop").classList.remove("open"); });
-    document.addEventListener("keydown", function (e) { if (e.key === "Escape") $("#pop").classList.remove("open"); });
+    // The popover opens at its CSS place beside the sidebar; from the composer's Settings button (phones, where the sidebar
+    // is hidden) it is put right under that button instead, kept on screen.
+    function togglePop(e, anchor) {
+      e.stopPropagation();
+      var pop = $("#pop"), open = !pop.classList.contains("open");
+      pop.style.left = pop.style.top = "";
+      pop.classList.toggle("open", open);
+      $("#settings-bar").setAttribute("aria-expanded", open && anchor ? "true" : "false");
+      if (!open || !anchor) return;
+      var app = $("#app").getBoundingClientRect(), a = anchor.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight;
+      var left = Math.max(8, Math.min(a.left, app.width - pw - 8));
+      var top = a.bottom - app.top + 6;
+      if (a.bottom + 6 + ph > window.innerHeight && a.top - 6 - ph >= 0) top = a.top - app.top - 6 - ph;
+      pop.style.left = left + "px"; pop.style.top = top + "px";
+    }
+    $("#settings").onclick = function (e) { togglePop(e, null); };
+    $("#settings-bar").onclick = function (e) { togglePop(e, this); };
+    function closePop() { $("#pop").classList.remove("open"); $("#settings-bar").setAttribute("aria-expanded", "false"); }
+    document.addEventListener("click", function (e) { if (!$("#pop").contains(e.target)) closePop(); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") closePop(); });
 
     fetch("/v1/models").then(function (r) { return r.json(); }).then(function (j) {
       var m = (j.data && j.data[0] && j.data[0].id) || (j.models && j.models[0] && (j.models[0].name || j.models[0].model)) || "";

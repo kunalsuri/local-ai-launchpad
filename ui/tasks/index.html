@@ -78,7 +78,9 @@ button:disabled { cursor: default; opacity: .6; }
 h1, h2, h3 { margin: 0; line-height: 1.25; letter-spacing: -.015em; }
 h1:focus { outline: none; }
 p { margin: 6px 0; }
-:focus-visible { outline: none; box-shadow: var(--ring); border-radius: var(--r-sm); }
+/* The keyboard focus ring is an outline: component box-shadows (.btn.primary, .card, selected .tab) cannot override it, and it adds no layout. */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.site-nav a:focus-visible { outline-offset: -2px; }   /* .site-nav scrolls, so it clips anything outside the link; a .tab's 2px + 2px fits the 4px padding of .tabs */
 svg { width: 1.1em; height: 1.1em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 code, kbd, pre { font-family: var(--mono); font-size: .92em; }
 kbd { border: 1px solid var(--border-strong); border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; font-size: 11px; color: var(--text-3); background: var(--surface); }
@@ -181,7 +183,7 @@ button.pill:hover { background: var(--surface-3); color: var(--text); }
 /* --- Form controls --- */
 input:not([type]), input[type=text], input[type=search], input[type=number], select, textarea {
   min-height: 42px; padding: 8px 12px; border: 1px solid var(--border-strong); border-radius: var(--r-sm); background: var(--surface); color: var(--text); max-width: 100%; }
-input:focus-visible, select:focus-visible, textarea:focus-visible { border-color: var(--accent); }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; border-color: var(--accent); box-shadow: var(--ring); }   /* fields keep the soft ring: nothing overrides their box-shadow */
 textarea { resize: vertical; }
 input::placeholder, textarea::placeholder { color: var(--text-3); }
 select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor: pointer;
@@ -206,6 +208,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
 @media (forced-colors: active) {
   .btn, .tab, .pill, .copy-btn, .theme-btn, .card, .notice, .nav[aria-current="page"], .tab[aria-selected="true"], .tab[aria-pressed="true"] { border: 1px solid CanvasText; }
   :focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
+  input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid Highlight; outline-offset: 0; }   /* box-shadow is dropped here, and the field rule above sets outline: none */
 }
 /* LP-SHARED:design END */
 
@@ -551,6 +554,23 @@ function historyList(cfg) {
   return { init, add: addEntry, get count() { return items.length; } };
 }
 
+// One sentence for an HTTP error from llama-server. Its error bodies are JSON like {"error":{"message","code"}}; a 503
+// whose message is empty or has the word "load", "loading" or "loaded" means the model is still loading (a word match:
+// "overloaded" and "payload" are not loading). That llama-server words it "Loading model" is from memory, unverified;
+// the fake server in tests uses it for /health. Any other JSON error shows its message. A body that is not JSON (or has
+// no message) shows its first 300 characters, and an empty body gets a sentence of its own instead of a bare colon.
+function describeChatError(status, bodyText) {
+  let msg = "";
+  try {
+    const j = JSON.parse(bodyText), e = j && j.error;
+    msg = typeof e === "string" ? e : (e && typeof e.message === "string" ? e.message : "");
+    if (status === 503 && e && (!msg || /\bload(ing|ed)?\b/i.test(msg))) return "The model is still loading. Try again in a few seconds.";
+  } catch (ignore) { /* not JSON: the raw text is shown below */ }
+  const detail = String(msg || bodyText || "").trim().slice(0, 300);
+  if (!detail) return status === 503 ? "llama-server is not ready (HTTP 503)." : "llama-server answered HTTP " + status + " with no message.";
+  return "llama-server answered " + status + ": " + detail;
+}
+
 // Streams a chat answer from the llama-server that serves this page (OpenAI-style /v1/chat/completions, server-sent
 // events). Calls onText(textSoFar) after each read. Returns { text, tokens, secs }; tokens is what the server counted,
 // else the number of pieces. Throws on an HTTP error, and an AbortError when `signal` is aborted.
@@ -560,7 +580,7 @@ async function streamChat(messages, temperature, signal, onText) {
     method: "POST", headers: { "Content-Type": "application/json" }, signal,
     body: JSON.stringify({ messages, stream: true, stream_options: { include_usage: true }, temperature }),
   });
-  if (!res.ok) throw new Error("llama-server answered " + res.status + ": " + (await res.text()).slice(0, 300));
+  if (!res.ok) throw new Error(describeChatError(res.status, await res.text()));
   const reader = res.body.getReader(), dec = new TextDecoder();
   let buf = "", text = "", pieces = 0, usage = null;
   while (true) {

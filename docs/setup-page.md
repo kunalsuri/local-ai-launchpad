@@ -1,8 +1,7 @@
 # The setup page: full reference
 
-Start it with `launchpad` (`scripts\win\launchpad.bat`, `./scripts/unix/launchpad.sh` or double-click
-`scripts/mac/launchpad.command`). It prints its address (normally `http://127.0.0.1:8765/`)
-and opens your browser. Back to the [README](../README.md).
+Start it with `launchpad` ([how, for each OS](getting-started.md#1-open-the-setup-page)). It prints its address
+(normally `http://127.0.0.1:8765/`) and opens your browser. Back to the [documentation home](README.md).
 
 ## Get a model
 
@@ -87,7 +86,8 @@ still used.
   the environment the page was started in).
 - It shows *starting*, *running* (with an **Open the chat** link), *stopped*, or *failed* with llama-server's own
   output.
-- **Stop** stops only the server this page started; closing the page's window stops it too.
+- **Stop** on the setup page stops only the chat this page started; so does stopping the setup page itself (Ctrl+C in its terminal). Closing
+  the browser tab does not.
 - If port 8080 is taken, the page says which program holds it and offers the next free port.
 - **Use it from other programs:** while a chat runs, the page shows the address, key and model name for any
   OpenAI-API program, Open WebUI's connection settings, a Continue `config.yaml`, and the aider command (only when
@@ -174,4 +174,5 @@ Ollama, llama.cpp, LM Studio and Unsloth: found or not, version, location, and h
   work, and each view has its own address you can bookmark.
 - **Local & private:** listens only on `127.0.0.1`, loads nothing from the internet into the page, needs no npm or pip
   packages. Everything that changes something (download, install, start, stop) is a POST that needs the page's own
-  token.
+  token. The token stops other web pages in your browser; it is not a barrier against programs on this computer
+  ([the setup page's token](guides/security.md#the-setup-pages-token)).

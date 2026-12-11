@@ -1,11 +1,12 @@
 ---
 name: pre-push
-description: Run the full verification matrix before pushing or declaring work done in this repo - all machine personas, repeat runs, coverage - and report which platforms were not run. Use before git push, opening a PR, or saying a change is finished.
+description: The one "before you say done" checklist for this repo - the full suite, all four machine personas and coverage, then git status, push, read CI, update the dev/ ledger, and report which platforms and checks were not run. Use before git push, opening a PR, or saying a change is finished.
 ---
 
 # Pre-push check
 
-A passing local run is not enough (rule 11). Run these from the repo root and read the output:
+Entry point for agents: [AGENTS.md](../../../AGENTS.md) (section 0 is the map). This file is the only "done" checklist;
+a passing local run is not enough (rule 11). Run these from the repo root and read the output:
 
 ```
 python tests/run.py
@@ -13,16 +14,19 @@ python tests/run.py --as mac
 python tests/run.py --as mac-intel
 python tests/run.py --as linux
 python tests/run.py --as linux-arm
-python tests/run.py --cov --min 85        # needs: pip install coverage
+python tests/run.py --cov --min 85
 ```
 
-Exit code 0 = passed, 1 = a test failed, 2 = nothing ran (never a pass).
+Coverage needs the developer packages: see [Coverage in tests/README.md](../../../tests/README.md#coverage). Exit code
+0 = passed, 1 = a test failed, 2 = nothing ran (never a pass). All flags: [tests/README.md](../../../tests/README.md).
 
 Then:
 
 0. If `git rev-parse --show-object-format` prints `sha256`, `actions/checkout` in `ci.yml` must be a release that supports it (rule 13; `TestRepoCanBeCheckedOutByCi` checks this).
 1. Look at `git status` and `git diff`: no stray files (models, `.webui_secret_key`, `.launchpad-state`).
-2. After pushing, read CI (`.github/workflows/ci.yml` runs {ubuntu, macos, windows} on 3.14, coverage and the
-   personas). Real macOS and Linux are only covered by CI.
-3. Report plainly: what passed, what failed, and which platforms were **not** run locally (usually everything except
-   the host OS and the `--as` personas). Do not say "done" until CI is read.
+2. Push, then read CI (`.github/workflows/ci.yml` runs {ubuntu, macos, windows} on 3.14, coverage, the personas and the
+   real-browser check). Real macOS and Linux are only covered by CI. Say which step of a failed job failed (section 4b).
+3. Update the ledger (rule 16): every finding you did not fix is a row in `dev/backlog.md`, every row you fixed is `done` with its PR or commit.
+4. Report plainly, in these words: which runs passed, which failed, and which were **not run** locally (usually
+   everything except the host OS and the `--as` personas; the Playwright checks are skipped without Chromium, so say
+   so). Write "not run" for anything you did not run, never "passed". Do not say "done" until CI is read.

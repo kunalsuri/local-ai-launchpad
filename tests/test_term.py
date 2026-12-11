@@ -75,5 +75,41 @@ class TestPrinting(unittest.TestCase):
         self.assertEqual((term.human_size(2_000_000_000), term.human_size(900_000_000)), ("1.9 GB", "858 MB"))
 
 
+class TestInstallLlamaLine(unittest.TestCase):
+    """The one sentence for a missing llama.cpp: the OS's own launcher, the button's real label, no README step, and no
+    promise of a button where the setup page shows none (rule 3: macOS without Homebrew gets steps, not a button)."""
+
+    def test_the_launcher_is_the_one_of_the_system_asked_for(self):
+        win = term.install_llama_line("Windows")
+        self.assertIn("run scripts\\win\\launchpad.bat (it offers an Install llama.cpp button when it can install it here).", win)
+        for system in ("Linux", "Darwin"):
+            self.assertIn("run ./scripts/unix/launchpad.sh (it offers", term.install_llama_line(system))
+
+    def test_the_sentence_never_tells_you_to_press_a_button_it_may_not_show(self):
+        """llamaButton() renders only for offer.how download/brew (ui/setup/index.html); llama_install.offer() gives
+        'manual' on macOS without Homebrew and on an unknown arch, and the page then shows steps."""
+        for system in ("Windows", "Linux", "Darwin"):
+            line = term.install_llama_line(system)
+            with self.subTest(system=system):
+                self.assertNotIn("press the", line)
+                self.assertIn("or shows the steps", line)
+                self.assertIn("when it can install it here", line)
+
+    def test_term_and_ui_server_spell_the_launchers_alike(self):
+        """term cannot import ui_server (layers), so the path rule exists twice; this keeps the copies equal."""
+        import ui_server
+        for system in ("Windows", "Linux", "Darwin"):
+            with self.subTest(system=system):
+                self.assertEqual(term.launchpad_launcher(system), ui_server.launcher(system, "launchpad"))
+
+    def test_no_system_given_reads_this_one(self):
+        with mock.patch.object(term.platform, "system", return_value="Windows"):
+            self.assertEqual(term.install_llama_line(), term.install_llama_line("Windows"))
+
+    def test_the_button_label_is_the_one_on_the_setup_page(self):
+        page = (HERE.parent / "ui" / "setup" / "index.html").read_text(encoding="utf-8")
+        self.assertIn('llamaButton("Install llama.cpp")', page)
+
+
 if __name__ == "__main__":
     unittest.main()

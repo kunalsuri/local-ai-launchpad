@@ -127,6 +127,31 @@ async function chatFlow(browser) {
       }
     }
 
+    // CSS only: the big grey icon of an empty state (".empty") is the one directly in it, never the small icon inside its
+    // button. `.empty svg` once enlarged both, and the button's icon showed as a ghost behind "Sync now".
+    {
+      const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+      try {
+        await openView(page, "#radar");
+        const sizes = await page.evaluate(() => {
+          const svg = document.querySelector("svg").cloneNode(true);
+          const box = document.createElement("div");
+          box.className = "empty";
+          const btn = document.createElement("button");
+          btn.className = "btn small primary";
+          btn.append(svg.cloneNode(true), "Sync now");
+          box.append(svg, btn);
+          document.body.append(box);
+          const out = { own: box.querySelector(":scope > svg").getBoundingClientRect().width, inButton: btn.querySelector("svg").getBoundingClientRect().width };
+          box.remove();
+          return out;
+        });
+        check("desktop 1280px: an empty state's big icon is not applied to the icon inside its button",
+          sizes.own !== 40 ? `the empty state's own icon is ${sizes.own}px, expected 40` : sizes.inButton > 24 ? `the icon inside the button is ${sizes.inButton}px wide` : "");
+      } catch (e) { check("desktop 1280px: an empty state's big icon is not applied to the icon inside its button", "did not render: " + e.message.split("\n")[0]); }
+      await page.close();
+    }
+
     // The Barometer page (/barometer): every tab at each width and scheme, from a saved snapshot (no refresh is clicked: that asks the Hub).
     for (const [width, height, label] of WIDTHS) {
       for (const scheme of ["light", "dark"]) {

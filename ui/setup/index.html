@@ -78,7 +78,9 @@ button:disabled { cursor: default; opacity: .6; }
 h1, h2, h3 { margin: 0; line-height: 1.25; letter-spacing: -.015em; }
 h1:focus { outline: none; }
 p { margin: 6px 0; }
-:focus-visible { outline: none; box-shadow: var(--ring); border-radius: var(--r-sm); }
+/* The keyboard focus ring is an outline: component box-shadows (.btn.primary, .card, selected .tab) cannot override it, and it adds no layout. */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.site-nav a:focus-visible { outline-offset: -2px; }   /* .site-nav scrolls, so it clips anything outside the link; a .tab's 2px + 2px fits the 4px padding of .tabs */
 svg { width: 1.1em; height: 1.1em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 code, kbd, pre { font-family: var(--mono); font-size: .92em; }
 kbd { border: 1px solid var(--border-strong); border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; font-size: 11px; color: var(--text-3); background: var(--surface); }
@@ -181,7 +183,7 @@ button.pill:hover { background: var(--surface-3); color: var(--text); }
 /* --- Form controls --- */
 input:not([type]), input[type=text], input[type=search], input[type=number], select, textarea {
   min-height: 42px; padding: 8px 12px; border: 1px solid var(--border-strong); border-radius: var(--r-sm); background: var(--surface); color: var(--text); max-width: 100%; }
-input:focus-visible, select:focus-visible, textarea:focus-visible { border-color: var(--accent); }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; border-color: var(--accent); box-shadow: var(--ring); }   /* fields keep the soft ring: nothing overrides their box-shadow */
 textarea { resize: vertical; }
 input::placeholder, textarea::placeholder { color: var(--text-3); }
 select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor: pointer;
@@ -206,6 +208,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
 @media (forced-colors: active) {
   .btn, .tab, .pill, .copy-btn, .theme-btn, .card, .notice, .nav[aria-current="page"], .tab[aria-selected="true"], .tab[aria-pressed="true"] { border: 1px solid CanvasText; }
   :focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
+  input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid Highlight; outline-offset: 0; }   /* box-shadow is dropped here, and the field rule above sets outline: none */
 }
 /* LP-SHARED:design END */
 
@@ -409,7 +412,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
   .drawer .cmds { grid-column: 1 / -1; }
   .drawer .cmd { background: var(--surface); }
   .empty { text-align: center; padding: 48px 20px; border: 1px dashed var(--border-strong); border-radius: var(--r-lg); color: var(--text-2); }
-  .empty svg { width: 40px; height: 40px; color: var(--text-3); margin-bottom: 8px; }
+  .empty > svg { width: 40px; height: 40px; color: var(--text-3); margin-bottom: 8px; }
   .empty h3 { font-size: 18px; margin-bottom: 6px; color: var(--text); }
   .empty p { margin: 0 0 16px; font-size: 14px; }
 
@@ -900,6 +903,9 @@ async function goHome() {
 }
 
 const UNREACHABLE = "Could not reach the setup page's server. Is its window still open? Start it again, then press Try again.";
+// When the server sent no install text and there is no Install llama.cpp button: where the builds come from (the same
+// releases address as LLAMA_RELEASES in utils/ui_server.py).
+const LLAMA_BUILDS = "Download a build for your system from github.com/ggml-org/llama.cpp/releases and copy llama-server into this project's bin folder.";
 let gen = 0;
 
 const VERDICT_TONE = { smooth: "good", usable: "warn", slow: "bad", tight: "bad" };      // the pill colour of each verdict; the words say the same
@@ -1101,7 +1107,7 @@ async function done(j) {
     next.replaceChildren(
       h("p", {}, h("b", {}, "One more step: llama.cpp is not installed. "), "It is the program that runs the model." + (button ? "" : " Install it:")),
       button ? h("div", { class: "actions" }, button)
-        : li.install_cmd ? cmdRow(li.install_cmd) : h("p", { class: "note", style: "margin:0" }, li.install || "See the README for install steps."),
+        : li.install_cmd ? cmdRow(li.install_cmd) : h("p", { class: "note", style: "margin:0" }, li.install || LLAMA_BUILDS),
       button ? null : h("p", {}, "Then start chatting with:"), button ? null : cmdRow(S.serve_cmd));
   } else {
     let d = null;
@@ -1119,7 +1125,7 @@ let chatModel = "", chatTimer = null, chatGen = 0;
 const SERVE_TIP = { mac: "Or double-click scripts/mac/serve.command in Finder.", windows: "Or double-click scripts\\win\\serve.bat in File Explorer." };
 
 function serveFromTerminal() {
-  return terminalDetails([{ label: "Or pick the model and interface from a menu in a terminal" + (SERVE_TIP[S.os] ? " (" + SERVE_TIP[S.os].replace(/^Or d/, "or d").replace(/\.$/, "") + ")" : "") + ":", cmd: S.serve_cmd }]);
+  return terminalDetails([{ label: "Or pick the model and an interface (llama.cpp chat, Translation, Tasks) from a menu in a terminal" + (SERVE_TIP[S.os] ? " (" + SERVE_TIP[S.os].replace(/^Or d/, "or d").replace(/\.$/, "") + ")" : "") + ":", cmd: S.serve_cmd }]);
 }
 
 function busyText(b) {
@@ -1231,7 +1237,8 @@ function settingsPanel(pv) {
   const first = pv.presets.find((x) => x.memory_error);
   const ctxIn = h("input", { type: "number", min: "256", max: "1048576", step: "256", inputmode: "numeric", "aria-label": "Context length in tokens", value: chatCtx || "" });
   return h("div", { class: "settings" },
-    h("p", { class: "rows-title" }, "How will you use it?"),
+    h("p", { class: "rows-title" }, "Settings (change before you start)"),
+    h("p", { class: "cmd-label", style: "margin:0 0 8px" }, "How will you use it?"),
     h("div", { class: "presets", role: "group", "aria-label": "Settings" }, ...rows),
     extrasPanel(pv),
     first && !pv.presets.some((x) => x.memory) ? h("p", { class: "muted" }, "Memory needed: could not read the model file (" + first.memory_error + ").") : null,
@@ -1281,7 +1288,7 @@ function renderChatStart(next, pv) {
   } else if (pv.missing) {
     kids.push(h("p", { class: "note" }, pv.missing));
   } else {
-    kids.push(settingsPanel(pv));
+    // The way to start comes first, then the settings: on a laptop screen the button used to sit below all of them.
     const picked = presetPicked(pv);
     if (pv.busy) {
       kids.push(h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" },
@@ -1292,9 +1299,9 @@ function renderChatStart(next, pv) {
     } else {
       kids.push(h("div", { class: "actions" }, h("button", { class: "btn primary", onclick: () => startChat() }, icon("chat"), "Start chatting")),
         h("p", { class: "cmd-label" }, "It runs:"), cmdRow((picked && picked.cmd) || pv.cmd),
-        h("p", { class: "muted", style: "margin-top:10px" }, "It runs while this setup page is open. You can stop it here."));
+        h("p", { class: "muted", style: "margin-top:10px" }, "It runs until you press Stop here, or stop the setup page (Ctrl+C in its terminal)."));
     }
-    kids.push(serveFromTerminal());
+    kids.push(settingsPanel(pv), serveFromTerminal());
   }
   next.replaceChildren(...kids.filter(Boolean));
 }
@@ -1424,7 +1431,7 @@ function llamaOffer(L) {
       h("p", { class: "cmd-label" }, "It runs:"), cmdRow(o.cmd)];
   }
   const li = S.llama_install || {};                       // nothing this page can run here: the instructions only
-  return [li.install_cmd ? cmdRow(li.install_cmd) : h("p", { class: "note" }, li.install || "See the README for install steps.")];
+  return [li.install_cmd ? cmdRow(li.install_cmd) : h("p", { class: "note" }, li.install || LLAMA_BUILDS)];
 }
 
 // A newer release (utils/llama_install.py update_info). The button is the existing install, only for a copy in bin/; a
@@ -2002,12 +2009,13 @@ async function loadRadar(sync = false) {
     radarOffline = !!d.offline;
     $("#radar-notice").replaceChildren(...(radarOffline ? [h("div", { class: "notice warn" }, icon("alert"), h("div", { class: "notice-body" },
       h("b", {}, "Could not reach Hugging Face. "),
-      d.updated_at ? "Showing the saved results from " + d.updated_at.slice(0, 10) + "." : "There are no saved results yet."))] : []),
+      d.offline_why ? d.offline_why + " " : "",           // the server's words: the network or a proxy, a refusal of the site
+      radarModels.length && d.updated_at ? "Showing the saved results from " + d.updated_at.slice(0, 10) + "." : "There are no saved results yet."))] : []),
       ...(d.stale_hw ? [h("div", { class: "notice warn" }, icon("alert"), h("div", { class: "notice-body" },
         "This list was made for different hardware. Refresh to update it."))] : []),
       ...(sync && d.hw_note ? [h("div", { class: "notice" }, h("div", { class: "notice-body" },
         "Your hardware changed: " + d.hw_note + "."))] : []));
-    updateRadarHorizon(d.updated_at);
+    updateRadarHorizon(radarOffline ? "" : d.updated_at);      // offline: nothing was synced now, the notice above gives the saved date
     refreshRadar();
   } catch (e) {
     box.replaceChildren(h("div", { class: "notice warn" }, icon("alert"), h("div", {}, "Could not load the radar: " + e.message)));
@@ -2125,7 +2133,7 @@ function renderWarn() {
     warn.append(h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" },
       h("b", {}, broken ? "llama-server was found at " + S.llama.found + ", but it does not start. " : "llama.cpp is not installed yet. "),
       "You can download models now; running them and the speed test need llama.cpp. ",
-      button ? h("div", { class: "actions" }, button) : li.install_cmd ? ["Install it with:", cmdRow(li.install_cmd)] : li.install)));
+      button ? h("div", { class: "actions" }, button) : li.install_cmd ? ["Install it with:", cmdRow(li.install_cmd)] : li.install || LLAMA_BUILDS)));
   } else if (S.gpu_unused) {
     const button = llamaButton("Get a build that uses it");
     warn.append(h("div", { class: "notice info", role: "status" }, icon("info"), h("div", { class: "notice-body" },

@@ -60,9 +60,11 @@ class Failed(Exception):
         self.code = code
 
 
-class Result(collections.namedtuple("Result", "paths error file")):
+class Result(collections.namedtuple("Result", "paths error file why", defaults=("",))):
     """What run() did. paths: the model files in part order (parts that were already there included; on a failure,
-    the parts before the one that failed). error: "" on success, else the code of Failed. file: the file it failed on."""
+    the parts before the one that failed). error: "" on success, else the code of Failed. file: the file it failed on.
+    why: for "hub-unreachable", the Hub's failure in words (hub.failure_text: the network, a proxy, a refusal of the
+    site), safe to print; "" otherwise."""
     __slots__ = ()
 
     @property
@@ -104,12 +106,13 @@ def local_path(repo: str, file: str, size: int):
     return prefixed, False
 
 
-def _refuse_unchecked(code: str, first: str, file_wording: bool) -> None:
+def _refuse_unchecked(code: str, first: str, file_wording: bool, why: str = "") -> None:
     """Say, on stderr, why the checksum gate refused (rule 3). `file_wording`: the words of a single-file download,
-    which name the file in both messages; a model's gate speaks of "the checksum" and "it"."""
+    which name the file in both messages; a model's gate speaks of "the checksum" and "it". `why`: what the Hub
+    lookup failed with (a blocked network, a proxy and a refusal of the site are told apart)."""
     if code == "hub-unreachable":
-        err(f"{Style.RED}Not downloaded:{Style.R} could not reach Hugging Face to fetch the checksum"
-            f"{f' for {first}' if file_wording else ''}. Try again later. Nothing was written to models/.")
+        err(f"{Style.RED}Not downloaded:{Style.R} could not fetch the checksum"
+            f"{f' for {first}' if file_wording else ''} from Hugging Face. {why} Nothing was written to models/.")
     else:
         err(f"{Style.RED}Not downloaded:{Style.R} Hugging Face publishes no SHA-256 checksum for {first}, "
             f"so {'the file' if file_wording else 'it'} cannot be checked. Nothing was written to models/.")
@@ -167,10 +170,10 @@ def run(repo: str, files: list, *, progress=None, cancelled=None, track=None, on
                       "dl_done": 0, "dl_total": total, **track})
     paths: list = []
 
-    def stop(code: str, file: str) -> Result:
+    def stop(code: str, file: str, why: str = "") -> Result:
         if tracked:
             state.update({"dl_active": "0", "dl_state": "cancelled" if code == "cancelled" else "error"})
-        return Result(paths, code, file)
+        return Result(paths, code, file, why)
 
     try:
         for f, _ in files:
@@ -184,8 +187,9 @@ def run(repo: str, files: list, *, progress=None, cancelled=None, track=None, on
             missing = None if hashes is None else [f for f in todo if not hashes.get(f)]
             if hashes is None or missing:
                 code, first = ("hub-unreachable", todo[0]) if hashes is None else ("no-checksum", missing[0])
-                _refuse_unchecked(code, first, file_wording)
-                return stop(code, first)
+                why = hub.last_failure() if hashes is None else ""      # read at once: it belongs to this thread's last call
+                _refuse_unchecked(code, first, file_wording, why)
+                return stop(code, first, why)
         if on_start:
             on_start()
         write_due = Every(PROGRESS_EVERY)               # per-chunk progress reaches the state file twice a second

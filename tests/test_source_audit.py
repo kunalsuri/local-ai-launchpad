@@ -130,7 +130,7 @@ class TestSourceAudit(unittest.TestCase):
             for call in re.findall(r'run_cmd\(\[\s*"([^"]+)"', text):
                 self.assertIn(call, ALLOWED_PROGRAMS, f"{path.name}: run_cmd starts unexpected program {call!r}")
 
-    def test_network_hosts_are_only_huggingface_and_github(self):
+    def test_network_hosts_are_only_the_allowed_ones(self):
         for path, tree in trees():
             if path.name == "clients.py":           # text for the user to paste elsewhere; it connects to nothing
                 continue                            # (test_clients_only_builds_text)

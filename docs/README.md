@@ -18,7 +18,7 @@ Each guide does one thing, from start to finish.
 
 | Guide | What you get |
 | --- | --- |
-| [Run a model from the terminal](guides/serve.md) | The `serve` menus, every setting, and running it from a script |
+| [Run a model from the terminal](guides/serve.md) | The `serve` menus, what it passes to llama-server, and running it from a script |
 | [Summarize, explain code, rewrite](guides/tasks.md) | The **Tasks** interface |
 | [Translate text](guides/translation.md) | The **Translation** interface |
 | [Use the model from other programs](guides/other-programs.md) | The values to paste into any OpenAI-API program, Open WebUI, Continue, aider and OpenCode |
@@ -26,18 +26,14 @@ Each guide does one thing, from start to finish.
 
 ## Pictures and videos
 
-Screenshots, GIFs and videos in these pages are made by a script from the real program: a real llama.cpp and a real
-model, on a machine that is named under each picture. Nothing is mocked up or retouched. A long wait (a download) is
-sped up, and the video says so with a card. [How the pictures are made](media/README.md) lists the rules and how to
-make them again.
+Pictures here are made by a script from the real program, never mocked up:
+[the rules and how to make them](../tools/docs-media/README.md).
 
 ## For contributors
 
-- Goals audit, 2026-12-10: does the code deliver fresh verified models, a fresh llama.cpp and safe inference? Verified,
-  gaps and what to build next in [goals-audit.md](goals-audit.md).
-- Security audit, 2026-12-06: findings, fixes and open items in [security-audit.md](security-audit.md).
-- The rules for code in this project are in [AGENTS.md](../AGENTS.md) (referenced by [CLAUDE.md](../CLAUDE.md)) and the test workflow in
-  [tests/README.md](../tests/README.md).
+- [dev/README.md](../dev/README.md): the ledger of open work and the owner's decisions.
+- [AGENTS.md](../AGENTS.md) (referenced by [CLAUDE.md](../CLAUDE.md)): the rules for code in this project, and the map of
+  the repository. [tests/README.md](../tests/README.md): the test workflow.
 
 ### Writing these pages
 
@@ -47,6 +43,6 @@ make them again.
 - **Name things as the screen names them**: **Start chatting**, **Open the chat**, *General chat*. Buttons in bold,
   menu items and options in italics, commands and files in `code`.
 - **Commands for every OS** the step applies to: `scripts\win\…` for Windows, `./scripts/unix/…` for Linux and macOS.
-- **Pictures come from `tools/docs-media/capture.py`** only, and only files listed in
-  [media/manifest.json](media/manifest.json) may appear on a page. `tests/test_docs.py` checks this, and that every
-  link and `#anchor` in these pages resolves.
+- **Pictures come from `tools/docs-media/capture.py`** only ([rules](../tools/docs-media/README.md)), and only files
+  listed in [media/manifest.json](media/manifest.json) may appear on a page. `tests/test_docs.py` checks this, and that
+  every link and `#anchor` in these pages resolves.

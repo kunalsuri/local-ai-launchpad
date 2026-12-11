@@ -17,8 +17,8 @@ function sse(pieces) {
   return chunks.join("");
 }
 
-async function open(browser, { width = 1280, scheme = "light", init = "", reply = { status: 200, pieces: ["Bonjour !", " Comment allez-vous ?"] } } = {}) {
-  const ctx = await browser.newContext({ viewport: { width, height: 800 }, colorScheme: scheme });
+async function open(browser, { width = 1280, height = 800, scheme = "light", init = "", reply = { status: 200, pieces: ["Bonjour !", " Comment allez-vous ?"] } } = {}) {
+  const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: scheme });
   if (init) await ctx.addInitScript(init);
   const page = await ctx.newPage();
   page.setDefaultTimeout(3000);
@@ -192,6 +192,60 @@ const nothingSaved = async (page) => {
         return /not saved|not saving|can.?t save|cannot save|unavailable/i.test(note) ? "" : "note: " + note;
       });
       check(`storage ${label}: no script errors`, errors.join("; "));
+      await ctx.close();
+    }
+    // Composer layout with the target language French (the page's default): the vous/tu switch is shown, and nothing in the
+    // composer is clipped or overlapping, at a laptop, a narrow window and a phone.
+    for (const [width, height] of [[1280, 800], [700, 800], [660, 800], [390, 844]]) {
+      const { page, ctx } = await open(browser, { width, height });
+      await page.waitForFunction(() => document.querySelector("#model").textContent !== "connecting...");
+      await scenario(`composer controls fit inside the composer at ${width}px (French)`, async () => page.evaluate(() => {
+        const problems = [], f = document.querySelector("#fform");
+        if (document.querySelector("#to").value !== "French") return "target language is not French";
+        if (f.hidden) return "the vous/tu switch is hidden";
+        if (f.scrollWidth > f.clientWidth) problems.push(`#fform is clipped: scrollWidth ${f.scrollWidth} > clientWidth ${f.clientWidth}`);
+        const box = document.querySelector("#form").getBoundingClientRect(), seen = [];
+        for (const b of document.querySelectorAll("#form button, #form select")) {
+          if (b.offsetParent === null) continue;
+          const r = b.getBoundingClientRect(), name = b.id || b.getAttribute("data-form") || b.className;
+          if (r.left < box.left - 0.5 || r.right > box.right + 0.5 || r.top < box.top - 0.5 || r.bottom > box.bottom + 0.5)
+            problems.push(`${name} sticks out of the composer`);
+          for (const o of seen) {
+            if (r.left < o.r.right - 0.5 && o.r.left < r.right - 0.5 && r.top < o.r.bottom - 0.5 && o.r.top < r.bottom - 0.5)
+              problems.push(`${name} overlaps ${o.name}`);
+          }
+          seen.push({ r, name });
+        }
+        const send = document.querySelector("#send").getBoundingClientRect();
+        if (send.width < 36) problems.push(`Translate button squeezed to ${Math.round(send.width)}px`);
+        const swap = document.querySelector("#swap").getBoundingClientRect();
+        if (swap.width < 36) problems.push(`swap button squeezed to ${Math.round(swap.width)}px`);
+        return problems.join("; ");
+      }));
+      if (width <= 640) {
+        await scenario(`at ${width}px a labelled Settings button in the composer opens the settings popover under it`, async () => {
+          const btn = await page.$("#form button:has-text('Settings')");
+          if (!btn || !(await btn.isVisible())) return "no visible Settings button in the composer";
+          await btn.click();
+          const s = await page.evaluate(() => {
+            const p = document.querySelector("#pop"), b = [...document.querySelectorAll("#form button")].find((x) => /Settings/.test(x.innerText));
+            const r = p.getBoundingClientRect(), br = b.getBoundingClientRect(), vis = (e) => e.offsetParent !== null;
+            return { open: p.classList.contains("open"), top: r.top, left: r.left, right: r.right, bottom: r.bottom, btnBottom: br.bottom,
+              vw: innerWidth, vh: innerHeight, tone: vis(document.querySelector("#tone")), temp: vis(document.querySelector("#temp")) };
+          });
+          if (!s.open || !s.tone || !s.temp) return "popover not shown with its controls: " + JSON.stringify(s);
+          if (s.top < s.btnBottom - 1) return `popover is not under the button: top ${s.top}, button bottom ${s.btnBottom}`;
+          if (s.left < 0 || s.right > s.vw || s.bottom > s.vh) return "popover is not fully on screen: " + JSON.stringify(s);
+          await page.keyboard.press("Escape");
+          return (await page.$eval("#pop", (p) => p.classList.contains("open"))) ? "Escape did not close it" : "";
+        });
+      } else if (width === 1280) {
+        await scenario("at 1280px the sidebar Settings button still opens the popover and the composer has none", async () => {
+          if (await page.isVisible("#form button:has-text('Settings')")) return "a Settings button shows in the composer on a wide window";
+          await page.click("#settings");
+          return (await page.isVisible("#pop")) ? "" : "popover not shown";
+        });
+      }
       await ctx.close();
     }
     for (const [width, scheme] of [[360, "light"], [360, "dark"], [1280, "dark"]]) {

@@ -28,7 +28,12 @@ function sseResponse(pieces) {
   };
 }
 
-function loadSubpage(htmlPath, { modelsBody = { data: [{ id: "/models/Qwen3-4B-Q4_K_M.gguf" }] }, replyPieces = ["OK."], blockStorage = false } = {}) {
+// A non-2xx answer from llama-server: the status and the body text, exactly as the page reads them (res.text()).
+function errorResponse(status, bodyText) {
+  return { ok: false, status, text: async () => bodyText, json: async () => JSON.parse(bodyText) };
+}
+
+function loadSubpage(htmlPath, { modelsBody = { data: [{ id: "/models/Qwen3-4B-Q4_K_M.gguf" }] }, replyPieces = ["OK."], blockStorage = false, replyError = null } = {}) {
   const html = fs.readFileSync(htmlPath, "utf8");
   // The markup of the page (its tab buttons included) is the tree; these pages set innerHTML for static icons.
   const doc = fake.makeDocument(html, { allowInnerHTML: true });
@@ -52,6 +57,7 @@ function loadSubpage(htmlPath, { modelsBody = { data: [{ id: "/models/Qwen3-4B-Q
     fetch: async (url, opts) => {
       if (url === "/v1/chat/completions") {
         sent.push(JSON.parse(opts.body));
+        if (replyError) return errorResponse(replyError.status, replyError.body);
         return sseResponse(replyPieces);
       }
       return fetchFake(url, opts);
@@ -173,6 +179,54 @@ const { check } = fake;
     await p.settle();
     if (!p.els.get("history-summary").textContent.includes("(1)")) return "summary: " + p.els.get("history-summary").textContent;
   });
+
+  // A failed chat request: what the user reads must be a sentence, not the server's raw JSON. The error bodies are the
+  // shape llama-server's own /health answers while loading (tests/fake_llama_server.py: {"error": {"code", "message"}});
+  // whether /v1/chat/completions answers the same while loading is unchecked against a real llama-server.
+  const failures = [
+    { label: "503 while loading", reply: { status: 503, body: '{"error":{"message":"Loading model","code":503}}' },
+      must: ["The model is still loading. Try again in a few seconds."], mustNot: ['{"error"', "Loading model"] },
+    { label: "500 with a JSON message", reply: { status: 500, body: '{"error":{"message":"out of memory","code":500,"type":"server_error"}}' },
+      must: ["llama-server answered 500: out of memory"], mustNot: ['{"error"', "server_error"] },
+    { label: "a body that is not JSON", reply: { status: 502, body: "x".repeat(400) },
+      must: ["llama-server answered 502: " + "x".repeat(300)], mustNot: ["x".repeat(301)] },
+    // "load" must be a word: "overloaded" and "payload" are not "loading".
+    { label: "503 Server overloaded", reply: { status: 503, body: '{"error":{"message":"Server overloaded","code":503}}' },
+      must: ["llama-server answered 503: Server overloaded"], mustNot: ["still loading"] },
+    { label: "503 payload message", reply: { status: 503, body: '{"error":{"message":"payload rejected","code":503}}' },
+      must: ["llama-server answered 503: payload rejected"], mustNot: ["still loading"] },
+    { label: "503 with an empty body", reply: { status: 503, body: "" },
+      must: ["llama-server is not ready (HTTP 503)."], mustNot: ["503: "] },
+    { label: "500 with an empty body", reply: { status: 500, body: "  " },
+      must: ["llama-server answered HTTP 500 with no message."], mustNot: ["500: "] },
+    { label: "503 with a body that is not JSON", reply: { status: 503, body: "Service Unavailable" },
+      must: ["llama-server answered 503: Service Unavailable"], mustNot: ["still loading", "not ready"] },
+  ];
+  async function failedRequest(htmlPath, replyError, fillAndSend) {
+    const p = loadSubpage(htmlPath, { replyError });
+    await p.settle();
+    await fillAndSend(p);
+    await p.settle();
+    return p;
+  }
+  const pages = [
+    { name: "tasks", path: tasksPath, read: (p) => p.els.get("output").textContent,
+      send: async (p) => { p.els.get("text").value = "hello"; await p.els.get("form").handlers.submit[0]({ preventDefault() {} }); } },
+    { name: "translation", path: transPath, read: (p) => p.els.get("thread").textContent,
+      send: async (p) => { p.els.get("text").value = "Hello"; await p.els.get("form").handlers.submit[0]({ preventDefault() {} }); } },
+  ];
+  for (const pg of pages) {
+    for (const f of failures) {
+      await check(pg.name + ": a failed request (" + f.label + ") is readable", async () => {
+        const p = await failedRequest(pg.path, f.reply, pg.send);
+        if (!p.sent.length) return "no completion request sent";
+        const out = pg.read(p);
+        for (const s of f.must) if (!out.includes(s)) return "missing " + JSON.stringify(s.slice(0, 80)) + " in: " + out.slice(0, 200);
+        for (const s of f.mustNot) if (out.includes(s)) return "shows " + JSON.stringify(s.slice(0, 40)) + " in: " + out.slice(0, 200);
+        if (p.store.get(pg.name === "tasks" ? "lp.tasks.history.v1" : "lp.translation.history.v1")) return "a failed request was saved to history";
+      });
+    }
+  }
 
   fake.finish();
 })();

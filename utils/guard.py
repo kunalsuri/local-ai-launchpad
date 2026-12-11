@@ -34,6 +34,7 @@ import http.client
 import ipaddress
 import json
 import os
+import platform
 import re
 import threading
 import time
@@ -80,6 +81,31 @@ def guard_mode(environ=None) -> str:
     env = os.environ if environ is None else environ
     mode = (env.get("LP_GUARD_MODE") or "").strip().lower()
     return mode if mode in MODES else "log"
+
+
+def mode_choice(environ=None, saved=None) -> tuple:
+    """(mode, one line of text): the mode in effect and why. `saved` is the mode chosen on the Guard page (state key
+    guard_mode); when it is "log" or "block" it wins over LP_GUARD_MODE (docs/guides/security.md, Block mode), else
+    LP_GUARD_MODE (guard_mode above) decides, else "log". A value of LP_GUARD_MODE that is not a mode is named, so
+    "blok" is not a silent "log". Pure: it reads only its arguments. The text is one short ASCII line (the value is
+    the user's: anything else is cut away), safe for any console."""
+    env = os.environ if environ is None else environ
+    raw = (env.get("LP_GUARD_MODE") or "").strip()
+    shown = "".join(c for c in raw[:20] if " " <= c <= "~") + ("..." if len(raw) > 20 else "")
+    known = raw.lower() in MODES
+    wrong = f"LP_GUARD_MODE={shown} is not log or block"
+    if saved in MODES:
+        note = ""
+        if raw and not known:
+            note = f"; {wrong} and is not used"
+        elif raw and raw.lower() != saved:
+            note = f"; LP_GUARD_MODE={shown} is not used"
+        return saved, f"Guard mode: {saved} (saved on the Guard page{note})"
+    if known:
+        return guard_mode(env), f"Guard mode: {guard_mode(env)} (LP_GUARD_MODE={shown})"
+    if raw:
+        return "log", f"Guard mode: log ({wrong}, so the default is used)"
+    return "log", "Guard mode: log (default; LP_GUARD_MODE=block or the Guard page changes it)"
 
 
 CLIENTS = ("opencode", "other")                    # the only values an activity entry's "client" can take
@@ -1104,9 +1130,13 @@ HOP_BY_HOP = {"connection", "keep-alive", "proxy-connection", "transfer-encoding
 
 class _Server(ThreadingHTTPServer):
     daemon_threads = True
-    allow_reuse_address = False         # on Windows reuse would let another program share our port
+    allow_reuse_address = False
 
     def server_bind(self):
+        # Reuse the address off Windows, as chat_server.port_in_use() does: a port in TIME_WAIT (a quick restart) is
+        # reported free there, so a strict bind without it would fail "Port already in use". On Windows reuse would
+        # let another program share our port. Decided here, not at import, so a test can pin the OS.
+        self.allow_reuse_address = platform.system() != "Windows"
         super(HTTPServer, self).server_bind()                # bind only: no slow host-name lookup
         self.server_name, self.server_port = "127.0.0.1", self.server_address[1]
 

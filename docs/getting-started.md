@@ -4,17 +4,13 @@ From nothing to a first reply from a model running on your computer. It takes tw
 already have it) and one model (about 1–3 GB for the small models suggested first); chatting after that needs no
 connection. Back to the [documentation home](README.md).
 
-> **Screenshots and video:** not recorded yet. They will be made from a real run by
-> [`tools/docs-media/capture.py`](media/README.md) and added here with the machine they were recorded on.
-
 ## What you need
 
 - **Python 3.14 or newer.** Nothing else to install for the launcher itself: no `pip install`, no virtual environment.
   Missing, or older? Install it with `uv python install 3.14` or from [python.org](https://www.python.org/downloads/), then check with `python3 --version`
   (`python --version` on Windows).
-- **An internet connection for the first run**, to [Hugging Face](https://huggingface.co) (models) and
-  [GitHub releases](https://github.com/ggml-org/llama.cpp/releases) (llama.cpp). Both are reached over HTTPS, and
-  nothing else is contacted.
+- **An internet connection for the first run**, to download llama.cpp (unless you have it) and a model. The
+  [hosts it contacts](guides/security.md#which-hosts-the-launchpad-contacts) are listed in one place.
 - **Disk and memory for one model.** The setup page checks what fits before it suggests anything.
 
 ## 1. Open the setup page
@@ -23,7 +19,7 @@ connection. Back to the [documentation home](README.md).
 | --- | --- | --- |
 | Windows | `scripts\win\launchpad.bat` | `scripts\win\launchpad.bat` |
 | macOS | `scripts/mac/launchpad.command` | `./scripts/unix/launchpad.sh` |
-| Linux | | `./scripts/unix/launchpad.sh` |
+| Linux | none (use a terminal) | `./scripts/unix/launchpad.sh` |
 
 Your browser opens the setup page, normally at `http://127.0.0.1:8765/` (if that port is taken, the next free one is
 used, and the terminal prints the address). The page is served only to this computer. The terminal window that opened
@@ -35,8 +31,8 @@ or run `xattr -dr com.apple.quarantine .` in the project folder.
 ## 2. Get llama.cpp, if the page asks
 
 The page looks for a working `llama-server` in `LLAMA_SERVER`, your PATH, the project's `bin/` folder and
-`~/llama.cpp/build/bin`. When it finds none, or finds one that cannot use your graphics card, it offers
-**Get llama.cpp**:
+`~/llama.cpp/build/bin`. When it finds none, or finds one that cannot use your graphics card, the **Get llama.cpp**
+section of the page installs one where it can, or shows the steps:
 
 - **Windows and Linux**: it downloads the official build for this computer (CUDA for NVIDIA, Vulkan for AMD and
   Intel Arc, otherwise CPU) into `bin/`, checks it, and keeps it only if `llama-server --version` runs. No
@@ -65,18 +61,10 @@ The model is saved in the project's `models/` folder.
 ## 5. Choose settings and start
 
 The **Ready** screen shows the measured speed. If it is under 15 tokens per second, it names the cause it can check
-(for example, a graphics card your llama.cpp build cannot use). Below that are presets, each with the exact command
-and the memory it needs:
-
-| Preset | What it sets |
-| --- | --- |
-| *Short chats* | `-c 4096` |
-| *Long documents* | `-c 32768`, 8-bit key cache |
-| *Fastest replies* | `-c 2048 -ngl 99`, offered only with a usable graphics card |
-| *Let llama.cpp decide* | no flags; the default when your llama-server has `--fit` |
-
-A preset is offered only when your `llama-server` lists its flags in `--help`. The settings you start with are
-remembered for this model and used later by the `serve` scripts as well.
+(for example, a graphics card your llama.cpp build cannot use). Below that you pick a preset (*Short chats*, *Long
+documents*, *Fastest replies* or *Let llama.cpp decide*), each with the exact command and the memory it needs; the
+[presets](setup-page.md#how-will-you-use-it-presets) are explained on the setup page reference. The settings you start
+with are remembered for this model and used later by the `serve` scripts as well.
 
 Press **Start chatting**. The page starts `llama-server`, shows the command it ran, and shows **Open the chat** when
 the model is loaded. If it fails, the page shows llama-server's own output; "failed to load model" usually means the
@@ -88,7 +76,8 @@ model is too big for this computer's memory.
 press Enter. While the chat runs, the setup page also shows the address and settings for other programs
 ([guide](guides/other-programs.md)).
 
-**Stop** on the setup page stops the server it started; closing the setup page's window stops it too.
+**Stop** on the setup page stops the chat; so does stopping the setup page itself (Ctrl+C in its terminal). Closing
+the browser tab does not.
 
 ## Next
 

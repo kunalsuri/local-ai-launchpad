@@ -44,7 +44,7 @@ import hf_discover
 import hub
 import state
 from hardware import Hw, detect_hw, find_llama_server, gb, run_cmd
-from term import Style, err, human_size, init_style, say        # noqa: F401  (terminal output lives in term.py)
+from term import Style, err, human_size, init_style, install_llama_line, say        # noqa: F401  (terminal output lives in term.py)
 
 # The speed test, the speed table and the hardware-change notes live in bench.py (a domain module: the radar and the
 # barometer use them too). These names stay here as re-exports, so model_setup's own code and older callers keep working.
@@ -341,11 +341,15 @@ def dynamic_alternatives(detail: dict, hw: Hw, name: str, total_b: float, chosen
 
 
 # --- Download (downloads.py) and speed test ----------------------------------------------------
+PROJECTOR_CHECK_FAILED = "Could not check whether this model can read images."     # the setup page asks again after this
+
+
 def find_projector(repo: str):
-    """A vision model's projector file in its Hugging Face repo -> ((file, size), "") or (None, why not)."""
+    """A vision model's projector file in its Hugging Face repo -> ((file, size), "") or (None, why not). When the
+    Hub gave no answer, why starts with PROJECTOR_CHECK_FAILED and says why (the network, a proxy, a refusal)."""
     data = hub.http_json(f"{hub.HF_API}/models/{repo}?blobs=true")
     if not isinstance(data, dict):
-        return None, "Could not reach Hugging Face to check whether this model can read images."
+        return None, f"{PROJECTOR_CHECK_FAILED} {hub.last_failure()}"
     found = hf_discover.projector_for(data.get("siblings"))
     return (found, "") if found else (None, "This model does not read images (its repository has no mmproj file).")
 
@@ -484,7 +488,7 @@ def wizard(use_arg: str | None, list_only: bool) -> int:
         say(f"{Style.RED}Could not read your RAM.{Style.R} Set LP_RAM_MB=<megabytes> and run again.")
         return 1
     if not find_llama_server():
-        say(f"{Style.YELLOW}llama-server was not found.{Style.R} Install it before launching (README step 1).")
+        say(f"{Style.YELLOW}llama-server was not found.{Style.R} {install_llama_line()}")
     say(f"\n{Style.B}2/3{Style.R} Choose a use")
     use = use_arg or ask_use()
     state.set("use", use)
@@ -509,7 +513,7 @@ def check_updates() -> int:
     since = state.get("last_checked") or add_days(today().isoformat(), -30)
     say(f"{Style.ORANGE}●{Style.R} Checking Hugging Face for GGUF models released since {since}...")
     if hub.http_json(f"{hub.HF_API}/models?limit=1") is None:
-        say(f"{Style.YELLOW}Could not reach Hugging Face.{Style.R} Check your connection and try again later.")
+        say(f"{Style.YELLOW}{hub.last_failure()}{Style.R}")
         return 1
     rows = find_upgrades(since, hw)
     state.update({
@@ -609,7 +613,7 @@ def discover_cmd(a) -> int:
          f"(assuming a {a.ctx}-token context)...")
     cands = discover_candidates(a, hw, note)
     if cands is None:
-        note(f"{Style.YELLOW}Could not reach Hugging Face.{Style.R} Check your connection and try again later.")
+        note(f"{Style.YELLOW}{hub.last_failure()}{Style.R}")
         return 1
 
     def progress(i, n):

@@ -8,6 +8,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import threading
@@ -16,7 +17,7 @@ import unittest
 import unittest.mock
 import urllib.error
 import urllib.parse
-from http.server import ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -579,6 +580,18 @@ class TestToolsApi(UiBase):
         self.assertEqual(self.call("GET", "/api/state")[0], 200, "server still alive")
 
 
+class TestSetupPageAddress(unittest.TestCase):
+    def test_the_page_can_reopen_its_port_at_once_except_on_windows(self):
+        """A port in TIME_WAIT after a quick restart must not push the page off its usual port. chat_server's probe
+        reuses the address off Windows; on Windows reuse would let another program share (and read) the port, so it
+        stays off there. The OS is pinned (rule 2)."""
+        for system, reuse in (("Linux", True), ("Darwin", True), ("Windows", False)):
+            with self.subTest(system=system), unittest.mock.patch("platform.system", return_value=system):
+                server = ui_server.Server(("127.0.0.1", 0), BaseHTTPRequestHandler)
+                self.addCleanup(server.server_close)
+                self.assertEqual(bool(server.socket.getsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR)), reuse)
+
+
 class TestToolHintsCoverEveryTool(unittest.TestCase):
     def test_every_detected_tool_has_an_install_hint(self):
         self.assertEqual(set(ui_server.INSTALL_HINTS), set(ui_server.detect_tools.SPECS))
@@ -593,6 +606,28 @@ class TestToolHintsCoverEveryTool(unittest.TestCase):
                     install = tool["hint"]["install"]
                     self.assertIsInstance(install, str)
                     self.assertTrue(install.strip())
+
+    def test_a_failed_package_manager_check_names_where_builds_come_from_not_a_readme_step(self):
+        """The README has no install steps (only a brew and a winget line), so no hint may send people to them."""
+        class Broken(FakeProbe):
+            def which(self, name):
+                raise OSError("no PATH")
+        for system in ("Windows", "Darwin", "Linux"):
+            for tool in ("llama-cpp", "unsloth"):
+                with self.subTest(system=system, tool=tool):
+                    text = ui_server.install_hint(tool, Broken(system))["install"]
+                    self.assertNotIn("README", text)
+                    self.assertIn("Could not check this computer for a package manager.", text)
+            llama = ui_server.install_hint("llama-cpp", Broken(system))["install"]
+            self.assertIn("github.com/ggml-org/llama.cpp/releases", llama)
+            self.assertIn("bin folder", llama)
+
+    def test_every_install_text_is_free_of_readme_steps(self):
+        for system in ("Windows", "Darwin", "Linux"):
+            for tool in ui_server.INSTALL_HINTS:
+                self.assertNotIn("README", ui_server.install_hint(tool, FakeProbe(system))["install"], (system, tool))
+        self.assertNotIn("README", ui_server.PAGE.read_text(encoding="utf-8").split("<script>", 1)[1],
+                         "the page's own script never sends anyone to README install steps")
 
 
 class TestApi(UiBase):
@@ -631,7 +666,26 @@ class TestApi(UiBase):
         self.fake_http_get = unittest.mock.Mock(side_effect=urllib.error.URLError("offline"))
         unittest.mock.patch.object(hub, "http_get", self.fake_http_get).start()
         self.addCleanup(unittest.mock.patch.stopall)
-        self.assertIn("Could not reach", self.get_json("/api/more?use=chat")["error"])
+        error = self.get_json("/api/more?use=chat")["error"]
+        self.assertIn("network, firewall or proxy: offline", error)
+        self.assertNotIn("gated", error)
+
+    def test_more_behind_a_proxy_that_refuses_the_connection_names_the_proxy(self):
+        refused = urllib.error.URLError(OSError("Tunnel connection failed: 403 Forbidden"))
+        unittest.mock.patch.object(hub, "http_get", unittest.mock.Mock(side_effect=refused)).start()
+        self.addCleanup(unittest.mock.patch.stopall)
+        error = self.get_json("/api/more?use=chat")["error"]
+        self.assertIn("network, firewall or proxy: Tunnel connection failed: 403 Forbidden", error)
+        self.assertNotIn("gated", error)
+
+    def test_more_when_the_site_answers_with_an_error_says_that_not_the_network(self):
+        gone = urllib.error.HTTPError("https://huggingface.co/api/models", 503, "x", {}, io.BytesIO(b""))
+        self.addCleanup(gone.close)
+        unittest.mock.patch.object(hub, "http_get", unittest.mock.Mock(side_effect=gone)).start()
+        self.addCleanup(unittest.mock.patch.stopall)
+        error = self.get_json("/api/more?use=chat")["error"]
+        self.assertIn("HTTP 503", error)
+        self.assertNotIn("network, firewall or proxy", error)
 
     def test_radar(self):
         with unittest.mock.patch("hf_radar.load_latest") as mock_load, \
@@ -826,21 +880,34 @@ class TestInstall(UiBase):
         folder = ms.models_dir()
         self.assertEqual(sorted(folder.iterdir()) if folder.exists() else [], [], "models/ stays empty")
 
-    def test_an_unreachable_hub_says_so_instead_of_no_checksum(self):                    # review 11b
-        def offline(url, timeout=25):
-            raise OSError("offline")
+    def install_with_hub_failing(self, exc):
+        """POST /api/install while every Hub request raises `exc` -> the page's error job, and what was fetched."""
+        def failing(url, timeout=25):
+            raise exc
         fetched = []
         for module, target, value in ((downloads, "download_part", REAL_PART), (hub, "published_hashes", REAL_PUBLISHED),
-                                      (hub, "fetch_file", lambda *a: fetched.append(a)), (hub, "http_get", offline)):
+                                      (hub, "fetch_file", lambda *a: fetched.append(a)), (hub, "http_get", failing)):
             unittest.mock.patch.object(module, target, value).start()
         self.addCleanup(unittest.mock.patch.stopall)
         card = self.app.card({"repo": "o/M-GGUF", "name": "M-Q4", "size": 4, "tps": 20, "mode": "gpu", "files": [("m.gguf", 4)]})
         self.post("/api/install", {"id": card["id"]})
-        j = self.wait_for("error")
-        self.assertIn("Could not reach Hugging Face to fetch the checksum; try again later", j["error"])
+        return self.wait_for("error"), fetched
+
+    def test_an_unreachable_hub_says_so_instead_of_no_checksum(self):                    # review 11b
+        j, fetched = self.install_with_hub_failing(OSError("offline"))
+        self.assertIn("Could not fetch the checksum from Hugging Face. No answer from huggingface.co "
+                      "(network, firewall or proxy: offline)", j["error"])
         self.assertNotIn("publishes no", j["error"])
         self.assertEqual(fetched, [])
         self.assertIn("publishes no SHA-256", ui_server.DOWNLOAD_ERRORS["no-checksum"])
+
+    def test_a_proxy_that_refuses_the_connection_is_named_on_the_page_not_called_gated(self):
+        """Get this model, behind a proxy that answers the CONNECT with 403: the page's error names the proxy."""
+        j, fetched = self.install_with_hub_failing(urllib.error.URLError(OSError("Tunnel connection failed: 403 Forbidden")))
+        self.assertIn("network, firewall or proxy: Tunnel connection failed: 403 Forbidden", j["error"])
+        self.assertNotIn("gated", j["error"])
+        self.assertNotIn("try again later", j["error"])
+        self.assertEqual(fetched, [])
 
     def test_missing_llama_bench_is_not_an_error(self):
         unittest.mock.patch.object(ms, "check_model_speed", lambda *a: 2).start()
@@ -1506,6 +1573,20 @@ class TestChatApi(UiBase):
         self.assertIsNone(v["available"])
         self.assertIn("does not read images", v["why"])
         self.assertEqual(self.post("/api/vision/get", {"id": self.top["id"]})[0], 409)
+
+    def test_a_proxy_that_refuses_the_connection_is_named_when_the_projector_lookup_fails(self):
+        self.download()
+        refused = urllib.error.URLError(OSError("Tunnel connection failed: 403 Forbidden"))
+        with unittest.mock.patch.object(hub, "http_get", side_effect=refused):
+            v = self.vision()
+            self.assertIsNone(v["available"])
+            self.assertIn("network, firewall or proxy: Tunnel connection failed: 403 Forbidden", v["why"])
+            self.assertNotIn("gated", v["why"])
+            status, body = self.post("/api/vision/get", {"id": self.top["id"]})
+            self.assertEqual(status, 409)
+            self.assertIn("Tunnel connection failed: 403 Forbidden", body["error"])
+        self.hub_with_projector()                     # the failure is not remembered: the next lookup asks again
+        self.assertEqual(self.vision()["available"], {"file": "mmproj-model-f16.gguf", "size": 7})
 
     def test_a_model_and_its_image_support_never_download_at_once(self):
         """Review finding: both used one module-global failure reason, so each could report the other's failure (it is now the Result of each job)."""
@@ -2186,6 +2267,23 @@ class TestRadarOffline(UiBase):
         self.assertEqual([m["repo"] for m in d["models"]], ["t/saved-GGUF"])
         self.assertEqual(d["updated_at"], "2026-10-30T00:00:00Z")
 
+    def test_a_sync_behind_a_proxy_that_refuses_the_connection_returns_why_for_the_page_to_show(self):
+        saved = {"updated_at": "2026-10-30T00:00:00Z", "models": [{"repo": "t/saved-GGUF", "fit_mode": "gpu"}]}
+        refused = urllib.error.URLError(OSError("Tunnel connection failed: 403 Forbidden"))
+        with unittest.mock.patch.object(hub, "http_get", side_effect=refused), \
+                unittest.mock.patch("hf_radar.load_latest", return_value=saved):
+            d = self.get_json("/api/radar?sync=1")
+        self.assertTrue(d["offline"])
+        self.assertIn("network, firewall or proxy: Tunnel connection failed: 403 Forbidden", d["offline_why"])
+        self.assertNotIn("gated", d["offline_why"])
+
+    def test_an_answered_radar_carries_no_offline_reason(self):
+        saved = {"updated_at": "2026-10-30T00:00:00Z", "models": [{"repo": "t/saved-GGUF", "fit_mode": "gpu"}]}
+        with unittest.mock.patch("hf_radar.load_latest", return_value=saved):
+            d = self.get_json("/api/radar")
+        self.assertNotIn("offline_why", d)
+        self.assertNotIn("offline", d)
+
 
 class TestHardwareNoteOnThePage(UiBase):
     """A machine that changed while the page was closed: the page notices it when it starts, and the next radar sync and
@@ -2857,6 +2955,25 @@ class TestServe(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertEqual(tried, [8765, 8766, 8767])
         self.assertEqual(started, [8767])
+
+    def banner_with(self, env_mode, saved):
+        """The text serve() prints with LP_GUARD_MODE=env_mode ("" = unset) and `saved` on the Guard page ("" = none)."""
+        env = dict(os.environ)
+        env.pop("LP_GUARD_MODE", None)
+        if env_mode:
+            env["LP_GUARD_MODE"] = env_mode
+        with unittest.mock.patch.dict(os.environ, env, clear=True), \
+                unittest.mock.patch.object(ui_server.state, "get", lambda key: saved if key == "guard_mode" else ""):
+            return self.run_serve(busy=set())[3]
+
+    def test_the_banner_says_which_guard_mode_is_in_effect_and_where_it_came_from(self):
+        text = self.banner_with("block", "log")
+        self.assertIn("Guard mode: log (saved on the Guard page; LP_GUARD_MODE=block is not used)", text)
+        self.assertIn("Guard mode: block (LP_GUARD_MODE=block)", self.banner_with("block", ""))
+        self.assertIn("Guard mode: log (default", self.banner_with("", ""))
+        line = next(x for x in self.banner_with("blok", "").splitlines() if "Guard mode:" in x)
+        self.assertIn("Guard mode: log", line)
+        self.assertIn("blok", line)
 
     def test_no_free_port_in_range_is_a_clear_error(self):
         rc, tried, started, text = self.run_serve(busy=set(range(8765, 8785)))

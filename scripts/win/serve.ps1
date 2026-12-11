@@ -70,7 +70,9 @@ if (-not $Server -or -not (Test-Path $Server)) {
     Write-Host 'Could not find llama-server.' -ForegroundColor Red
     Write-Host "Looked in: `$env:LLAMA_SERVER, your PATH, $RootDir\bin"
     Write-Host ''
-    Write-Host 'Install llama.cpp, for example:  winget install llama.cpp'
+    Write-Host 'The setup page installs llama.cpp where it can, or shows the steps: run scripts\win\launchpad.bat (it offers an Install llama.cpp button when it can install it here).'
+    Write-Host ''
+    Write-Host 'Or install llama.cpp yourself, for example:  winget install ggml.llamacpp'
     Write-Host 'Then open a NEW terminal so it is on your PATH (see README.md), or run:'
     Write-Host '  $env:LLAMA_SERVER = "C:\path\to\llama-server.exe"'
     exit 1
@@ -308,8 +310,10 @@ if ($Py) {
 }
 if ($extraList.Count) { $serverArgs += $extraList }   # exactly the flags checked above
 
-# The guard (utils\guard.py): llama-server runs on a private port with a key only the guard holds, and the guard
-# answers on $Port: every request is checked and leaves one line in the guard log. LP_GUARD=0 skips it.
+# The guard (utils\guard.py): llama-server runs on a private port with a key of its own (in a private file when this
+# llama-server takes --api-key-file, else on its command line; a program running as you can read it either way), and the
+# guard answers on $Port: replies are checked, and each POST that llama-server answers leaves one line in the guard log.
+# LP_GUARD=0 skips it. docs/guides/security.md#models-started-from-the-terminal has the details and the limits.
 $serveHost = '127.0.0.1'                              # the --host llama-server gets: the last one given
 for ($i = 0; $i -lt $serverArgs.Count; $i++) {
     if ($serverArgs[$i] -ceq '--host') { $serveHost = if ($i + 1 -lt $serverArgs.Count) { $serverArgs[$i + 1] } else { '' } }

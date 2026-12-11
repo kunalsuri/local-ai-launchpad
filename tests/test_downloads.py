@@ -81,6 +81,7 @@ class Base(unittest.TestCase):
         self.requests = []              # (file name, Range header) of every byte download that reached the server
         self.lookups = []               # every checksum-list question asked of the Hub
         self.offline = False
+        self.offline_exc = urllib.error.URLError("offline")     # what the failed Hub request raises while offline
         q = mock.patch.object(hub, "http_get", self.http_get)
         q.start()
         self.addCleanup(q.stop)
@@ -88,7 +89,7 @@ class Base(unittest.TestCase):
     def http_get(self, url, timeout=25, limit=None):
         self.lookups.append(url)
         if self.offline:
-            raise urllib.error.URLError("offline")
+            raise self.offline_exc
         siblings = []
         for name, data in self.payloads.items():
             entry = {"rfilename": name, "size": len(data)}
@@ -178,8 +179,36 @@ class TestTheGate(Base):
         self.assertEqual((res.error, res.file), ("hub-unreachable", "m.gguf"))
         self.assertEqual(self.requests, [], "no fallback to checking the size alone")
         self.assertEqual(self.written(), [])
-        self.assertEqual(said, "Not downloaded: could not reach Hugging Face to fetch the checksum. "
-                               "Try again later. Nothing was written to models/.\n")
+        self.assertEqual(said, "Not downloaded: could not fetch the checksum from Hugging Face. "
+                               f"{res.why} Nothing was written to models/.\n")
+        self.assertIn("No answer from huggingface.co (network, firewall or proxy: offline)", res.why)
+
+    def test_a_proxy_that_refuses_the_connection_is_called_the_network_not_gated(self):
+        """urllib raises a proxy's refusal of CONNECT as URLError(OSError('Tunnel connection failed: 403 Forbidden'))."""
+        self.add("m.gguf", b"x" * 1000)
+        self.serve()
+        self.offline = True
+        self.offline_exc = urllib.error.URLError(OSError("Tunnel connection failed: 403 Forbidden"))
+        for file_wording in (False, True):
+            res, said = self.run_job(["m.gguf"], file_wording=file_wording)
+            self.assertEqual(res.error, "hub-unreachable")
+            self.assertIn("network, firewall or proxy: Tunnel connection failed: 403 Forbidden", said)
+            self.assertIn("try again on another network", said)
+            self.assertNotIn("gated", said)
+            self.assertNotIn("Try again later", said)
+            self.assertIn("Tunnel connection failed: 403 Forbidden", res.why)
+        self.assertEqual(self.written(), [])
+
+    def test_a_site_that_says_not_found_is_said_as_that_in_the_refusal(self):
+        self.add("m.gguf", b"x" * 1000)
+        self.serve()
+        self.offline = True
+        self.offline_exc = urllib.error.HTTPError("https://huggingface.co/api/models/o/r", 404, "no", {}, io.BytesIO(b""))
+        self.addCleanup(self.offline_exc.close)
+        res, said = self.run_job(["m.gguf"])
+        self.assertEqual(res.error, "hub-unreachable")
+        self.assertIn("not found (misspelled, private or gated)", said)
+        self.assertNotIn("network, firewall or proxy", said)
 
     def test_a_single_file_download_names_the_file_in_both_refusals(self):
         self.add("m.gguf", b"x" * 1000, published=False)
@@ -188,9 +217,9 @@ class TestTheGate(Base):
         self.assertEqual(said, "Not downloaded: Hugging Face publishes no SHA-256 checksum for m.gguf, "
                                "so the file cannot be checked. Nothing was written to models/.\n")
         self.offline = True
-        _, said = self.run_job(["m.gguf"], file_wording=True)
-        self.assertEqual(said, "Not downloaded: could not reach Hugging Face to fetch the checksum for m.gguf. "
-                               "Try again later. Nothing was written to models/.\n")
+        res, said = self.run_job(["m.gguf"], file_wording=True)
+        self.assertEqual(said, "Not downloaded: could not fetch the checksum for m.gguf from Hugging Face. "
+                               f"{res.why} Nothing was written to models/.\n")
 
     def test_a_split_model_with_one_unchecked_part_writes_no_part_at_all(self):
         names, data = split()

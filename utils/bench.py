@@ -17,7 +17,7 @@ from pathlib import Path
 import hf_discover
 import state
 from hardware import Hw, find_llama_server, gb, same_hardware
-from term import Style, say
+from term import Style, install_llama_line, say
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -114,7 +114,7 @@ def diagnose_speed(measured: int, size: int, hw: Hw) -> list:
         notes.append({"code": "gpu_unused",
                       "text": f"The llama.cpp on this computer cannot use your graphics card ({hw.gpu_name or other}), "
                               "so the model runs on the processor.",
-                      "fix": "Get llama.cpp on the setup page offers a build that uses it; then run the speed test again."})
+                      "fix": "Get llama.cpp on the setup page offers a build that uses it where it can install one here, or shows the steps; then run the speed test again."})
     elif hw.gpu_kind in ("nvidia", "gpu") and hw.gpu_usable and mode != "gpu":
         notes.append({"code": "not_on_gpu",
                       "text": f"The model needs about {gb(need_mb)} GB but your graphics card has {gb(hw.vram_mb)} GB, so it "
@@ -193,8 +193,8 @@ def check_model_speed(path: Path, size: int, hw: Hw) -> int:
     try:
         tps = run_bench(path)
     except FileNotFoundError:
-        say(f"{S.YELLOW}llama-bench not found, skipping the speed test.{S.R} Install llama.cpp first "
-            "(README step 1), then run: model-setup --test")
+        say(f"{S.YELLOW}llama-bench not found, skipping the speed test.{S.R} {install_llama_line()} "
+            "After that, run: model-setup --test")
         return 2
     if tps is None:
         say(f"{S.RED}The model did not load or the test failed.{S.R} The model may be too big for this machine.")

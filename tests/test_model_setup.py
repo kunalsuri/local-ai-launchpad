@@ -26,6 +26,7 @@ import hardware as hwmod  # noqa: E402
 import hub  # noqa: E402
 import model_setup as ms  # noqa: E402
 import state  # noqa: E402
+import term  # noqa: E402
 from fakes import ANY_SHA, PublishesAny, fake_fetch  # noqa: E402
 
 FIX = HERE / "fixtures"
@@ -81,7 +82,7 @@ class Base(unittest.TestCase):
     def fake_http_get(self, url, timeout=25, limit=None):
         self.urls.append(url)
         if getattr(self, "offline", False):
-            raise urllib.error.URLError("offline")
+            raise getattr(self, "offline_exc", None) or urllib.error.URLError("offline")
         if "/models?limit=1" in url:
             return "[]"
         if "/models?author=ggml-org" in url or "sort=trendingScore" in url:
@@ -476,8 +477,31 @@ class TestUpdates(Base):
         with mock.patch.dict(os.environ, {"LP_RAM_MB": "16384"}), mock.patch.object(hwmod, "run_cmd", return_value=""):
             rc, out, _ = self.run_main(["--check-updates"])
         self.assertEqual(rc, 1)
-        self.assertIn("Could not reach Hugging Face", out)
+        self.assertIn("No answer from huggingface.co", out)
         self.assertEqual(ms.state_get("last_checked"), "2026-09-01")
+
+    def test_check_updates_says_network_when_the_proxy_refuses_the_tunnel(self):
+        """A proxy that answers CONNECT with 403 is the network, not a gated model (urllib: URLError wrapping OSError)."""
+        self.offline = True
+        self.offline_exc = urllib.error.URLError(OSError("Tunnel connection failed: 403 Forbidden"))
+        with mock.patch.dict(os.environ, {"LP_RAM_MB": "16384"}), mock.patch.object(hwmod, "run_cmd", return_value=""):
+            rc, out, _ = self.run_main(["--check-updates"])
+        self.assertEqual(rc, 1)
+        self.assertIn("No answer from huggingface.co (network, firewall or proxy: Tunnel connection failed: 403 Forbidden)", out)
+        self.assertIn("If this computer blocks that site (firewall, proxy), models cannot be fetched; "
+                      "try again on another network.", out)
+        self.assertNotIn("private or gated", out)
+        self.assertEqual(ms.state_get("last_checked"), "2026-09-01")
+
+    def test_check_updates_when_the_site_itself_refuses_says_private_or_gated(self):
+        self.offline = True
+        self.offline_exc = urllib.error.HTTPError("https://huggingface.co/api/models?limit=1", 403, "no", {}, io.BytesIO(b""))
+        self.addCleanup(self.offline_exc.close)
+        with mock.patch.dict(os.environ, {"LP_RAM_MB": "16384"}), mock.patch.object(hwmod, "run_cmd", return_value=""):
+            rc, out, _ = self.run_main(["--check-updates"])
+        self.assertEqual(rc, 1)
+        self.assertIn("private or gated", out)
+        self.assertNotIn("network, firewall or proxy", out)
 
     def test_nothing_new(self):
         self.list_json = "[]"
@@ -725,8 +749,8 @@ class TestPublishedChecksumIsRequired(Base):
         doc = json.dumps({"id": "org/repo-GGUF", "siblings": siblings})
 
         def http_get(url, timeout=25):
-            if fail:
-                raise urllib.error.URLError("offline")
+            if fail:                                    # True: no answer; an exception: that is what the request raises
+                raise fail if isinstance(fail, BaseException) else urllib.error.URLError("offline")
             return doc
         p = mock.patch.object(hub, "http_get", http_get)
         p.start()
@@ -771,11 +795,23 @@ class TestPublishedChecksumIsRequired(Base):
         path, error, err = self.run_download()
         self.assertIsNone(path)
         self.assertEqual(error, "hub-unreachable", "not the same as 'no checksum published'")
-        self.assertIn("could not reach Hugging Face to fetch the checksum", err)
+        self.assertIn("could not fetch the checksum for m-Q4_K_M.gguf from Hugging Face. No answer from huggingface.co", err)
         self.assertEqual(calls, [], "no fallback to checking the size alone")
         self.assertEqual(self.written(), [])
         self.assertIsNone(ms.published_hashes("org/repo-GGUF"), "no answer is None, not 'no hashes'")
         self.assertIsNone(ms.files_without_checksum("org/repo-GGUF", ["m-Q4_K_M.gguf"]))
+
+    def test_the_wizard_download_behind_a_proxy_that_refuses_the_connection_names_the_proxy(self):
+        """The new user's real failure: the CONNECT is answered 403, urllib raises URLError(OSError('Tunnel ...'))."""
+        self.hub({"m-Q4_K_M.gguf": self.sha()},
+                 fail=urllib.error.URLError(OSError("Tunnel connection failed: 403 Forbidden")))
+        calls = self.fetches()
+        path, error, err = self.run_download()
+        self.assertEqual((path, error), (None, "hub-unreachable"))
+        self.assertIn("network, firewall or proxy: Tunnel connection failed: 403 Forbidden", err)
+        self.assertNotIn("gated", err)
+        self.assertNotIn("Try again later", err)
+        self.assertEqual(calls, [])
 
     def test_an_answer_with_no_checksum_is_still_no_checksum(self):                         # review 11b
         self.hub({"m-Q4_K_M.gguf": None})
@@ -1121,6 +1157,19 @@ class TestCli(Base):
         self.assertEqual(self.fetches, [])
         self.assertTrue(Path(os.environ["STATE_FILE"]).exists(), "hardware profile saved")
 
+    def test_without_llama_server_the_wizard_points_at_the_setup_pages_install_button(self):
+        """There is no 'README step 1': the way to install llama.cpp is the setup page, started by the OS's own
+        launcher. Same sentence in both OS spellings; the system is pinned, never read from the host."""
+        for system, launcher in (("Linux", "./scripts/unix/launchpad.sh"), ("Darwin", "./scripts/unix/launchpad.sh"),
+                                 ("Windows", "scripts\\win\\launchpad.bat")):
+            with self.subTest(system=system), mock.patch.object(term, "platform", mock.Mock(system=lambda: system)):
+                rc, out, _ = self.run_main(["--list", "--use", "chat"])
+            self.assertEqual(rc, 0)
+            self.assertIn("llama-server was not found", out)
+            self.assertIn(f"run {launcher} (it offers an Install llama.cpp button when it can install it here)", out)
+            self.assertIn("The setup page installs llama.cpp where it can, or shows the steps", out)
+            self.assertNotIn("README step", out)
+
     def test_full_wizard_then_rerun(self):
         rc, out, err = self.run_main(["--yes", "--use", "chat"])
         self.assertEqual(rc, 0)
@@ -1203,6 +1252,27 @@ class TestSharedPolicies(Base):
         for repo in (long + "/b", "a/" + long, "a", "a/b/c", "-a/b", "a/.b", "a b/c", "../x", "a/b\n"):
             self.assertFalse(ms.HF_REPO.fullmatch(repo), repr(repo))
         self.assertEqual(ms.HF_REPO.pattern, hf_discover.REPO.pattern)
+
+
+class TestFindProjectorFailures(Base):
+    def lookup(self, exc):
+        with mock.patch.object(hub, "http_get", side_effect=exc):
+            return ms.find_projector("o/M-GGUF")
+
+    def test_a_proxy_that_refuses_the_connection_is_named_not_called_gated(self):
+        found, why = self.lookup(urllib.error.URLError(OSError("Tunnel connection failed: 403 Forbidden")))
+        self.assertIsNone(found)
+        self.assertTrue(why.startswith(ms.PROJECTOR_CHECK_FAILED), why)
+        self.assertIn("network, firewall or proxy: Tunnel connection failed: 403 Forbidden", why)
+        self.assertNotIn("gated", why)
+
+    def test_a_site_that_answers_with_an_error_is_not_blamed_on_the_network(self):
+        gone = urllib.error.HTTPError("https://huggingface.co/api/models/o/M-GGUF", 503, "x", {}, io.BytesIO(b""))
+        self.addCleanup(gone.close)
+        found, why = self.lookup(gone)
+        self.assertIsNone(found)
+        self.assertIn("HTTP 503", why)
+        self.assertNotIn("network, firewall or proxy", why)
 
 
 class TestStateAll(Base):

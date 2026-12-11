@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import platform
 import re
 import secrets
 import shutil
@@ -61,7 +62,7 @@ DELETE_BLOCKS = {
 
 
 def _llama_cpp_install(probe) -> dict:
-    """Windows: winget. macOS: Homebrew. Linux: Homebrew if present, else the release download the README describes.
+    """Windows: winget. macOS: Homebrew. Linux: Homebrew if present, else the release download (LLAMA_RELEASES).
     A command is only given when its package manager was found (rule 3); otherwise say what to do instead."""
     if probe.system == "Windows":
         if probe.which("winget"):
@@ -93,13 +94,21 @@ INSTALL_HINTS = {
 }
 
 
+# What to add when the package-manager check itself failed (the README has no install steps to point at).
+INSTALL_UNCHECKED = {
+    "llama-cpp": f"Download a build for your system from {LLAMA_RELEASES} and copy llama-server into this project's "
+                 "bin folder.",
+    "unsloth": "Install it with pip: pip install unsloth.",
+}
+
+
 def install_hint(tool_id: str, probe) -> dict:
     """-> {"install": always text to show, "install_cmd": only when it is a command that can run here}."""
     hint = INSTALL_HINTS[tool_id]
     try:
         out = dict(hint(probe)) if callable(hint) else {"install": hint}
     except Exception:                                       # noqa: BLE001 - a failed check must not take the page down
-        out = {"install": "Could not check this computer for a package manager. See the README for install steps."}
+        out = {"install": f"Could not check this computer for a package manager. {INSTALL_UNCHECKED.get(tool_id, '')}".strip()}
     out.setdefault("install", out.get("install_cmd", ""))
     return out
 
@@ -140,8 +149,16 @@ DOWNLOAD_ERRORS = {
                 "Press Try again to download it from the start.",
     "no-checksum": "Hugging Face publishes no SHA-256 checksum for this file, so it cannot be checked and nothing was "
                    "downloaded.",
-    "hub-unreachable": "Could not reach Hugging Face to fetch the checksum; try again later. Nothing was downloaded.",
+    "hub-unreachable": "Could not fetch the checksum from Hugging Face. Nothing was downloaded.",
 }
+
+
+def download_error(got) -> str:
+    """The page's words for a download that did not finish (a downloads.Result). A checksum lookup that failed says
+    why (the network or a proxy, a refusal of the site: Result.why) instead of a bare "try again later"."""
+    if got.error == "hub-unreachable" and got.why:
+        return f"Could not fetch the checksum from Hugging Face. {got.why} Nothing was downloaded."
+    return DOWNLOAD_ERRORS.get(got.error, DOWNLOAD_ERRORS[""])
 
 
 class Job:
@@ -294,11 +311,12 @@ class App:
         # Starting a chat and installing llama.cpp exclude each other: an install replaces the files a chat runs.
         self.run_lock = threading.Lock()
         # The guard (guard.py): watches the llama-server this page runs, and puts an audit address in front of it.
-        saved_mode = state.get("guard_mode")             # the page's choice outlives a restart; else LP_GUARD_MODE
+        # the page's choice outlives a restart; else LP_GUARD_MODE (guard.mode_choice says which, serve() prints it)
+        mode, _ = guard.mode_choice(os.environ, state.get("guard_mode"))
         self.guard = guard.Guard(guard.log_path(), system=lambda: self.probe.system,
                                  which=lambda name: self.probe.which(name),
                                  run=lambda args, timeout=20: self.probe.run(args, timeout),
-                                 mode=saved_mode if saved_mode in guard.MODES else None)
+                                 mode=mode)
         self.follow = guard.Follow(self.guard)               # the chat server's llama-server: its audit address and pid
         self.guard_lock = threading.Lock()
         self.guard_chain = None                              # the last full check of all the log files (guard_status(full=True))
@@ -455,7 +473,7 @@ class App:
 
     def chat_view(self) -> dict:
         """The chat's status for the page. With a per-run --api-key, llama-server's own port refuses requests without
-        the key, so "Open the chat" links to the guarded address, which adds it (security audit item A)."""
+        the key, so "Open the chat" links to the guarded address, which adds it."""
         c = self.chat.status()
         if c.get("state") == "running" and self.chat.api_key:
             if self.guard_proxy is None or self.guard_pid != c.get("pid"):     # not yet, or a previous run's
@@ -621,7 +639,7 @@ class App:
     def _projector_offer(self, repo: str) -> tuple:
         """(file, size) of the repo's projector, or None, and why not: asked of the Hub once per repo."""
         cache = self._projectors
-        if repo not in cache or cache[repo][0] is None and "reach" in cache[repo][1]:
+        if repo not in cache or cache[repo][0] is None and cache[repo][1].startswith(self.ms.PROJECTOR_CHECK_FAILED):
             cache[repo] = self.ms.find_projector(repo)
         return cache[repo]
 
@@ -668,7 +686,7 @@ class App:
                 path, err = None, str(e)
             else:
                 path = got.paths[0] if got.ok else None
-                err = DOWNLOAD_ERRORS.get(got.error, DOWNLOAD_ERRORS[""])
+                err = download_error(got)
             self.vision_dl.replace({"state": "done", "file": Path(path).name} if path
                                    else {"state": "error", "error": err})
         self.vision_dl.start(run)
@@ -1017,7 +1035,7 @@ class App:
                                max_lookups=30, ctx=hf_discover.DEFAULT_CTX, min_tps=3)
         cands = ms.discover_candidates(a, self.hw, lambda _msg: None)
         if cands is None:
-            return {"error": "Could not reach Hugging Face. Check your connection and try again."}
+            return {"error": hub.last_failure()}            # the last request of discover_candidates, on this thread
         results, _ = ms.discover_check(cands, self.hw, a)
         rows = hf_discover.rank(results, "speed" if use == "fast" else "new")[:10]
         rows = [ms.refine_memory(r, self.hw, a.ctx) for r in rows]       # the model file's own header, if readable
@@ -1048,6 +1066,7 @@ class App:
         out = {"updated_at": latest.get("updated_at"), "models": models}
         if latest.get("offline"):
             out["offline"] = True           # the Hub could not be reached: these are the saved results
+            out["offline_why"] = latest.get("offline_why") or ""      # in words: the network or a proxy, a refusal
         if latest.get("hw_sig") and not hardware.same_hardware(latest["hw_sig"], self.hw.sig()):
             out["stale_hw"] = True          # the list was rated for other hardware: a sync makes it right
         if sync and latest.get("hw_note") and not latest.get("offline"):
@@ -1200,7 +1219,7 @@ class App:
                     resume = self.download_commands(offer)[0]["cmd"]
                     sys.stderr.write(f"\n[LAUNCHPAD] Download stopped. It keeps what it has; to continue, run:\n  {resume}\n")
                     sys.stderr.flush()
-                self._set(state="error", error=DOWNLOAD_ERRORS.get(got.error, DOWNLOAD_ERRORS[""]), file=got.file,
+                self._set(state="error", error=download_error(got), file=got.file,
                           repo=offer["repo"])
                 return
             paths = got.paths
@@ -1442,9 +1461,13 @@ def make_handler(app: App):
 
 
 class Server(ThreadingHTTPServer):
-    allow_reuse_address = False         # on Windows reuse would let another program share (and read) our port
+    allow_reuse_address = False
 
     def server_bind(self):
+        # Reuse the address off Windows, as chat_server.port_in_use() does, so a port in TIME_WAIT after a quick restart
+        # is not skipped. On Windows reuse would let another program share (and read) our port. Decided here, not at
+        # import, so a test can pin the OS.
+        self.allow_reuse_address = platform.system() != "Windows"
         # Bind only: HTTPServer.server_bind also runs socket.getfqdn(), which can take seconds on macOS, per port tried.
         super(HTTPServer, self).server_bind()
         self.server_name, self.server_port = "127.0.0.1", self.server_address[1]
@@ -1466,7 +1489,8 @@ def serve(ms, port: int = 8765, open_browser: bool = True, initial_hash: str = "
     target = f"{initial_hash}" if initial_hash else ""
     url = f"http://127.0.0.1:{server.server_address[1]}/{target}"
     print(f"\n  local-ai-launchpad setup page: {url}\n  Only this computer can open it. Press Ctrl+C to stop.\n")
-    print(f"  Guard (what the local AI does): http://127.0.0.1:{server.server_address[1]}/guard\n")
+    print(f"  Guard (what the local AI does): http://127.0.0.1:{server.server_address[1]}/guard")
+    print(f"  {guard.mode_choice(os.environ, state.get('guard_mode'))[1]}\n")
     if open_browser:
         threading.Timer(0.6, webbrowser.open, [url]).start()
 
