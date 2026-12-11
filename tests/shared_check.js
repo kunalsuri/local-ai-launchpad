@@ -1,6 +1,7 @@
 // The five pages must look like one product: opens each ui/*/index.html in Chromium (Playwright), every request
 // answered by this script, and compares what the shared ui/_shared/ source should make identical: the accent colour,
-// the body font, the height of a primary button and the markup of the site header. Prints one JSON line per check:
+// the body font, the height of a primary button, the markup of the site header and, with the real keyboard (Tab), the focus ring of a
+// primary button, the active tab, a clickable card and the first nav link. Prints one JSON line per check:
 // {"name", "ok", "detail"}. Driven by tests/test_browser.py (TestSharedLook).
 // Usage: node tests/shared_check.js ui
 "use strict";
@@ -47,6 +48,65 @@ async function measure(browser, page, scheme) {
   return got;
 }
 
+// Keyboard focus, as a person without a mouse sees it. A sentinel button comes first, the probes follow, and a real Tab
+// key press moves from one to the next, so :focus-visible applies exactly as it does for a user. The probes are the
+// shared kinds (.btn.primary, an active .tab in .tabs, a clickable .card) because each page holds some of them only
+// after a script has run; the nav link is the page's own.
+async function focusRings(browser, page, scheme) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: scheme });
+  const p = await ctx.newPage();
+  p.setDefaultTimeout(3000);
+  const html = fs.readFileSync(path.join(UI, page, "index.html"), "utf8");
+  await p.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === "/") return route.fulfill({ contentType: "text/html", body: html });
+    return route.fulfill({ status: 404, body: "" });
+  });
+  await p.goto("http://127.0.0.1:8080/");
+  await p.evaluate(() => {
+    const box = document.createElement("div");
+    box.id = "focus-probes";
+    box.style.cssText = "padding:24px;display:flex;gap:24px;align-items:center;flex-wrap:wrap";
+    box.innerHTML = '<button id="fp-sentinel" type="button">sentinel</button>' +
+      '<button id="fp-primary" class="btn primary" type="button">Install llama.cpp</button>' +
+      '<div class="tabs" id="fp-tabs"><button id="fp-tab" class="tab" type="button" aria-pressed="true">Active tab</button><button class="tab" type="button" aria-pressed="false" tabindex="-1">Other</button></div>' +
+      '<div id="fp-card" class="card" tabindex="0">Clickable card</div>' +
+      '<button id="fp-tile" class="tile" type="button"><b>Chat</b><span>a use-case card of the setup page (only that page styles .tile)</span></button>';
+    document.body.append(box);
+  });
+  const seen = (sel) => p.evaluate((s) => {
+    const el = document.querySelector(s);
+    const cs = getComputedStyle(el);
+    const probe = document.createElement("i");               // what var(--ring) computes to, to recognise it in box-shadow
+    probe.style.boxShadow = "var(--ring)";
+    document.body.append(probe);
+    const ring = getComputedStyle(probe).boxShadow;
+    probe.remove();
+    const r = el.getBoundingClientRect();
+    const line = cs.outlineStyle !== "none" && parseFloat(cs.outlineWidth) > 0 && cs.outlineColor !== "rgba(0, 0, 0, 0)";
+    const shadow = ring !== "none" && cs.boxShadow.includes(ring);
+    const spread = parseFloat((ring.match(/(-?[\d.]+)px(?!.*px)/) || [0, 0])[1]);
+    const grow = line ? (parseFloat(cs.outlineOffset) || 0) + (parseFloat(cs.outlineWidth) || 0) : (shadow ? spread : 0);   // how far the ring reaches past the border box
+    const within = (box) => r.left - grow >= box.left - 0.5 && r.right + grow <= box.right + 0.5 && r.top - grow >= box.top - 0.5 && r.bottom + grow <= box.bottom + 0.5;
+    const nav = el.closest(".site-nav, .tabs");
+    return { focused: document.activeElement === el, height: Math.round(r.height), line, shadow, style: cs.outlineStyle, width: cs.outlineWidth, offset: cs.outlineOffset, boxShadow: cs.boxShadow,
+      clipped: nav ? !within(nav.getBoundingClientRect()) : false };
+  }, sel);
+  const out = {};
+  await p.focus("#fp-sentinel");
+  const primaryBefore = await p.evaluate(() => Math.round(document.querySelector("#fp-primary").getBoundingClientRect().height));
+  for (const [name, sel] of [["primary", "#fp-primary"], ["tab", "#fp-tab"], ["card", "#fp-card"], ["tile", "#fp-tile"]]) {
+    await p.keyboard.press("Tab");
+    out[name] = await seen(sel);
+  }
+  out.primary.heightBefore = primaryBefore;
+  await p.evaluate(() => document.activeElement.blur());
+  for (let i = 0; i < 400 && !(await p.evaluate(() => document.activeElement === document.querySelector(".site-nav a"))); i++) await p.keyboard.press("Tab");
+  out.nav = (await p.evaluate(() => !!document.querySelector(".site-nav a"))) ? await seen(".site-nav a") : null;
+  await ctx.close();
+  return out;
+}
+
 (async () => {
   const browser = await chromium.launch();
   try {
@@ -63,6 +123,17 @@ async function measure(browser, page, scheme) {
       check(`${scheme}: setup, barometer and guard have the same header markup`, appHeaders.size === 1 && !appHeaders.has("") ? "" : "the headers differ");
       const soloHeaders = new Set(["tasks", "translation"].map((p) => all[p].header));
       check(`${scheme}: tasks and translation have the same header markup`, soloHeaders.size === 1 && !soloHeaders.has("") ? "" : "the headers differ");
+      for (const page of PAGES) {
+        const rings = await focusRings(browser, page, scheme);
+        for (const [name, label] of [["primary", ".btn.primary"], ["tab", "the active .tab"], ["card", "a clickable .card"], ...(page === "setup" ? [["tile", "a use-case .tile"]] : []), ["nav", "the first nav link"]]) {
+          const f = rings[name];
+          if (!f) { if (name !== "nav" || APP.includes(page)) check(`${scheme}: ${page}: ${label} shows a focus ring on keyboard focus`, "no such element"); continue; }   // tasks and translation have no nav links
+          check(`${scheme}: ${page}: ${label} shows a focus ring on keyboard focus`, f.focused && (f.line || f.shadow) ? "" : JSON.stringify(f));
+        }
+        check(`${scheme}: ${page}: focusing .btn.primary keeps it 42px high`, rings.primary.height === 42 && rings.primary.heightBefore === 42 ? "" : JSON.stringify([rings.primary.heightBefore, rings.primary.height]));
+        if (rings.nav) check(`${scheme}: ${page}: the focus ring of the first nav link is not clipped by the nav`, rings.nav.clipped ? JSON.stringify(rings.nav) : "");
+        check(`${scheme}: ${page}: the focus ring of a tab is not clipped by its .tabs`, rings.tab.clipped ? JSON.stringify(rings.tab) : "");
+      }
       for (const page of APP) check(`${scheme}: ${page} marks its own link as the current page`, all[page].current.length === 1 && all[page].current[0].toLowerCase().includes(page) ? "" : JSON.stringify(all[page].current));
     }
   } finally {
