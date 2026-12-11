@@ -196,7 +196,7 @@ const nothingSaved = async (page) => {
     }
     // Composer layout with the target language French (the page's default): the vous/tu switch is shown, and nothing in the
     // composer is clipped or overlapping, at a laptop, a narrow window and a phone.
-    for (const [width, height] of [[1280, 800], [700, 800], [390, 844]]) {
+    for (const [width, height] of [[1280, 800], [700, 800], [660, 800], [390, 844]]) {
       const { page, ctx } = await open(browser, { width, height });
       await page.waitForFunction(() => document.querySelector("#model").textContent !== "connecting...");
       await scenario(`composer controls fit inside the composer at ${width}px (French)`, async () => page.evaluate(() => {
@@ -218,6 +218,8 @@ const nothingSaved = async (page) => {
         }
         const send = document.querySelector("#send").getBoundingClientRect();
         if (send.width < 36) problems.push(`Translate button squeezed to ${Math.round(send.width)}px`);
+        const swap = document.querySelector("#swap").getBoundingClientRect();
+        if (swap.width < 36) problems.push(`swap button squeezed to ${Math.round(swap.width)}px`);
         return problems.join("; ");
       }));
       if (width <= 640) {

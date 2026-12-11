@@ -244,12 +244,12 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
   .composer textarea { display: block; width: 100%; min-height: 52px; max-height: 40vh; resize: none; border: 0; outline: 0; box-shadow: none; background: transparent;
     padding: 8px 8px 4px; font-size: 16px; line-height: 1.5; }
   .bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
-  .pills { display: flex; align-items: center; gap: 4px; min-width: 0; }
+  .pills { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; min-width: 0; }   /* wraps instead of squeezing the swap button when the row is too narrow (641-676px) */
   .pills .tabs { flex: none; }
   .settings-bar { display: none; margin-left: auto; }
   .pills select { min-height: 36px; padding-block: 4px; font-size: 14px; max-width: 160px; text-overflow: ellipsis; }
   .tabs[hidden] { display: none; }
-  .swap { width: 36px; height: 36px; border-radius: var(--r-full); display: grid; place-items: center; color: var(--text-3); font-size: 16px; }
+  .swap { flex: none; width: 36px; height: 36px; border-radius: var(--r-full); display: grid; place-items: center; color: var(--text-3); font-size: 16px; }
   .swap:hover { background: var(--surface-2); color: var(--text); }
   .model-badge { flex: 1 1 0; min-width: 44px; max-width: 220px; margin-left: auto; }
   .model-badge span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
