@@ -175,4 +175,7 @@ Ollama, llama.cpp, LM Studio and Unsloth: found or not, version, location, and h
   work, and each view has its own address you can bookmark.
 - **Local & private:** listens only on `127.0.0.1`, loads nothing from the internet into the page, needs no npm or pip
   packages. Everything that changes something (download, install, start, stop) is a POST that needs the page's own
-  token.
+  token. The token stops other web pages in your browser. It is not a barrier against programs on this computer:
+  `GET /api/state` answers without a token and includes it, so any program running as you that can reach the page's
+  port can read it and use these actions too, including switching the Guard to log
+  ([details](guides/security.md)).

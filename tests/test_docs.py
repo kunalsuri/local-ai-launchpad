@@ -90,6 +90,11 @@ def section(text, start, end):
     return text[i:] if j < 0 else text[i:j]
 
 
+def part(text, start, end):
+    """Like section(), but "" when `start` is not there: the test then fails on what it expects in the section."""
+    return section(text, start, end) if start in text else ""
+
+
 SETTING_NAME = re.compile(r"[A-Z][A-Z0-9_]+")
 # Read by utils/ but kept out of docs/reference.md on purpose. Every entry must still be read by the code (a stale entry
 # fails the test), and every other name the code reads must be a row of the reference table.
@@ -263,6 +268,82 @@ class TestClaims(unittest.TestCase):
         self.assertRegex(note, r"(?i)row A")
         self.assertRegex(note, r"(?i)row E")
 
+    def test_nothing_in_the_launchers_or_the_programs_says_only_the_guard_holds_the_key(self):
+        """A program running as the same user can read the key file, and a build without --api-key-file has the key on
+        llama-server's command line (docs/guides/security.md, "What a program running as you can do"), so no program
+        message and no launcher comment may say the key is held by the guard alone."""
+        files = (sorted((ROOT / "utils").glob("*.py")) + sorted((ROOT / "scripts").rglob("*.sh"))
+                 + sorted((ROOT / "scripts").rglob("*.ps1")) + sorted((ROOT / "scripts").rglob("*.bat")))
+        for path in files:
+            with self.subTest(file=path.name):
+                self.assertNotRegex(path.read_text(encoding="utf-8"), r"(?i)only the guard (holds|knows)")
+
+    def test_the_setup_pages_token_is_said_to_stop_web_pages_not_programs_on_this_computer(self):
+        """GET /api/state has token=False and returns the token (utils/ui_server.py), so any program running as the
+        user that can reach the page's port reads it and then uses every action of the page, including switching the
+        Guard to log. The security guide, the setup page's doc and the README say so and do not present the token as a
+        barrier against local programs."""
+        source = " ".join((ROOT / "utils" / "ui_server.py").read_text(encoding="utf-8").split())
+        self.assertEqual(re.search(r'\("GET", "/api/state"\): Route\(.*?token=(\w+)\)', source).group(1), "False",
+                         "the fact the docs rest on")
+        self.assertIn('"token": self.token', source, "the state answer carries the token")
+        for action in ("/api/guard/mode", "/api/chat/start", "/api/chat/stop", "/api/models/delete", "/api/install"):
+            self.assertEqual(re.search(rf'\("POST", "{action}"\): Route\(.*?token=(\w+)\)', source).group(1), "True", action)
+        guide = " ".join((DOCS / "guides" / "security.md").read_text(encoding="utf-8").split())
+        page = " ".join((DOCS / "setup-page.md").read_text(encoding="utf-8").split())
+        readme = " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
+        texts = {"security.md": part(guide, "**The setup page's token.**", "\n\n"),
+                 "setup-page.md": part(page, "Everything that changes something", "## "),
+                 "README.md": part(readme, "- **The setup page**", "- **Network access")}
+        for name, text in texts.items():
+            with self.subTest(file=name):
+                self.assertIn("GET /api/state", text)
+                self.assertRegex(text, r"(?i)other web pages")
+                self.assertRegex(text, r"(?i)(not|no) (a )?(stop|barrier|protect)[^.]*(program|computer)|"
+                                       r"(does not|do not|cannot) (stop|keep out)[^.]*(program|computer)")
+        self.assertRegex(texts["security.md"], r"(?i)switch(ing)? the Guard to log")
+        self.assertRegex(texts["security.md"], r"(?i)running as you")
+
+    def test_serve_guide_says_the_guard_answers_on_port_and_llama_server_is_on_a_private_port(self):
+        """serve.sh / serve.ps1 run utils/guard_run.py by default: PORT is the guard's address, llama-server is on a
+        private port with the key kept by the launcher, and LP_GUARD=0 (or a network --host with LP_ALLOW_LAN=1) starts
+        it directly on PORT. The lines serve prints are the ones guard_run.py and guard.py really print."""
+        guide = " ".join((DOCS / "guides" / "serve.md").read_text(encoding="utf-8").split())
+        run_py = (ROOT / "utils" / "guard_run.py").read_text(encoding="utf-8")
+        guard_py = (ROOT / "utils" / "guard.py").read_text(encoding="utf-8")
+        sh = (ROOT / "scripts" / "unix" / "serve.sh").read_text(encoding="utf-8")
+        for printed in ("Guard on:", "llama-server runs on private port"):
+            self.assertIn(printed, run_py)
+        self.assertIn('"Guard mode: ', guard_py)
+        self.assertIn('f"Guard {label}: {text}"', run_py)
+        self.assertIn('"$ROOT_DIR/utils/guard_run.py" --port "$PORT"', sh)
+        self.assertIn('LP_GUARD:-1', sh)
+        self.assertNotRegex(guide, r"(?i)starts `llama-server` on `http://localhost:8080`")
+        text = part(guide, "## The Guard on `PORT`", "\n## ")
+        for needle in ("Guard on:", "Guard mode:", "Guard alert:", "Guard warning:", "private port", "LP_GUARD=0",
+                       "LP_ALLOW_LAN=1", "--api-key-file", "security.md#models-started-from-the-terminal"):
+            self.assertIn(needle, text)
+        self.assertRegex(text, r"(?i)answers on `PORT`")
+        self.assertRegex(guide, r"llama-server --api-key-file KEYFILE .*--port PRIVATE_PORT")
+        self.assertNotRegex(guide, r"(?<!PRIVATE_)(?<!--api-key-file KEYFILE )llama-server -m MODELS_DIR/MODEL --port PORT \[--path",
+                            "the plain command is shown only as the LP_GUARD=0 one")
+
+    def test_the_security_guide_says_which_requests_the_guard_logs_and_where_its_alerts_come(self):
+        """guard.py's proxy reviews (and so logs) a request only when it is a POST that llama-server answered
+        (`if self.command == "POST": proxy.guard.review(`): a GET, an OPTIONS, a request refused for its Host, Origin
+        or size, and one llama-server did not answer leave no line. The template alert comes after the start-up lines
+        (Guard on, Guard mode, the private-port line), not right after the Guard mode line."""
+        guard_py = " ".join((ROOT / "utils" / "guard.py").read_text(encoding="utf-8").split())
+        self.assertRegex(guard_py, r'if self\.command == "POST": proxy\.guard\.review\(')
+        guide = " ".join((DOCS / "guides" / "security.md").read_text(encoding="utf-8").split())
+        text = part(guide, "## Models started from the terminal", "\n## ")
+        self.assertNotRegex(text, r"Everything sent to `PORT`[^.]*one line in the log")
+        self.assertRegex(text, r"(?i)every POST that llama-server answers[^.]*one line")
+        self.assertRegex(text, r"(?i)GET[^.]*not checked and not logged")
+        self.assertRegex(text, r"(?i)refused[^.]*not logged|not logged[^.]*refused")
+        self.assertNotIn("right after the `Guard mode:` line", text)
+        self.assertRegex(text, r"(?i)after the start-up lines")
+
     def test_goals_audit_lists_the_same_user_gap_for_the_proxy_key(self):
         text = (DOCS / "goals-audit.md").read_text(encoding="utf-8")
         self.assertRegex(text, r"(?m)^\| 3\.\d+ \| Medium \|[^\n]*(?i:running as you|same user)[^\n]*key")
@@ -281,8 +362,9 @@ class TestClaims(unittest.TestCase):
         self.assertEqual(problems, [])
 
     def test_the_could_not_find_row_names_the_mac_button_too(self):
-        """On a Mac the Get llama.cpp view's button is Install with Homebrew (ui/setup/index.html:1424, from
-        llama_install.py offer(): how brew); Install llama.cpp is the Windows and Linux label (index.html:1419)."""
+        """On a Mac the Get llama.cpp view's button is Install with Homebrew (ui/setup/index.html, the install view's
+        branch for how == "brew", which llama_install.py's offer() returns when brew is found); Install llama.cpp (with
+        the offer's label) is the Windows and Linux button in the same view."""
         for name in ("reference.md", "guides/serve.md"):
             rows = [line for line in (DOCS / name).read_text(encoding="utf-8").splitlines()
                     if "Could not find llama-server" in line]
