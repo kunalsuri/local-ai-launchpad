@@ -194,7 +194,7 @@ class TestClaims(unittest.TestCase):
     def test_no_doc_promises_a_log_line_for_every_request(self):
         """guard.forward() reviews and logs only a POST that llama-server answers; a GET, a refused request and an
         unanswered one leave no line, so 'one metadata line per request' is false (README and the security guide)."""
-        for name in ("README.md", "docs/guides/security.md", "docs/goals-audit.md"):
+        for name in ("README.md", "docs/guides/security.md"):
             text = (ROOT / name).read_text(encoding="utf-8")
             self.assertNotRegex(text, r"(?i)one metadata line per request", name)
 
@@ -239,7 +239,6 @@ class TestClaims(unittest.TestCase):
         say 'only the Guard knows it' or promise that other users are kept out without that condition."""
         readme = " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
         guide = " ".join((DOCS / "guides" / "security.md").read_text(encoding="utf-8").split())
-        audit = " ".join((DOCS / "goals-audit.md").read_text(encoding="utf-8").split())
         clients = " ".join((ROOT / "utils" / "clients.py").read_text(encoding="utf-8").split())
         for name, text in (("README.md", readme), ("security.md", guide), ("clients.py", clients)):
             with self.subTest(file=name):
@@ -250,8 +249,8 @@ class TestClaims(unittest.TestCase):
         start = section(readme, "It opens the setup page", "**From a terminal instead**")
         self.assertRegex(start, r"(?i)--api-key|current llama-server|when your llama-server",
                          "'needs a hidden key' and 'goes to the guarded address' hold only for a build with --api-key")
-        row = section(audit, "| 3.11 |", " | `utils/chat_server.py")
-        self.assertRegex(row, r"--api-key-file", "a key file only your user can read: when llama-server takes --api-key-file")
+        key = section(guide, "**Where the key is kept.**", "\n\n")
+        self.assertRegex(key, r"--api-key-file", "a key file only your user can read: when llama-server takes --api-key-file")
 
     def test_the_security_guide_does_not_vouch_for_another_users_or_a_containers_isolation(self):
         """Nothing in the code or the tests shows that an agent run as another user, in a container or in a virtual
@@ -262,18 +261,25 @@ class TestClaims(unittest.TestCase):
         text = section(guide, "**What a program running as you can do.**", "\n\n")
         self.assertRegex(text, r"(?i)not checked|nothing here checks|does not check")
 
-    def test_the_dated_audit_keeps_its_rows_and_says_in_a_dated_note_what_changed_since(self):
-        """docs/security-audit.md is history (tests/test_release.py HISTORY): rows A and E say what was true on the day.
-        What changed after is a dated 'since then' note: EXTRA_ARGS is judged once in Python (test_harness forbids a copy
-        in serve.sh / serve.ps1), and serve runs behind the guard (scripts/unix/serve.sh runs utils/guard_run.py)."""
-        text = " ".join((DOCS / "security-audit.md").read_text(encoding="utf-8").split())
-        self.assertRegex(text, r"same in `chat_server.py`, `serve.sh` and `serve.ps1`", "row E keeps its original text")
-        note = section(text, "Since then (2026-12-10)", "## ")
-        self.assertIn("unsafe_extra", note)
-        self.assertIn("c96f3d4", note)
-        self.assertIn("guard_run.py", note)
-        self.assertRegex(note, r"(?i)row A")
-        self.assertRegex(note, r"(?i)row E")
+    def test_the_two_dated_audits_are_gone_and_nothing_points_at_them(self):
+        """The goals audit and the 2026-12-06 security audit were folded into dev/backlog.md and dev/decisions.md and
+        deleted (git history keeps them): open work has one home, and no page may link to a file that is not there."""
+        for name in ("goals-audit.md", "security-audit.md"):
+            self.assertFalse((DOCS / name).exists(), f"docs/{name} was folded into the ledger and deleted")
+        pages = [p for p in ROOT.rglob("*.md") if not {".git", "node_modules", ".claude"} & set(p.relative_to(ROOT).parts)]
+        stale = [p.relative_to(ROOT).as_posix() for p in pages
+                 if re.search(r"(?i)goals-audit|security-audit", p.read_text(encoding="utf-8"))]
+        self.assertEqual(stale, [], "these still name a deleted audit")
+
+    def test_no_document_cites_a_line_number(self):
+        """`file.py:123` rots with the next edit (the old goals audit cited a commit that is gone and most of its places
+        had moved). A document names a function or a heading. dev/backlog.md's Where column has the same rule."""
+        problems = []
+        for page in [ROOT / "README.md", ROOT / "SECURITY.md", ROOT / "CONTRIBUTING.md", ROOT / "AGENTS.md",
+                     ROOT / "models" / "README.md"] + sorted(DOCS.rglob("*.md")) + sorted((ROOT / "dev").glob("*.md")):
+            for hit in re.findall(r"\b[\w/.-]+\.(?:py|js|md|sh|ps1|bat|html|json|css|command|catalog):\d+", page.read_text(encoding="utf-8")):
+                problems.append(f"{page.relative_to(ROOT)}: {hit}")
+        self.assertEqual(problems, [])
 
     def test_nothing_in_the_launchers_or_the_programs_says_only_the_guard_holds_the_key(self):
         """A program running as the same user can read the key file, and a build without --api-key-file has the key on
@@ -302,10 +308,12 @@ class TestClaims(unittest.TestCase):
         texts = {"security.md": part(guide, "## The setup page's token", "\n## "),
                  "setup-page.md": part(page, "Everything that changes something", "## "),
                  "README.md": part(readme, "- **The setup page**", "- **Network access")}
+        self.assertIn("GET /api/state", texts["security.md"], "security.md is the one place that explains the token")
         for name, text in texts.items():
             with self.subTest(file=name):
-                self.assertIn("GET /api/state", text)
                 self.assertRegex(text, r"(?i)other web pages")
+                if name != "security.md":
+                    self.assertIn("security.md#the-setup-pages-token", text, "one sentence, then the link to the source")
                 self.assertRegex(text, r"(?i)(not|no) (a )?(stop|barrier|protect)[^.]*(program|computer)|"
                                        r"(does not|do not|cannot) (stop|keep out)[^.]*(program|computer)")
         self.assertRegex(texts["security.md"], r"(?i)switch(ing)? the Guard to log")
@@ -351,17 +359,20 @@ class TestClaims(unittest.TestCase):
         self.assertNotIn("right after the `Guard mode:` line", text)
         self.assertRegex(text, r"(?i)after the start-up lines")
 
-    def test_goals_audit_lists_the_same_user_gap_for_the_proxy_key(self):
-        text = (DOCS / "goals-audit.md").read_text(encoding="utf-8")
-        self.assertRegex(text, r"(?m)^\| 3\.\d+ \| Medium \|[^\n]*(?i:running as you|same user)[^\n]*key")
-
-    def test_goals_audit_lists_the_page_token_gap_and_dates_its_line_numbers(self):
-        """GET /api/state hands the page token to any local program (owner decision: documented, not fixed), so the
-        audit must list it like 3.11; and its file:line citations were taken on one commit and move with every edit,
-        so the doc must say which commit they refer to instead of letting them pass for current."""
-        text = (DOCS / "goals-audit.md").read_text(encoding="utf-8")
-        self.assertRegex(text, r"(?m)^\| 3\.\d+ \|[^\n]*/api/state[^\n]*token")
-        self.assertRegex(" ".join(text.split()), r"(?i)line numbers (refer|are) [^.]*b32982b")
+    def test_the_two_same_user_decisions_cite_the_security_guide_and_name_the_gaps(self):
+        """D-01 (the Guard does not defend against an agent running as you, via the proxy key) and D-02 (GET /api/state
+        hands the page token to any local program) are owner decisions: documented, not fixed. They cite the sections of
+        the security guide that say so, and those sections exist."""
+        decisions = (ROOT / "dev" / "decisions.md").read_text(encoding="utf-8")
+        guide = (DOCS / "guides" / "security.md").read_text(encoding="utf-8")
+        d01 = section(decisions, "## D-01:", "\n## ")
+        d02 = section(decisions, "## D-02:", "\n## ")
+        self.assertIn("docs/guides/security.md", d01)
+        self.assertIn("docs/guides/security.md", d02)
+        self.assertIn("**What a program running as you can do.**", guide)
+        self.assertIn("## The setup page's token", guide)
+        self.assertRegex(" ".join(d01.split()), r"(?i)(running as you|same user)[^.]*(key|llama-server)")
+        self.assertRegex(" ".join(d02.split()), r"/api/state[^.]*token")
 
     def test_the_security_guide_keeps_the_anchors_other_pages_link_to(self):
         """README, the setup-page doc and the guides link to these sections; each is the single source for its claim."""
@@ -435,7 +446,7 @@ class TestDevLedger(unittest.TestCase):
     """dev/ is the project's memory between sessions: what was found, what is open, what the owner decided and must
     not be undone. It only works if it stays small, parseable and true, so the format is checked (AGENTS.md rule 16).
     A row names a place by path plus a function or heading, never by line number: line numbers rotted in
-    docs/goals-audit.md within one change."""
+    the old goals audit within one change."""
     DEV = ROOT / "dev"
     STATUSES = {"open", "doing", "done", "wontfix"}
     PATH_LIKE = re.compile(r"/|\.(py|js|md|sh|ps1|html|json|css|yml|catalog|command)$")
