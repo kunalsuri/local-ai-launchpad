@@ -1,0 +1,2159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>local-ai-launchpad · setup</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236366f1' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13 2 3 14h9l-1 8 10-12h-9l1-8z'/%3E%3C/svg%3E">
+<style>
+/* LP-SHARED:design BEGIN */
+/* ---------------------------------------------------------------------------------------------------------
+   Shared design: tokens and components used by all five pages (setup, barometer, guard, tasks, translation).
+   MASTER COPY. Never served. `python tools/ui_sync.py` copies it into every page, between the LP-SHARED:design
+   markers; edit it here, never inside a page. Page-specific CSS goes outside the markers.
+   Light is the default; dark follows the system unless the theme button pins one.
+   Fonts are each OS's own UI font (Segoe UI, SF Pro, Cantarell/Ubuntu...), so the page feels native everywhere
+   and nothing is downloaded. Symbols are inline SVG, never emoji: emoji fonts are missing on many Linux setups.
+   --------------------------------------------------------------------------------------------------------- */
+:root {
+  color-scheme: light;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Cantarell, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", "Segoe UI Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+  --r-lg: 16px; --r: 12px; --r-sm: 8px; --r-full: 999px;
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px;
+
+  --bg: #f7f8fb;
+  --surface: #ffffff;
+  --surface-2: #f1f3f8;
+  --surface-3: #e8ebf3;
+  --border: #dfe3ec;
+  --border-strong: #c3c9d6;
+  --text: #12151c;
+  --text-2: #4a5263;
+  --text-3: #6b7385;
+
+  --accent: #4f46e5;
+  --accent-hover: #4338ca;
+  --accent-soft: #eef0ff;
+  --accent-text: #3730a3;
+  --on-accent: #ffffff;
+
+  --good: #15803d; --good-soft: #e9f8ef;
+  --warn: #a16207; --warn-soft: #fdf6e3;
+  --bad: #b91c1c;  --bad-soft: #fdeeee;
+
+  --shadow-1: 0 1px 2px rgb(16 24 40 / .06);
+  --shadow-2: 0 1px 3px rgb(16 24 40 / .08), 0 6px 16px -6px rgb(16 24 40 / .12);
+  --ring: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0d1017; --surface: #151922; --surface-2: #1b202b; --surface-3: #242a37;
+    --border: #2a3140; --border-strong: #3b4456;
+    --text: #eef1f6; --text-2: #b5bdcc; --text-3: #8b94a7;
+    --accent: #818cf8; --accent-hover: #a5b4fc; --accent-soft: #1f2340; --accent-text: #c7d2fe; --on-accent: #0d1017;
+    --good: #4ade80; --good-soft: #10261a; --warn: #fbbf24; --warn-soft: #2a2110; --bad: #f87171; --bad-soft: #2c1414;
+    --shadow-1: 0 1px 2px rgb(0 0 0 / .4); --shadow-2: 0 1px 3px rgb(0 0 0 / .5), 0 8px 20px -8px rgb(0 0 0 / .6);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0d1017; --surface: #151922; --surface-2: #1b202b; --surface-3: #242a37;
+  --border: #2a3140; --border-strong: #3b4456;
+  --text: #eef1f6; --text-2: #b5bdcc; --text-3: #8b94a7;
+  --accent: #818cf8; --accent-hover: #a5b4fc; --accent-soft: #1f2340; --accent-text: #c7d2fe; --on-accent: #0d1017;
+  --good: #4ade80; --good-soft: #10261a; --warn: #fbbf24; --warn-soft: #2a2110; --bad: #f87171; --bad-soft: #2c1414;
+  --shadow-1: 0 1px 2px rgb(0 0 0 / .4); --shadow-2: 0 1px 3px rgb(0 0 0 / .5), 0 8px 20px -8px rgb(0 0 0 / .6);
+}
+
+/* --- Base --- */
+* { box-sizing: border-box; }
+html { scrollbar-gutter: stable; -webkit-text-size-adjust: 100%; }   /* no layout jump when Windows scrollbars appear */
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 var(--font); -webkit-font-smoothing: antialiased; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; }
+button:disabled { cursor: default; opacity: .6; }
+h1, h2, h3 { margin: 0; line-height: 1.25; letter-spacing: -.015em; }
+h1:focus { outline: none; }
+p { margin: 6px 0; }
+/* The keyboard focus ring is an outline: component box-shadows (.btn.primary, .card, selected .tab) cannot override it, and it adds no layout. */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.site-nav a:focus-visible { outline-offset: -2px; }   /* .site-nav scrolls, so it clips anything outside the link; a .tab's 2px + 2px fits the 4px padding of .tabs */
+svg { width: 1.1em; height: 1.1em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+code, kbd, pre { font-family: var(--mono); font-size: .92em; }
+kbd { border: 1px solid var(--border-strong); border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; font-size: 11px; color: var(--text-3); background: var(--surface); }
+pre { margin: 6px 0 0; padding: 8px 10px; background: var(--surface-2); border-radius: var(--r-sm); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+[hidden] { display: none !important; }
+.muted { color: var(--text-3); font-size: 14px; }
+a.btn, a.nav { text-decoration: none; }
+
+/* --- Header: brand, page links, theme. The same markup on every page. Wraps to two rows on phones. --- */
+.site-header {
+  position: sticky; top: 0; z-index: 20;
+  display: flex; align-items: center; gap: var(--s-3) 20px; flex-wrap: wrap;
+  padding: 10px max(16px, calc((100vw - 1120px) / 2));
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: saturate(1.4) blur(12px); -webkit-backdrop-filter: saturate(1.4) blur(12px);
+  border-bottom: 1px solid var(--border);
+}
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; white-space: nowrap; margin-right: auto; }
+.brand-mark { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; color: var(--on-accent);
+  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #22d3ee)); }
+.brand-mark svg { width: 17px; height: 17px; }
+.site-nav { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+.site-nav::-webkit-scrollbar { display: none; }
+.nav { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 12px; border-radius: var(--r-full);
+  color: var(--text-2); font-size: 14px; font-weight: 550; white-space: nowrap; transition: background .12s, color .12s; }
+.nav:hover { background: var(--surface-2); color: var(--text); }
+.nav[aria-current="page"] { background: var(--accent-soft); color: var(--accent-text); }
+.nav svg { width: 16px; height: 16px; }
+.header-end { display: flex; align-items: center; gap: var(--s-2); }
+.theme-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; min-width: 36px; padding: 0 12px;
+  border-radius: var(--r-full); border: 1px solid var(--border); color: var(--text-2); font-size: 13px; }
+.theme-btn:hover { background: var(--surface-2); color: var(--text); }
+@media (max-width: 720px) {
+  .site-header { padding: 8px 12px; gap: var(--s-2); }
+  .site-nav { order: 3; width: 100%; margin: 0 -4px; }
+  .theme-btn .label { display: none; }
+}
+
+/* --- Buttons: .btn (outline), .btn.primary, .btn.danger, .btn.small. 42px tall, 36px small: never smaller (tap targets). --- */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2); min-height: 42px; padding: 0 20px;
+  border-radius: var(--r-full); border: 1px solid var(--border-strong); background: var(--surface); color: var(--text);
+  font-weight: 650; font-size: 15px; white-space: nowrap; transition: background .12s, transform .08s; }
+.btn:hover:not(:disabled) { background: var(--surface-2); }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); box-shadow: var(--shadow-1); }
+.btn.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+.btn.danger { background: var(--bad); border-color: var(--bad); color: var(--on-accent); }
+.btn.danger:hover:not(:disabled) { background: var(--bad); filter: brightness(1.1); }
+.btn.small { min-height: 36px; padding: 0 14px; font-size: 13px; }
+.btn.wrap { white-space: normal; max-width: 100%; height: auto; padding-top: 6px; padding-bottom: 6px; text-align: left; justify-content: flex-start; overflow-wrap: anywhere; }
+.btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); border-color: var(--accent); }
+.link { color: var(--accent-text); font-size: 14px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.link:hover { color: var(--accent); }
+
+/* --- Card --- */
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 20px; box-shadow: var(--shadow-1); min-width: 0; }
+.card > h2:first-child { font-size: 17px; font-weight: 700; margin-bottom: 10px; }
+
+/* --- Tabs: one style for tabs and for segmented choices (aria-selected, aria-pressed or aria-current marks the chosen one) --- */
+.tabs { display: flex; gap: 4px; padding: 4px; width: fit-content; max-width: 100%; border-radius: var(--r-full); background: var(--surface-2);
+  border: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border-radius: var(--r-full);
+  font-size: 13px; font-weight: 600; color: var(--text-2); white-space: nowrap; }
+.tab svg { width: 14px; height: 14px; }
+.tab:hover { color: var(--text); }
+.tab[aria-selected="true"], .tab[aria-pressed="true"], .tab[aria-current="page"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-1); }
+.count { font-size: 11px; padding: 0 7px; border-radius: var(--r-full); background: var(--surface-3); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.tab[aria-selected="true"] .count { background: var(--accent-soft); color: var(--accent-text); }
+
+/* --- Pill: every small label (status, verdict, badge, chip, tag). Variants: good, warn, bad, accent, outline; .dot adds a dot. --- */
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: var(--r-full); border: 1px solid transparent;
+  background: var(--surface-2); color: var(--text-2); font-size: 12.5px; font-weight: 650; line-height: 1.4; }
+.pill svg { width: 13px; height: 13px; }
+.pill.good { background: var(--good-soft); color: var(--good); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+.pill.bad { background: var(--bad-soft); color: var(--bad); }
+.pill.accent { background: var(--accent-soft); color: var(--accent-text); }
+.pill.outline { background: transparent; border-color: var(--border-strong); font-weight: 500; }
+.pill.dot::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+button.pill { cursor: pointer; }
+button.pill:hover { background: var(--surface-3); color: var(--text); }
+.pill.toggle { min-height: 34px; padding: 0 12px; background: var(--surface); border-color: var(--border); font-size: 13px; font-weight: 550; }
+.pill.toggle:hover { background: var(--surface); border-color: var(--border-strong); }
+.pill.toggle[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--bg); }
+
+/* --- Notice: info, warn, bad. An icon on the left and the words next to it, never colour alone. --- */
+.notice { display: flex; gap: var(--s-3); align-items: flex-start; padding: 14px 16px; margin: 0 0 20px; border-radius: var(--r);
+  border: 1px solid var(--border); background: var(--surface); font-size: 14px; color: var(--text-2); }
+.notice > svg { margin-top: 2px; width: 18px; height: 18px; }
+.notice.warn { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 30%, transparent); }
+.notice.warn > svg { color: var(--warn); }
+.notice.bad { background: var(--bad-soft); border-color: color-mix(in srgb, var(--bad) 30%, transparent); }
+.notice.bad > svg { color: var(--bad); }
+.notice.info > svg { color: var(--accent); }
+.notice b { color: var(--text); }
+.notice-body { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+
+/* --- Form controls --- */
+input:not([type]), input[type=text], input[type=search], input[type=number], select, textarea {
+  min-height: 42px; padding: 8px 12px; border: 1px solid var(--border-strong); border-radius: var(--r-sm); background: var(--surface); color: var(--text); max-width: 100%; }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; border-color: var(--accent); box-shadow: var(--ring); }   /* fields keep the soft ring: nothing overrides their box-shadow */
+textarea { resize: vertical; }
+input::placeholder, textarea::placeholder { color: var(--text-3); }
+select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b94a7' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center; background-size: 14px; }
+
+/* --- A command the user can run: monospace, selectable in one click, with a Copy button. --- */
+.cmd { display: flex; align-items: center; gap: var(--s-2); padding: 6px 6px 6px 14px; border-radius: var(--r-sm);
+  background: var(--surface-2); border: 1px solid var(--border); }
+.cmd code { flex: 1; min-width: 0; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; font-size: 13px; color: var(--text); }
+.cmd + .cmd { margin-top: 6px; }
+.copy-btn { display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 36px; padding: 0 12px; border-radius: var(--r-sm);
+  background: var(--surface); border: 1px solid var(--border); font-size: 13px; font-weight: 600; color: var(--text-2); }
+.copy-btn:hover { color: var(--text); border-color: var(--border-strong); }
+.copy-btn.ok { color: var(--good); border-color: color-mix(in srgb, var(--good) 40%, transparent); }
+.copy-btn.no { color: var(--warn); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition: none !important; scroll-behavior: auto !important; }
+}
+/* Windows High Contrast / forced colours: keep boundaries and the focus ring visible where backgrounds carry the meaning. */
+@media (forced-colors: active) {
+  .btn, .tab, .pill, .copy-btn, .theme-btn, .card, .notice, .nav[aria-current="page"], .tab[aria-selected="true"], .tab[aria-pressed="true"] { border: 1px solid CanvasText; }
+  :focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
+  input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid Highlight; outline-offset: 0; }   /* box-shadow is dropped here, and the field rule above sets outline: none */
+}
+/* LP-SHARED:design END */
+
+  /* Setup page only. Everything shared (tokens, header, buttons, cards, tabs, pills, notices, inputs) is in the block above. */
+  .view { animation: enter .2s ease-out; }
+  @keyframes enter { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+  main { max-width: 760px; margin: 0 auto; padding: 32px 16px 96px; }
+  main.wide { max-width: 1040px; }
+
+  /* --- Shared bits --- */
+  .eyebrow { margin: 0 0 8px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); }
+  .page-head { text-align: center; margin-bottom: 28px; }
+  .page-head h1 { font-size: clamp(26px, 5vw, 34px); font-weight: 800; }
+  .sub { margin: 10px auto 0; max-width: 560px; color: var(--text-2); font-size: 16px; }
+  .center { text-align: center; }
+  .back { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 20px; color: var(--text-2); font-size: 14px; font-weight: 550; padding: 6px 2px; }
+  .back:hover { color: var(--text); }
+
+  .btn.done { background: var(--good-soft); color: var(--good); border-color: transparent; box-shadow: none; }
+  .section-tabs { margin: 0 auto 24px; }
+
+
+  .notice .cmd { margin-top: 8px; }
+
+  .cmd + .cmd, .cmd-label + .cmd { margin-top: 6px; }
+  .cmd-label { margin: 14px 0 0; font-size: 13px; color: var(--text-2); }
+  .cmd-label:first-child { margin-top: 0; }
+  details.terminal, details.explain { margin-top: 18px; border-top: 1px solid var(--border); padding-top: 14px; }
+  details.terminal > summary, details.explain > summary { cursor: pointer; font-size: 14px; font-weight: 600; color: var(--text-2); list-style: none; display: inline-flex; align-items: center; gap: 8px; }
+  details.terminal > summary::-webkit-details-marker, details.explain > summary::-webkit-details-marker { display: none; }
+  details.terminal > summary::after, details.explain > summary::after { content: "+"; font-weight: 700; color: var(--text-3); }
+  details.terminal[open] > summary::after, details.explain[open] > summary::after { content: "\2212"; }
+  details.terminal .terminal-body, details.explain .terminal-body { margin-top: 12px; }
+
+  /* --- Steps (choose / download / run) --- */
+  .steps { display: flex; justify-content: center; gap: 6px; margin: 0 0 28px; padding: 0; list-style: none; font-size: 13px; color: var(--text-3); }
+  .steps li { display: flex; align-items: center; gap: 6px; }
+  .steps li + li::before { content: ""; width: 22px; height: 1px; background: var(--border-strong); margin-right: 4px; }
+  .steps .n { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700;
+    border: 1px solid var(--border-strong); background: var(--surface); }
+  .steps li[aria-current="step"] { color: var(--text); font-weight: 650; }
+  .steps li[aria-current="step"] .n { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .steps li.past .n { background: var(--good-soft); border-color: transparent; color: var(--good); }
+
+  /* --- Choose a use --- */
+  .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .tile { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; align-items: center; text-align: left; padding: 18px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-1);
+    transition: border-color .12s, box-shadow .12s, transform .12s; }
+  .tile:hover { border-color: var(--accent); box-shadow: var(--shadow-2); transform: translateY(-1px); }
+  .tile-icon { grid-row: span 2; width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
+  .tile-icon svg { width: 22px; height: 22px; }
+  .tile b { font-size: 16px; }
+  .tile span { font-size: 14px; color: var(--text-2); }
+
+  .reasons { margin: 6px 0 10px; padding-left: 18px; }
+  .reasons li { margin: 4px 0; }
+  #speed-notes { margin: 18px 0 0; }
+
+  /* --- Settings presets (done screen) --- */
+  .settings { margin: 0 0 18px; }
+  .presets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .preset { display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 14px; min-width: 0;
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); font: inherit; color: var(--text); }
+  button.preset { cursor: pointer; }
+  button.preset:hover { border-color: var(--accent); }
+  .preset[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: var(--ring); }
+  .preset b { font-size: 15px; }
+  .preset span { font-size: 13px; color: var(--text-2); overflow-wrap: anywhere; }
+  .preset .mem { font-weight: 600; }
+  .preset .mem.gpu, .preset .mem.cpu { color: var(--good); }
+  .preset .mem.partial, .preset .mem.tight { color: var(--warn); }
+  .preset .mem.no, .preset .why { color: var(--bad); }
+  .preset.off { opacity: .75; background: var(--surface-2); }
+  .presets.one { grid-template-columns: 1fr; }
+  .extras-think { margin: 14px 0 8px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .extras-think b { font-size: 15px; }
+  .extras-think span { font-size: 13px; color: var(--text-2); overflow-wrap: anywhere; }
+  .extras > .preset.off { margin-top: 14px; }
+  .settings input[type=number] { width: 9em; padding: 8px 10px; border: 1px solid var(--border-strong); border-radius: var(--r-sm);
+    background: var(--surface); color: var(--text); font: inherit; }
+  @media (max-width: 560px) { .presets { grid-template-columns: 1fr; } }
+
+  /* --- Wait --- */
+  .spin { width: 34px; height: 34px; margin: 40px auto 18px; border-radius: 50%; border: 3px solid var(--surface-3); border-top-color: var(--accent); animation: rot .8s linear infinite; }
+  @keyframes rot { to { transform: rotate(360deg); } }
+
+  /* --- Pick --- */
+  .pick h2 { font-size: 24px; overflow-wrap: anywhere; }
+  .repo { margin: 4px 0 0; font-size: 13px; color: var(--text-3); overflow-wrap: anywhere; }
+  .facts { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; padding: 0; list-style: none; }
+  .note { margin: 14px 0 0; font-size: 14px; color: var(--text-2); }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 22px; }
+  .rows-title { margin: 32px 0 10px; font-size: 13px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--text-3); }
+  .rows { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden; }
+  .row { display: flex; align-items: center; gap: 14px; padding: 14px 18px; }
+  .row + .row { border-top: 1px solid var(--border); }
+  .row .t { flex: 1; min-width: 0; }
+  .row .t b { display: block; overflow-wrap: anywhere; }
+  .row .t span { font-size: 13px; color: var(--text-2); }
+  .verdict { font-weight: 650; }
+  .verdict.smooth { color: var(--good); } .verdict.usable { color: var(--warn); } .verdict.slow, .verdict.tight { color: var(--bad); }
+
+  /* --- Install / done / error --- */
+  .progress { margin: 26px 0 10px; height: 10px; border-radius: var(--r-full); background: var(--surface-3); overflow: hidden; }
+  .progress i { display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 40%, #22d3ee)); transition: width .4s ease-out; }
+  .progress.busy i { width: 35%; animation: slide 1.2s ease-in-out infinite alternate; }
+  @keyframes slide { from { margin-left: 0; } to { margin-left: 65%; } }
+  .progress-meta { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 14px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+  .badge-ok { width: 60px; height: 60px; margin: 0 auto 18px; border-radius: 50%; display: grid; place-items: center; background: var(--good-soft); color: var(--good); }
+  .badge-ok svg { width: 30px; height: 30px; stroke-width: 2.5; }
+  .badge-bad { width: 60px; height: 60px; margin: 0 auto 18px; border-radius: 50%; display: grid; place-items: center; background: var(--bad-soft); color: var(--bad); }
+  .badge-bad svg { width: 28px; height: 28px; }
+  .next { margin-top: 24px; }
+  .next > p { margin: 0 0 8px; font-size: 14px; color: var(--text-2); }
+  .next > p + .cmd + p { margin-top: 16px; }
+  .next:empty { display: none; }
+  .next .actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 14px; }
+  .next .actions:empty { display: none; }
+  .next .notice { margin-bottom: 14px; }
+  .notice .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  pre.log { margin: 8px 0 0; max-height: 260px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+    font-size: 12px; line-height: 1.5; padding: 10px 12px; border-radius: var(--r-sm); background: var(--surface-2); color: var(--text); }
+  ul.looked { margin: 8px 0 0; padding-left: 18px; font-size: 13px; color: var(--text-2); }
+  #llama-body, #chat-box, #done-next, #warn { overflow-wrap: anywhere; }      /* long paths and URLs must wrap on phones */
+  #llama-body .btn, #chat-box .btn, #done-next .btn, #warn .btn { white-space: normal; text-align: center; padding-block: 8px; }
+
+  /* --- Installed tools --- */
+  .tool { margin-top: 12px; }
+  .tool-head b.wrap { min-width: 0; overflow-wrap: anywhere; }
+  .cmd pre.snippet { flex: 1; min-width: 0; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono);
+    font-size: 13px; color: var(--text); user-select: all; -webkit-user-select: all; }
+  .cmp-grid { display: grid; grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); gap: 10px; margin: 6px 0 14px; }
+  .cmp-col { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  .cmp-col .log { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+  .cmp-col b.wrap, .cmp-col .why { overflow-wrap: anywhere; }
+  .cmp-col .why { color: var(--bad); margin: 0; }
+  #compare-box { margin-bottom: 8px; }
+  #models-sum, .tool p { overflow-wrap: anywhere; }      /* folder paths have no spaces to wrap at */
+  @media (max-width: 560px) { .cmp-grid { grid-template-columns: 1fr; } }
+  .tool-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .tool-head b { font-size: 17px; }
+  .tool p { margin: 8px 0 0; font-size: 14px; color: var(--text-2); overflow-wrap: anywhere; }
+  .tool .cmd { margin-top: 10px; }
+  .tool details { margin-top: 12px; font-size: 13px; color: var(--text-3); }
+  .tool summary { cursor: pointer; }
+  .tool ul { margin: 8px 0 0; padding-left: 18px; font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
+  .tool .hit { color: var(--good); }
+
+  /* --- Radar --- */
+  .strip { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px; padding: 16px 20px; margin-bottom: 20px; }
+  .strip-machine { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1 1 260px; }
+  .strip-icon { width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); flex: none; }
+  .strip-machine b { display: block; overflow-wrap: anywhere; }
+  .stats { display: flex; gap: 22px; }
+  .stat { display: flex; flex-direction: column; }
+  .stat b { font-size: 20px; font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 12px; color: var(--text-3); }
+  .strip-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .syncing svg { animation: rot 1s linear infinite; }
+
+  .spotlight { margin-bottom: 22px; border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
+    background: linear-gradient(160deg, color-mix(in srgb, var(--accent-soft) 70%, var(--surface)), var(--surface) 60%); }
+  .spotlight h2 { font-size: 22px; overflow-wrap: anywhere; margin-top: 4px; }
+
+  .filters { display: flex; flex-direction: column; gap: 12px; margin-bottom: 18px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .search { position: relative; flex: 1 1 260px; display: flex; align-items: center; }
+  .search > svg { position: absolute; left: 13px; width: 16px; height: 16px; color: var(--text-3); pointer-events: none; }
+  .search input { width: 100%; min-height: 42px; padding: 0 64px 0 38px; border-radius: var(--r-full); border: 1px solid var(--border); background: var(--surface); outline: none; font-size: 14px; }
+  .search input:focus { border-color: var(--accent); box-shadow: var(--ring); }
+  .search .end { position: absolute; right: 10px; display: flex; align-items: center; gap: 6px; }
+  .search-clear { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; color: var(--text-3); }
+  .search-clear:hover { background: var(--surface-2); color: var(--text); }
+  .sort > span { padding: 0 8px; font-size: 12px; font-weight: 700; color: var(--text-3); text-transform: uppercase; letter-spacing: .04em; }
+  .pills { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .pills > span { font-size: 12px; font-weight: 700; color: var(--text-3); text-transform: uppercase; letter-spacing: .04em; margin-right: 4px; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); gap: 14px; }
+  .m-card { display: flex; flex-direction: column; gap: 14px; padding: 18px; }
+  .m-head { display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+  .avatar { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; color: #fff; font-weight: 800; flex: none; }
+  .m-title { flex: 1 1 180px; min-width: 0; }
+  .m-title b { display: block; font-size: 16px; overflow-wrap: anywhere; line-height: 1.3; }
+  .m-title span { display: block; font-size: 12px; color: var(--text-3); overflow-wrap: anywhere; }
+  .meter-label { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--text-2); margin-bottom: 6px; }
+  .meter-label b { color: var(--text); font-weight: 650; }
+  .meter { height: 6px; border-radius: var(--r-full); background: var(--surface-3); overflow: hidden; }
+  .meter i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+  .meter i.gpu { background: var(--good); } .meter i.tight, .meter i.over { background: var(--warn); }
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; }
+  .m-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding-top: 12px; border-top: 1px solid var(--border); margin-top: auto; }
+  .m-foot .left { display: flex; flex-wrap: wrap; gap: 4px; }
+  .icon-btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: var(--r-sm); font-size: 13px; font-weight: 550; color: var(--text-2); }
+  .icon-btn:hover { background: var(--surface-2); color: var(--text); }
+  .icon-btn svg { width: 15px; height: 15px; }
+  .drawer { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0; padding: 14px; border-radius: var(--r); background: var(--surface-2); font-size: 13px; }
+  .drawer dt { color: var(--text-3); }
+  .drawer dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+  .drawer .cmds { grid-column: 1 / -1; }
+  .drawer .cmd { background: var(--surface); }
+  .empty { text-align: center; padding: 48px 20px; border: 1px dashed var(--border-strong); border-radius: var(--r-lg); color: var(--text-2); }
+  .empty > svg { width: 40px; height: 40px; color: var(--text-3); margin-bottom: 8px; }
+  .empty h3 { font-size: 18px; margin-bottom: 6px; color: var(--text); }
+  .empty p { margin: 0 0 16px; font-size: 14px; }
+
+  /* --- History --- */
+  .compare { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; padding: 18px 20px; margin-bottom: 16px; }
+  .compare .box { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .compare .box span:first-child { font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--text-3); }
+  .compare .arrow { color: var(--text-3); }
+  .compare select { min-height: 40px; padding: 0 10px; border-radius: var(--r-sm); border: 1px solid var(--border); background: var(--surface); max-width: 100%; }
+  .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .kpi { padding: 14px 16px; }
+  .kpi b { display: block; font-size: 24px; font-variant-numeric: tabular-nums; }
+  .kpi span { font-size: 13px; color: var(--text-2); }
+  .snap-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 14px 18px; }
+  .stack { display: flex; flex-direction: column; gap: 10px; }
+
+  /* --- Responsive: tablets, then phones (tested at 360 px in tests/browser_check.js) --- */
+  @media (max-width: 720px) {
+    main { padding-top: 22px; }
+    .tiles { grid-template-columns: 1fr; }
+    .card { padding: 18px; }
+    .compare { grid-template-columns: 1fr; }
+    .compare .arrow { display: none; }
+    .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .stats { width: 100%; justify-content: space-between; }
+    .steps .label { display: none; }
+    .steps li[aria-current="step"] .label { display: inline; }
+    .m-foot .btn { width: 100%; }
+    .actions .btn { width: 100%; }
+  }
+</style>
+</head>
+<body>
+<!-- LP-SHARED:header BEGIN -->
+<a class="sr-only" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="brand"><span class="brand-mark"><svg viewBox="0 0 24 24"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg></span>local-ai-launchpad</div>
+  <nav class="site-nav" aria-label="Pages">
+    <a class="nav" aria-current="page" href="/" data-page="setup"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Setup</a>
+    <a class="nav" href="/barometer" data-page="barometer"><svg viewBox="0 0 24 24"><path d="M12 20a8 8 0 1 0-8-8m8 4a4 4 0 1 0-4-4m4 0V4m0 8 5.5-5.5"/></svg>Barometer</a>
+    <a class="nav" href="/guard" data-page="guard"><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Guard</a>
+  </nav>
+  <div class="header-end"><button class="theme-btn" id="theme-btn" type="button"><svg viewBox="0 0 24 24" id="theme-icon"><path id="theme-path" d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6zm4 15h8m-4-4v4"/></svg><span class="label" id="theme-label">Auto</span></button></div>
+</header>
+<!-- LP-SHARED:header END -->
+
+<main id="main">
+  <nav class="tabs section-tabs" aria-label="Sections">
+    <button class="tab" id="home-btn"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Get a model</button>
+    <button class="tab" id="radar-btn"><svg viewBox="0 0 24 24"><path d="M12 20a8 8 0 1 0-8-8m8 4a4 4 0 1 0-4-4m4 0V4m0 8 5.5-5.5"/></svg>Model radar</button>
+    <button class="tab" id="history-btn"><svg viewBox="0 0 24 24"><path d="M12 8v4l3 3m6-3a9 9 0 1 1-18 0 9 9 0 0 1 18 0z"/></svg>What changed</button>
+    <button class="tab" id="models-btn"><svg viewBox="0 0 24 24"><path d="M21 8v13H3V8 M1 3h22v5H1z M10 12h4"/></svg>My models</button>
+    <button class="tab" id="tools-btn"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>Installed tools</button>
+  </nav>
+  <div id="warn"></div>
+  <ol class="steps" id="steps" aria-label="Progress" hidden></ol>
+  <p class="sr-only" id="live" aria-live="polite"></p>
+
+  <section class="view" id="v-use">
+    <div class="page-head">
+      <h1 id="use-title" tabindex="-1">What will you use it for?</h1>
+      <p class="sub" id="use-sub">We'll pick the model that runs best on this computer.</p>
+    </div>
+    <div class="tiles" id="tiles"></div>
+  </section>
+
+  <section class="view" id="v-wait" hidden>
+    <div class="spin" aria-hidden="true"></div>
+    <div class="page-head"><h1 id="wait-title" tabindex="-1">One moment</h1><p class="sub" id="wait-text">Finding the best model for your computer&hellip;</p></div>
+  </section>
+
+  <section class="view" id="v-pick" hidden>
+    <button class="back" id="back"><svg viewBox="0 0 24 24"><path d="M19 12H5m7-7-7 7 7 7"/></svg>Choose something else</button>
+    <h1 id="pick-title" class="sr-only" tabindex="-1">Recommended model</h1>
+    <div id="top"></div>
+    <p class="center" id="more-wrap" style="margin-top:22px"><button class="link" id="more-btn">See other options</button></p>
+    <div id="others"></div>
+  </section>
+
+  <section class="view" id="v-install" hidden>
+    <div class="card">
+      <h1 id="install-title" tabindex="-1" style="font-size:22px"><span id="i-title">Downloading&hellip;</span></h1>
+      <div class="progress" id="bar" role="progressbar" aria-labelledby="i-title" aria-valuemin="0" aria-valuemax="100"><i id="bar-i"></i></div>
+      <div class="progress-meta"><span id="i-text"></span><span id="i-pct"></span></div>
+      <p class="muted" id="i-hint">Closing this tab does not stop the download. Stopping the setup page (Ctrl+C in its window) does; start it again to continue where it stopped.</p>
+      <div id="i-terminal-box"></div>
+    </div>
+  </section>
+
+  <section class="view" id="v-done" hidden>
+    <div class="card">
+      <div class="badge-ok"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></div>
+      <div class="center"><h1 id="done-title" tabindex="-1">Ready</h1><p class="sub" id="d-text"></p></div>
+      <div id="speed-notes" hidden></div>
+      <div class="next" id="done-next"></div>
+      <div class="next chat" id="chat-box" aria-live="polite"></div>
+      <div class="next" id="vision-box" aria-live="polite" hidden></div>
+      <p class="center" style="margin:24px 0 0"><button class="link" id="again">Get another model</button></p>
+    </div>
+  </section>
+
+  <section class="view" id="v-models" hidden>
+    <button class="back" id="models-back"><svg viewBox="0 0 24 24"><path d="M19 12H5m7-7-7 7 7 7"/></svg>Back</button>
+    <div class="page-head">
+      <h1 id="models-title" tabindex="-1">My models</h1>
+      <p class="sub" id="models-sum">The models in this project's models folder.</p>
+    </div>
+    <div id="router-box" aria-live="polite"></div>
+    <div id="compare-box" aria-live="polite"></div>
+    <div id="models-list" aria-live="polite"></div>
+  </section>
+
+  <section class="view" id="v-tools" hidden>
+    <button class="back" id="tools-back"><svg viewBox="0 0 24 24"><path d="M19 12H5m7-7-7 7 7 7"/></svg>Back</button>
+    <div class="page-head">
+      <h1 id="tools-title" tabindex="-1">Installed tools</h1>
+      <p class="sub">Local AI programs already on this computer, and how to start each one.</p>
+    </div>
+    <div id="tools-list"></div>
+    <p class="center" style="margin-top:22px"><button class="btn" id="tools-recheck"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8 M3 3v5h5 M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16 M16 16h5v5"/></svg>Check again</button></p>
+  </section>
+
+  <section class="view" id="v-radar" hidden>
+    <button class="back" id="radar-back"><svg viewBox="0 0 24 24"><path d="M19 12H5m7-7-7 7 7 7"/></svg>Back</button>
+    <div class="page-head">
+      <p class="eyebrow">Hugging Face</p>
+      <h1 id="radar-title" tabindex="-1">Model radar</h1>
+      <p class="sub">Trending and new GGUF models, checked against this computer's memory. Speeds are estimates until a model is downloaded and tested.</p>
+    </div>
+    <div class="card strip">
+      <div class="strip-machine">
+        <span class="strip-icon"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4z M9 2v2 M15 2v2 M9 20v2 M15 20v2 M2 9h2 M2 15h2 M20 9h2 M20 15h2 M9 9h6v6H9z"/></svg></span>
+        <div style="min-width:0"><b id="radar-hw-name">This computer</b><span class="muted" id="radar-hw-sub"></span></div>
+      </div>
+      <div class="stats">
+        <div class="stat"><b id="radar-stat-scanned">&ndash;</b><span>models</span></div>
+        <div class="stat"><b id="radar-stat-gpu">&ndash;</b><span>fit the GPU</span></div>
+        <div class="stat"><b id="radar-stat-tps">&ndash;</b><span>fastest (est.)</span></div>
+      </div>
+      <div class="strip-actions">
+        <button class="btn small" id="radar-sync-btn"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8 M3 3v5h5 M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16 M16 16h5v5"/></svg><span>Sync now</span></button>
+        <button class="btn small" id="radar-open-history-btn"><svg viewBox="0 0 24 24"><path d="M12 8v4l3 3m6-3a9 9 0 1 1-18 0 9 9 0 0 1 18 0z"/></svg>What changed</button>
+        <span class="muted" id="radar-updated"></span>
+      </div>
+    </div>
+    <div id="radar-notice" aria-live="polite"></div>
+    <div id="radar-spotlight" hidden></div>
+    <div class="filters">
+      <div class="tabs" id="radar-tabs" role="tablist" aria-label="Show"></div>
+      <div class="toolbar">
+        <label class="search">
+          <svg viewBox="0 0 24 24"><path d="M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zm10 2-4.35-4.35"/></svg>
+          <span class="sr-only">Search models</span>
+          <input type="search" id="radar-search" placeholder="Search name, family or quant (Qwen, Q4_K_M...)" autocomplete="off" spellcheck="false">
+          <span class="end"><button class="search-clear" id="radar-search-clear" aria-label="Clear search" hidden><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button><kbd id="search-kbd">/</kbd></span>
+        </label>
+        <div class="tabs sort" role="group" aria-label="Sort by">
+          <span>Sort</span>
+          <button class="tab" id="sort-downloads" aria-pressed="true">Popular</button>
+          <button class="tab" id="sort-speed" aria-pressed="false">Speed</button>
+          <button class="tab" id="sort-size" aria-pressed="false">Size</button>
+          <button class="tab" id="sort-name" aria-pressed="false">Name</button>
+          <button class="tab" id="sort-dir" aria-label="Sort direction: descending"><span id="sort-dir-text">High to low</span></button>
+        </div>
+      </div>
+      <div class="pills" id="radar-arch-pills" role="group" aria-label="Family"></div>
+      <div class="pills" id="radar-cluster-pills" role="group" aria-label="Good for"></div>
+    </div>
+    <div id="radar-list"></div>
+  </section>
+
+  <section class="view" id="v-history" hidden>
+    <button class="back" id="history-back"><svg viewBox="0 0 24 24"><path d="M19 12H5m7-7-7 7 7 7"/></svg>Model radar</button>
+    <div class="page-head">
+      <p class="eyebrow">Between two radar syncs</p>
+      <h1 id="history-title" tabindex="-1">What changed</h1>
+      <p class="sub">New models, the biggest download gains, and models that dropped off the radar.</p>
+    </div>
+    <div class="card compare">
+      <div class="box"><span>Latest sync</span><b id="hist-curr-val">&ndash;</b><span class="muted" id="hist-curr-sub"></span></div>
+      <svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg>
+      <label class="box"><span>Compared with</span><select id="hist-base-select"><option value="">The sync before it</option></select><span class="muted" id="hist-prev-sub"></span></label>
+    </div>
+    <div class="kpis">
+      <div class="card kpi"><b id="hist-stat-new">0</b><span>new models</span></div>
+      <div class="card kpi"><b id="hist-stat-surge">0</b><span>top download gain</span></div>
+      <div class="card kpi"><b id="hist-stat-gpu">0</b><span>new, fit the GPU</span></div>
+      <div class="card kpi"><b id="hist-stat-depart">0</b><span>dropped off</span></div>
+    </div>
+    <div class="filters"><div class="tabs" id="history-tabs" role="tablist" aria-label="Show"></div></div>
+    <div id="history-content"></div>
+  </section>
+
+  <section class="view" id="v-llama" hidden>
+    <button class="back" id="llama-back"><svg viewBox="0 0 24 24"><path d="M19 12H5m7-7-7 7 7 7"/></svg>Back</button>
+    <div class="page-head">
+      <p class="eyebrow">llama.cpp</p>
+      <h1 id="llama-title" tabindex="-1">Get llama.cpp</h1>
+      <p class="sub">The program that runs the models on this computer.</p>
+    </div>
+    <div class="card" id="llama-body" aria-live="polite"></div>
+  </section>
+
+  <section class="view" id="v-error" hidden>
+    <div class="card">
+      <div class="badge-bad"><svg viewBox="0 0 24 24"><path d="M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg></div>
+      <div class="center"><h1 id="error-title" tabindex="-1">That didn't work</h1><p class="sub" id="e-text"></p></div>
+      <div id="e-terminal-box" style="margin-top:20px"></div>
+      <p class="center" style="margin-top:22px"><button class="btn primary" id="retry">Try again</button></p>
+    </div>
+  </section>
+</main>
+
+<script>
+"use strict";
+// LP-SHARED:core BEGIN
+// Shared helpers for all five pages. MASTER COPY: never served. `python tools/ui_sync.py` copies it into every
+// page between the LP-SHARED:core markers; edit it here, never inside a page. Text from a server or a model is only
+// ever inserted as text (createTextNode / textContent), never as HTML.
+const LP = { token: "" };                           // the page token from /api/state; api() sends it on every request
+
+// A selector, or just "#id" (the fast path). All pages use "#id" so one helper serves them all.
+const $ = (s) => {
+  const m = /^#([\w-]+)$/.exec(s);
+  return m && document.getElementById ? document.getElementById(m[1]) : document.querySelector(s);
+};
+
+// --- Icons: inline SVG, never emoji. Pages add their own with Object.assign(ICONS, {...}). ---
+const ICONS = {
+  sun: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm0-6v2m0 16v2m8.485-14.485-1.414 1.414m-14.142 14.142-1.414 1.414m17.556-8.485h-2m-16 0h-2m14.485 6.485 1.414 1.414m-14.142-14.142 1.414 1.414",
+  moon: "M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z",
+  monitor: "M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6zm4 15h8m-4-4v4",
+  copy: "M8 4v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7.242a2 2 0 0 0-.602-1.43L16.083 2.57A2 2 0 0 0 14.685 2H10a2 2 0 0 0-2 2z M16 18v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h2",
+  check: "M20 6 9 17l-5-5",
+  info: "M12 16v-4m0-4h.01M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z",
+  alert: "M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z",
+  download: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3",
+  refresh: "M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8 M3 3v5h5 M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16 M16 16h5v5",
+  checkCircle: "M22 11.08V12a10 10 0 1 1-5.93-9.14 M22 4 12 14.01l-3-3",
+  xCircle: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z M15 9l-6 6 M9 9l6 6",
+  hourglass: "M5 22h14 M5 2h14 M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22 M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2",
+  key: "m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4",
+  help: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3 M12 17h.01",
+  lock: "M19 11H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2z M7 11V7a5 5 0 0 1 10 0v4",
+};
+
+const add = (parent, kid) => (parent.append ? parent.append(kid) : parent.appendChild(kid));
+const toNodes = (kids) => kids.flat().filter((k) => k != null && k !== false)
+  .map((k) => (typeof k === "object" ? k : document.createTextNode(String(k))));
+
+function icon(name, cls) {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  s.setAttribute("viewBox", "0 0 24 24");
+  s.setAttribute("aria-hidden", "true");
+  if (cls) s.setAttribute("class", cls);
+  const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  p.setAttribute("d", ICONS[name] || ICONS.info);
+  add(s, p);
+  return s;
+}
+
+// h("div", { class: "x", onclick: fn, hidden: true }, "text", childNode, [more, kids], null) builds an element.
+// null, undefined and false are skipped (so `cond && node` works); `true` makes an empty attribute (open, readonly).
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) { if (el.addEventListener) el.addEventListener(k.slice(2), v); else el[k] = v; }
+    else el.setAttribute(k, v === true ? "" : String(v));
+  }
+  for (const kid of toNodes(kids)) add(el, kid);
+  return el;
+}
+
+// Replace everything inside an element. fill("#id", ...) takes a selector or an element.
+function setKids(el, ...kids) {
+  const nodes = toNodes(kids);
+  if (el.replaceChildren) { el.replaceChildren(...nodes); return el; }
+  el.textContent = "";
+  for (const n of nodes) add(el, n);
+  return el;
+}
+const fill = (target, ...kids) => setKids(typeof target === "string" ? $(target) : target, ...kids);
+
+const plural = (n, word, many) => n + " " + (n === 1 ? word : many || word + "s");
+
+// Sizes: binary units shown as MB / GB, the way the setup page always has (1 GB here is 1024 MB).
+const fmtSize = (n) => (n >= 1073741824 ? (n / 1073741824).toFixed(1) + " GB" : Math.round(n / 1048576) + " MB");
+
+// "today", "3 days ago", "2 weeks ago", "5 months ago" from a date string; "" when it is not a date.
+function timeAgo(day) {
+  const t = Date.parse(typeof day === "string" ? day : "");
+  if (!isFinite(t)) return "";
+  const d = Math.floor((Date.now() - t) / 86400000);
+  if (d <= 0) return "today";
+  if (d < 14) return plural(d, "day") + " ago";
+  if (d < 60) return plural(Math.floor(d / 7), "week") + " ago";
+  return plural(Math.floor(d / 30), "month") + " ago";
+}
+
+// Talk to the page's own server. The token goes on every request (GETs that ask the network need it too).
+// Answers with the JSON. Throws an Error (.status, .body) on a network failure, an answer that is not JSON, or
+// an HTTP error. With soft = true an HTTP error whose body is JSON is returned instead, so the caller reads its .error.
+async function api(path, body, soft) {
+  const opts = { headers: { "X-LP-Token": LP.token || "" } };
+  if (body) { opts.method = "POST"; opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
+  const r = await fetch(path, opts);
+  let out = null;
+  try { out = await r.json(); } catch (e) { /* not JSON: reported below */ }
+  const isObj = out !== null && typeof out === "object";
+  if (r.ok === false && !(soft && isObj)) {
+    const err = new Error((isObj && typeof out.error === "string" && out.error) || "HTTP " + r.status);
+    err.status = r.status; err.body = out;
+    throw err;
+  }
+  if (!isObj) throw new Error("The server's answer was not JSON");
+  return out;
+}
+const apiSoft = (path, body) => api(path, body, true);
+
+// --- Copying: the Clipboard API, then the old execCommand path, and an honest message when both are blocked. ---
+function legacyCopy(text) {
+  try {
+    const ta = h("textarea", { readonly: true, style: "position:fixed;top:-1000px;opacity:0" });
+    ta.value = text;
+    add(document.body, ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    ta.remove();
+    return !!ok;
+  } catch (e) { return false; }
+}
+
+// Copies `text`; when given a button, shows "Copied" or how to copy by hand for two seconds. opts: { os, say }.
+async function copyText(text, btn, opts) {
+  opts = opts || {};
+  let ok = false;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(text); ok = true; }
+  } catch (e) { /* blocked: the fallback below */ }
+  if (!ok) ok = legacyCopy(text);
+  if (!btn) return ok;
+  const orig = Array.from(btn.childNodes || btn.children || []), cls = btn.className;
+  const mac = opts.os ? opts.os === "mac" : /Mac/.test(navigator.platform || "");
+  const msg = ok ? "Copied" : "Select it and press " + (mac ? "⌘C" : "Ctrl+C");
+  btn.className = cls + " " + (ok ? "ok" : "no");
+  setKids(btn, icon(ok ? "check" : "info"), msg);
+  if (opts.say) opts.say(ok ? "Copied to the clipboard" : "Copying was blocked. Select the command and press " + (mac ? "⌘C" : "Ctrl+C"));
+  setTimeout(() => { btn.className = cls; setKids(btn, ...orig); }, 2200);
+  return ok;
+}
+function copyButton(text, label = "Copy", opts) {
+  return h("button", { class: "copy-btn", type: "button", "aria-label": label + ": " + text, onclick: (e) => copyText(text, e.currentTarget, opts) }, icon("copy"), label);
+}
+
+// --- Theme: Auto (follow the system) -> Dark -> Light. The choice is kept in localStorage under lp_theme. ---
+function initTheme() {
+  const btn = $("#theme-btn");
+  if (!btn) return;
+  const names = { system: "Auto", dark: "Dark", light: "Light" }, glyph = { system: "monitor", dark: "moon", light: "sun" };
+  let cur = "system";
+  try { cur = localStorage.getItem("lp_theme") || "system"; } catch (e) { /* storage blocked: stay on Auto */ }
+  const apply = (theme) => {
+    cur = names[theme] ? theme : "system";
+    try { localStorage.setItem("lp_theme", cur); } catch (e) { /* not kept; still applied */ }
+    const root = document.documentElement;
+    if (root) { if (cur === "system") root.removeAttribute("data-theme"); else root.setAttribute("data-theme", cur); }
+    const p = $("#theme-path"), l = $("#theme-label");
+    if (p) p.setAttribute("d", ICONS[glyph[cur]]);
+    if (l) l.textContent = names[cur];
+    btn.setAttribute("aria-label", "Theme: " + names[cur] + (cur === "system" ? " (follows your system)" : "") + ". Change theme");
+  };
+  btn.onclick = () => apply({ system: "dark", dark: "light", light: "system" }[cur]);
+  apply(cur);
+}
+// LP-SHARED:core END
+let S = {}, use = "", lastId = "", booted = false;
+
+Object.assign(ICONS, {
+  chat: "M7.9 20A9 9 0 1 0 4 16.1L2 22z",
+  coding: "m18 16 4-4-4-4M6 8l-4 4 4 4m8.5-12-5 16",
+  translation: "m5 8 6 6M4 14l6-6 2-3M2 5h12M7 2h1M22 22l-5-10-5 10M14 18h6",
+  fast: "M13 2 3 14h9l-1 8 10-12h-9l1-8z",
+  radar: "M12 20a8 8 0 1 0-8-8m8 4a4 4 0 1 0-4-4m4 0V4m0 8 5.5-5.5",
+  external: "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6 M15 3h6v6 M10 14 21 3",
+  heart: "M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z",
+  chevronDown: "m6 9 6 6 6-6",
+  chevronUp: "m18 15-6-6-6 6",
+  sparkles: "m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3z",
+  terminal: "m4 17 6-6-6-6m8 14h8",
+  flame: "M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z",
+  star: "m12 2 3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z",
+  bulb: "M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z",
+  bot: "M12 8V4H8 M4 8h16v12H4z M2 14h2 M20 14h2 M9 13v2 M15 13v2",
+  pen: "M12 20h9 M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z",
+  layers: "m12 2 10 5-10 5L2 7l10-5z M2 17l10 5 10-5 M2 12l10 5 10-5",
+  trendUp: "m22 7-8.5 8.5-5-5L2 17 M16 7h6v6",
+  trendDown: "m22 17-8.5-8.5-5 5L2 7 M16 17h6v-6",
+  archive: "M21 8v13H3V8 M1 3h22v5H1z M10 12h4",
+  gpu: "M4 4h16v16H4z M9 2v2 M15 2v2 M9 20v2 M15 20v2 M2 9h2 M2 15h2 M20 9h2 M20 15h2 M9 9h6v6H9z",
+  grid: "M3 3h7v7H3z M14 3h7v7h-7z M14 14h7v7h-7z M3 14h7v7H3z",
+});
+
+const USES = [
+  ["chat", "General chat", "Ask questions, write, brainstorm"],
+  ["coding", "Writing code", "Help with programming"],
+  ["translation", "Translation", "Between many languages"],
+  ["fast", "Fastest replies", "Smallest model that still helps"],
+];
+
+const say = (text) => { const l = $("#live"); if (l) l.textContent = text; };   // for screen readers
+
+// Copying is shared (core). Setup adds what only it knows: which OS this is (so the "copy it yourself" hint names the
+// right key) and the screen-reader line.
+const copyOpts = { get os() { return S.os; }, say };
+const copy = (text, btn) => copyText(text, btn, copyOpts);
+const copyBtn = (text, label) => copyButton(text, label, copyOpts);
+initTheme();
+
+function cmdRow(cmd) { return h("div", { class: "cmd" }, h("code", {}, cmd), copyBtn(cmd)); }
+
+// Commands come from the server, built for this OS from programs it found (rule 3). The page never invents one.
+function commandList(cmds) {
+  return (cmds || []).flatMap((c) => [h("p", { class: "cmd-label" }, c.label), cmdRow(c.cmd)]);
+}
+function terminalDetails(cmds, summary, open) {
+  if (!cmds || !cmds.length) return null;
+  return h("details", { class: "terminal", open: open ? "" : null },
+    h("summary", {}, icon("terminal"), summary || "Prefer the terminal?"),
+    h("div", { class: "terminal-body" }, h("p", { class: "muted", style: "margin:0 0 4px" }, "Run from the local-ai-launchpad folder:"), commandList(cmds)));
+}
+
+// --- Views and the URL: every top-level view has an address, so browser Back/Forward and bookmarks work -------
+const NAV = { "": "home-btn", "#radar": "radar-btn", "#history": "history-btn", "#models": "models-btn", "#tools": "tools-btn" };
+const WIZARD = { "v-use": 1, "v-wait": 1, "v-pick": 1, "v-install": 2, "v-done": 3, "v-error": 2 };
+const AWAY = ["v-tools", "v-radar", "v-history", "v-llama", "v-models"];
+let view = "", jobLive = false;
+
+function show(id) {
+  const changed = id !== view;
+  view = id;
+  document.querySelectorAll(".view").forEach((v) => (v.hidden = v.id !== id));
+  $("#main").className = ["v-radar", "v-history"].includes(id) ? "wide" : "";
+  $("#warn").hidden = !["v-use", "v-pick"].includes(id);       // where it changes the decision; tools/done say it too
+  renderSteps(WIZARD[id] || 0);
+  if (!changed) return;
+  window.scrollTo(0, 0);
+  if (booted) { const t = $("#" + id.slice(2) + "-title"); if (t && t.focus) t.focus(); }   // tells screen readers the view changed
+}
+
+function renderSteps(n) {
+  const el = $("#steps");
+  el.hidden = !n;
+  if (!n) return;
+  el.replaceChildren(...["Choose", "Download", "Run"].map((label, i) =>
+    h("li", { class: i + 1 < n ? "past" : "", "aria-current": i + 1 === n ? "step" : null },
+      h("span", { class: "n" }, i + 1 < n ? icon("check") : String(i + 1)), h("span", { class: "label" }, label))));
+}
+
+function markNav(hash) {
+  for (const [hh, id] of Object.entries(NAV)) {
+    const b = $("#" + id);
+    if (hh === hash) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+  }
+}
+
+function navigate(hash) {
+  if ((location.hash || "") === hash) return route();
+  if (hash) { location.hash = hash; return; }                         // the "hashchange" event calls route()
+  try { history.pushState(null, "", location.pathname + location.search); } catch (e) {}
+  return route();
+}
+
+function route() {
+  const hash = location.hash || "";
+  const open = { "#tools": openTools, "#radar": openRadar, "#history": openHistory, "#llama": openLlama, "#models": openModels }[hash];
+  markNav(open ? hash : "");
+  return open ? open() : goHome();
+}
+window.addEventListener("hashchange", () => route());
+
+async function goHome() {
+  let j = { state: "idle" };
+  try { j = await apiSoft("/api/progress"); } catch (e) {}
+  if (jobLive && ["downloading", "testing", "done", "error"].includes(j.state)) { view = ""; watch(); }
+  else renderUse();
+}
+
+const UNREACHABLE = "Could not reach the setup page's server. Is its window still open? Start it again, then press Try again.";
+// When the server sent no install text and there is no Install llama.cpp button: where the builds come from (the same
+// releases address as LLAMA_RELEASES in utils/ui_server.py).
+const LLAMA_BUILDS = "Download a build for your system from github.com/ggml-org/llama.cpp/releases and copy llama-server into this project's bin folder.";
+let gen = 0;
+
+const VERDICT_TONE = { smooth: "good", usable: "warn", slow: "bad", tight: "bad" };      // the pill colour of each verdict; the words say the same
+const VERDICT = {
+  smooth: "Runs smoothly", usable: "Usable, replies take a moment",
+  slow: "Slow on this computer", tight: "Tight fit, may not load",
+};
+function where(m) {
+  if (m.where === "gpu") return "on your graphics card";
+  if (m.where === "partial") return "split between graphics card and processor";
+  return "on your processor";
+}
+function meta(m) {
+  return h("span", {}, h("span", { class: "verdict " + m.verdict }, VERDICT[m.verdict] || ""), " " + where(m) + " · " + m.size_h);
+}
+
+// --- Choose -> pick -> download -> done --------------------------------------------------------------------------
+function renderUse() {
+  jobLive = false;
+  gen++; moreBusy = false;
+  const t = $("#tiles"); t.replaceChildren();
+  for (const [id, title, text] of USES)
+    t.append(h("button", { class: "tile", onclick: () => pick(id) }, h("span", { class: "tile-icon" }, icon(id)), h("b", {}, title), h("span", {}, text)));
+  show("v-use");
+}
+
+async function pick(u) {
+  use = u;
+  const g = ++gen; moreBusy = false;
+  $("#wait-text").textContent = "Finding the best model for your computer…";
+  show("v-wait");
+  let data;
+  try { data = await apiSoft("/api/recommend?use=" + u); } catch (e) { if (g === gen) fail(UNREACHABLE); return; }
+  if (g !== gen) return;
+  const ms = data.models || [];
+  $("#top").replaceChildren(); $("#others").replaceChildren();
+  $("#more-wrap").hidden = false; $("#more-btn").textContent = "See other options";
+  const label = (USES.find((x) => x[0] === u) || [, "this"])[1].toLowerCase();
+  if (ms.length) {
+    const m = ms[0];
+    $("#top").append(h("div", { class: "card pick" },
+      h("p", { class: "eyebrow" }, "Best for " + label + " on this computer"),
+      h("h2", {}, m.title), h("p", { class: "repo" }, m.repo + (m.quant ? " · " + m.quant : "")),
+      h("ul", { class: "facts" },
+        h("li", { class: "pill " + VERDICT_TONE[m.verdict] }, VERDICT[m.verdict] || ""),
+        h("li", { class: "pill" }, icon(m.where === "gpu" ? "gpu" : "monitor"), where(m)),
+        h("li", { class: "pill" }, icon("download"), m.size_h),
+        m.tps ? h("li", { class: "pill" }, icon("fast"), "~" + m.tps + " tokens/s est.") : null),
+      m.note ? h("p", { class: "note" }, m.note) : null,
+      explainCard(m),
+      h("div", { class: "actions" },
+        h("button", { class: "btn primary", onclick: () => install(m) }, icon(m.have ? "check" : "download"), m.have ? "Use this model" : "Get this model"),
+        m.have ? h("span", { class: "muted" }, "Already downloaded") : h("span", { class: "muted" }, "Downloads into the models folder")),
+      terminalDetails(m.commands)));
+    if (ms.length > 1) $("#others").append(list("Also good for your computer", ms.slice(1)));
+  } else {
+    $("#top").append(h("div", { class: "card" }, h("h2", {}, "Nothing built in fits well"),
+      h("p", { class: "note" }, "Searching Hugging Face for something smaller or newer…")));
+  }
+  show("v-pick");
+  if (!ms.length) more(false);
+}
+
+// --- Plain words for the numbers on a card, next to the choice they affect -------------------------------------
+function quantText(q) {
+  q = (q || "").toUpperCase();
+  const bits = /^(F32|F16|BF16)$/.test(q) ? 16 : parseInt((/^(?:IQ|TQ|Q)(\d)/.exec(q) || [])[1] || "0", 10);
+  if (!q) return "The file name does not say how the model was compressed.";
+  if (bits >= 16) return q + " is full precision: the original weights, nothing lost, but the largest file.";
+  if (bits === 8) return q + " is 8-bit: practically as good as the original at about half its size, and twice the size of a 4-bit file.";
+  if (bits >= 5) return q + " is " + bits + "-bit: very close to the original, a little larger than 4-bit.";
+  if (bits === 4) return q + " is 4-bit: about a quarter of the original size, with a small loss in quality. It is the usual balance of size and quality.";
+  if (bits === 3) return q + " is 3-bit: smaller again, with a loss in quality you may notice.";
+  return q + " is " + (bits || "under 3") + "-bit: answers are noticeably worse. Use it only when nothing larger fits.";
+}
+function speedText(tps) {
+  if (!tps) return "";
+  const w = tps * 0.75, words = w < 10 ? Math.max(1, Math.round(w)) : Math.round(w / 5) * 5;   // a token is about 3/4 of a word
+  return "~" + tps + " tokens a second is about " + words + " words a second. People read about 4 words a second, so this is " +
+    (w >= 4 ? "faster than most people read." : "slower than you read: you will wait for each answer.");
+}
+function explainCard(m) {
+  const rows = [quantText(m.quant),
+    "Quantization is how much the model's numbers were rounded to make the file smaller. Fewer bits: a smaller, faster model that answers a little worse.",
+    m.need_mb ? "It downloads " + m.size_h + " once and needs " + (m.memory_bound === "at_most" ? "at most " : "about ") +
+      (m.need_mb / 1024).toFixed(1) + " GB of memory to run (" + (m.memory_from === "header" ? "worked out from the model file itself" : "an estimate") + ")."
+      : m.size_h ? "It downloads " + m.size_h + " once, and needs a bit more than that in memory while it runs." : "",
+    speedText(m.tps), m.tps ? "Speeds are estimates until the model is downloaded and tested on this computer." : ""].filter(Boolean);
+  return h("details", { class: "explain" }, h("summary", {}, icon("info"), "What do these mean?"),
+    h("ul", { class: "reasons" }, rows.map((r) => h("li", {}, r))));
+}
+
+function list(title, ms) {
+  const rows = h("div", { class: "rows" });
+  for (const m of ms)
+    rows.append(h("div", { class: "row" }, h("div", { class: "t" }, h("b", {}, m.title), meta(m)),
+      h("button", { class: "btn small", onclick: () => install(m) }, m.have ? "Use" : "Get")));
+  return h("div", {}, h("p", { class: "rows-title" }, title), rows);
+}
+
+let moreBusy = false;
+async function more(everything) {
+  if (moreBusy) return;
+  moreBusy = true;
+  const g = gen;
+  const b = $("#more-btn"); b.textContent = "Searching Hugging Face… (about 20 seconds)";
+  let d, failed = false;
+  try { d = await apiSoft("/api/more?use=" + use + "&all=" + (everything ? 1 : 0)); } catch (e) { failed = true; }
+  if (g !== gen) return;
+  moreBusy = false;
+  const o = $("#others"); const old = o.querySelector(".found"); if (old) old.remove();
+  const wrap = h("div", { class: "found" });
+  if (failed) wrap.append(h("p", { class: "rows-title" }, "Could not search Hugging Face. Check your connection and try again."));
+  else if (d.error) wrap.append(h("p", { class: "rows-title" }, d.error));
+  else if (!d.models.length) wrap.append(h("p", { class: "rows-title" }, "No more matches."));
+  else wrap.append(list(everything ? "From all of Hugging Face" : "From Hugging Face", d.models));
+  if (!everything && !failed) wrap.append(h("p", { class: "center" }, h("button", { class: "link", onclick: () => more(true) }, "Include community uploads")));
+  o.append(wrap);
+  b.textContent = failed ? "Try again" : "Search again"; $("#more-wrap").hidden = !failed;
+}
+
+let activeModel = null;
+
+async function install(m) {
+  lastId = m.id;
+  activeModel = m;
+  let r;
+  try { r = await apiSoft("/api/install", { id: m.id }); } catch (e) { return fail(UNREACHABLE); }
+  if (r.error) return fail(r.error);
+  if (AWAY.includes(view)) {                    // started from the radar: show the download, not a silent poll
+    try { history.pushState(null, "", location.pathname + location.search); } catch (e) {}
+    markNav("");
+    view = "";
+  }
+  watch();
+}
+
+function renderTerminalBox(box, cmds, open) {
+  box.replaceChildren(...[terminalDetails(cmds, open ? "Continue from a terminal" : "Prefer the terminal?", open)].filter(Boolean));
+}
+
+let timer = null, lastTermKey = "";
+function watch() {
+  clearTimeout(timer);
+  jobLive = true;
+  let misses = 0;
+  const tick = async () => {
+    let j;
+    try { j = await apiSoft("/api/progress"); misses = 0; } catch (e) {
+      if (++misses >= 20) return fail(UNREACHABLE);
+      timer = setTimeout(tick, 500);
+      return;
+    }
+    const away = AWAY.includes(view);
+    const cmds = j.commands || (activeModel && activeModel.commands) || [];
+    const key = JSON.stringify(cmds);
+    if (key !== lastTermKey) { lastTermKey = key; renderTerminalBox($("#i-terminal-box"), cmds, false); }
+    if (j.state === "downloading") {
+      if (!away) show("v-install");
+      const pct = j.total ? Math.min(100, (j.done * 100) / j.total) : 0;
+      $("#i-title").textContent = "Downloading " + j.title;
+      $("#bar").classList.remove("busy");
+      $("#bar").setAttribute("aria-valuenow", String(Math.round(pct)));
+      $("#bar-i").style.width = pct + "%";
+      $("#i-text").textContent = fmtSize(j.done) + " of " + fmtSize(j.total) + (j.source === "terminal" ? " · started in a terminal" : "");
+      $("#i-pct").textContent = Math.floor(pct) + "%";
+    } else if (j.state === "testing") {
+      if (!away) show("v-install");
+      $("#i-title").textContent = "Testing the speed…";
+      $("#bar").classList.add("busy");
+      $("#bar").removeAttribute("aria-valuenow");
+      $("#i-text").textContent = "About 10 seconds";
+      $("#i-pct").textContent = "";
+    } else if (away) return;
+    else if (j.state === "done") return done(j);
+    else if (j.state === "error") return fail(j);
+    else return;
+    timer = setTimeout(tick, 500);
+  };
+  tick();
+}
+
+async function done(j) {
+  try { const fresh = await apiSoft("/api/state"); if (fresh && fresh.token) { S = fresh; LP.token = S.token; } } catch (e) {}   // llama.cpp may be installed by now
+  let text = j.title + " is downloaded.";
+  if (j.bench === "ok") text += " This computer writes about " + j.tps + " tokens a second" + (j.tps >= 15 ? ": smooth." : j.tps >= 5 ? ": usable." : ": slow; a smaller model would feel snappier.");
+  else if (j.bench === "skipped") text += " The speed test was skipped because llama.cpp is not installed yet.";
+  else text += " The speed test could not load it; the model may be too big for this computer.";
+  $("#d-text").textContent = text;
+  renderSpeedNotes(j.bench === "ok" ? j.speed_notes : []);
+  const next = $("#done-next");
+  $("#chat-box").replaceChildren();
+  chatKey = ""; chatPre = null; chatPreset = ""; chatCtx = null; chatSpec = null; chatThink = null;
+  chatModel = j.id || lastId;
+  lastDone = j;
+  if (!S.llama_server) {
+    const li = S.llama_install || {};
+    const button = llamaButton("Install llama.cpp");
+    next.replaceChildren(
+      h("p", {}, h("b", {}, "One more step: llama.cpp is not installed. "), "It is the program that runs the model." + (button ? "" : " Install it:")),
+      button ? h("div", { class: "actions" }, button)
+        : li.install_cmd ? cmdRow(li.install_cmd) : h("p", { class: "note", style: "margin:0" }, li.install || LLAMA_BUILDS),
+      button ? null : h("p", {}, "Then start chatting with:"), button ? null : cmdRow(S.serve_cmd));
+  } else {
+    let d = null;
+    if (chatModel) try { d = await apiSoft("/api/chat?id=" + encodeURIComponent(chatModel)); } catch (e) {}
+    renderChatStart(next, d && d.preview);
+    if (d && d.chat && ["starting", "running"].includes(d.chat.state)) { renderChat(d.chat); pollChat(); }
+    if (d && d.preview && !d.preview.missing) loadVision();
+  }
+  show("v-done");
+  say(text);
+}
+
+// --- Start chatting: the setup page runs llama-server for this model (utils/chat_server.py) ---------------------
+let chatModel = "", chatTimer = null, chatGen = 0;
+const SERVE_TIP = {};   // the one launcher opens the setup page when double-clicked; serve is a word after it (D-09)
+
+function serveFromTerminal() {
+  return terminalDetails([{ label: "Or pick the model and an interface (llama.cpp chat, Translation, Tasks) from a menu in a terminal" + (SERVE_TIP[S.os] ? " (" + SERVE_TIP[S.os].replace(/^Or d/, "or d").replace(/\.$/, "") + ")" : "") + ":", cmd: S.serve_cmd }]);
+}
+
+function busyText(b) {
+  return "Port " + b.port + " is in use by " + (b.used_by || "another program (it could not be identified)") + ".";
+}
+function lookedDetails(b) {
+  if (!b.looked || !b.looked.length) return null;
+  return h("details", { class: "terminal" }, h("summary", {}, icon("info"), "Where it looked"),
+    h("ul", { class: "looked" }, b.looked.map((l) => h("li", {}, l))));
+}
+
+// --- Image support: the model's vision projector (mmproj), offered when its repository has one -----------------
+let visionTimer = null, visionGen = 0;
+function renderVision(v) {
+  const box = $("#vision-box");
+  const job = v.job || {};
+  let kids = [];
+  if (job.state === "downloading") {
+    const pct = job.total ? Math.floor((job.done * 100) / job.total) : 0;
+    kids = [h("p", {}, h("b", {}, "Downloading image support… "), pct + "% of " + fmtSize(job.total)),
+      h("div", { class: "progress" }, h("i", { style: "width:" + pct + "%" }))];
+  } else if (v.have && v.flag) {
+    kids = [h("p", {}, h("b", {}, "Image support is on. "), "The chat can read pictures you attach (" + v.file + ")."),
+      h("p", { class: "muted" }, "If a chat is running, stop it and start it again to load image support.")];
+  } else if (v.have) {
+    kids = [h("p", { class: "note" }, v.why)];
+  } else if (v.available) {
+    kids = [h("p", {}, h("b", {}, "This model can also read images. "), "It needs one more file from the same repository."),
+      job.state === "error" ? h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, job.error)) : null,
+      h("div", { class: "actions" }, h("button", { class: "btn small", onclick: getVision }, icon("download"),
+        "Add image support (" + fmtSize(v.available.size) + ")"))];
+  } else if (job.state === "error") {
+    kids = [h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, job.error))];
+  }
+  box.hidden = !kids.length;
+  box.replaceChildren(...kids.filter(Boolean));
+}
+async function loadVision(wasDownloading) {
+  clearTimeout(visionTimer);
+  const g = ++visionGen;
+  let v = null;
+  try { v = await apiSoft("/api/vision?id=" + encodeURIComponent(chatModel)); } catch (e) {}
+  if (g !== visionGen || view !== "v-done" || !v || v.error) return;
+  renderVision(v);
+  const state = (v.job || {}).state;
+  if (state === "downloading") visionTimer = setTimeout(() => loadVision(true), 1000);
+  else if (wasDownloading && state === "done") {        // the command now loads the projector: show it
+    let d = null;
+    try { d = await apiSoft(chatUrl()); } catch (e) {}
+    if (d && d.preview && !(S.chat && ["starting", "running"].includes(S.chat.state))) renderChatStart($("#done-next"), d.preview);
+  }
+}
+async function getVision() {
+  let r;
+  try { r = await apiSoft("/api/vision/get", { id: chatModel }); } catch (e) { r = { error: UNREACHABLE }; }
+  if (r.error) { say(r.error); renderVision({ available: null, job: { state: "error", error: r.error } }); return; }
+  loadVision(true);
+}
+
+// A slow speed test: the reasons model_setup.diagnose_speed found on this computer, each with what to do.
+function renderSpeedNotes(notes) {
+  const box = $("#speed-notes");
+  notes = notes || [];
+  box.hidden = !notes.length;
+  box.replaceChildren(...(notes.length ? [h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" },
+    h("b", {}, "Why it is slow"),
+    h("ul", { class: "reasons" }, notes.map((n) => h("li", {}, n.text + " ", h("span", { class: "muted" }, n.fix)))),
+    notes.some((n) => n.code === "gpu_unused") ? llamaButton("Get a build that uses it") : null))] : []));
+}
+
+// --- Settings presets: the server says which ones this llama-server can run, their exact command and memory -----
+let chatPreset = "", chatCtx = null, chatPv = null;
+let chatSpec = null, chatThink = null;     // the extras as the server last showed them; null = not asked yet (the server uses what it remembers)
+// One place builds the request, so every control (preset, context length, extras, image support) asks for the same thing.
+function chatUrl() {
+  return "/api/chat?id=" + encodeURIComponent(chatModel) + (chatPreset ? "&preset=" + chatPreset : "") + (chatCtx ? "&ctx=" + chatCtx : "") +
+    (chatSpec === null ? "" : "&spec=" + (chatSpec ? 1 : 0)) + (chatThink ? "&think=" + chatThink : "");
+}
+async function applyExtras(spec, think) {
+  chatSpec = spec; chatThink = think;
+  let d = null;
+  try { d = await apiSoft(chatUrl()); } catch (e) {}
+  if (d && d.preview) renderChatStart($("#done-next"), d.preview);
+}
+const WHERE_FITS = { gpu: "fits your graphics card", partial: "split between graphics card and main memory",
+  cpu: "runs from main memory", tight: "a tight fit: it may not load", no: "too big for this computer" };
+function memText(m) {
+  if (!m) return "";
+  return "Needs " + ({ at_most: "at most ", at_least: "at least " }[m.bound] || "about ") + (m.need_mb / 1024).toFixed(1) + " GB · " +
+    (WHERE_FITS[m.where] || "") + " · " + m.ctx.toLocaleString("en-US") + " tokens of context";
+}
+function presetPicked(pv) {
+  const list = (pv && pv.presets) || [];
+  return list.find((x) => x.id === chatPreset && x.available) || list.find((x) => x.id === pv.preset) || null;
+}
+function settingsPanel(pv) {
+  if (!pv.presets || !pv.presets.length) return null;
+  const picked = presetPicked(pv);
+  const rows = pv.presets.map((x) => {
+    const on = picked && picked.id === x.id;
+    const body = [h("b", {}, x.label), h("span", {}, x.text),
+      x.memory ? h("span", { class: "mem " + x.memory.where }, memText(x.memory)) : null,
+      x.memory && x.memory.note ? h("span", { class: "muted" }, x.memory.note) : null,
+      x.available ? null : h("span", { class: "why" }, x.why)];
+    return x.available
+      ? h("button", { class: "preset", "aria-pressed": on ? "true" : "false", onclick: () => { chatPreset = x.id; renderChatStart($("#done-next"), pv); } }, ...body)
+      : h("div", { class: "preset off", "aria-disabled": "true" }, ...body);
+  });
+  const first = pv.presets.find((x) => x.memory_error);
+  const ctxIn = h("input", { type: "number", min: "256", max: "1048576", step: "256", inputmode: "numeric", "aria-label": "Context length in tokens", value: chatCtx || "" });
+  return h("div", { class: "settings" },
+    h("p", { class: "rows-title" }, "Settings (change before you start)"),
+    h("p", { class: "cmd-label", style: "margin:0 0 8px" }, "How will you use it?"),
+    h("div", { class: "presets", role: "group", "aria-label": "Settings" }, ...rows),
+    extrasPanel(pv),
+    first && !pv.presets.some((x) => x.memory) ? h("p", { class: "muted" }, "Memory needed: could not read the model file (" + first.memory_error + ").") : null,
+    h("details", { class: "explain" }, h("summary", {}, icon("info"), "Set the context length yourself"),
+      h("div", { class: "terminal-body" },
+        h("p", { class: "muted", style: "margin:0 0 8px" }, "The context is how much of the conversation the model can see at once, in tokens (a token is about 3/4 of a word). More context needs more memory."),
+        h("div", { class: "actions" }, ctxIn, h("button", { class: "btn small", onclick: () => applyCtx(ctxIn.value) }, "Use this length")))));
+}
+// Extras that go with any preset above. Whether each is offered, and why not, is the server's call (rule 3): it knows what
+// this llama-server lists. The command shown is always the one the server built with the extras included.
+function extrasPanel(pv) {
+  const e = pv.extras;
+  if (!e) return null;
+  const spec = e.spec, think = e.think;
+  const specCard = spec.available
+    ? h("button", { class: "preset", "aria-pressed": pv.spec ? "true" : "false", onclick: () => applyExtras(!pv.spec, pv.think) }, h("b", {}, spec.label), h("span", {}, spec.text))
+    : h("div", { class: "preset off", "aria-disabled": "true" }, h("b", {}, spec.label), h("span", {}, spec.text), h("span", { class: "why" }, spec.why));
+  const thinkBody = [h("b", {}, think.label), h("span", {}, think.text)];
+  let choices = null;
+  if (think.available) {
+    choices = h("div", { class: "presets", role: "group", "aria-label": "Thinking limit" }, ...think.options.map((o) =>
+      h("button", { class: "preset", "aria-pressed": pv.think === o.id ? "true" : "false", onclick: () => applyExtras(pv.spec, o.id) }, h("b", {}, o.label), h("span", {}, o.text))));
+  } else thinkBody.push(h("span", { class: "why" }, think.why));
+  return h("div", { class: "extras" },
+    h("p", { class: "rows-title" }, "Extras (optional)"),
+    h("div", { class: "presets one" }, specCard),
+    h("div", { class: think.available ? "extras-think" : "preset off", ...(think.available ? {} : { "aria-disabled": "true" }) }, ...thinkBody),
+    choices);
+}
+async function applyCtx(value) {
+  const n = parseInt(value, 10);
+  chatCtx = n >= 256 && n <= 1048576 ? n : null;
+  let d = null;
+  try { d = await apiSoft(chatUrl()); } catch (e) {}
+  if (d && d.preview) renderChatStart($("#done-next"), d.preview);
+}
+
+// The first view of the chat controls: what it will run, or why it cannot run yet. The server decides both (rule 3).
+function renderChatStart(next, pv) {
+  const kids = [];
+  chatPv = pv;
+  if (pv && pv.ctx && chatCtx == null) chatCtx = pv.ctx;     // the context this model last ran with
+  if (pv && typeof pv.spec === "boolean") { chatSpec = pv.spec; chatThink = pv.think; }     // what the server says is on, which may be less than was asked
+  if (!pv) {                                         // not a model this page offered (e.g. a terminal download)
+    kids.push(h("p", {}, "To start chatting, run this from the project folder:"), cmdRow(S.serve_cmd),
+      SERVE_TIP[S.os] ? h("p", { class: "muted", style: "margin-top:10px" }, SERVE_TIP[S.os]) : null);
+  } else if (pv.missing) {
+    kids.push(h("p", { class: "note" }, pv.missing));
+  } else {
+    // The way to start comes first, then the settings: on a laptop screen the button used to sit below all of them.
+    const picked = presetPicked(pv);
+    if (pv.busy) {
+      kids.push(h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" },
+        h("b", {}, busyText(pv.busy)), pv.busy.free_port ? " Port " + pv.busy.free_port + " is free." : " No free port was found near it.")),
+        h("div", { class: "actions" }, pv.busy.free_port ? h("button", { class: "btn primary", onclick: () => startChat(pv.busy.free_port) },
+          icon("chat"), "Start on port " + pv.busy.free_port) : null),
+        lookedDetails(pv.busy));
+    } else {
+      kids.push(h("div", { class: "actions" }, h("button", { class: "btn primary", onclick: () => startChat() }, icon("chat"), "Start chatting")),
+        h("p", { class: "cmd-label" }, "It runs:"), cmdRow((picked && picked.cmd) || pv.cmd),
+        h("p", { class: "muted", style: "margin-top:10px" }, "It runs until you press Stop here, or stop the setup page (Ctrl+C in its terminal)."));
+    }
+    kids.push(settingsPanel(pv), serveFromTerminal());
+  }
+  next.replaceChildren(...kids.filter(Boolean));
+}
+
+async function startChat(port) {
+  const body = { id: chatModel };
+  if (port) body.port = port;
+  const picked = presetPicked(chatPv);
+  if (picked) body.preset = picked.id;
+  if (chatCtx) body.ctx = chatCtx;
+  if (chatPv && typeof chatPv.spec === "boolean") { body.spec = chatPv.spec; body.think = chatPv.think; }
+  $("#done-next").replaceChildren(serveFromTerminal() || "");
+  let r;
+  try { r = await apiSoft("/api/chat/start", body); } catch (e) { r = { error: UNREACHABLE }; }
+  if (r.error) return renderChatRefused(r);
+  renderChat(r);
+  pollChat();
+}
+
+function renderChatRefused(r) {
+  const b = r.port_busy;
+  $("#chat-box").replaceChildren(h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, r.error)),
+    h("div", { class: "actions" }, b && b.free_port ? h("button", { class: "btn primary", onclick: () => startChat(b.free_port) }, icon("chat"), "Start on port " + b.free_port)
+      : h("button", { class: "btn", onclick: () => startChat() }, "Try again")),
+    b ? lookedDetails(b) : null);
+  say(r.error);
+}
+
+let chatKey = "", chatPre = null;       // the panel shown now, and its output element (updated in place by polls)
+const logText = (c) => (c.log || []).slice(-60).join("\n");
+function chatLog(c, open) {
+  chatPre = h("pre", { class: "log" }, logText(c));
+  if (!(c.log && c.log.length) && !["starting", "running"].includes(c.state)) return null;
+  return h("details", { class: "terminal", open: open ? "" : null }, h("summary", {}, icon("terminal"), "llama-server's output"), chatPre);
+}
+
+function stopButton(after) {
+  return h("button", { class: "btn", onclick: async () => {
+    let r;
+    try { r = await apiSoft("/api/chat/stop", {}); } catch (e) { return; }
+    after(r);
+  } }, "Stop");
+}
+
+function renderChat(c) {
+  const box = $("#chat-box");
+  S.chat = c;                                       // the first screen offers Open / Stop from this too
+  const key = [c.state, c.port, c.cmd, c.error, c.model, c.note].join("|");
+  if (key === chatKey && chatPre) {                 // same state: keep the controls (focus) and the open output
+    chatPre.replaceChildren(logText(c));
+    return;
+  }
+  chatKey = key;
+  renderWarn();
+  const cmd = c.cmd ? [h("p", { class: "cmd-label" }, "Running:"), cmdRow(c.cmd)] : [];
+  const again = (label) => h("button", { class: "btn primary", onclick: () => startChat(c.port) }, icon("chat"), label);
+  const stopped = (r) => { chatGen++; renderChat(r); };
+  if (c.state === "starting") {
+    box.replaceChildren(h("p", {}, h("b", {}, "Starting llama-server with " + c.model + "… "), "Loading the model can take a minute."),
+      h("div", { class: "progress busy" }, h("i", {})), h("div", { class: "actions" }, stopButton(stopped)), ...cmd, chatLog(c, false));
+  } else if (c.state === "running") {
+    box.replaceChildren(h("p", {}, h("b", {}, "The chat is running. "), c.url ? c.model + " answers at " + c.url : c.model + " is loaded."),
+      ...(c.note ? [h("div", { class: "notice" }, h("div", { class: "notice-body" }, c.note))] : []),
+      ...(c.url ? [] : [guardMissing(c)]),
+      h("div", { class: "actions" }, openChatLink(c, "btn primary"), stopButton(stopped)), ...cmd, clientsPanel(), chatLog(c, false));
+  } else if (c.state === "failed") {
+    box.replaceChildren(h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, c.error || "llama-server stopped.")),
+      h("div", { class: "actions" }, again("Try again")), ...cmd, chatLog(c, true));
+  } else if (c.state === "stopped") {
+    box.replaceChildren(h("p", {}, "The chat server is stopped."), h("div", { class: "actions" }, again("Start chatting")));
+  } else {
+    box.replaceChildren();
+  }
+  say({ starting: "Starting the chat", running: "The chat is running", failed: c.error || "The chat failed", stopped: "The chat is stopped" }[c.state] || "");
+}
+
+function pollChat() {
+  clearTimeout(chatTimer);
+  const g = ++chatGen;
+  const tick = async () => {
+    if (g !== chatGen || view !== "v-done") return;             // left the screen, or a newer poll took over
+    let d;
+    try { d = await apiSoft("/api/chat"); } catch (e) { chatTimer = setTimeout(tick, 2000); return; }
+    if (g !== chatGen || view !== "v-done") return;
+    const c = d.chat || {};
+    renderChat(c);
+    if (c.state === "starting" || c.state === "running") chatTimer = setTimeout(tick, c.state === "starting" ? 1000 : 3000);
+  };
+  chatTimer = setTimeout(tick, 1000);
+}
+
+function fail(msgOrJob) {
+  const job = typeof msgOrJob === "object" && msgOrJob ? msgOrJob : null;
+  $("#e-text").textContent = job ? (job.error || "The download failed.") : msgOrJob;
+  renderTerminalBox($("#e-terminal-box"), (job && job.commands) || (activeModel && activeModel.commands) || [], true);
+  show("v-error");
+  say($("#e-text").textContent);
+}
+
+// --- Installing llama.cpp (utils/llama_install.py): what was found, why to install, how, and the install itself --
+let llamaTimer = null, llamaGen = 0, lastDone = null;
+const LLAMA_BUSY = ["checking", "downloading", "verifying", "installing"];
+
+function openLlama() {
+  show("v-llama");
+  $("#llama-body").replaceChildren(h("p", { class: "muted" }, "Checking…"));
+  return pollLlama(0);
+}
+
+function llamaWhy(L) {
+  if (L.need === "missing") return h("p", {}, h("b", {}, "llama.cpp is not installed. "), "Models can be downloaded, but not run or speed-tested, until it is.");
+  if (L.need === "broken") return h("p", {}, h("b", {}, "llama-server was found at " + L.found + ", but it does not start. "), "A working copy is needed to chat.");
+  if (L.need === "no-gpu") return h("p", {}, h("b", {}, "The llama.cpp found at " + L.found + " cannot use your graphics card, "), "so models run on the processor, which is slower.");
+  return h("p", {}, h("b", {}, "llama.cpp is installed: "), (L.version || "") + " at " + L.found);
+}
+
+function llamaOffer(L) {
+  const o = L.offer || {};
+  const go = (variant) => installLlama(variant);
+  if (o.how === "download") {
+    return [h("div", { class: "actions" }, h("button", { class: "btn primary", onclick: () => go("auto") }, icon("download"), "Install llama.cpp (" + o.label + ")")),
+      h("p", { class: "muted" }, "Downloads the official release from github.com/ggml-org/llama.cpp and unpacks it into " + o.into +
+        ". No admin rights needed; nothing outside that folder changes.")];
+  }
+  if (o.how === "brew") {
+    return [h("div", { class: "actions" }, h("button", { class: "btn primary", onclick: () => go("auto") }, icon("download"), "Install with Homebrew")),
+      h("p", { class: "cmd-label" }, "It runs:"), cmdRow(o.cmd)];
+  }
+  const li = S.llama_install || {};                       // nothing this page can run here: the instructions only
+  return [li.install_cmd ? cmdRow(li.install_cmd) : h("p", { class: "note" }, li.install || LLAMA_BUILDS)];
+}
+
+// A newer release (utils/llama_install.py update_info). The button is the existing install, only for a copy in bin/; a
+// Homebrew or winget copy gets its command only when the server found that tool; any other copy gets the versions only.
+function llamaUpdate(L) {
+  const u = L.update;
+  if (!u || !L.found || !L.works) return [];
+  if (u.status === "unknown") return [h("p", { class: "muted" }, "Could not check for a newer version: " + u.reason)];
+  if (u.status === "up-to-date") return [h("p", { class: "muted" }, "Up to date: b" + u.installed + ".")];
+  const parts = [h("p", {}, h("b", {}, "Update available: b" + u.installed + " → b" + u.latest), u.latest_is === "newest" ? " (newest release)" : "")];
+  if (u.how === "download" && !L.need) parts.push(h("div", { class: "actions" }, h("button", { class: "btn primary", onclick: () => installLlama("auto") }, icon("download"), "Update llama.cpp")));
+  else if (u.cmd) parts.push(h("p", { class: "cmd-label" }, "To update, run:"), cmdRow(u.cmd));
+  return parts;
+}
+
+function llamaJob(L) {
+  const j = L.job || {};
+  const log = j.log && j.log.length ? h("details", { class: "terminal", open: j.state === "failed" ? "" : null },
+    h("summary", {}, icon("terminal"), "Details"), h("pre", { class: "log" }, j.log.join("\n"))) : null;
+  if (LLAMA_BUSY.includes(j.state)) {
+    const pct = j.total ? Math.min(100, Math.round((j.done || 0) * 100 / j.total)) : 0;
+    const label = { checking: "Finding the latest release…", downloading: "Downloading " + (j.why || "llama.cpp"),
+      verifying: "Checking and unpacking…", installing: j.how === "brew" ? "Homebrew is installing llama.cpp…" : "Installing into bin…" }[j.state];
+    const bar = h("div", { class: "progress" + (j.state === "downloading" && j.total ? "" : " busy"), role: "progressbar", "aria-label": label,
+      "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": j.state === "downloading" && j.total ? String(pct) : null }, h("i", { style: "width:" + pct + "%" }));
+    return [h("p", {}, h("b", {}, label)), bar, j.state === "downloading" && j.total ? h("p", { class: "muted" }, fmtSize(j.done || 0) + " of " + fmtSize(j.total)) : null, log];
+  }
+  if (j.state === "done") {
+    const check = j.checksum === "verified" ? "Checked against the SHA-256 checksum GitHub publishes."
+      : j.checksum === "none-published" ? "GitHub publishes no checksum for this download, so only its size was checked." : "";
+    return [h("div", { class: "notice info", role: "status" }, icon("check"), h("div", { class: "notice-body" },
+        h("b", {}, "llama.cpp is installed. "), (j.version || "") + " at " + (j.path || ""), check ? h("p", { class: "muted", style: "margin:6px 0 0" }, check) : null)),
+      j.warning ? h("div", { class: "notice warn", role: "alert" }, icon("alert"), h("div", { class: "notice-body" }, j.warning)) : null,
+      j.shadowed ? h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, j.shadowed)) : null,
+      h("div", { class: "actions" }, h("button", { class: "btn primary", onclick: llamaContinue }, lastDone ? "Back to your model" : "Continue")), log];
+  }
+  if (j.state === "failed") {
+    return [h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, j.error || "The install failed.")),
+      h("div", { class: "actions" }, h("button", { class: "btn", onclick: () => installLlama("auto") }, "Try again"),
+        j.cpu_fallback ? h("button", { class: "btn primary", onclick: () => installLlama("cpu") }, "Install the CPU build instead") : null), log];
+  }
+  return null;
+}
+
+function renderLlama(L) {
+  const j = L.job || {};
+  const parts = [llamaWhy(L)];
+  const active = LLAMA_BUSY.includes(j.state) || j.state === "done" || j.state === "failed";
+  if (active) parts.push(...[].concat(llamaJob(L)));
+  else {
+    parts.push(...llamaUpdate(L));
+    if (L.need) parts.push(...llamaOffer(L));
+  }
+  $("#llama-body").replaceChildren(...parts.filter(Boolean));
+}
+
+async function installLlama(variant) {
+  let r;
+  try { r = await apiSoft("/api/llama/install", { variant }); } catch (e) { r = { error: UNREACHABLE }; }
+  if (r.error) {
+    $("#llama-body").append(h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, r.error)));
+    return say(r.error);
+  }
+  pollLlama(0);
+}
+
+function pollLlama(delay) {
+  clearTimeout(llamaTimer);
+  const g = ++llamaGen;
+  const tick = async () => {
+    if (g !== llamaGen || view !== "v-llama") return;
+    let L;
+    try { L = await apiSoft("/api/llama"); } catch (e) { llamaTimer = setTimeout(tick, 2000); return; }
+    if (g !== llamaGen || view !== "v-llama") return;
+    renderLlama(L);
+    if (LLAMA_BUSY.includes((L.job || {}).state)) llamaTimer = setTimeout(tick, 700);
+    else if ((L.job || {}).state === "done") say("llama.cpp is installed");
+  };
+  if (delay) llamaTimer = setTimeout(tick, delay); else return tick();
+}
+
+async function llamaContinue() {
+  try { const fresh = await apiSoft("/api/state"); if (fresh && fresh.token) { S = fresh; LP.token = S.token; } } catch (e) {}
+  renderMachine(); renderWarn();
+  if (lastDone) { try { history.pushState(null, "", location.pathname + location.search); } catch (e) {} markNav(""); view = ""; return done(lastDone); }
+  navigate("");
+}
+
+function llamaButton(label) {
+  const o = (S.llama && S.llama.offer) || {};
+  return o.how === "download" || o.how === "brew" ? h("button", { class: "btn small primary", onclick: () => navigate("#llama") }, icon("download"), label) : null;
+}
+
+// --- Installed tools -------------------------------------------------------------------------------------------
+const STATUS = { installed: "Installed", "data-only": "Only leftovers found", "not-found": "Not found" };
+function toolCard(t) {
+  const card = h("div", { class: "card tool" },
+    h("div", { class: "tool-head" }, h("b", {}, t.label), h("span", { class: "pill " + ({ installed: "good", "data-only": "warn" }[t.status] || "") }, STATUS[t.status] || t.status)));
+  if (t.version) card.append(h("p", {}, "Version " + t.version));
+  const first = t.evidence[0];
+  if (first) card.append(h("p", { class: "muted" }, first.path));
+  if (t.status === "installed" && t.hint.start) card.append(h("p", {}, "Start it with:"), cmdRow(t.hint.start));
+  if (t.status === "installed" && !t.hint.start && t.hint.setup) card.append(h("p", {}, t.hint.setup));
+  if (t.status !== "installed" && t.hint.install_cmd) card.append(h("p", {}, "Install it with:"), cmdRow(t.hint.install_cmd));
+  else if (t.status !== "installed") card.append(h("p", {}, t.hint.install));
+  const rows = (t.searched || []).map((s) => h("li", { class: s.found ? "hit" : "" }, (s.found ? "found  " : "no     ") + s.check + ": " + s.target));
+  card.append(h("details", {}, h("summary", {}, "How we checked (" + t.evidence.length + " found, " + rows.length + " places looked at)"),
+    h("ul", {}, t.evidence.map((e) => h("li", { class: "hit" }, e.kind + ": " + e.path)), rows)));
+  return card;
+}
+
+async function loadTools() {
+  const box = $("#tools-list"); box.replaceChildren(h("div", { class: "spin", "aria-label": "Checking" }));
+  try {
+    const d = await apiSoft("/api/tools?verbose=1");
+    if (d.error) throw new Error(d.error);
+    box.replaceChildren(...d.tools.map(toolCard));
+  } catch (e) { box.replaceChildren(h("div", { class: "notice warn" }, icon("alert"), h("div", {}, "Could not check: " + e.message))); }
+}
+function openTools() { show("v-tools"); loadTools(); }
+
+// --- My models (utils/local_models.py): what is in the models folder; deleting needs a second, explicit click ----
+const KIND = { model: "", incomplete: "Split model with parts missing: it cannot load", projector: "Image support file (mmproj) for a model",
+  partial: "Unfinished download: Get the model again to continue it" };
+let modelsData = null, modelsAsk = "", modelsError = {};
+function modelCard(m) {
+  const asking = modelsAsk === m.id;
+  const shape = m.arch ? [m.arch, m.layers + " layers", m.train_ctx ? m.train_ctx.toLocaleString("en-US") + "-token context" : ""].filter(Boolean).join(" · ") : "";
+  const del = asking
+    ? h("div", { class: "notice warn", role: "alert" }, icon("alert"), h("div", { class: "notice-body" },
+        h("b", {}, "Delete " + m.id + " (" + fmtSize(m.size) + ")?"), " It is removed from this computer; you can download it again later.",
+        h("div", { class: "actions" }, h("button", { class: "btn small danger", onclick: () => deleteModel(m.id) }, "Yes, delete"),
+          h("button", { class: "btn small", onclick: () => { modelsAsk = ""; renderModels(); } }, "Cancel"))))
+    : h("div", { class: "actions" }, h("button", { class: "btn small", "aria-label": "Delete " + m.id, onclick: () => { modelsAsk = m.id; renderModels(); } }, "Delete"),
+        m.kind === "model" ? h("button", { class: "btn small", "aria-pressed": comparePicked.includes(m.id) ? "true" : "false",
+          onclick: () => togglePick(m.id) }, comparePicked.includes(m.id) ? "Picked" : "Pick to compare") : null);
+  return h("div", { class: "card tool" },
+    h("div", { class: "tool-head" }, h("b", { class: "wrap" }, m.id), h("span", { class: "pill" }, fmtSize(m.size))),
+    m.repo ? h("p", {}, "From " + m.repo) : null,
+    m.kind === "incomplete" && m.need ? h("p", {}, "Incomplete file: " + fmtSize(m.size) + " of " + fmtSize(m.need) + ". It cannot load: delete it, or get the model again.")
+      : KIND[m.kind] ? h("p", {}, KIND[m.kind]) : null,
+    shape ? h("p", {}, shape) : m.header_error && m.kind === "model" ? h("p", { class: "muted" }, "Could not read the model file: " + m.header_error) : null,
+    modelsError[m.id] ? h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, modelsError[m.id])) : null,
+    del);
+}
+function renderModels() {
+  const d = modelsData;
+  if (!d) return;
+  $("#models-sum").textContent = d.models.length
+    ? d.models.length + (d.models.length === 1 ? " file set" : " file sets") + ", " + fmtSize(d.total) + " in " + d.dir + " · " + fmtSize(d.free) + " free on that disk"
+    : "Nothing in " + d.dir + " yet. " + fmtSize(d.free) + " free on that disk.";
+  $("#models-list").replaceChildren(...d.models.map(modelCard));
+  renderCompare();
+}
+
+// --- Compare (utils/compare.py): the same prompts on 2-3 models, one after another; answers side by side ---------
+let comparePicked = [], compareData = null, compareTimer = null, compareGen = 0;
+function togglePick(id) {
+  comparePicked = comparePicked.includes(id) ? comparePicked.filter((x) => x !== id) : comparePicked.concat(id).slice(-3);
+  renderModels();
+}
+const CMP_STATE = { waiting: "Waiting", loading: "Loading", asking: "Asking", done: "Done", failed: "Failed", stopped: "Stopped" };
+function renderCompare() {
+  const box = $("#compare-box");
+  const c = compareData && Array.isArray(compareData.models) && Array.isArray(compareData.prompts) ? compareData : null;
+  const models = (modelsData && modelsData.models.filter((m) => m.kind === "model")) || [];
+  const kids = [];
+  if (c && c.state === "running") {
+    kids.push(h("p", {}, h("b", {}, "Comparing… "), "Each model is loaded in turn, so only one is in memory at a time."),
+      h("ul", { class: "reasons" }, c.models.map((m) => h("li", {}, (CMP_STATE[m.state] || m.state) + " " + m.file +
+        (m.state === "asking" ? " (" + m.results.length + " of " + c.prompts.length + " answers)" : "")))),
+      h("div", { class: "actions" }, h("button", { class: "btn small", onclick: stopCompare }, "Stop")));
+  } else if (c && c.models.length && ["done", "stopped"].includes(c.state)) {
+    kids.push(h("p", {}, h("b", {}, c.state === "done" ? "Comparison finished. " : "Comparison stopped. "),
+      "Speeds are measured by llama-server on this computer. Judge the answers yourself: a few prompts cannot rank models."));
+    kids.push(h("div", { class: "cmp-grid", style: "--cols:" + c.models.length }, c.models.map((m) => h("div", { class: "cmp-col" },
+      h("b", { class: "wrap" }, m.file),
+      m.state === "failed" ? h("p", { class: "why" }, "Failed: " + (m.error || "it did not load")) :
+        h("p", { class: "muted" }, (m.tps || 0).toFixed(1) + " tokens/s · loaded in " + (m.load_s || 0).toFixed(1) + " s")))));
+    c.prompts.forEach((name, k) => kids.push(h("p", { class: "rows-title" }, name),
+      h("div", { class: "cmp-grid", style: "--cols:" + c.models.length }, c.models.map((m) => {
+        const r = m.results[k];
+        return h("div", { class: "cmp-col" }, h("pre", { class: "log" }, r ? (r.error || r.text) : "(no answer)"),
+          r && !r.error ? h("span", { class: "muted" }, r.tps.toFixed(1) + " tokens/s · first token after " + Math.round(r.first_ms) + " ms") : null);
+      }))));
+  }
+  if (!(c && c.state === "running") && models.length >= 2) {
+    kids.push(h("p", { class: "muted" }, "Compare: pick two or three models below (" + comparePicked.length + " picked). They answer the same prompts one after another."),
+      comparePicked.length >= 2 ? h("div", { class: "actions" }, h("button", { class: "btn small primary", onclick: startCompare }, "Compare these")) : null);
+  }
+  box.replaceChildren(...kids.filter(Boolean));
+}
+async function startCompare() {
+  let r;
+  try { r = await apiSoft("/api/compare/start", { ids: comparePicked }); } catch (e) { r = { error: UNREACHABLE }; }
+  if (r.error) { say(r.error); $("#compare-box").prepend(h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, r.error))); return; }
+  compareData = r; renderCompare(); pollCompare();
+}
+async function stopCompare() {
+  try { compareData = await apiSoft("/api/compare/stop", {}); } catch (e) {}
+  renderCompare();
+}
+function pollCompare() {
+  clearTimeout(compareTimer);
+  const g = ++compareGen;
+  const tick = async () => {
+    if (g !== compareGen || view !== "v-models") return;
+    try { compareData = await apiSoft("/api/compare"); } catch (e) { compareTimer = setTimeout(tick, 2000); return; }
+    if (g !== compareGen || view !== "v-models") return;
+    renderCompare();
+    if (compareData.state === "running") compareTimer = setTimeout(tick, 1000);
+  };
+  compareTimer = setTimeout(tick, 1000);
+}
+async function loadModels() {
+  const box = $("#models-list"); box.replaceChildren(h("div", { class: "spin", "aria-label": "Loading" }));
+  try { modelsData = await apiSoft("/api/models"); modelsAsk = ""; modelsError = {}; renderModels(); }
+  catch (e) { box.replaceChildren(h("div", { class: "notice warn" }, icon("alert"), h("div", {}, UNREACHABLE))); }
+}
+async function deleteModel(id) {
+  let r;
+  try { r = await apiSoft("/api/models/delete", { id }); } catch (e) { r = { error: UNREACHABLE }; }
+  modelsAsk = "";
+  if (r.error && !r.models) { modelsError = { [id]: r.error }; renderModels(); say(r.error); return; }
+  modelsData = r; modelsError = r.error ? { [id]: r.error } : {};
+  renderModels();
+  say(r.error ? r.error : "Deleted " + id);            // a partial delete says what went wrong
+}
+// --- What to type into other programs to use the running llama-server (utils/clients.py) -----------------------
+function clientsPanel() {
+  const body = h("div", { class: "terminal-body" }, h("p", { class: "muted" }, "Loading…"));
+  loadClients(body);
+  return h("details", { class: "explain" }, h("summary", {}, icon("layers"), "Use it from other programs"), body);
+}
+// "Open the chat" goes to the guarded address. When that could not be opened, c.url is null and the way out is said.
+function openChatLink(c, cls) {
+  return c.url ? h("a", { class: cls, href: c.url, target: "_blank", rel: "noopener noreferrer" }, icon("external"), "Open the chat") : null;
+}
+function guardMissing(c) {
+  return h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, c.guard_error || "The chat has no address to open."));
+}
+async function loadClients(body) {
+  let d = null;
+  try { d = await apiSoft("/api/clients"); } catch (e) {}
+  if (!d || !Array.isArray(d.clients)) { body.replaceChildren(h("p", { class: "muted" }, (d && d.error) || "Could not get the details.")); return; }
+  body.replaceChildren(...d.clients.flatMap((c) => [
+    h("p", { class: "cmd-label" }, c.label),
+    c.kind === "missing" ? h("p", { class: "note" }, c.text)
+      : c.kind === "cmd" ? cmdRow(c.text)
+      : h("div", { class: "cmd" }, h("pre", { class: "snippet" }, c.text), copyBtn(c.text)),
+    c.note ? h("p", { class: "muted" }, c.note) : null].filter(Boolean)));
+}
+
+// --- All my models at one address (utils/router.py): llama-server's router mode over the models folder ----------
+let routerInfo = null, routerTimer = null, routerGen = 0;
+function idleText(r) {         // said only when the flag is in the command shown (r.idle_seconds is 0 otherwise)
+  return r && r.idle_seconds ? " After " + Math.round(r.idle_seconds / 60) + " minutes without a request llama-server goes to sleep; the next request wakes it." : "";
+}
+function renderRouter() {
+  const box = $("#router-box"), r = routerInfo, c = S.chat || {};
+  const kids = [];
+  if (c.router && ["starting", "running"].includes(c.state)) {
+    const api = "http://127.0.0.1:" + c.port + "/v1";
+    kids.push(c.state === "starting" ? h("p", {}, h("b", {}, "Starting… "), "llama-server is reading the model list.")
+      : h("p", {}, h("b", {}, "Serving " + c.router.length + " models at " + api + ". "),
+        "Programs that use the OpenAI API (Open WebUI, Continue, …) ask for one by name; llama.cpp loads it then, one at a time." + idleText(r)),
+      h("ul", { class: "reasons" }, c.router.map((n) => h("li", {}, h("code", {}, n)))),
+      c.state === "running" ? clientsPanel() : null,
+      h("div", { class: "actions" }, c.state === "running" ? openChatLink(c, "btn small primary") : null,
+        h("button", { class: "btn small", onclick: stopRouter }, "Stop")));
+  } else if (r && r.available) {
+    if (c.router && c.state === "failed")                 // the last try did not start: say why, with its output
+      kids.push(h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, c.error || "llama-server stopped.")),
+        h("pre", { class: "log" }, (c.log || []).slice(-30).join("\n")));
+    kids.push(h("p", {}, h("b", {}, "All my models at one address. "),
+      "One llama-server for every model here: a program asks for a model by name and llama.cpp loads it, one at a time, so only one is ever in memory." + idleText(r)),
+      h("div", { class: "actions" }, h("button", { class: "btn small primary", onclick: startRouter }, icon("layers"), "Serve all my models")),
+      h("p", { class: "cmd-label" }, "It runs:"), cmdRow(r.cmd));
+  } else if (r && r.why && modelsData && modelsData.models.some((m) => m.kind === "model")) {
+    kids.push(h("p", { class: "muted" }, "All my models at one address: " + r.why));
+  }
+  box.replaceChildren(...kids.filter(Boolean));
+}
+async function startRouter() {
+  let r;
+  try { r = await apiSoft("/api/router/start", {}); } catch (e) { r = { error: UNREACHABLE }; }
+  if (r.error) { say(r.error); $("#router-box").prepend(h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, r.error))); return; }
+  S.chat = r; renderRouter(); renderWarn(); pollRouter();
+}
+async function stopRouter() {
+  try { S.chat = await apiSoft("/api/chat/stop", {}); } catch (e) { return; }
+  routerGen++; renderRouter(); renderWarn();
+}
+function pollRouter() {
+  clearTimeout(routerTimer);
+  const g = ++routerGen;
+  const tick = async () => {
+    if (g !== routerGen || view !== "v-models") return;
+    let d;
+    try { d = await apiSoft("/api/chat"); } catch (e) { routerTimer = setTimeout(tick, 2000); return; }
+    if (g !== routerGen || view !== "v-models") return;
+    S.chat = d.chat || {};
+    renderRouter(); renderWarn();
+    if (S.chat.state === "starting") routerTimer = setTimeout(tick, 1000);
+  };
+  routerTimer = setTimeout(tick, 1000);
+}
+
+async function openModels() {
+  show("v-models");
+  await loadModels();
+  try { routerInfo = await apiSoft("/api/router"); } catch (e) { routerInfo = null; }
+  renderRouter();
+  if (S.chat && S.chat.router && S.chat.state === "starting") pollRouter();
+  try { compareData = await apiSoft("/api/compare"); } catch (e) {}
+  renderCompare();
+  if (compareData && compareData.state === "running") pollCompare();
+}
+
+$("#home-btn").onclick = () => navigate("");
+$("#models-btn").onclick = () => navigate("#models");
+$("#models-back").onclick = () => navigate("");
+$("#tools-btn").onclick = () => navigate("#tools");
+$("#radar-btn").onclick = () => navigate("#radar");
+$("#history-btn").onclick = () => navigate("#history");
+$("#tools-recheck").onclick = loadTools;
+$("#tools-back").onclick = () => navigate("");
+
+// --- Model radar ------------------------------------------------------------------------------------------------
+let radarModels = [], radarOffline = false;
+let radarTab = "all", radarArch = "all", radarCluster = "all";
+let radarSortKey = "downloads", radarSortAsc = false, radarFilter = "";
+const radarExpanded = new Set();
+let historyData = null, historyTab = "new";
+
+const RADAR_TABS = [["all", "All", "grid"], ["gpu", "Fits the GPU", "gpu"], ["trending", "Trending", "flame"], ["new", "Newest", "sparkles"], ["fast", "Fast (30+ t/s est.)", "fast"]];
+const FAMILIES = [["all", "All"], ["qwen", "Qwen"], ["llama", "Llama"], ["deepseek", "DeepSeek"], ["gemma", "Gemma"], ["mistral", "Mistral"], ["phi", "Phi"], ["moe", "Mixture of experts"]];
+const CLUSTERS = { coding: ["Coding", "coding"], agentic: ["Agents", "bot"], chat: ["Chat", "chat"], reasoning: ["Reasoning", "bulb"], creative: ["Creative", "pen"] };
+
+function selectable(items, current, onPick, kind) {
+  // kind "tab": role=tab + aria-selected; otherwise a toggle button with aria-pressed.
+  const els = items.map(([id, label, ic]) => {
+    const props = kind === "tab"
+      ? { class: "tab", role: "tab", "data-tab": id, "aria-selected": String(id === current) }
+      : { class: "pill toggle", "data-value": id, "aria-pressed": String(id === current) };
+    props.onclick = () => {
+      for (const e of els) e.setAttribute(kind === "tab" ? "aria-selected" : "aria-pressed", String(e === el(id)));
+      onPick(id);
+    };
+    return h("button", props, ic ? icon(ic) : null, label, kind === "tab" && (id === "all" || id === "gpu") ? h("span", { class: "count", "data-count": id }, "0") : null);
+  });
+  const el = (id) => els[items.findIndex((x) => x[0] === id)];
+  return els;
+}
+
+const radarTabEls = selectable(RADAR_TABS, radarTab, (id) => { radarTab = id; refreshRadar(); }, "tab");
+$("#radar-tabs").replaceChildren(...radarTabEls);
+const archEls = selectable(FAMILIES, radarArch, (id) => { radarArch = id; refreshRadar(); });
+$("#radar-arch-pills").replaceChildren(h("span", {}, "Family"), ...archEls);
+const clusterItems = [["all", "Anything"], ...Object.entries(CLUSTERS).map(([id, [label, ic]]) => [id, label, ic])];
+const clusterEls = selectable(clusterItems, radarCluster, (id) => { radarCluster = id; refreshRadar(); });
+$("#radar-cluster-pills").replaceChildren(h("span", {}, "Good for"), ...clusterEls);
+
+function setSelected(els, attr, value, key) { for (const e of els) e.setAttribute(attr, String(e.getAttribute(key) === value)); }
+function selectRadarCluster(c) { radarCluster = c; setSelected(clusterEls, "aria-pressed", c, "data-value"); refreshRadar(); }
+
+function authorAvatar(author) {
+  const hues = [245, 160, 35, 210, 330, 15, 265, 180];
+  let hash = 0;
+  for (let i = 0; i < (author || "").length; i++) hash = (hash * 31 + author.charCodeAt(i)) & 0xffffffff;
+  const hue = hues[Math.abs(hash) % hues.length];
+  return h("span", { class: "avatar", "aria-hidden": "true", style: "background:linear-gradient(135deg,hsl(" + hue + " 65% 48%),hsl(" + (hue + 30) + " 70% 40%))" }, (author || "H")[0].toUpperCase());
+}
+
+function isInstalled(m) {
+  const i = S.installed;
+  return !!i && ((typeof i === "object" && (i.repo === m.repo || i.name === m.name)) || i === m.name || i === m.repo);
+}
+
+const FIT = { gpu: ["gpu", "Fits the graphics card"], cpu: ["cpu", "Runs on the processor"], tight: ["tight", "Tight fit"] };
+const FIT_TONE = { gpu: "good", cpu: "accent", tight: "warn" };      // the pill colour of each fit; the words say the same
+
+// Memory use, measured against the memory the model will actually run from. Never clamp silently: a model bigger
+// than that memory says so.
+function memory(m) {
+  const sizeMb = m.size_mb || Math.round((m.size_bytes || 0) / 1048576);
+  const onCard = m.fit_mode === "gpu" && S.mode === "gpu" && S.gpu && S.vram_gb > 0;
+  const poolGb = (onCard ? S.vram_gb : S.ram_gb) || 0;
+  const pool = onCard ? "graphics memory" : "memory";
+  const gb = (sizeMb / 1024).toFixed(1);
+  const pct = poolGb ? Math.round((sizeMb / (poolGb * 1024)) * 100) : 0;
+  const over = pct > 100;
+  return {
+    label: !poolGb ? gb + " GB" : over ? gb + " GB, bigger than your " + poolGb + " GB " + pool : gb + " GB of " + poolGb + " GB " + pool + " (" + pct + "%)",
+    width: Math.max(2, Math.min(pct, 100)), over, gb,
+  };
+}
+
+function modelTags(m) {
+  return [
+    m.params_b ? h("span", { class: "pill accent" }, m.params_b + "B parameters") : null,
+    m.quant ? h("span", { class: "pill" }, m.quant) : null,
+    m.moe ? h("span", { class: "pill" }, icon("layers"), "Mixture of experts") : null,
+    m.arch ? h("span", { class: "pill" }, m.arch) : null,
+    ...(m.clusters || []).map((c) => {
+      const [label, ic] = CLUSTERS[c] || [c, "star"];
+      return h("button", { class: "pill", title: "Show only " + label.toLowerCase() + " models", onclick: () => selectRadarCluster(c) }, icon(ic), label);
+    }),
+    m.downloads != null ? h("span", { class: "pill", title: "Downloads on Hugging Face" }, icon("download"), (m.downloads || 0).toLocaleString()) : null,
+    m.likes != null ? h("span", { class: "pill", title: "Likes on Hugging Face" }, icon("heart"), (m.likes || 0).toLocaleString()) : null,
+    m.created_at ? h("span", { class: "pill" }, "Added " + m.created_at) : null,
+  ];
+}
+
+function openHub(repo) { window.open("https://huggingface.co/" + repo, "_blank", "noopener,noreferrer"); }
+
+function radarCard(m) {
+  const author = (m.repo || "").split("/")[0] || "HF";
+  const name = m.name || (m.repo || "").split("/")[1] || m.repo || "";
+  const [fitCls, fitText] = FIT[m.fit_mode] || FIT.cpu;
+  const mem = memory(m);
+  const installed = isInstalled(m);
+  const open = radarExpanded.has(m.repo);
+  const cmds = m.commands || [];
+  return h("article", { class: "card m-card" },
+    h("div", { class: "m-head" },
+      authorAvatar(author),
+      h("div", { class: "m-title" }, h("b", {}, name), h("span", {}, m.repo)),
+      h("span", { class: "pill dot " + FIT_TONE[fitCls] }, fitText)),
+    h("div", {},
+      h("div", { class: "meter-label" }, h("span", {}, "Memory: ", h("b", {}, mem.label)),
+        h("span", {}, m.tps ? "~" + m.tps + " tokens/s est." : "speed unknown")),
+      h("div", { class: "meter" }, h("i", { class: mem.over ? "over" : fitCls, style: "width:" + mem.width + "%" }))),
+    h("div", { class: "tags" }, modelTags(m)),
+    open ? h("dl", { class: "drawer" },
+      h("dt", {}, "Repository"), h("dd", {}, m.repo),
+      m.file ? [h("dt", {}, "File"), h("dd", {}, m.file)] : null,
+      h("dt", {}, "Quantization"), h("dd", {}, (m.quant || "unknown") + (m.other_quants ? " (" + m.other_quants + " other quants on the Hub)" : "")),
+      h("dt", {}, "Runs"), h("dd", {}, fitText.toLowerCase() + (m.tps ? ", about " + m.tps + " tokens/s (estimate from size and memory speed)" : "")),
+      cmds.length ? h("div", { class: "cmds" }, commandList(cmds)) : null) : null,
+    h("div", { class: "m-foot" },
+      h("div", { class: "left" },
+        cmds.length ? h("button", { class: "icon-btn", onclick: (e) => copyText(cmds[0].cmd, e.currentTarget) }, icon("terminal"), "Copy command") : null,
+        h("button", { class: "icon-btn", "aria-expanded": String(open), onclick: () => {
+          open ? radarExpanded.delete(m.repo) : radarExpanded.add(m.repo);
+          if (view === "v-history") renderHistoryTabContent(); else renderRadarList();     // cards live in both views
+        } },
+          icon(open ? "chevronUp" : "chevronDown"), open ? "Less" : "Details"),
+        h("button", { class: "icon-btn", title: "Open on Hugging Face", "aria-label": "Open " + m.repo + " on Hugging Face", onclick: () => openHub(m.repo) }, icon("external"), "Hub")),
+      installed ? h("span", { class: "btn small done" }, icon("check"), "Downloaded")
+        : m.id ? h("button", { class: "btn small primary", onclick: () => install(m) }, icon("download"), "Download") : null));
+}
+
+function updateRadarHorizon(updatedAt) {
+  const gpuCount = radarModels.filter((m) => m.fit_mode === "gpu").length;
+  const maxTps = Math.max(0, ...radarModels.map((m) => m.tps || 0));
+  if (S.mode === "gpu" && S.gpu) {
+    $("#radar-hw-name").textContent = S.gpu + (S.vram_gb ? " · " + S.vram_gb + " GB" : "");
+    $("#radar-hw-sub").textContent = S.ram_gb + " GB memory";
+  } else {
+    $("#radar-hw-name").textContent = S.ram_gb + " GB memory";
+    $("#radar-hw-sub").textContent = S.gpu_unused ? "graphics card not usable by this llama.cpp" : "models run on the processor";
+  }
+  $("#radar-stat-scanned").textContent = radarModels.length;
+  $("#radar-stat-gpu").textContent = gpuCount;
+  $("#radar-stat-tps").textContent = maxTps ? "~" + maxTps + " t/s" : "–";
+  for (const t of radarTabEls) {
+    const c = Array.from(t.children || []).find((k) => k.getAttribute && k.getAttribute("data-count"));
+    if (c) c.textContent = String(c.getAttribute("data-count") === "gpu" ? gpuCount : radarModels.length);
+  }
+  $("#radar-updated").textContent = updatedAt ? "Synced " + updatedAt.slice(0, 10) : "";
+}
+
+function renderSpotlight() {
+  const box = $("#radar-spotlight");
+  const filtered = radarTab !== "all" || radarArch !== "all" || radarCluster !== "all" || radarFilter.trim();
+  const hero = radarModels.find((m) => m.fit_mode === "gpu") || radarModels.find((m) => m.fit_mode === "cpu");
+  if (filtered || !hero) { box.hidden = true; return; }
+  box.hidden = false;
+  const [fitCls, fitText] = FIT[hero.fit_mode] || FIT.cpu;
+  const mem = memory(hero);
+  box.replaceChildren(h("div", { class: "card spotlight" },
+    h("p", { class: "eyebrow" }, hero.fit_mode === "gpu" ? "Newest that fits your graphics card" : "Newest that runs on this computer"),
+    h("div", { class: "m-head" },
+      h("div", { class: "m-title" }, h("h2", {}, hero.name || hero.repo), h("span", {}, hero.repo)),
+      h("span", { class: "pill dot " + FIT_TONE[fitCls] }, fitText)),
+    h("div", { style: "margin-top:14px" },
+      h("div", { class: "meter-label" }, h("span", {}, "Memory: ", h("b", {}, mem.label)), h("span", {}, hero.tps ? "~" + hero.tps + " tokens/s est." : "")),
+      h("div", { class: "meter" }, h("i", { class: mem.over ? "over" : fitCls, style: "width:" + mem.width + "%" }))),
+    h("div", { class: "actions" },
+      isInstalled(hero) ? h("span", { class: "btn small done" }, icon("check"), "Downloaded")
+        : hero.id ? h("button", { class: "btn primary", onclick: () => install(hero) }, icon("download"), "Download") : null,
+      (hero.commands || []).length ? h("button", { class: "btn", onclick: (e) => copyText(hero.commands[0].cmd, e.currentTarget) }, icon("terminal"), "Copy command") : null)));
+}
+
+function filteredRadar() {
+  let ms = radarModels.slice();
+  if (radarTab === "gpu") ms = ms.filter((m) => m.fit_mode === "gpu");
+  else if (radarTab === "fast") ms = ms.filter((m) => (m.tps || 0) >= 30);
+  if (radarArch === "moe") ms = ms.filter((m) => m.moe || /moe|8x|a3b|a2b/i.test((m.repo || "") + " " + (m.name || "")));
+  else if (radarArch !== "all") ms = ms.filter((m) => [m.repo, m.name, m.arch].some((s) => (s || "").toLowerCase().includes(radarArch)));
+  if (radarCluster !== "all") ms = ms.filter((m) => (m.clusters || []).includes(radarCluster));
+  const q = radarFilter.trim().toLowerCase();
+  if (q) ms = ms.filter((m) => [m.repo, m.arch, m.quant, m.name].some((s) => (s || "").toLowerCase().includes(q)));
+  const val = { speed: (m) => m.tps || 0, size: (m) => m.size_mb || (m.size_bytes || 0) / 1048576, name: (m) => (m.repo || "").toLowerCase(),
+    downloads: (m) => (m.downloads || 0) + (m.likes || 0) * 10 }[radarSortKey];
+  ms.sort((a, b) => { const x = val(a), y = val(b); return x < y ? (radarSortAsc ? -1 : 1) : x > y ? (radarSortAsc ? 1 : -1) : 0; });
+  if (radarTab === "new" && radarSortKey === "downloads") ms.sort((a, b) => (b.created_at || "").localeCompare(a.created_at || ""));
+  return ms;
+}
+
+function renderRadarList() {
+  const box = $("#radar-list");
+  const ms = filteredRadar();
+  if (ms.length) { box.replaceChildren(h("div", { class: "grid" }, ms.map(radarCard))); return; }
+  const nothing = !radarModels.length;
+  box.replaceChildren(h("div", { class: "empty" }, icon("radar"),
+    h("h3", {}, nothing ? "Nothing on the radar yet" : "No models match"),
+    h("p", {}, nothing ? (radarOffline ? "Hugging Face could not be reached, and there is no saved scan yet." : "Press Sync now to fetch the latest models from Hugging Face.")
+      : radarFilter.trim() ? "Nothing matches “" + radarFilter.trim() + "” with these filters." : "Nothing matches these filters."),
+    nothing ? h("button", { class: "btn small primary", onclick: () => loadRadar(true) }, icon("refresh"), "Sync now")
+      : h("button", { class: "btn small", onclick: resetRadarFilters }, "Clear filters")));
+}
+
+function refreshRadar() { renderSpotlight(); renderRadarList(); }
+
+function updateSortButtons() {
+  for (const k of ["downloads", "speed", "size", "name"]) $("#sort-" + k).setAttribute("aria-pressed", String(k === radarSortKey));
+  const text = radarSortKey === "name" ? (radarSortAsc ? "A to Z" : "Z to A") : radarSortAsc ? "Low to high" : "High to low";
+  $("#sort-dir-text").textContent = text;
+  $("#sort-dir").setAttribute("aria-label", "Sort direction: " + text);
+}
+function handleSort(key) {
+  if (radarSortKey === key) radarSortAsc = !radarSortAsc;
+  else { radarSortKey = key; radarSortAsc = key === "name" || key === "size"; }
+  updateSortButtons(); renderRadarList();
+}
+for (const k of ["downloads", "speed", "size", "name"]) $("#sort-" + k).onclick = () => handleSort(k);
+$("#sort-dir").onclick = () => { radarSortAsc = !radarSortAsc; updateSortButtons(); renderRadarList(); };
+
+const searchInput = $("#radar-search"), searchClear = $("#radar-search-clear");
+function setFilter(text) { radarFilter = text; searchInput.value = text; searchClear.hidden = !text; refreshRadar(); }
+searchInput.oninput = (e) => setFilter(e.target.value || "");
+searchClear.onclick = () => { setFilter(""); searchInput.focus(); };
+
+function resetRadarFilters() {
+  radarTab = radarArch = radarCluster = "all";
+  setSelected(radarTabEls, "aria-selected", "all", "data-tab");
+  setSelected(archEls, "aria-pressed", "all", "data-value");
+  setSelected(clusterEls, "aria-pressed", "all", "data-value");
+  setFilter("");
+}
+
+window.addEventListener("keydown", (e) => {
+  if (view !== "v-radar") return;
+  const typing = document.activeElement && ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName);
+  if (!typing && (e.key === "/" || ((e.metaKey || e.ctrlKey) && (e.key || "").toLowerCase() === "k"))) {
+    e.preventDefault(); searchInput.focus(); searchInput.select();
+  } else if (e.key === "Escape" && document.activeElement === searchInput) {
+    setFilter(""); searchInput.blur();
+  }
+});
+
+async function loadRadar(sync = false) {
+  const box = $("#radar-list"), btn = $("#radar-sync-btn");
+  btn.disabled = true;
+  if (sync) btn.classList.add("syncing");
+  box.replaceChildren(h("div", { class: "empty" }, h("div", { class: "spin", style: "margin:0 auto 14px" }),
+    h("h3", {}, sync ? "Syncing with Hugging Face…" : "Loading the radar…"),
+    h("p", {}, sync ? "Looking up trending and new models and checking each against this computer. This can take a minute." : "")));
+  try {
+    const d = await apiSoft("/api/radar?sync=" + (sync ? "1" : "0"));
+    if (d.error) throw new Error(d.error);
+    radarModels = d.models || [];
+    radarOffline = !!d.offline;
+    $("#radar-notice").replaceChildren(...(radarOffline ? [h("div", { class: "notice warn" }, icon("alert"), h("div", { class: "notice-body" },
+      h("b", {}, "Could not reach Hugging Face. "),
+      d.offline_why ? d.offline_why + " " : "",           // the server's words: the network or a proxy, a refusal of the site
+      radarModels.length && d.updated_at ? "Showing the saved results from " + d.updated_at.slice(0, 10) + "." : "There are no saved results yet."))] : []),
+      ...(d.stale_hw ? [h("div", { class: "notice warn" }, icon("alert"), h("div", { class: "notice-body" },
+        "This list was made for different hardware. Refresh to update it."))] : []),
+      ...(sync && d.hw_note ? [h("div", { class: "notice" }, h("div", { class: "notice-body" },
+        "Your hardware changed: " + d.hw_note + "."))] : []));
+    updateRadarHorizon(radarOffline ? "" : d.updated_at);      // offline: nothing was synced now, the notice above gives the saved date
+    refreshRadar();
+  } catch (e) {
+    box.replaceChildren(h("div", { class: "notice warn" }, icon("alert"), h("div", {}, "Could not load the radar: " + e.message)));
+  } finally {
+    btn.disabled = false;
+    btn.classList.remove("syncing");
+  }
+}
+function openRadar() { show("v-radar"); return loadRadar(); }
+$("#radar-sync-btn").onclick = () => loadRadar(true);
+$("#radar-back").onclick = () => navigate("");
+$("#radar-open-history-btn").onclick = () => navigate("#history");
+$("#search-kbd").textContent = "/";
+
+// --- What changed between syncs ------------------------------------------------------------------------------
+const HISTORY_TABS = [["new", "New", "sparkles"], ["movers", "Gaining", "trendUp"], ["depart", "Dropped off", "trendDown"], ["snapshots", "Saved syncs", "archive"]];
+const historyTabEls = selectable(HISTORY_TABS, historyTab, (id) => { historyTab = id; renderHistoryTabContent(); }, "tab");
+$("#history-tabs").replaceChildren(...historyTabEls);
+
+async function loadHistory(baseSnap = "") {
+  const box = $("#history-content");
+  box.replaceChildren(h("div", { class: "spin", "aria-label": "Loading" }));
+  try {
+    const d = await apiSoft("/api/radar/history" + (baseSnap ? "?base=" + encodeURIComponent(baseSnap) : ""));
+    if (d.error) throw new Error(d.error);
+    historyData = d;
+    renderHistoryView(baseSnap);
+  } catch (e) {
+    box.replaceChildren(h("div", { class: "notice warn" }, icon("alert"), h("div", {}, "Could not load the history: " + e.message)));
+  }
+}
+function openHistory() { show("v-history"); return loadHistory(); }
+
+function renderHistoryView(selectedBase = "") {
+  const d = historyData, sm = d.summary || {};
+  $("#hist-curr-val").textContent = d.latest_sync ? d.latest_sync.replace("T", " ").slice(0, 16) + " UTC" : "No sync yet";
+  $("#hist-curr-sub").textContent = (sm.total_current || 0) + " models";
+  $("#hist-prev-sub").textContent = d.previous_sync ? d.previous_sync.slice(0, 10) + " · " + (sm.total_previous || 0) + " models" : "Nothing to compare with yet: sync on another day";
+  const sel = $("#hist-base-select");
+  sel.replaceChildren(h("option", { value: "" }, "The sync before it"),
+    ...(d.snapshots || []).map((s) => h("option", { value: s.date, selected: s.date === selectedBase ? "selected" : null }, s.date + " (" + (s.count || 0) + " models)")));
+  sel.onchange = (e) => loadHistory(e.target.value);
+  const gain = (d.top_movers && d.top_movers[0] && d.top_movers[0].delta_downloads) || 0;
+  $("#hist-stat-new").textContent = "+" + (sm.new_count || 0);
+  $("#hist-stat-surge").textContent = gain > 0 ? "+" + (gain >= 1000 ? (gain / 1000).toFixed(1) + "k" : gain) : "–";
+  $("#hist-stat-gpu").textContent = sm.gpu_ready_new || 0;
+  $("#hist-stat-depart").textContent = sm.removed_count || 0;
+  renderHistoryTabContent();
+}
+
+function emptyBox(title, text) { return h("div", { class: "empty" }, icon("radar"), h("h3", {}, title), h("p", {}, text)); }
+function withBadge(card, badge) { card.prepend(h("div", {}, badge)); return card; }
+
+function renderHistoryTabContent() {
+  const box = $("#history-content"), d = historyData;
+  if (!d) return;
+  if (historyTab === "new") {
+    const ms = d.new_models || [];
+    box.replaceChildren(ms.length ? h("div", { class: "grid" }, ms.map((m) => withBadge(radarCard(m), h("span", { class: "pill accent" }, icon("sparkles"), "New since the last sync"))))
+      : emptyBox("No new models", "Every model in the latest sync was already in the one it is compared with."));
+  } else if (historyTab === "movers") {
+    const ms = d.top_movers || [];
+    box.replaceChildren(ms.length ? h("div", { class: "grid" }, ms.map((m) => {
+      const g = m.delta_downloads || 0;
+      return withBadge(radarCard(m), h("span", { class: "pill good" }, icon("trendUp"), (g >= 0 ? "+" : "") + g.toLocaleString() + " downloads"));
+    })) : emptyBox("Nothing to compare yet", "Download gains need the same model in two syncs."));
+  } else if (historyTab === "depart") {
+    const ms = d.removed_models || [];
+    box.replaceChildren(ms.length ? h("div", { class: "stack" }, ms.map((m) => h("div", { class: "card snap-row" },
+      h("div", { class: "m-head", style: "flex:1;min-width:0" }, authorAvatar((m.repo || "").split("/")[0]),
+        h("div", { class: "m-title" }, h("b", {}, m.name || m.repo), h("span", {}, m.repo + " · " + (m.quant || "GGUF") + " · " + (m.downloads || 0).toLocaleString() + " downloads"))),
+      h("button", { class: "btn small", onclick: () => openHub(m.repo) }, icon("external"), "Hugging Face"))))
+      : emptyBox("Nothing dropped off", "Every model from the earlier sync is still on the radar."));
+  } else {
+    const snaps = d.snapshots || [];
+    box.replaceChildren(snaps.length ? h("div", { class: "stack" }, snaps.map((s) => h("div", { class: "card snap-row" },
+      h("div", {}, h("b", {}, s.date), h("div", { class: "muted" }, (s.count || 0) + " models" + (s.updated_at ? " · " + s.updated_at.slice(11, 16) + " UTC" : ""))),
+      h("button", { class: "btn small", onclick: () => { $("#hist-base-select").value = s.date; loadHistory(s.date); } }, "Compare with this"))))
+      : emptyBox("No saved syncs", "Each sync is saved in data/hf_history/snapshots/. Sync on the radar to start one."));
+  }
+}
+$("#history-back").onclick = () => navigate("#radar");
+
+// --- Wiring and start-up ---------------------------------------------------------------------------------------
+$("#back").onclick = renderUse;
+$("#more-btn").onclick = () => more(false);
+$("#again").onclick = renderUse;
+$("#retry").onclick = () => (lastId ? install({ id: lastId, commands: activeModel && activeModel.commands }) : renderUse());
+
+function renderMachine() {
+  const gpu = S.gpu && S.mode === "gpu" ? S.gpu + (S.vram_gb ? ", " + S.vram_gb + " GB" : "") : "";
+  const summary = S.ram_gb + " GB memory" + (gpu ? " · " + gpu : " · no graphics card used");
+  $("#use-sub").textContent = "We'll pick the model that runs best on this computer (" + summary + ").";
+}
+
+function renderWarn() {
+  const warn = $("#warn");
+  warn.replaceChildren();
+  const c = S.chat || {};
+  if (c.state === "starting" || c.state === "running") {          // started from this page earlier: Open / Stop
+    warn.append(h("div", { class: "notice info", role: "status" }, icon("chat"), h("div", { class: "notice-body" },
+      h("b", {}, c.state === "running" ? "A chat is running with " + c.model + ". " : "A chat is starting with " + c.model + ". "),
+      c.state === "running" && !c.url ? h("div", {}, c.guard_error || "") : null,
+      h("div", { class: "actions" },
+        c.state === "running" ? openChatLink(c, "btn small primary") : null,
+        h("button", { class: "btn small", onclick: async () => {
+          try { S.chat = await apiSoft("/api/chat/stop", {}); } catch (e) { return; }
+          renderWarn();
+        } }, "Stop")))));
+  }
+  if (!S.llama_server) {
+    const li = S.llama_install || {};
+    const broken = S.llama && S.llama.need === "broken";
+    const button = llamaButton("Install llama.cpp");
+    warn.append(h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" },
+      h("b", {}, broken ? "llama-server was found at " + S.llama.found + ", but it does not start. " : "llama.cpp is not installed yet. "),
+      "You can download models now; running them and the speed test need llama.cpp. ",
+      button ? h("div", { class: "actions" }, button) : li.install_cmd ? ["Install it with:", cmdRow(li.install_cmd)] : li.install || LLAMA_BUILDS)));
+  } else if (S.gpu_unused) {
+    const button = llamaButton("Get a build that uses it");
+    warn.append(h("div", { class: "notice info", role: "status" }, icon("info"), h("div", { class: "notice-body" },
+      "This llama.cpp build cannot use your graphics card, so models will run on the processor.",
+      button ? h("div", { class: "actions" }, button) : null)));
+  }
+}
+$("#llama-back").onclick = () => (lastDone && view === "v-llama" ? llamaContinue() : navigate(""));
+
+(async function init() {
+  try { S = await apiSoft("/api/state"); LP.token = S.token || ""; } catch (e) { return fail(UNREACHABLE); }
+  renderMachine();
+  renderWarn();
+  if ((NAV[location.hash || ""] || location.hash === "#llama") && location.hash) await route();
+  else { markNav(""); renderUse(); }          // one progress request below, not two: a lost one must not hide a download
+  let j = { state: "idle" };
+  try { j = await apiSoft("/api/progress"); } catch (e) {}
+  if (j.state === "downloading" || j.state === "testing") watch();
+  booted = true;
+})();
+</script>
+</body>
+</html>

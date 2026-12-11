@@ -24,8 +24,10 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
+      # The launchers set up the project's own Python with uv (launchpad/scripts/lib/bootstrap.*), so the tests that run them need it
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Run the tests
-        run: python tests/run.py --quiet
+        run: python launchpad/tests/run.py --quiet
 
   coverage:
     runs-on: ubuntu-latest
@@ -36,11 +38,12 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: python -m pip install coverage
       - name: Coverage of utils/ (line + branch)
-        run: python tests/run.py --quiet --cov --min 85
+        run: python launchpad/tests/run.py --quiet --cov --min 85
 
-  # The setup page in a real browser (tests/test_browser.py -> tests/browser_check.js): layout at phone, tablet and
+  # The setup page in a real browser (launchpad/tests/test_browser.py -> launchpad/tests/browser_check.js): layout at phone, tablet and
   # desktop widths, light and dark, script errors, the clipboard and browser history. On every OS, because each one
   # draws the page with its own fonts and scrollbars. Everywhere else this test is skipped with a reason.
   browser:
@@ -61,15 +64,18 @@ jobs:
         with:
           node-version: "22"
           cache: npm
+          cache-dependency-path: launchpad/package-lock.json
       - run: npm ci
+        working-directory: launchpad
       - name: Install Chromium
+        working-directory: launchpad
         run: npx playwright install --with-deps chromium
       - name: Real-browser check (must run, not skip)
-        run: python tests/run.py --failfast -k TestBrowser -k TestPageScript
+        run: python launchpad/tests/run.py --failfast -k TestBrowser -k TestPageScript
         env:
           LP_REQUIRE_BROWSER: "1"
 
-  # Runs the suite while pretending to be another machine (tests/run.py --as NAME). Catches tests that quietly
+  # Runs the suite while pretending to be another machine (launchpad/tests/run.py --as NAME). Catches tests that quietly
   # depend on the machine they run on. Real macOS and Windows are covered by the matrix above.
   personas:
     name: as ${{ matrix.persona }}
@@ -85,4 +91,5 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
-      - run: python tests/run.py --quiet --as ${{ matrix.persona }}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: python launchpad/tests/run.py --quiet --as ${{ matrix.persona }}

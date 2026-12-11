@@ -1,5 +1,5 @@
 # Keeps the pinned GitHub Actions in .github/workflows/ci.yml current (they are pinned to full commit SHAs with a
-# version comment; Dependabot updates both). Developer-only dependencies (requirements.txt, package.json) are not
+# version comment; Dependabot updates both). Developer-only dependencies (launchpad/requirements.txt, launchpad/package.json) are not
 # covered here on purpose: utils/ has no runtime dependencies (AGENTS.md rule 12).
 version: 2
 updates:

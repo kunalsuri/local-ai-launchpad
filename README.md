@@ -13,8 +13,8 @@ Run open LLMs on your own machine with [llama.cpp](https://github.com/ggml-org/l
 at your RAM and GPU, finds a model that fits, downloads it, speed-tests it and opens a chat in your browser. Python
 standard library only, no `pip install`. The model runs here. The launchpad's own code connects only to Hugging Face, GitHub, `127.0.0.1` and, to show a popularity list, `ollama.com`.
 
-**New here?** [Getting started](docs/getting-started.md) goes from nothing to a first reply. Everything else is in the
-[documentation](docs/README.md).
+**New here?** [Getting started](launchpad/docs/getting-started.md) goes from nothing to a first reply. Everything else is in the
+[documentation](launchpad/docs/README.md).
 
 ## Why this exists
 
@@ -27,23 +27,23 @@ standard library only, no `pip install`. The model runs here. The launchpad's ow
 A model file is numbers: it cannot open a socket by itself. The risks are **llama-server** (native code that parses the
 file) and **agents** that act on the model's text. The Guard watches those two places. It cannot see inside the weights.
 
-What the Guard checks, and everything it cannot do, is in [Watch what the local AI does](docs/guides/security.md).
+What the Guard checks, and everything it cannot do, is in [Watch what the local AI does](launchpad/docs/guides/security.md).
 
 ## Requirements
 
-- **Python 3.14 or newer**, standard library only. CI tests Linux, macOS and Windows on 3.14.
+- **[uv](https://docs.astral.sh/uv/getting-started/installation/)**, the one tool the launcher needs from outside the project (`winget install --id astral-sh.uv`, `brew install uv`). On the first start it installs the project's own Python 3.14 into `.python/`, builds `.venv` from it and installs `launchpad/requirements.txt` there, which needs the network once; later starts only check them and work offline. The project never uses a Python from your system. The program itself is standard library only. CI tests Linux, macOS and Windows on 3.14.
 - **llama.cpp's `llama-server`**: the setup page can get it for you.
 - **Disk and memory for a model**: about 1–3 GB for the small models it suggests first. It checks what fits.
 
 ## Start
 
-**Double-click `launchpad`** (or run it). It needs Python 3.14 or newer and nothing else.
+**Double-click `launchpad`** (or run it). It needs uv and nothing else: it sets up Python 3.14 and `.venv` inside the project by itself, and says what it is doing.
 
 | OS | Double-click | Or run |
 | --- | --- | --- |
-| Windows | `scripts\win\launchpad.bat` | `scripts\win\launchpad.bat` |
-| macOS | `scripts/mac/launchpad.command` | `./scripts/unix/launchpad.sh` |
-| Linux | none (use a terminal) | `./scripts/unix/launchpad.sh` |
+| Windows | `launchpad.bat` | `launchpad.bat` |
+| macOS | `launchpad.command` | `./launchpad.sh` |
+| Linux | none (use a terminal) | `./launchpad.sh` |
 
 It opens the setup page at `http://127.0.0.1:8765/`: get llama.cpp if it is missing (**Install llama.cpp**), get a model
 that fits, press **Start chatting**. The chat it starts is llama-server itself on `localhost:8080`, which needs a hidden key when your
@@ -53,18 +53,18 @@ llama-server lists `--api-key` in its `--help`. In that case **Open the chat** g
 **From a terminal instead**, the same steps:
 
 ```bash
-./scripts/unix/model-setup.sh   # pick and download a model that fits (scripts\win\model-setup.bat on Windows)
-./scripts/unix/serve.sh         # pick a model and an interface; serves it behind the Guard (scripts\win\serve.bat)
+./launchpad.sh setup   # pick and download a model that fits (launchpad.bat setup on Windows)
+./launchpad.sh serve         # pick a model and an interface; serves it behind the Guard (launchpad.bat serve)
 ```
 
 llama.cpp is also in `brew install llama.cpp` (macOS) and `winget install ggml.llamacpp` (Windows). To download a model by
 hand, put any `.gguf` in `models/` ([models/README.md](models/README.md)); files you add yourself are not
-checksum-verified. `detect-tools` (`.sh`, `.bat`, `.command`) lists Ollama, llama.cpp, LM Studio and Unsloth if you want
+checksum-verified. `launchpad detect` lists Ollama, llama.cpp, LM Studio and Unsloth if you want
 to see what is already installed.
 
 ## What you can do
 
-The setup page (normally `http://127.0.0.1:8765/`) does all of this; the [full reference](docs/setup-page.md) lists
+The setup page (normally `http://127.0.0.1:8765/`) does all of this; the [full reference](launchpad/docs/setup-page.md) lists
 every option.
 
 - **Get a model** for a stated use (chat, coding, translation…): resumable, SHA-256-checked download, then a real speed test.
@@ -104,11 +104,11 @@ was started, and any API key works on the guarded one:
 
 The setup page shows the address, key and model name, and ready settings for Open WebUI, Continue, aider and OpenCode
 (which asks before every edit, command or web fetch). See
-[Use the model from other programs](docs/guides/other-programs.md).
+[Use the model from other programs](launchpad/docs/guides/other-programs.md).
 
 ## Privacy and safety
 
-What is built, in plain terms (details and limits: [Watch what the local AI does](docs/guides/security.md)):
+What is built, in plain terms (details and limits: [Watch what the local AI does](launchpad/docs/guides/security.md)):
 
 - **Loopback only.** llama-server always gets `--host 127.0.0.1`. `EXTRA_ARGS` is checked against an allowlist; flags
   that would open it to the network or make it download a model are refused, with the reason.
@@ -117,14 +117,14 @@ What is built, in plain terms (details and limits: [Watch what the local AI does
   gets through the guarded address. `serve` runs llama-server behind it on a private port with a fresh key, kept in a
   file other users cannot read when your llama-server takes `--api-key-file` (otherwise the key is on its command line,
   which other users can read; with neither flag there is no key). A program running as you can read the key and skip
-  the Guard ([details](docs/guides/security.md#models-started-from-the-terminal)). `LP_GUARD_MODE=block` stops the worst tool calls.
+  the Guard ([details](launchpad/docs/guides/security.md#models-started-from-the-terminal)). `LP_GUARD_MODE=block` stops the worst tool calls.
 - **A hash-chained log** keeps one metadata line per POST that llama-server answers: which model, token counts, time. No prompt or reply text
   unless you set `LP_GUARD_LOG_CONTENT=1`. The chain shows edits in the middle, not a rewrite of the whole file.
 - **The setup page** listens only on `127.0.0.1`, loads nothing from the internet, and every action that changes
   something needs the page's own token. The token stops other web pages in your browser; it is not a barrier against
-  programs on this computer ([the setup page's token](docs/guides/security.md#the-setup-pages-token)).
+  programs on this computer ([the setup page's token](launchpad/docs/guides/security.md#the-setup-pages-token)).
 - **Network and files.** The code connects only to the hosts
-  [listed here](docs/guides/security.md#which-hosts-the-launchpad-contacts), over HTTPS, and a test fails if it
+  [listed here](launchpad/docs/guides/security.md#which-hosts-the-launchpad-contacts), over HTTPS, and a test fails if it
   connects anywhere else. The launchpad writes inside its own folder (the Guard's key file goes in a private temp
   folder) and needs no admin rights; `winget` and `brew` install llama.cpp system-wide.
 - **`utils/` is standard library only**, and a source audit in the tests enforces it, along with bans on `shell=True`
@@ -143,11 +143,11 @@ The project is **not accepting contributions at the moment** ([CONTRIBUTING.md](
 working on your own fork. Security problems: [SECURITY.md](SECURITY.md).
 
 [AGENTS.md](AGENTS.md) is the entry for AI agents and fork authors: the rules (each from a real bug) and the map of the
-code. [tests/README.md](tests/README.md) is the test workflow (test first: red, green, refactor), and
-[dev/backlog.md](dev/backlog.md) lists what is open and [dev/decisions.md](dev/decisions.md) what the owner decided.
+code. [launchpad/tests/README.md](launchpad/tests/README.md) is the test workflow (test first: red, green, refactor), and
+[launchpad/dev/backlog.md](launchpad/dev/backlog.md) lists what is open and [launchpad/dev/decisions.md](launchpad/dev/decisions.md) what the owner decided.
 
 ```bash
-python tests/run.py        # offline, no GPU or llama.cpp needed; the same command on every OS and in CI
+python launchpad/tests/run.py        # offline, no GPU or llama.cpp needed; the same command on every OS and in CI
 ```
 
 ## License

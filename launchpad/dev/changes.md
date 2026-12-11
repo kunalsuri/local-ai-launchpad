@@ -1,0 +1,120 @@
+# Changes that move things
+
+One entry per change that moves files, renames something users type, or changes a launcher (AGENTS.md rule 16). Newest
+last. Each entry says what changed, why, what was run to prove it, and what was not run. The pre-alpha rule: nothing here is
+a promise to users; when the project is released, that version becomes the base and this file starts again.
+
+Format: `## C-nn: title`, then `Date:`, `Decision:` (a `D-nn`, or none), `What:`, `Why:`, `Proof:`, `Not run:`.
+
+## C-01: The project runs on its own Python (D-08)
+Date: 2026-12-11
+Decision: D-08
+What: new `launchpad/scripts/lib/bootstrap.bat`, `bootstrap.sh`, `venv_check.py`. Every launcher (`model-setup`, `radar`,
+`detect-tools`, `serve`, and `dev-setup.ps1`) calls it and runs `.venv`'s Python. `.python/` is git-ignored. CI installs
+uv (`astral-sh/setup-uv`, pinned) for the jobs that run launchers.
+Why: the owner wants the project self-contained and never on a system Python. `uv` is required, not downloaded.
+Proof: ran the bootstrap for real on Windows from a missing `.venv`: first start 17 s, later start 0.6 s, a `.venv`
+built from a system Python was rejected and rebuilt, no `uv` gave the install hint. `TestProjectOwnPython`,
+`TestBootstrapBat` pass. `TestBootstrapSh` was exercised by hand in Git Bash with a fake uv.
+Not run: `TestBootstrapSh` on a POSIX machine, the first CI run with setup-uv (B-77). My first test run repointed the
+Windows registry entry `Astral/CPython3.14.4` at the project folder; it was restored by hand and `--no-bin --no-registry`
+were added so a clean run leaves the system alone.
+
+## C-02: The agent harness is cleaned up
+Date: 2026-12-11
+Decision: none (follows the 2026-12-11 recon of Anthropic's and Google's guidance on agent harnesses)
+What: `AGENTS.md` goes from 230 to about 150 lines: the 100-line file tree moved to `launchpad/dev/layout.md` (the drift test
+`test_docs.TestAgentGuide` reads it there, as strict as before) and section 2 is a short map. New rule 17 (never pass a
+gate by weakening it). Path-scoped rules in `.claude/rules/` (`launchers.md`, `utils.md`, `ui-and-tests.md`). A
+`PreToolUse` hook, `.claude/hooks/pre_push_gate.py`, blocks `git push` unless `launchpad/tests/run.py --fast --quiet` passes.
+`.mypy_cache/` is git-ignored (it broke the layout test). The bootstrap tests were split into two classes, one for bash
+and one for cmd.exe, each with one class-level skip, so the skip cap in `test_skips_are_few_and_explained` moves from 4 to
+6 (two platform classes) instead of growing per method.
+Why: the sources say the always-loaded file should stay short, hard rules belong in hooks and tests, and a failure should
+patch the harness (a test, a rule line). Rule 17 closes the gap that nothing forbade deleting a failing test.
+Proof: `launchpad/tests/run.py --fast --quiet` on Windows: 1394 tests, OK, 9 skipped (all platform or tool skips), 498 s. An earlier
+run of the same suite had one failure (AGENTS.md named `launchpad/dev/changes.md` before it existed); fixed by creating it, not by
+touching the test. The fast suite is too slow to be a casual gate (about 8 minutes): the push hook allows 15.
+Not run: the hook was not run against a real `git push` (it would push).
+
+## C-03: `serve` is one Python program (D-09 step 1)
+Date: 2026-12-11
+Decision: D-09
+What: new `launchpad/utils/serve.py` (stdlib only) replaces scripts/unix/serve.sh (287 lines of logic) and its PowerShell twin
+(328 lines), which were the same program twice. It reuses the existing building blocks instead of copying them:
+`chat_server.unsafe_extra` (EXTRA_ARGS), `hardware.find_llama_server`, `local_models.scan` and `projector_for` (split
+models, projectors), `model_setup.profile_args` and `weekly_prompt`, `guard_run.main`. The arrow-key menu is `msvcrt` on
+Windows and `termios` elsewhere; without a terminal it reads one number per line from stdin, as before. the old
+serve.sh and serve.bat became 5-line wrappers around the bootstrap (and are folded into `launchpad` by C-04). The PowerShell twin is deleted.
+Behaviour changes, on purpose: (1) `KILL_EXISTING` is gone. Stopping every `llama-server` by name needs `pkill` or
+`taskkill`, which the source audit does not allow and `chat_server` deliberately never does; a busy port is named by the
+guard and you decide. Removed from `launchpad/docs/reference.md` and `launchpad/docs/guides/serve.md`. (2) The model list now sorts by name
+ignoring case and comes from `local_models.scan`, the same list the setup page shows. (3) `localhost` joins the audited
+hosts (the address `serve` prints and opens; it connects to 127.0.0.1 only); `launchpad/docs/guides/security.md` names it.
+Audit: `test_source_audit` allows `serve.py` exactly one process start, `[server] + args`, and its own test
+(`test_serve_starts_only_the_llama_server_it_found_and_writes_nothing`) forbids files, kill programs and sockets.
+Tests: `launchpad/tests/test_serve.py` (keys, menu, host rule, model list, numbered choice) is new. `TestServeMenuSplitModels` now
+runs `launchpad/utils/serve.py` end to end with the same stand-in llama-server and every assertion it had (split models, mmproj,
+EXTRA_ARGS refusals, guard on and off, saved settings, interfaces). Removed because their subject no longer exists:
+the tests of the old serve.sh's no-Python exit and cursor-restoring trap (Python is now the bootstrap's job, covered by
+`TestBootstrapBat` and `TestProjectOwnPython`), the text checks of the two old scripts, and the PowerShell
+launcher test. Added: a wrapper-size check and a check that the PowerShell twin is gone. Rewritten, not loosened:
+`test_a_missing_llama_server_points_at_the_setup_page` now runs on Windows too.
+Mistake and repair: a bulk text replace I wrote in PowerShell collapsed a one-pair list and replaced single letters in six
+files. Four were restored with `git checkout`; `launchpad/tests/test_docs.py` (which had uncommitted work) was repaired line by line
+against `HEAD` and the eight changed lines re-applied, and `git diff` shows only the intended edits.
+Proof: `launchpad/tests/run.py --fast --quiet`: 1404 tests, 475 s, 2 failures: the change log named the deleted script in
+backticks (`TestClaims`) and `serve` was not placed in a layer (`TestImportLayers`; now in the app layer). Both fixed in
+code and text, not in the tests; `-k TestImportLayers -k test_docs` then passed (103 tests).
+Not run: the macOS and Linux arrow-key path (`termios`) and `--as` personas; the real Windows console menu (msvcrt) was
+not driven by hand, only its key decoder is tested.
+
+## C-04: One front door, `launchpad` (D-09 step 2)
+Date: 2026-12-11
+Decision: D-09
+What: `launchpad.bat`, `launchpad.sh` and `launchpad.command` are the only launchers. With no word they open the setup
+page as before; the words `serve`, `setup` (the terminal wizard), `radar` and `detect` run the other programs. Deleted
+(12 files, no compatibility, pre-alpha): model-setup, radar, detect-tools and serve in `scripts/win` (.bat), `scripts/unix`
+(.sh) and `scripts/mac` (.command). The launcher runs the bootstrap once and starts the Python module; cmd.exe cannot
+shift `%*`, so on Windows the words after the first are passed as `%2` to `%9`. `ui_server.launcher(system, word)` and
+`term.launchpad_launcher(system, word)` build the commands every message and the setup page show (for example
+`./launchpad.sh radar --download "o/m"`). The setup page lost its "double-click serve.command" tip because
+that file no longer exists (`launchpad/tests/page_harness.js` now asserts the tip is absent: its reason is this entry).
+Why: a new user sees one thing to open; a command to add is a word in a table, not three files that must stay in sync.
+Docs, README, `launchpad/tools/docs-media` and the ledger were updated to the new commands.
+Tests changed because their subject changed: `TestLaunchers` (one stem), the mac exit-status test (now checks that
+`launchpad.command` is a bare `exec` with `"$@"`), `test_launchers_really_pass_the_status_through` (now runs every word,
+six commands), the README test, and the `test_ui_server` / `test_hf_radar` command strings.
+Proof: `launchpad/tests/run.py --fast --quiet`: 1404 tests, 467 s, 1 failure: `test_full_wizard_then_rerun` still looked for the text
+serve.sh in the wizard output. I fixed the needle (it now looks for the launcher word and `serve`) and the targeted rerun
+passed. The next full fast run is the one that ends step 3.
+Not run: `launchpad.sh` was only syntax-checked (`bash -n`); its dispatch (including the `set -- --ui` branch) has not been
+executed on macOS or Linux, because on Windows the status test runs `launchpad.bat` only. Also not run:
+`launchpad.bat` with more than eight arguments after the word.
+
+## C-05: Internals move into `launchpad/` (D-09 step 3)
+Date: 2026-12-11
+Decision: D-09
+What: `utils`, `ui`, `tests`, `tools`, `docs`, `dev`, `scripts/lib`, the Windows developer setup (now `launchpad/scripts/dev-setup.ps1`),
+`requirements.txt`, `package.json`, `package-lock.json` and `pytest.ini` moved into `launchpad/` with `git mv`. The three launchers moved
+to the repository root; `scripts/` is gone. The root keeps the launchers, README, AGENTS, CLAUDE, CONTRIBUTING, SECURITY, LICENSE,
+NOTICE, `models/`, `.github/`, `.claude/` and the run-time folders. Rules that came out of it: in `utils/` the constant `ROOT`
+is now the repository (`parents[2]`: models, bin and state live there), while code-relative files (UI pages, `models.catalog`)
+use the module's own folder; in tests `ROOT` stays `launchpad/` and `REPO` is the repository; documents write paths from the
+repository root (`launchpad/utils/serve.py`), so entries C-01 to C-04 now carry rewritten paths. The bootstrap finds the
+repository three levels above `launchpad/scripts/lib`. The push hook is started through `$CLAUDE_PROJECT_DIR`, because a
+relative hook path failed whenever a shell had moved into a sub-folder. A scripted rewrite (dry run first) did the
+paths in the documents; link targets were re-aimed by a second script that computes them from the old and new location.
+Hand-fixed afterwards: `ci.yml` (npm in `launchpad/`), `.gitignore`, `pytest.ini`, `dev-setup.ps1`, `capture.py`, `.claude/rules`.
+Why: D-09, the restaurant front. A new user sees three launchers and a README.
+Mistakes on the way, kept so nobody repeats them: a bulk replace with a one-element PowerShell array replaced every `p` in
+`launchpad/package.json` (found by `test_release`, restored from HEAD byte for byte); an earlier one corrupted six files (C-03).
+Use the Edit tool or single `.Replace` calls, never a list of pairs in PowerShell.
+Tests changed because their subject moved: the paths in `test_docs`, `test_harness`, `test_release`, `test_guard` (a child process
+imported `guard` from `ROOT / "utils"`), and `test_hf_radar` (it pins the platform for the command it prints, now also `platform.system`).
+No test was deleted, skipped or loosened.
+Proof: `launchpad/tests/run.py --fast --quiet`: 1404 tests, 489 s, all passed. `--as linux --fast`: 1404 tests, 1 failure from this
+change (the hf_radar one above, fixed and rerun green) and 3 that fail the same way in a copy of the pre-move tree (B-79).
+Not run: `--as mac`, `--as mac-intel`, `--as linux-arm`; the slow suites (browser, launcher subprocess ones beyond `--fast`);
+CI on this layout (first run reads `setup-uv` and the `launchpad/` working directories); `launchpad.sh` and `launchpad.command`
+on a real macOS or Linux; the POSIX bootstrap tests (they skip on Windows); the push hook against a real push.

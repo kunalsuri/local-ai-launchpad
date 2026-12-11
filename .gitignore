@@ -1,8 +1,8 @@
 # Model files are large; never commit them
 *.gguf
 *.bin
-# ...except the tiny metadata-only headers the tests read (tests/fixtures/make_gguf_fixtures.py)
-!tests/fixtures/*.gguf
+# ...except the tiny metadata-only headers the tests read (launchpad/tests/fixtures/make_gguf_fixtures.py)
+!launchpad/tests/fixtures/*.gguf
 
 # Local llama.cpp builds or downloads
 bin/
@@ -28,6 +28,9 @@ Thumbs.db
 .claude/*
 !.claude/settings.json
 !.claude/skills/
+!.claude/rules/
+!.claude/hooks/
+.mypy_cache/
 .webui_secret_key
 
 # Personal setup profile written by model-setup (hardware, installed model, last check)
@@ -40,8 +43,10 @@ data/
 __pycache__/
 *.pyc
 
-# Dev environment (scripts/win/dev-setup.ps1)
+# Dev environment (launchpad/scripts/dev-setup.ps1)
 .venv/
+# The project's own Python 3.14, installed by uv (launchpad/scripts/lib/bootstrap.*)
+.python/
 .system.env
 .hardware.env
 .pytest_cache/
