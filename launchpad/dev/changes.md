@@ -215,6 +215,11 @@ Linux steps (three `TestStatus` tests red on `windows-latest`); paths are now wr
 fake engine and `launchpad/engines/engine_server.py` called `socket.getfqdn()` in `HTTPServer.server_bind`, so the fake
 never listened within a test's 15 s (nine tests red on `macos-latest`); both now only bind, as `ui_server.Server`,
 `chat_server` and `fake_llama_server.py` already did. New tests `TestEngineServer.test_binds_without_a_host_name_lookup`
-and `TestFakeEngine.test_the_fake_binds_without_a_host_name_lookup` failed first with "getfqdn called".
+and `TestFakeEngine.test_the_fake_binds_without_a_host_name_lookup` failed first with "getfqdn called". (3) Then on macOS
+the engine was given a port that `chat_server.port_in_use` calls free (it binds with SO_REUSEADDR, as llama-server does)
+but the engine, binding without it, could not take: a port in TIME_WAIT. `ocr_engine` now also asks
+`chat_server.held_for_a_strict_bind`. `TestStartStop.test_a_port_in_time_wait_is_not_chosen` failed first on Linux
+(the engine got the TIME_WAIT port) with a listener set up so Linux behaves as macOS does; `test_chat_server.TestStrictBind`
+pins the new check. The same gap would have met a user who stops and starts the OCR model again soon after a read.
 Not run: LiteParse and the real model through the tab (B-89); Windows and macOS locally (CI only); Firefox and Safari;
 stopping a real engine on Windows (B-92).

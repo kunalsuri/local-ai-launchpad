@@ -210,6 +210,38 @@ class TestStartStop(Base):
         self.assertGreater(body["port"], busy)
         self.assertEqual(self.wait(eng, "running")["port"], body["port"])
 
+    def test_a_port_in_time_wait_is_not_chosen(self):
+        """The engine binds without SO_REUSEADDR (engine_server.LocalServer), so a port with a closed connection still
+        in TIME_WAIT is busy for it, though chat_server's probe (which binds as llama-server does) calls it free. On the
+        macOS CI runner the port above the test's held one was in that state and the engine failed with "Address
+        already in use". Stop then Start again soon after a read can leave the engine's own port in it the same way.
+        The listener sets SO_REUSEADDR so that Linux, like macOS, lets the reuse probe through over the TIME_WAIT."""
+        listener = socket.socket()
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(1)
+        port = listener.getsockname()[1]
+        client = socket.create_connection(("127.0.0.1", port))
+        accepted, _ = listener.accept()
+        accepted.close()                # the listening side closes first, so the TIME_WAIT is on `port`
+        time.sleep(0.1)
+        client.close()
+        listener.close()
+        strict = socket.socket()
+        try:
+            strict.bind(("127.0.0.1", port))
+            in_time_wait = False        # Windows has no such state for a strict bind: the engine may take the port
+        except OSError:
+            in_time_wait = True
+        finally:
+            strict.close()
+        eng = self.make(base_port=port)
+        code, body = eng.start()
+        self.assertEqual(code, 202, body)
+        if in_time_wait:
+            self.assertNotEqual(body["port"], port)
+        self.assertEqual(self.wait(eng, "running", "failed")["state"], "running", eng.status())
+
     def test_no_free_port_is_409_and_nothing_starts(self):
         eng = self.make()
         with unittest.mock.patch.object(chat_server, "port_in_use", lambda port: True):

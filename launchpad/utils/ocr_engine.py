@@ -37,7 +37,7 @@ import engines
 NAME = "ocria"
 MODEL_FOLDER = "ocria-nano"          # the folder LiteParse makes for the model (ocria/server.py MODEL)
 DEFAULT_PORT = 8091                  # ocria/server.py DEFAULT_PORT; internal: the page goes through the setup server
-PORT_TRIES = 100                     # chat_server.next_free_port looks this far above DEFAULT_PORT
+PORT_TRIES = 100                     # as far above the base port as chat_server.next_free_port looks
 MAX_BODY = 32 * 1024 * 1024          # the engine's own cap (ocria/server.py MAX_BODY)
 CHUNK = 64 * 1024                    # rule 9
 LOG_LINES = 200
@@ -249,9 +249,8 @@ class OcrEngine:
             return release(409, f"The OCR engine is not set up yet: its own Python was not found at {self.python()}. "
                                 f"Run the setup steps shown on this page (they are in {self.folder / 'README.md'}, "
                                 '"Set it up"), then press Start again.')
-        port = self.base_port
-        if chat_server.port_in_use(port):
-            port = chat_server.next_free_port(port)
+        port = next((p for p in range(self.base_port, min(self.base_port + PORT_TRIES + 1, 65536))
+                     if not chat_server.port_in_use(p) and not chat_server.held_for_a_strict_bind(p)), 0)
         if not port:
             return release(409, f"No free port was found for the OCR engine (looked at 127.0.0.1, ports "
                                 f"{self.base_port} to {self.base_port + PORT_TRIES}). Stop a program that uses "
