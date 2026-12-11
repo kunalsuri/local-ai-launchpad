@@ -183,6 +183,17 @@ class TestClaims(unittest.TestCase):
         self.assertRegex(row, r"(?i)download")
         self.assertRegex(row, r"--host")
         self.assertIn("LP_ALLOW_LAN", row)
+        self.assertRegex(row, r"--api-key", "chat_server.key_refusal still refuses --api-key / --api-key-file "
+                                            "when the launcher gives llama-server its own key, even with this set")
+
+    def test_security_guide_says_serve_prints_guard_alerts(self):
+        """guard_run.Announcer prints `Guard alert: ...` / `Guard warning: ...` once per distinct text; the guide's
+        terminal section and its Limits must say so, and must not promise that every alert is printed."""
+        text = (DOCS / "guides" / "security.md").read_text(encoding="utf-8")
+        self.assertIn("Guard alert:", text)
+        self.assertIn("Guard warning:", text)
+        self.assertRegex(text, r"(?i)once per run|first time it is seen")
+        self.assertNotRegex(text, r"(?i)every alert is printed")
 
     def test_readme_names_the_setup_pages_guarded_address(self):
         """The setup page's chat is llama-server on DEFAULT_PORT with a hidden key; agents use the guarded address

@@ -33,7 +33,12 @@ else. It starts `llama-server` on a private port of its own with a fresh key tha
 that repeat it are masked), and answers on the `PORT` you asked for (`8080` by default), on that port only: if it is
 taken, the run stops and says what holds it, rather than opening a neighbouring port. Everything sent to `PORT`
 gets the key added, is checked like the setup page's guarded address, and leaves **one line in the log**. The same
-network check (every 3 seconds) and chat-template check run there too. Ctrl-C, closing the terminal (SIGHUP on macOS
+network check (every 3 seconds) and chat-template check run there too. What they find is also printed in the
+terminal, one line each, the first time it is seen: `Guard alert: ...` or `Guard warning: ...`. A chat template problem
+is printed right after the `Guard mode:` line. The line is plain ASCII and at most about 240 characters. For a reply or
+a tool call it names only the rule (its description and id), never the prompt, the reply or the tool's name or
+arguments. The key is never printed. Printing changes nothing: the model still starts, and only block mode stops a tool
+call. The Guard page and the log keep every event. Ctrl-C, closing the terminal (SIGHUP on macOS
 and Linux) and SIGTERM stop both. On Windows Ctrl-Break stops both; closing the console window does not reach the program
 as a signal Python can catch, so `llama-server` may be left running there.
 
@@ -75,6 +80,9 @@ Limits:
 
 - It needs **Python 3.14 or newer**. Without it `serve` does not start, not even with `LP_GUARD=0` (Python also judges your `EXTRA_ARGS`, so there is never an unchecked way to run a model by accident).
 - **`LP_GUARD=0`** turns it off (the same line is printed).
+- The terminal says each distinct warning or alert once per run. A later event with the same text is in the log and on
+  the Guard page, not printed again. With `LP_GUARD=0` (or `LP_ALLOW_LAN=1` with a network `--host`) there is no guard,
+  so nothing is printed.
 - **`LP_ALLOW_LAN=1` with a network `--host`** also runs without the guard: `serve` prints "The guard is OFF: LP_ALLOW_LAN
   serves the model to your network directly." and starts `llama-server` on `PORT` as you asked, with no key. (The guard
   listens on this computer only, and a key nobody has would make the network address unusable.) `guard_run.py` itself
@@ -148,7 +156,8 @@ You can also switch on the Guard page itself, under **When the guard finds somet
 applies to the next request, and the choice is remembered: after a restart the page's last choice wins over
 `LP_GUARD_MODE`. `serve` and the setup page print the mode in use and where it came from in their terminal, and say so when
 `LP_GUARD_MODE` has a value they do not know. With `LP_GUARD=0`, `serve` starts llama-server without the guard and
-prints no mode line.
+prints no mode line. When the guard blocks a tool call, `serve` also prints `Guard alert: The guard blocked a tool call:
+<rule description> (rule <id>). It was not run.`
 
 What block mode does, for chats that go through the guarded address:
 

@@ -48,7 +48,7 @@ Environment variables, on every platform:
 | `INCLUDE_ALL` | off | `1` = also suggest community fine-tunes and unknown authors |
 | `LP_RAM_MB`, `LP_VRAM_MB` | detected | Override detected RAM / graphics memory |
 | `LP_ALLOW_LAN` | off | `1` = allow a network `--host` in `EXTRA_ARGS` (refused otherwise: anyone on your network could use the model) |
-| `LP_ALLOW_ANY_ARGS` | off | `1` = turn off the allowlist of `EXTRA_ARGS` flags, so any llama-server flag is passed on. Flags that make llama-server download a model are still refused, and so is a network `--host` unless `LP_ALLOW_LAN=1` is also set |
+| `LP_ALLOW_ANY_ARGS` | off | `1` = turn off the allowlist of `EXTRA_ARGS` flags, so other llama-server flags are passed on too. Still refused: flags that make llama-server download a model, a network `--host` unless `LP_ALLOW_LAN=1` is also set, and `--api-key` / `--api-key-file` whenever the launcher gives llama-server its own key (the setup page, and `serve` with the guard on; `LP_GUARD=0` lets you keep your own) |
 | `LP_GPU_USABLE` | detected | With an NVIDIA graphics card: `1` = treat your llama.cpp build as able to use it, any other value = as unable (unset: decided by whether `llama-server --list-devices` shows a GPU backend) |
 | `LLAMA_BENCH` | auto-detected | Path to the `llama-bench` program the speed test uses (it is looked for next to `llama-server`, on PATH and in `bin/` otherwise; a path that is not an executable file is skipped) |
 | `LP_BAROMETER_OLLAMA` | `1` | `0` = the barometer does not read ollama.com's library page (one read per refresh); its Ollama tab then says it is off |
