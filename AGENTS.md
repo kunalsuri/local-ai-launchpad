@@ -13,7 +13,7 @@ not accepted at the moment ([CONTRIBUTING.md](CONTRIBUTING.md)). `CLAUDE.md` onl
 | --- | --- |
 | Know what the project is | Section 1 below. The user's view is [README.md](README.md); the documentation home is [docs/README.md](docs/README.md) |
 | Run it | `./scripts/unix/launchpad.sh` (macOS: `scripts/mac/launchpad.command`, Windows: `scripts\win\launchpad.bat`) opens the setup page, normally at `http://127.0.0.1:8765/`. From a terminal: [docs/guides/serve.md](docs/guides/serve.md) |
-| Find the code for X | Section 2, one line per file. What each screen does: [docs/setup-page.md](docs/setup-page.md) |
+| Find the code for X | Section 2, one line per file. What each screen does: [docs/setup-page.md](docs/setup-page.md). Where llama-server is looked for: `find_llama_server` in `utils/hardware.py` (`serve.sh` has its own copy of the list; `utils/detect_tools.py` is the separate installed-tools probe). What `serve` prints about the Guard: `Announcer` in `utils/guard_run.py`; the Guard's checks: `utils/guard.py`; their tests: `python tests/run.py -k test_guard` |
 | Follow the rules | Section 3: binding, and each exists because of a real bug |
 | Run tests | `python tests/run.py --fast --quiet`. Flags, test doubles and the browser checks: [tests/README.md](tests/README.md) |
 | Say "done" | The [pre-push skill](.claude/skills/pre-push/SKILL.md): the only checklist |
@@ -27,12 +27,12 @@ not accepted at the moment ([CONTRIBUTING.md](CONTRIBUTING.md)). `CLAUDE.md` onl
 | --- | --- | --- |
 | A setting that `utils/` reads | [Configuration in docs/reference.md](docs/reference.md#configuration) | `test_docs.TestClaims` |
 | A port, an address or what the Guard does | [docs/guides/security.md](docs/guides/security.md), [docs/guides/serve.md](docs/guides/serve.md), README "Start" | partly `TestClaims` |
-| A button or a screen label | Every page that quotes it: `grep -rn "Old label" docs README.md` | none |
+| A button or a screen label | Every place that quotes it: `grep -rn "Old label" . --exclude-dir=.git --exclude-dir=node_modules` (guides, `tests/*.js`, `tools/docs-media/scenes.js`, messages in `utils/`) | `test_docs.TestUserDocsSayWhatTheProgramDoes.test_every_button_the_guides_name_is_on_a_page` (a fixed list of labels, guides only); the page harnesses for the rest |
 | `ui/_shared/` | Run `python tools/ui_sync.py` (rule 15) | `test_harness.TestSharedUiIsInSync` |
 | A file or folder named in section 2 | The section 2 tree. A new `utils/` module also needs `tests/test_<name>.py` | `test_docs.TestAgentGuide`, `test_harness.TestEveryModuleHasTests` |
 | A launcher | All three of `scripts/win`, `scripts/unix`, `scripts/mac` | `test_harness.TestLaunchers` |
 | A CI action pin | Rule 13 and section 4b | `test_harness.TestRepoCanBeCheckedOutByCi` |
-| A documentation page | Its style: [Writing these pages](docs/README.md#writing-these-pages) | `test_docs.TestLinks` |
+| A documentation page | Link it from [docs/README.md](docs/README.md), list it in the section 2 tree, follow [Writing these pages](docs/README.md#writing-these-pages) | `test_docs.TestLinks`, `test_docs.TestAgentGuide` |
 
 ---
 

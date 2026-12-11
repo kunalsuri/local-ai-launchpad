@@ -611,6 +611,25 @@ class TestAgentGuide(unittest.TestCase):
     AGENTS = ROOT / "AGENTS.md"
     # Pages the fold will delete (dev/backlog B-24); AGENTS.md must not name them, so the tree test skips them.
     FOLDED_DOCS = set()
+
+    def test_the_map_names_the_tests_and_functions_a_cold_agent_needs_and_they_exist(self):
+        """Two cold-start agents lost time because section 0 said no test catches a changed label (one does, and the
+        label also lives in the Node harnesses, the docs-media scenes and program messages), and because nothing named
+        the function that decides where llama-server is looked for or where serve prints Guard alerts. Every name the
+        map gives must be real, so the map cannot drift into a new wrong answer."""
+        start = self.AGENTS.read_text(encoding="utf-8").split("## 1.")[0]
+        label_row = next(l for l in start.splitlines() if l.startswith("| A button or a screen label"))
+        self.assertNotRegex(label_row, r"\|\s*none\s*\|\s*$", "a test does check the quoted labels")
+        self.assertIn("test_every_button_the_guides_name_is_on_a_page", label_row)
+        self.assertIn("test_every_button_the_guides_name_is_on_a_page", (HERE / "test_docs.py").read_text(encoding="utf-8"))
+        self.assertIn("--exclude-dir=node_modules", label_row, "the search covers tests/*.js, tools and utils too, not docs only")
+        for needle, where in (("find_llama_server", "utils/hardware.py"), ("Announcer", "utils/guard_run.py")):
+            self.assertIn(needle, start, f"section 0 names {needle}")
+            self.assertRegex((ROOT / where).read_text(encoding="utf-8"), rf"(?m)^(def|class) {needle}\b")
+        self.assertIn("-k test_guard", start, "the exact command for the Guard's tests")
+        page_row = next(l for l in start.splitlines() if l.startswith("| A documentation page"))
+        for needed in ("docs/README.md", "section 2", "TestAgentGuide"):
+            self.assertIn(needed, page_row)
     START_HERE_LINKS = ("README.md", "docs/README.md", "docs/reference.md", "docs/guides/security.md",
                         "docs/guides/serve.md", "tests/README.md", ".claude/skills/pre-push/SKILL.md", "dev/backlog.md",
                         "dev/decisions.md")
@@ -882,7 +901,7 @@ class TestOneSourcePerFact(unittest.TestCase):
         self.assertIn("ollama.com", read("README.md").split("\n## ", 1)[0], "the one-sentence intro keeps the hosts")
 
     def test_the_environment_variables_are_a_table_only_in_the_reference(self):
-        holders = [str(p.relative_to(ROOT)) for p in self.pages()
+        holders = [p.relative_to(ROOT).as_posix() for p in self.pages()
                    if any(l.startswith("| `EXTRA_ARGS`") or l.startswith("| `KILL_EXISTING`") for l in p.read_text(encoding="utf-8").splitlines())]
         self.assertEqual(holders, ["docs/reference.md"])
         serve = flat(read("docs/guides/serve.md"))
@@ -890,7 +909,7 @@ class TestOneSourcePerFact(unittest.TestCase):
         self.assertIn("PORT=9000 UI=translation", serve, "the guide keeps its example commands")
 
     def test_the_presets_are_a_table_only_in_the_setup_page_reference(self):
-        holders = [str(p.relative_to(ROOT)) for p in self.pages() if "| *Short chats* |" in p.read_text(encoding="utf-8")]
+        holders = [p.relative_to(ROOT).as_posix() for p in self.pages() if "| *Short chats* |" in p.read_text(encoding="utf-8")]
         self.assertEqual(holders, ["docs/setup-page.md"])
         start = flat(read("docs/getting-started.md"))
         self.assertIn("setup-page.md#how-will-you-use-it-presets", start)

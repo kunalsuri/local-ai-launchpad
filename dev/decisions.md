@@ -15,8 +15,8 @@ word the key as a secret.
 Status: accepted
 Decided: 2026-12-10
 Why: the page needs the token to start, and the token protects against other web pages in the browser, not against
-programs on the same computer. Documented in `docs/guides/security.md` ("The setup page's token"), the one place that
-explains it. Do not describe the token as a barrier against local programs.
+programs on the same computer. Documented in `docs/guides/security.md` ("The setup page's token"), where it is
+explained in full; the README and `docs/setup-page.md` carry one sentence and a link. Do not describe the token as a barrier against local programs.
 
 ## D-03: Python 3.14 stays the minimum and the only version CI tests
 Status: accepted

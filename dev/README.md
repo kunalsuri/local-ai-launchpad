@@ -18,6 +18,8 @@ function or heading, never a line number. Found by is the source and its date (a
 A `done` or `wontfix` row needs a Ref (the PR, commit or decision). A decision is `## D-nn: title` with `Status:`,
 `Decided:` (a date) and `Why:` lines.
 
+**Picking a row:** there is no priority column. Take rows in ID order unless the owner names one; set it to `doing` while you work on it and back to `open` if you stop. Rows citing a decision (`D-nn`) follow that decision.
+
 **The next ID** continues after the highest one in that file, whichever section holds it (`B-nn` in the backlog, `D-nn` in
 decisions). An ID is never reused, so a row you finish stays, set to `done`.
 
