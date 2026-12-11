@@ -14,5 +14,5 @@ You are welcome to:
 If this changes, this page will say so and describe how to contribute. Until then, please do not spend time on a pull
 request.
 
-The rules the code follows (test first, standard library only in `utils/`) are in [AGENTS.md](AGENTS.md) and
-[tests/README.md](tests/README.md), for anyone working on a fork.
+The rules the code follows (test first, standard library only in `utils/`) are in [AGENTS.md](AGENTS.md), which is
+written for AI agents and for people working on a fork, and in [tests/README.md](tests/README.md).
