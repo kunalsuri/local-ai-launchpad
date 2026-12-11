@@ -121,14 +121,12 @@ What is built, in plain terms (details and limits: [Watch what the local AI does
 - **A hash-chained log** keeps one metadata line per POST that llama-server answers: which model, token counts, time. No prompt or reply text
   unless you set `LP_GUARD_LOG_CONTENT=1`. The chain shows edits in the middle, not a rewrite of the whole file.
 - **The setup page** listens only on `127.0.0.1`, loads nothing from the internet, and every action that changes
-  something needs the page's own token. The token stops other web pages in your browser. It is not a barrier against
-  programs on this computer: any program running as you can read it from `GET /api/state` and use the page's actions,
-  including switching the Guard to log ([details](docs/guides/security.md)).
-- **Network access is limited to** Hugging Face (models), GitHub releases (llama.cpp) and one read of `ollama.com`'s
-  library page per barometer refresh (`LP_BAROMETER_OLLAMA=0` turns it off), over HTTPS; a test fails if the code
-  connects anywhere else. The
-  launchpad writes inside its own folder (the Guard's key file goes in a private temp folder), and needs no admin
-  rights; `winget` and `brew` install llama.cpp system-wide.
+  something needs the page's own token. The token stops other web pages in your browser; it is not a barrier against
+  programs on this computer ([the setup page's token](docs/guides/security.md#the-setup-pages-token)).
+- **Network and files.** The code connects only to the hosts
+  [listed here](docs/guides/security.md#which-hosts-the-launchpad-contacts), over HTTPS, and a test fails if it
+  connects anywhere else. The launchpad writes inside its own folder (the Guard's key file goes in a private temp
+  folder) and needs no admin rights; `winget` and `brew` install llama.cpp system-wide.
 - **`utils/` is standard library only**, and a source audit in the tests enforces it, along with bans on `shell=True`
   and `eval`.
 

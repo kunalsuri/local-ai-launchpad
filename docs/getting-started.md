@@ -12,10 +12,8 @@ connection. Back to the [documentation home](README.md).
 - **Python 3.14 or newer.** Nothing else to install for the launcher itself: no `pip install`, no virtual environment.
   Missing, or older? Install it with `uv python install 3.14` or from [python.org](https://www.python.org/downloads/), then check with `python3 --version`
   (`python --version` on Windows).
-- **An internet connection for the first run**, to [Hugging Face](https://huggingface.co) (models) and
-  [GitHub releases](https://github.com/ggml-org/llama.cpp/releases) (llama.cpp). Both are reached over HTTPS. The
-  barometer also reads [ollama.com](https://ollama.com)'s library page once per refresh, to show popular models;
-  `LP_BAROMETER_OLLAMA=0` turns that read off. Nothing else is contacted.
+- **An internet connection for the first run**, to download llama.cpp (unless you have it) and a model. The
+  [hosts it contacts](guides/security.md#which-hosts-the-launchpad-contacts) are listed in one place.
 - **Disk and memory for one model.** The setup page checks what fits before it suggests anything.
 
 ## 1. Open the setup page
@@ -66,18 +64,10 @@ The model is saved in the project's `models/` folder.
 ## 5. Choose settings and start
 
 The **Ready** screen shows the measured speed. If it is under 15 tokens per second, it names the cause it can check
-(for example, a graphics card your llama.cpp build cannot use). Below that are presets, each with the exact command
-and the memory it needs:
-
-| Preset | What it sets |
-| --- | --- |
-| *Short chats* | `-c 4096` |
-| *Long documents* | `-c 32768`, 8-bit key cache |
-| *Fastest replies* | `-c 2048 -ngl 99`, offered only with a usable graphics card |
-| *Let llama.cpp decide* | no flags; the default when your llama-server has `--fit` |
-
-A preset is offered only when your `llama-server` lists its flags in `--help`. The settings you start with are
-remembered for this model and used later by the `serve` scripts as well.
+(for example, a graphics card your llama.cpp build cannot use). Below that you pick a preset (*Short chats*, *Long
+documents*, *Fastest replies* or *Let llama.cpp decide*), each with the exact command and the memory it needs; the
+[presets](setup-page.md#how-will-you-use-it-presets) are explained on the setup page reference. The settings you start
+with are remembered for this model and used later by the `serve` scripts as well.
 
 Press **Start chatting**. The page starts `llama-server`, shows the command it ran, and shows **Open the chat** when
 the model is loaded. If it fails, the page shows llama-server's own output; "failed to load model" usually means the

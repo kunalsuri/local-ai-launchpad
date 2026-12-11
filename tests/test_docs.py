@@ -299,17 +299,22 @@ class TestClaims(unittest.TestCase):
         guide = " ".join((DOCS / "guides" / "security.md").read_text(encoding="utf-8").split())
         page = " ".join((DOCS / "setup-page.md").read_text(encoding="utf-8").split())
         readme = " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
-        texts = {"security.md": part(guide, "**The setup page's token.**", "\n\n"),
+        texts = {"security.md": (part(guide, "## The setup page's token", " ## ")
+                                 or part(guide, "**The setup page's token.**", "\n\n")),
                  "setup-page.md": part(page, "Everything that changes something", "## "),
-                 "README.md": part(readme, "- **The setup page**", "- **Network access")}
+                 "README.md": part(readme, "- **The setup page**", "- **Network")}
         for name, text in texts.items():
             with self.subTest(file=name):
-                self.assertIn("GET /api/state", text)
                 self.assertRegex(text, r"(?i)other web pages")
                 self.assertRegex(text, r"(?i)(not|no) (a )?(stop|barrier|protect)[^.]*(program|computer)|"
                                        r"(does not|do not|cannot) (stop|keep out)[^.]*(program|computer)")
+        self.assertIn("GET /api/state", texts["security.md"], "the guide is the one place that says how")
         self.assertRegex(texts["security.md"], r"(?i)switch(ing)? the Guard to log")
         self.assertRegex(texts["security.md"], r"(?i)running as you")
+        for name in ("setup-page.md", "README.md"):
+            with self.subTest(file=name, single_source=True):
+                self.assertIn("security.md#the-setup-pages-token", texts[name], "one sentence plus the link")
+                self.assertNotIn("GET /api/state", texts[name], "said once, in the guide")
 
     def test_serve_guide_says_the_guard_answers_on_port_and_llama_server_is_on_a_private_port(self):
         """serve.sh / serve.ps1 run utils/guard_run.py by default: PORT is the guard's address, llama-server is on a
@@ -591,6 +596,46 @@ class TestUserDocsSayWhatTheProgramDoes(unittest.TestCase):
                 if re.match(r"\| (Windows|macOS|Linux) \|", line):
                     cells = [c.strip() for c in line.strip().strip("|").split("|")]
                     self.assertTrue(all(cells), f"{name}: an empty cell in {line}")
+
+
+class TestOneSourcePerFact(unittest.TestCase):
+    """A fact said in four places drifts in four ways (PORT and LP_GUARD already had). Each fact below has one home;
+    the other pages say a short sentence and link to it."""
+    HOSTS = "security.md#which-hosts-the-launchpad-contacts"
+
+    def pages(self):
+        return [ROOT / "README.md"] + sorted(DOCS.rglob("*.md"))
+
+    def test_the_hosts_the_code_contacts_are_listed_once_and_linked_from_the_entry_pages(self):
+        privacy = part(read("README.md"), "\n## Privacy and safety\n", "\n## ")
+        needs = part(read("docs/getting-started.md"), "\n## What you need\n", "\n## ")
+        for name, text in (("README.md privacy", privacy), ("getting-started.md what you need", needs)):
+            with self.subTest(where=name):
+                self.assertIn(self.HOSTS, text)
+                self.assertNotIn("ollama.com", text, "the list of hosts is the security guide's")
+        self.assertIn("ollama.com", read("README.md").split("\n## ", 1)[0], "the one-sentence intro keeps the hosts")
+
+    def test_the_environment_variables_are_a_table_only_in_the_reference(self):
+        holders = [str(p.relative_to(ROOT)) for p in self.pages()
+                   if any(l.startswith("| `EXTRA_ARGS`") or l.startswith("| `KILL_EXISTING`") for l in p.read_text(encoding="utf-8").splitlines())]
+        self.assertEqual(holders, ["docs/reference.md"])
+        serve = flat(read("docs/guides/serve.md"))
+        self.assertIn("All settings: [reference](../reference.md#configuration)", serve)
+        self.assertIn("PORT=9000 UI=translation", serve, "the guide keeps its example commands")
+
+    def test_the_presets_are_a_table_only_in_the_setup_page_reference(self):
+        holders = [str(p.relative_to(ROOT)) for p in self.pages() if "| *Short chats* |" in p.read_text(encoding="utf-8")]
+        self.assertEqual(holders, ["docs/setup-page.md"])
+        start = flat(read("docs/getting-started.md"))
+        self.assertIn("setup-page.md#how-will-you-use-it-presets", start)
+
+    def test_the_launcher_table_is_in_the_readme_and_getting_started_and_the_setup_page_links_it(self):
+        page = read("docs/setup-page.md")
+        self.assertNotRegex(page, r"(?m)^\| (Windows|macOS|Linux) \|")
+        self.assertNotIn("scripts\\win\\launchpad.bat", page)
+        self.assertIn("getting-started.md#1-open-the-setup-page", page)
+        for name in ("README.md", "docs/getting-started.md"):
+            self.assertIn("| macOS | `scripts/mac/launchpad.command` |", read(name), name)
 
 
 class TestMediaManifest(unittest.TestCase):
