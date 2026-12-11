@@ -53,10 +53,13 @@ def shown(argv: list, windows: bool) -> str:
     root = engines.ROOT.resolve()
     out = []
     for arg in argv:
-        try:
-            arg = str(Path(arg).resolve().relative_to(root)) if Path(arg).is_absolute() else arg
-        except ValueError:
-            pass
+        path = Path(arg)
+        if path.is_absolute():
+            try:
+                path = path.resolve().relative_to(root)
+            except ValueError:
+                pass
+            arg = path.as_posix()      # the host's separator out first: a Windows host can be asked for shell steps
         out.append(arg.replace("/", "\\") if windows else arg)
     return subprocess.list2cmdline(out) if windows else shlex.join(out)
 
