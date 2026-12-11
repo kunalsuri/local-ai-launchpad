@@ -83,32 +83,53 @@ _NETWORK_DETAIL = ((ConnectionRefusedError, "connection refused"), (TimeoutError
                    (ConnectionResetError, "connection reset"))
 
 
+DETAIL_SHOWN = 160
+
+
+def _shown(text, fallback: str = "") -> str:
+    """Text taken from an exception (a proxy's reason phrase, an OS error message), made safe to print: one line of
+    printable ASCII (0x20-0x7E), every other run of characters (escape and control characters, line breaks, other
+    scripts) collapsed to one space, cut at DETAIL_SHOWN characters. A proxy, or anyone on the plain-HTTP link to
+    it, chooses these words; they must not be able to write to the terminal. `fallback` stands in for words that
+    are all removed."""
+    kept = " ".join(re.sub(r"[^\x20-\x7e]+", " ", str(text)).split()) or fallback
+    return kept if len(kept) <= DETAIL_SHOWN else kept[:DETAIL_SHOWN - 3] + "..."
+
+
 def _network_detail(exc) -> str:
     """The short reason of a request that got no answer: "connection refused", "timed out", the proxy's own words
-    ("Tunnel connection failed: 403 Forbidden") or whatever the error says."""
+    ("Tunnel connection failed: 403 Forbidden") or whatever the error says, always safe to print (see _shown)."""
     reason = exc.reason if isinstance(exc, urllib.error.URLError) else exc
     for kind, text in _NETWORK_DETAIL:
         if isinstance(reason, kind):
             return text
-    return str(reason).strip() or type(reason).__name__
+    return _shown(reason, type(reason).__name__)
 
 
 def failure_text(exc, host: str) -> str:
-    """Why a request to `host` failed, in words the user can act on. Pure: no I/O.
+    """Why a request to `host` failed, in words the user can act on. Pure: no I/O. The words taken from the
+    exception are made safe to print (_shown): they can come from a proxy.
     - No answer at all (connection refused, timeout, DNS, TLS, a proxy that refuses the tunnel) is the network.
       urllib raises a proxy's "403 Forbidden" to a CONNECT as URLError(OSError("Tunnel connection failed: 403 ...")),
       not as HTTPError, so that case lands here and is never called "gated".
-    - HTTPError 404: not found; 401 and 403 from the site itself: private or gated; any other code is said as it is.
+    - HTTPError 404 and 401: not found, or private or gated. Hugging Face answers an unauthenticated 401 for a
+      private or gated repository AND for one that does not exist, and huggingface_hub 2.7.0
+      (src/huggingface_hub/utils/_http.py, lines 953-963) treats both as RepositoryNotFound. This launcher never
+      sends a token, so a 401 says no more than a 404 does.
+    - HTTPError 403 from the site itself: refused, private or gated; any other code is said as it is.
     - A ValueError (answer too large, not JSON) is an answer that could not be read, not a network failure."""
     if isinstance(exc, urllib.error.HTTPError):
         code = exc.code
         if code == 404:
             return f"{host} says: not found (misspelled, private or gated). Check the name."
-        if code in (401, 403):
+        if code == 401:
+            return (f"{host} refused the request (HTTP 401): the repository was not found, or is private or gated "
+                    "(Hugging Face answers the same for both). Check the name.")
+        if code == 403:
             return f"{host} refused the request (HTTP {code}): the repository is private or gated."
         return f"{host} answered with an error (HTTP {code}). Try again later."
     if isinstance(exc, ValueError):
-        return f"{host} sent an answer that could not be read ({exc})."
+        return f"{host} sent an answer that could not be read ({_shown(exc, type(exc).__name__)})."
     return (f"No answer from {host} (network, firewall or proxy: {_network_detail(exc)}). If this computer blocks "
             "that site (firewall, proxy), models cannot be fetched; try again on another network.")
 
