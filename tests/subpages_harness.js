@@ -190,6 +190,17 @@ const { check } = fake;
       must: ["llama-server answered 500: out of memory"], mustNot: ['{"error"', "server_error"] },
     { label: "a body that is not JSON", reply: { status: 502, body: "x".repeat(400) },
       must: ["llama-server answered 502: " + "x".repeat(300)], mustNot: ["x".repeat(301)] },
+    // "load" must be a word: "overloaded" and "payload" are not "loading".
+    { label: "503 Server overloaded", reply: { status: 503, body: '{"error":{"message":"Server overloaded","code":503}}' },
+      must: ["llama-server answered 503: Server overloaded"], mustNot: ["still loading"] },
+    { label: "503 payload message", reply: { status: 503, body: '{"error":{"message":"payload rejected","code":503}}' },
+      must: ["llama-server answered 503: payload rejected"], mustNot: ["still loading"] },
+    { label: "503 with an empty body", reply: { status: 503, body: "" },
+      must: ["llama-server is not ready (HTTP 503)."], mustNot: ["503: "] },
+    { label: "500 with an empty body", reply: { status: 500, body: "  " },
+      must: ["llama-server answered HTTP 500 with no message."], mustNot: ["500: "] },
+    { label: "503 with a body that is not JSON", reply: { status: 503, body: "Service Unavailable" },
+      must: ["llama-server answered 503: Service Unavailable"], mustNot: ["still loading", "not ready"] },
   ];
   async function failedRequest(htmlPath, replyError, fillAndSend) {
     const p = loadSubpage(htmlPath, { replyError });
