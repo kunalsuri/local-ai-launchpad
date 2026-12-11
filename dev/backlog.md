@@ -35,7 +35,7 @@ Seeded 2026-12-11 from the UX simulation (four simulated users on the tree befor
 | B-22 | open | Hugging Face answers 401 for a missing repo when no login is sent (read in huggingface_hub 2.7.0, `utils/_http.py`); live behaviour was not reproduced because the site is blocked in the sandbox. | `utils/hub.py` (failure_text) | Traceability audit 2026-12-11 | |
 | B-23 | open | Small raw-report items, each unchecked on its own: `--list` writes `use=` to the state file; `hardware.py --print` shows a Windows comment; the Linux "Double-click" cell is empty; the hash canonical form is undocumented; `prompt_text` in the log is raw request JSON. Check each before fixing. | `utils/model_setup.py`, `utils/hardware.py`, `utils/guard.py` | UX simulation raw reports | |
 | B-24 | open | `docs/goals-audit.md` cites `file:line` places taken on `b32982b`; many moved. It says so now. Replace the citations by function or heading names. | `docs/goals-audit.md` | Traceability audit 2026-12-11 | |
-| B-25 | open | `AGENTS.md` says "browser tests/docs-media"; the folder is `tools/docs-media/`. The wording is ambiguous. | `AGENTS.md` | UX simulation, docs check | |
+| B-25 | done | `AGENTS.md` said "browser tests/docs-media"; the folder is `tools/docs-media/`. The wording was ambiguous. | `AGENTS.md` | UX simulation, docs check | Docs deep clean: AGENTS.md section 2 (package.json line) |
 | B-26 | open | The security gaps rated High and Medium (no sandbox, a 3-second poll, one PID watched, no isolation advice, Windows console close) are tracked in the goals audit, rows 3.1 to 3.12. Work from there. | `docs/goals-audit.md` (Gaps table) | Goals audit 2026-12-10 | |
 
 ## Done in PR #3

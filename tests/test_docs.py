@@ -8,6 +8,7 @@ manifest and this test agree on what a complete entry is.
 """
 import ast
 import json
+import os
 import re
 import sys
 import unittest
@@ -22,7 +23,9 @@ import capture  # noqa: E402
 
 PAGES = [ROOT / "README.md"] + sorted(DOCS.rglob("*.md"))
 # The guides agents and contributors read: their links are checked too, so a moved rule cannot leave a dead link.
-GUIDES = [ROOT / "AGENTS.md", ROOT / "CLAUDE.md", HERE / "README.md"] + sorted((ROOT / ".claude" / "skills").rglob("*.md"))
+GUIDES = ([ROOT / "AGENTS.md", ROOT / "CLAUDE.md", HERE / "README.md", ROOT / "CONTRIBUTING.md", ROOT / "SECURITY.md",
+           ROOT / "models" / "README.md"]
+          + sorted((ROOT / "dev").glob("*.md")) + sorted((ROOT / ".claude" / "skills").rglob("*.md")))
 LINK = re.compile(r"!?\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)|<(?:img|video|source|a)\b[^>]*?(?:src|href)=\"([^\"]+)\"")
 MEDIA_TYPES = {".png", ".gif", ".mp4", ".webm", ".cast", ".svg", ".jpg", ".jpeg", ".webp"}
 
@@ -38,10 +41,38 @@ def anchors(page):
     return {slug(m) for m in re.findall(r"(?m)^#{1,6}\s+(.+?)\s*#*$", text)}
 
 
-def links(page):
-    text = re.sub(r"(?ms)^```.*?^```", "", page.read_text(encoding="utf-8"))      # commands in code blocks are not links
+def links_in(text):
+    text = re.sub(r"(?ms)^```.*?^```", "", text)                 # commands in code blocks are not links
     text = re.sub(r"`[^`\n]*`", "", text)
     return [a or b for a, b in LINK.findall(text)]
+
+
+def links(page):
+    return links_in(page.read_text(encoding="utf-8"))
+
+
+def ignored_folders():
+    """The folders .gitignore names with a line ending in / (data/, bin/, node_modules/ ...), and .git: not the
+    repository, and some are made at run time (bin/ by the llama.cpp installer, data/ by the radar)."""
+    ignored = {".git"}
+    for line in (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if line.endswith("/") and not line.startswith(("#", "!")) and not re.search(r"[*?\[]", line):
+            ignored.add(line.strip("/"))
+    return ignored
+
+
+def repo_tree():
+    """(files, folders) of the checkout as posix paths relative to ROOT, found by walking, so it needs no git and gives
+    the same answer in an exported copy. Folders from ignored_folders() and .claude/worktrees are not entered."""
+    ignored = ignored_folders()
+    files, folders = [], []
+    for here, dirs, names in os.walk(ROOT):
+        rel = Path(here).relative_to(ROOT)
+        dirs[:] = sorted(d for d in dirs if d not in ignored and (rel / d).as_posix() != ".claude/worktrees")
+        folders += [(rel / d).as_posix() for d in dirs]
+        files += [(rel / n).as_posix() for n in sorted(names)]
+    return files, folders
 
 
 class TestLinks(unittest.TestCase):
@@ -379,18 +410,65 @@ class TestClaims(unittest.TestCase):
         self.assertRegex(text, r"(?m)^\| 3\.\d+ \|[^\n]*/api/state[^\n]*token")
         self.assertRegex(" ".join(text.split()), r"(?i)line numbers (refer|are) [^.]*b32982b")
 
-    def test_every_python_file_named_in_the_docs_exists(self):
-        """A backticked `name.py` in the docs must be a file that is really in the repository (any folder)."""
-        skip = {".git", "node_modules", ".claude"}
-        existing = {p.name for p in ROOT.rglob("*.py") if not skip & set(p.relative_to(ROOT).parts)}
-        sources = [ROOT / "README.md", ROOT / "AGENTS.md", HERE / "README.md"] + sorted(DOCS.rglob("*.md"))
-        problems = []
-        for page in sources:
-            # A file name opens a code span and may be followed by arguments: `model-setup.py --ui`.
-            for name in sorted(set(re.findall(r"`([\w./-]+\.py)(?=[\s`])", page.read_text(encoding="utf-8")))):
-                if Path(name).name not in existing:
-                    problems.append(f"{page.relative_to(ROOT)} names {name}, which is not in the repository")
-        self.assertEqual(problems, [])
+    # Backticked names the repository does not hold, on purpose: files other programs read or the program writes.
+    NOT_IN_THE_REPOSITORY = {
+        "opencode.json": "the file the setup page writes for OpenCode, in the user's own project",
+        "utils/_http.py": "a file of the huggingface_hub package, which dev/backlog.md B-22 cites",
+        "release-publish.yml": "a workflow file of the llama.cpp repository (tests/README.md, fixtures)",
+    }
+    # (page, name) pairs that are known mistakes in a page this change does not own. Each is a wrong claim, not a
+    # style choice: delete the pair when the page is fixed (the test also fails when a pair is no longer a mistake).
+    KNOWN_WRONG_NAMES = {
+        ("docs/security-audit.md", "ui.bat"),       # there is no ui launcher (to be deleted by the fold, dev/backlog B-24)
+    }
+
+    def test_every_file_and_folder_named_in_the_docs_exists(self):
+        """A backticked name with a file extension (.py .js .json .html .sh .bat .ps1 .command .yml .catalog .md) or a
+        trailing slash must be in the repository. A name with a slash is a path from the repository root, so
+        `utils/wrong_dir/x.py` fails; a bare name may be in any folder (`serve.sh`). It once checked only *.py by bare
+        name, and missed `ui.bat`, a launcher that does not exist."""
+        files, folders = repo_tree()
+        ignored = ignored_folders()
+        by_name = {Path(f).name for f in files}
+        folder_names = {Path(f).name for f in folders}
+        token = re.compile(r"`([\w.][\w./-]*(?:\.(?:py|js|json|html|sh|bat|ps1|command|yml|catalog|md)|/))(?=[\s`:,)])")
+        markdown = [f for f in files if f.endswith(".md")]
+        problems, used = [], set()
+        for rel in markdown:
+            text = re.sub(r"(?ms)^```.*?^```", "", (ROOT / rel).read_text(encoding="utf-8"))
+            for name in sorted(set(token.findall(text))):
+                bare = name.rstrip("/")
+                if name in self.NOT_IN_THE_REPOSITORY or "..." in name or bare.split("/")[0] in ignored:
+                    continue                                # a placeholder, or a folder .gitignore says is made at run time
+                if "/" in bare:
+                    found = (ROOT / bare).exists()
+                else:
+                    found = bare in by_name or bare in folder_names
+                if (rel, name) in self.KNOWN_WRONG_NAMES:
+                    used.add((rel, name))
+                    self.assertFalse(found, f"{rel}: {name} exists now: remove the pair from KNOWN_WRONG_NAMES")
+                elif not found:
+                    problems.append(f"{rel} names {name}, which is not in the repository")
+        self.assertFalse(problems, "\n" + "\n".join(problems))
+        self.assertEqual(self.KNOWN_WRONG_NAMES - used, set(), "a KNOWN_WRONG_NAMES pair is not in any page any more")
+
+    # Pages that still cite file:line, to be deleted by the fold (dev/backlog B-24). Empty once they are gone.
+    HISTORY_WITH_LINE_NUMBERS = {"docs/goals-audit.md", "docs/security-audit.md"}
+
+    def test_no_page_outside_dev_cites_a_line_number(self):
+        """A `file.py:123` citation rots with the next edit (it did, within one change: docs/goals-audit.md). Name a
+        function or a heading instead. dev/ has its own check (TestDevLedger) for its Where column."""
+        files, _ = repo_tree()
+        cite = re.compile(r"[\w/-]+\.(?:py|js|json|html|css|md|sh|ps1|bat|yml):\d+")
+        problems, seen = [], set()
+        for rel in (f for f in files if f.endswith(".md") and not f.startswith("dev/")):
+            found = cite.findall((ROOT / rel).read_text(encoding="utf-8"))
+            if rel in self.HISTORY_WITH_LINE_NUMBERS:
+                seen.add(rel)
+            elif found:
+                problems.append(f"{rel}: {found[:3]}")
+        self.assertFalse(problems, "\n" + "\n".join(problems))
+        self.assertEqual(self.HISTORY_WITH_LINE_NUMBERS - seen, set(), "an allowlisted page is gone: empty the allowlist")
 
     def test_the_could_not_find_row_names_the_mac_button_too(self):
         """On a Mac the Get llama.cpp view's button is Install with Homebrew (ui/setup/index.html, the install view's
@@ -462,9 +540,130 @@ class TestDevLedger(unittest.TestCase):
         self.assertRegex(agents, r"(?m)^16\. \*\*[^\n]*\*\*[^\n]*dev/backlog\.md")
         self.assertIn("dev/decisions.md", agents)
         readme = (self.DEV / "README.md").read_text(encoding="utf-8")
-        self.assertLessEqual(len(readme.splitlines()), 40, "dev/README.md is a page, not a manual")
+        self.assertLess(len(readme.splitlines()), 30, "dev/README.md is a page, not a manual")
         for word in ("backlog.md", "decisions.md", "Status"):
             self.assertIn(word, readme)
+        self.assertIn("(../AGENTS.md)", readme, "dev/README.md says AGENTS.md is the entry point")
+        self.assertRegex(readme, r"(?i)rule 16", "the rules live in AGENTS.md rule 16, not in a second copy here")
+        self.assertRegex(" ".join(readme.split()), r"(?i)never reused", "an ID is never reused")
+        self.assertNotRegex(readme, r"(?m)^\d\. \*\*", "dev/README.md holds no numbered copy of rule 16")
+
+
+class TestAgentGuide(unittest.TestCase):
+    """AGENTS.md is the one entry point for an agent in a new session: a map that must stay true. Without a check the
+    layout tree and the "if you change X, update Y" table drift from the files, and the agent that trusts them loops."""
+    AGENTS = ROOT / "AGENTS.md"
+    # Pages the fold will delete (dev/backlog B-24); AGENTS.md must not name them, so the tree test skips them.
+    FOLDED_DOCS = {"docs/goals-audit.md", "docs/security-audit.md"}
+    START_HERE_LINKS = ("README.md", "docs/README.md", "docs/reference.md", "docs/guides/security.md",
+                        "docs/guides/serve.md", "tests/README.md", ".claude/skills/pre-push/SKILL.md", "dev/backlog.md",
+                        "dev/decisions.md")
+
+    def text(self):
+        return self.AGENTS.read_text(encoding="utf-8")
+
+    def tree(self):
+        """[(path from the repository root, is_folder, comment)] of the fenced tree in "2. Repository Layout". A line's
+        depth is the number of 4-character groups before its branch (`├── ` or `└── `); one line may name several
+        files ("LICENSE, NOTICE"); a name with a slash (".github/workflows/ci.yml") is a path from its parent."""
+        block = section(self.text(), "## 2. Repository Layout", "\n## ")
+        fence = re.search(r"(?ms)^```[a-z]*\n(.*?)^```", block).group(1)
+        entries, stack = [], []
+        for line in fence.splitlines():
+            m = re.match(r"^((?:│   |    )*)(?:├── |└── )(.*)$", line)
+            if not m:
+                continue
+            depth = len(m.group(1)) // 4
+            parts = re.split(r"\s+#\s?", m.group(2), maxsplit=1)
+            names, comment = parts[0], (parts[1] if len(parts) > 1 else "")
+            del stack[depth:]
+            for name in (n.strip() for n in names.split(",")):
+                entries.append(("/".join(stack + [name.rstrip("/")]), name.endswith("/"), comment))
+                if name.endswith("/"):
+                    stack.append(name.rstrip("/"))
+        return entries
+
+    def test_every_path_in_the_layout_tree_exists_or_says_it_is_git_ignored(self):
+        entries = self.tree()
+        self.assertGreater(len(entries), 40, "the layout tree was not read")
+        problems = []
+        for path, is_folder, comment in entries:
+            if "*" in path:
+                if not list(ROOT.glob(path)):
+                    problems.append(f"{path} matches nothing")
+            elif not (ROOT / path).exists():
+                if "git-ignored" not in comment.lower():
+                    problems.append(f"{path} is not in the repository, and its comment does not say it is git-ignored")
+            elif (ROOT / path).is_dir() != is_folder:
+                problems.append(f"{path} is a {'file' if is_folder else 'folder'} here, the tree says otherwise")
+        self.assertFalse(problems, "\n" + "\n".join(problems))
+
+    def test_every_top_level_folder_and_module_page_and_doc_is_in_the_layout_tree(self):
+        named = {path for path, _, _ in self.tree()}
+        files, folders = repo_tree()
+        wanted = {f.split("/")[0] for f in folders}
+        wanted |= {f for f in files if re.fullmatch(r"utils/[^/]+\.(py|json)", f)}
+        wanted |= {f for f in files if re.fullmatch(r"ui/[^/]+/index\.html", f)}
+        wanted |= {f for f in files if re.fullmatch(r"tests/[^/]+\.js", f)}
+        wanted |= {f for f in files if re.fullmatch(r"docs/.+\.md", f)} - self.FOLDED_DOCS
+        missing = sorted(w for w in wanted if not any(n == w or n.startswith(w + "/") for n in named))
+        self.assertFalse(missing, "AGENTS.md section 2 does not list: " + ", ".join(missing))
+
+    def test_agents_is_in_the_link_check_and_its_start_here_links_every_entry_page(self):
+        self.assertIn(self.AGENTS, GUIDES, "TestLinks must scan AGENTS.md")
+        start = part(self.text(), "## 0. Start here", "\n## ")
+        self.assertTrue(start, "AGENTS.md has no '## 0. Start here' section")
+        self.assertLessEqual(len(start.splitlines()), 40, "section 0 is a map, not a manual")
+        linked = {(ROOT / target.partition("#")[0]).resolve() for target in links_in(start)}
+        for want in self.START_HERE_LINKS:
+            self.assertIn((ROOT / want).resolve(), linked, f"AGENTS.md section 0 does not link {want}")
+
+    def test_agents_says_who_it_is_for_and_that_contributions_are_not_accepted(self):
+        start = part(self.text(), "## 0. Start here", "\n## ")
+        self.assertRegex(" ".join(start.split()), r"(?i)AI agents and (people|those) working on a fork")
+        self.assertIn("(CONTRIBUTING.md)", start)
+
+    def test_agents_keeps_no_second_list_of_settings_and_no_where_the_rest_lives(self):
+        text = self.text()
+        self.assertIn("(docs/reference.md#configuration)", text)
+        self.assertNotRegex(text, r"(?m)^- `LP_[A-Z_]+`", "docs/reference.md is the one list of settings")
+        self.assertNotIn("Where the rest lives", text, "section 0 is the map now")
+
+    def test_claude_md_imports_agents_and_points_at_section_0_and_nothing_else(self):
+        lines = [l for l in (ROOT / "CLAUDE.md").read_text(encoding="utf-8").splitlines() if l.strip()]
+        self.assertEqual(lines[0], "@AGENTS.md")
+        self.assertLessEqual(len(lines), 2)
+        self.assertTrue(len(lines) == 1 or "section 0" in lines[1])
+
+    def test_the_tests_readme_names_every_harness_and_check_and_the_test_that_runs_it(self):
+        text = (HERE / "README.md").read_text(encoding="utf-8")
+        self.assertIn("(../AGENTS.md)", text, "tests/README.md says AGENTS.md is the entry point")
+        self.assertIn("pre-push", text)
+        for script in sorted(p.name for p in HERE.glob("*.js") if re.search(r"_(harness|check)\.js$", p.name)):
+            self.assertIn(script, text, f"tests/README.md does not describe {script}")
+        for runner in ("test_ui_server.py", "test_browser.py"):
+            self.assertIn(runner, text)
+        self.assertRegex(" ".join(text.split()), r"(?i)full test id")
+        self.assertRegex(" ".join(text.split()), r"(?i)skipped when (Playwright|node)[^.]*absent|not installed")
+
+    def test_the_coverage_prerequisite_is_written_once_in_the_tests_readme(self):
+        install = "pip install -r requirements.txt"
+        self.assertIn(install, (HERE / "README.md").read_text(encoding="utf-8"))
+        for page in GUIDES:
+            text = page.read_text(encoding="utf-8")
+            if page != HERE / "README.md":
+                self.assertNotIn(install, text, f"{page.relative_to(ROOT)} repeats the install line: link tests/README.md")
+            self.assertNotIn("pip install coverage", text, f"{page.relative_to(ROOT)}: the line is -r requirements.txt")
+
+    def test_pre_push_is_the_one_done_checklist(self):
+        skill = (ROOT / ".claude" / "skills" / "pre-push" / "SKILL.md").read_text(encoding="utf-8")
+        head = skill.split("---")[1]
+        self.assertNotRegex(head, r"(?i)repeat", "the body runs no --repeat: AGENTS.md section 4 says only for a flaky test")
+        self.assertIn("../../../AGENTS.md", skill, "the skill points back at the entry point")
+        self.assertRegex(skill, r"\bnot run\b", "an unrun check is reported as 'not run', never as passed")
+        for step in ("--as mac-intel", "--as linux-arm", "--cov --min 85", "git status", "dev/backlog.md", "CI"):
+            self.assertIn(step, skill)
+
 
 
 class TestMediaManifest(unittest.TestCase):
