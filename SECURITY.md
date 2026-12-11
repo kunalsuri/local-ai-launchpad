@@ -17,7 +17,7 @@ Please give a reasonable time to fix a problem before you make it public.
 The project runs on your own computer and listens only on `127.0.0.1`. Problems that matter most: a way for a web page
 or another program to make the setup page act without its token, writing or reading outside the project folder, a
 command built from untrusted names, or a connection that leaves the computer when it should not.
-[How the guard works and what it cannot do](docs/guides/security.md) describes the design and the known limits.
+[How the guard works and what it cannot do](launchpad/docs/guides/security.md) describes the design and the known limits.
 
 ## Supported versions
 

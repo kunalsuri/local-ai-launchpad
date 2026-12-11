@@ -9,16 +9,16 @@ Entry point for agents: [AGENTS.md](../../../AGENTS.md) (section 0 is the map). 
 a passing local run is not enough (rule 11). Run these from the repo root and read the output:
 
 ```
-python tests/run.py
-python tests/run.py --as mac
-python tests/run.py --as mac-intel
-python tests/run.py --as linux
-python tests/run.py --as linux-arm
-python tests/run.py --cov --min 85
+python launchpad/tests/run.py
+python launchpad/tests/run.py --as mac
+python launchpad/tests/run.py --as mac-intel
+python launchpad/tests/run.py --as linux
+python launchpad/tests/run.py --as linux-arm
+python launchpad/tests/run.py --cov --min 85
 ```
 
-Coverage needs the developer packages: see [Coverage in tests/README.md](../../../tests/README.md#coverage). Exit code
-0 = passed, 1 = a test failed, 2 = nothing ran (never a pass). All flags: [tests/README.md](../../../tests/README.md).
+Coverage needs the developer packages: see [Coverage in launchpad/tests/README.md](../../../launchpad/tests/README.md#coverage). Exit code
+0 = passed, 1 = a test failed, 2 = nothing ran (never a pass). All flags: [launchpad/tests/README.md](../../../launchpad/tests/README.md).
 
 Then:
 
@@ -26,7 +26,7 @@ Then:
 1. Look at `git status` and `git diff`: no stray files (models, `.webui_secret_key`, `.launchpad-state`).
 2. Push, then read CI (`.github/workflows/ci.yml` runs {ubuntu, macos, windows} on 3.14, coverage, the personas and the
    real-browser check). Real macOS and Linux are only covered by CI. Say which step of a failed job failed (section 4b).
-3. Update the ledger (rule 16): every finding you did not fix is a row in `dev/backlog.md`, every row you fixed is `done` with its PR or commit.
+3. Update the ledger (rule 16): every finding you did not fix is a row in `launchpad/dev/backlog.md`, every row you fixed is `done` with its PR or commit.
 4. Report plainly, in these words: which runs passed, which failed, and which were **not run** locally (usually
    everything except the host OS and the `--as` personas; the Playwright checks are skipped without Chromium, so say
    so). Write "not run" for anything you did not run, never "passed". Do not say "done" until CI is read.

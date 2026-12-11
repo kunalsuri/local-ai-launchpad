@@ -15,4 +15,4 @@ If this changes, this page will say so and describe how to contribute. Until the
 request.
 
 The rules the code follows (test first, standard library only in `utils/`) are in [AGENTS.md](AGENTS.md), which is
-written for AI agents and for people working on a fork, and in [tests/README.md](tests/README.md).
+written for AI agents and for people working on a fork, and in [launchpad/tests/README.md](launchpad/tests/README.md).
