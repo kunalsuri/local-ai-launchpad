@@ -107,6 +107,44 @@ async function focusRings(browser, page, scheme) {
   return out;
 }
 
+// Form fields (input, select, textarea) on keyboard focus. In normal mode they keep the soft ring (a box-shadow); in
+// Windows High Contrast (forced colours) box-shadow is dropped, so a field must show a real outline instead.
+// Probes are injected so every page is measured the same way, whether or not it has a field of that kind at load time.
+async function fieldFocus(browser, page, scheme, forced) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: scheme, forcedColors: forced ? "active" : "none" });
+  const p = await ctx.newPage();
+  p.setDefaultTimeout(3000);
+  const html = fs.readFileSync(path.join(UI, page, "index.html"), "utf8");
+  await p.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === "/") return route.fulfill({ contentType: "text/html", body: html });
+    return route.fulfill({ status: 404, body: "" });
+  });
+  await p.goto("http://127.0.0.1:8080/");
+  await p.evaluate(() => {
+    const box = document.createElement("div");
+    box.style.cssText = "padding:24px;display:flex;gap:24px;align-items:center;flex-wrap:wrap";
+    box.innerHTML = '<button id="ff-sentinel" type="button">sentinel</button>' +
+      '<input id="ff-input" type="text" aria-label="probe input">' +
+      '<select id="ff-select" aria-label="probe select"><option>one</option></select>' +
+      '<textarea id="ff-textarea" aria-label="probe textarea"></textarea>';
+    document.body.prepend(box);
+  });
+  const out = {};
+  await p.focus("#ff-sentinel");
+  for (const [name, sel] of [["input", "#ff-input"], ["select", "#ff-select"], ["textarea", "#ff-textarea"]]) {
+    await p.keyboard.press("Tab");
+    out[name] = await p.evaluate((s) => {
+      const el = document.querySelector(s);
+      const cs = getComputedStyle(el);
+      return { focused: document.activeElement === el, style: cs.outlineStyle, width: parseFloat(cs.outlineWidth) || 0, boxShadow: cs.boxShadow,
+        forced: matchMedia("(forced-colors: active)").matches };
+    }, sel);
+  }
+  await ctx.close();
+  return out;
+}
+
 (async () => {
   const browser = await chromium.launch();
   try {
@@ -133,6 +171,14 @@ async function focusRings(browser, page, scheme) {
         check(`${scheme}: ${page}: focusing .btn.primary keeps it 42px high`, rings.primary.height === 42 && rings.primary.heightBefore === 42 ? "" : JSON.stringify([rings.primary.heightBefore, rings.primary.height]));
         if (rings.nav) check(`${scheme}: ${page}: the focus ring of the first nav link is not clipped by the nav`, rings.nav.clipped ? JSON.stringify(rings.nav) : "");
         check(`${scheme}: ${page}: the focus ring of a tab is not clipped by its .tabs`, rings.tab.clipped ? JSON.stringify(rings.tab) : "");
+      }
+      for (const page of PAGES) {
+        const fields = await fieldFocus(browser, page, scheme, false);
+        for (const [name, f] of Object.entries(fields)) check(`${scheme}: ${page}: a focused ${name} keeps the soft ring (box-shadow)`, f.focused && !f.forced && f.boxShadow !== "none" ? "" : JSON.stringify(f));
+      }
+      if (scheme === "light") for (const page of PAGES) {
+        const fields = await fieldFocus(browser, page, scheme, true);
+        for (const [name, f] of Object.entries(fields)) check(`forced colours: ${page}: a focused ${name} shows an outline of at least 2px`, f.focused && f.forced && f.style !== "none" && f.width >= 2 ? "" : JSON.stringify(f));
       }
       for (const page of APP) check(`${scheme}: ${page} marks its own link as the current page`, all[page].current.length === 1 && all[page].current[0].toLowerCase().includes(page) ? "" : JSON.stringify(all[page].current));
     }
