@@ -189,6 +189,22 @@ class TestArguments(unittest.TestCase):
         self.assertLess(len(orders) - 1 - orders[::-1].index("poll"), orders.index("shutdown"),
                         f"the last poll comes before the guarded address is closed: {orders}")
 
+    def test_the_terminal_guard_names_installed_external_apps_by_their_keys(self):
+        """D-13: `launchpad app start` points Open WebUI at serve's guard, so that guard knows the apps' keys too."""
+        seen = []
+        real_tick = guard.Follow.tick
+
+        def tick(follow, pid, *a, **kw):
+            seen.append(dict(follow.guard.app_keys))
+            return real_tick(follow, pid, *a, **kw)
+        with mock.patch.object(guard_run.external_apps, "app_keys", return_value={"lp-app-k": "open-webui"}), \
+                mock.patch.object(guard_run, "stop_on_signals", lambda stop: stop.set()), \
+                mock.patch.object(guard.Follow, "tick", tick):
+            code, out = self.run_main(["--port", str(free_port()), "--server", sys.executable, "--server", FAKE, "--",
+                                       "-m", "x.gguf"])
+        self.assertEqual(code, 0, out)
+        self.assertEqual(seen[0], {"lp-app-k": "open-webui"})
+
     def test_a_busy_guard_port_is_said_and_nothing_starts(self):
         probe = chat_server._BindProbe(("127.0.0.1", 0), chat_server.BaseHTTPRequestHandler)
         self.addCleanup(probe.server_close)

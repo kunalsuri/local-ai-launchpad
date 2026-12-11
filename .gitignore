@@ -49,6 +49,8 @@ __pycache__/
 .python/
 # Engines (D-10): each engine's own environment, and the model files their setup step downloads
 .engines/
+# External apps (D-13): what launchpad/scripts/lib/app_install.py installs (each app's env, data, key, secret and admin password)
+.external-apps/
 models/engines/*
 !models/engines/README.md
 .system.env

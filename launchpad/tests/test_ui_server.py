@@ -127,6 +127,95 @@ class UiBase(tms.Base):
         return status, json.loads(raw)
 
 
+class TestExternalApps(UiBase):
+    """D-13: GET /api/apps and its POST routes, backed by external_apps.Apps (here a fake recipe and a fake probe,
+    so neither this machine's uv nor a real install is touched; rule 2)."""
+
+    def setUp(self):
+        super().setUp()
+        import external_apps
+        import test_external_apps as tea
+        self.ea = external_apps
+        recipes = self.tmp / "recipes"
+        (recipes / "demo").mkdir(parents=True)
+        (recipes / "demo" / "app.json").write_text(json.dumps(tea.GOOD), encoding="utf-8")
+        self.apps_root = self.tmp / "apps"
+        self.started = []
+
+        def popen(argv, **kw):
+            self.started.append((argv, kw))
+            return tea.FakeProc(["ok"], code=None)
+        self.app.apps = external_apps.Apps(recipes, self.apps_root, python="/p/python", popen=popen,
+                                           probe=lambda: {"found": "/x/uv"},
+                                           health=lambda port, path: (200, None, b"{}"))
+        self.addCleanup(self.app.apps.close)
+
+    def install_files(self):
+        prog = self.ea.program_path({"name": "demo", "program": "demo-app"}, self.apps_root)
+        prog.parent.mkdir(parents=True)
+        prog.write_text("", encoding="utf-8")
+        for name, text in (("key", "lp-app-k"), ("secret", "s3"), ("admin", "pw-1")):
+            (self.apps_root / "demo" / name).write_text(text, encoding="utf-8")
+        (self.apps_root / "demo" / "data").mkdir()
+
+    def test_the_list_needs_no_token_and_says_what_blocks_start(self):
+        self.install_files()
+        d = self.get_json("/api/apps", token=False)
+        demo = d["apps"][0]
+        self.assertEqual((demo["name"], demo["state"]), ("demo", "installed"))
+        self.assertIn("Start a chat", demo["blocked"])
+
+    def test_the_sign_in_password_needs_the_token_and_is_never_in_the_open_list(self):
+        self.install_files()
+        status, _ = self.post("/api/apps/credentials", {"name": "demo"}, token=False)
+        self.assertEqual(status, 403)
+        status, body = self.post("/api/apps/credentials", {"name": "demo"})
+        self.assertEqual((status, body["password"]), (200, "pw-1"))
+        self.assertNotIn("pw-1", json.dumps(self.get_json("/api/apps", token=False)))
+        self.assertEqual(self.post("/api/apps/credentials", {"name": "nope"})[0], 404)
+
+    def test_the_actions_need_the_token(self):
+        for action in ("install", "start", "stop"):
+            with self.subTest(action=action):
+                status, _ = self.post(f"/api/apps/{action}", {"name": "demo"}, token=False)
+                self.assertEqual(status, 403)
+        self.assertEqual(self.started, [])
+
+    def test_install_runs_the_installer(self):
+        status, _ = self.post("/api/apps/install", {"name": "demo"})
+        self.assertEqual(status, 202)
+        self.assertEqual(self.started[0][0][1:3], [str(self.ea.INSTALLER), "demo"])
+
+    def test_start_without_a_chat_is_refused_in_words(self):
+        self.install_files()
+        status, body = self.post("/api/apps/start", {"name": "demo"})
+        self.assertEqual(status, 409)
+        self.assertIn("Start a chat", body["error"])
+
+    def test_start_points_the_app_at_the_guarded_address_and_the_guard_learns_its_key(self):
+        self.install_files()
+        proxy = unittest.mock.Mock(port=18081)
+        with unittest.mock.patch.object(type(self.app), "guard_proxy", new_callable=unittest.mock.PropertyMock,
+                                        return_value=proxy), \
+                unittest.mock.patch.object(self.ea, "port_in_use", return_value=False):
+            status, _ = self.post("/api/apps/start", {"name": "demo"})
+            self.assertEqual(status, 202)
+            self.assertEqual(self.started[-1][1]["env"]["OPENAI_API_BASE_URLS"], "http://127.0.0.1:18081/v1")
+            self.assertEqual(self.app.guard.app_keys, {"lp-app-k": "demo"})
+            status, body = self.post("/api/apps/stop", {"name": "demo"})
+        self.assertEqual((status, body["state"]), (200, "installed"))
+
+    def test_an_unknown_app_is_404(self):
+        for action in ("install", "start", "stop"):
+            with self.subTest(action=action):
+                self.assertEqual(self.post(f"/api/apps/{action}", {"name": "nope"})[0], 404)
+
+    def test_closing_the_page_stops_the_app_it_started(self):
+        with unittest.mock.patch.object(self.app.apps, "close") as close:
+            self.app.close()
+        close.assert_called_once()
+
+
 class TestPage(UiBase):
     def test_page_is_served_with_a_strict_policy(self):
         status, resp, raw = self.call("GET", "/")
@@ -2927,10 +3016,12 @@ class TestGuardModeAndExport(UiBase):
         self.assertIn("no guard log yet", raw.decode("utf-8"))
 
     def test_every_activity_entry_names_its_client(self):
-        for client in ("opencode", "other", "made-up", "open-webui"):
+        # "open-webui" became a known client with D-13 (named by the key the launchpad gave it); "Open WebUI" and
+        # "made-up" are still not names the guard uses, so they are kept as "other".
+        for client in ("opencode", "other", "made-up", "open-webui", "Open WebUI"):
             self.app.guard.review("/v1/chat/completions", b'{"model": "m"}', b'{"choices": []}', False, client=client)
         seen = [a["client"] for a in self.get_json("/api/guard")["guard"]["activity"]]
-        self.assertEqual(seen, ["opencode", "other", "other", "other"])
+        self.assertEqual(seen, ["opencode", "other", "other", "open-webui", "other"])
 
 
 class TestServerBind(unittest.TestCase):

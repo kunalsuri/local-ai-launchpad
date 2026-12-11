@@ -34,6 +34,7 @@ import clients
 import compare
 import detect_tools
 import downloads
+import external_apps
 import gguf
 import guard
 import hardware
@@ -329,6 +330,9 @@ class App:
         self.follow = guard.Follow(self.guard)               # the chat server's llama-server: its audit address and pid
         self.guard_lock = threading.Lock()
         self.guard_chain = None                              # the last full check of all the log files (guard_status(full=True))
+        # External apps (D-13): Open WebUI and others, installed into the project and pointed at the guarded address.
+        self.apps = external_apps.Apps()
+        self.guard.app_keys = external_apps.app_keys(self.apps.root)   # the Guard names their requests by these keys
 
     # The model download and the image-support download keep their state as plain dicts for the page (and the tests).
     @property
@@ -447,8 +451,9 @@ class App:
             return self.installer.start(variant)
 
     def close(self) -> None:
-        """The page server is stopping: stop the chat and the OCR engine it started (and nothing else), and the
-        guard's address."""
+        """The page server is stopping: stop the chat, the OCR engine and the external apps it started (and nothing
+        else), and the guard's address."""
+        self.apps.close()
         self.chat.stop()
         self.ocr.stop()
         self.guard_tick()
@@ -749,6 +754,20 @@ class App:
         if not guarded and self.chat.api_key:
             return {"error": NO_GUARD_ADDRESS}
         return {"clients": clients.snippets(c["port"], names, self.probe.system, self.probe.which, guarded=guarded)}
+
+    # --- external apps (D-13) ------------------------------------------------------------------------------------
+    def _guarded_port(self) -> int:
+        """The guarded address an external app talks to: the running chat's audit address, or 0 when there is none."""
+        proxy = self.guard_proxy
+        return int(proxy.port) if proxy is not None and getattr(proxy, "port", 0) else 0
+
+    def apps_status(self) -> dict:
+        return self.apps.status(self._guarded_port())
+
+    def apps_start(self, body: dict) -> tuple:
+        code, out = self.apps.start(body.get("name"), self._guarded_port())
+        self.guard.app_keys = external_apps.app_keys(self.apps.root)    # an install since the page opened has a key
+        return code, out
 
     def chat_start(self, body: dict):
         port, preset, ctx = body.get("port"), body.get("preset"), body.get("ctx")
@@ -1387,6 +1406,12 @@ ROUTES = {
                                   token=True, effects=True),
     ("GET", "/api/tools"): Route(_tools, token=False),
 
+    ("GET", "/api/apps"): Route(lambda app, q, body: (200, app.apps_status()), token=False),
+    ("POST", "/api/apps/install"): Route(lambda app, q, body: app.apps.install(body.get("name")), token=True),
+    ("POST", "/api/apps/start"): Route(lambda app, q, body: app.apps_start(body), token=True),
+    ("POST", "/api/apps/stop"): Route(lambda app, q, body: app.apps.stop(body.get("name")), token=True),
+    # The app's sign-in password: only with the token (GET /api/apps, open, never carries it).
+    ("POST", "/api/apps/credentials"): Route(lambda app, q, body: app.apps.credentials(body.get("name")), token=True),
     ("POST", "/api/install"): Route(_install, token=True),
     ("POST", "/api/chat/start"): Route(lambda app, q, body: app.chat_start(body), token=True),
     ("POST", "/api/chat/stop"): Route(lambda app, q, body: (200, app.chat.stop()), token=True),

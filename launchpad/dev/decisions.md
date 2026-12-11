@@ -126,3 +126,35 @@ engine's packages (D-10 rule 1). (2) The page talks only to the setup server, wi
 files to the engine with no Origin header, so the engine's Host and Origin checks stay as D-10 rule 3 has them and no
 CORS is opened. (3) The OCR model runs beside the chat model; starting one does not stop the other. Closing the setup
 page stops the engine. (4) Every refusal is said in words on the page (`launchpad/docs/guides/ocr.md`, "When it fails").
+
+## D-13: External apps: programs that use the model, installed into the project (Open WebUI first)
+Status: accepted. Step 1 (Open WebUI) was built on 2026-12-11 (C-10); AnythingLLM and Docker are open rows B-94 and B-95
+Decided: 2026-12-11
+Why: the owner wants the launchpad to install, start and open other local-AI apps that use the model, as opposed to
+engines (D-10), which run one. Open WebUI is the first. The rules:
+(1) The recipe is `launchpad/external-apps/<name>/` in git: `app.json` (what `launchpad/utils/external_apps.py` checks:
+the pinned package, the Python it needs, its port, its licence in plain words, the hosts its install contacts and what
+it may connect to while it runs) and a README. No app's code ships with the project: it is downloaded on the user's
+machine from the app's own source. What gets installed lives in `.external-apps/<name>/` (git-ignored): `env` (its own
+environment), `data` (its chats and settings), `key` (its Guard key), `secret` (its session secret) and `admin`
+(the password of its one sign-in).
+(2) Only `launchpad/scripts/lib/app_install.py`, beside the bootstrap, names `uv` (D-08). It installs the Python the app
+needs into `.python/` (Open WebUI 0.14.0 requires Python 3.11 or 3.12, not 3.14), builds `env` from it and installs
+the pinned package. `utils/` starts it as an argument list with the project's Python, never through a shell.
+(3) The source audit's list of modules that may start a program gains `external_apps.py`, which may start only that
+installer and the app's own program from its environment. This widens "the launchpad runs nothing but llama.cpp's own
+binaries"; the owner approved it with this entry, and a separate audit rule pins what `external_apps.py` may start.
+(4) Before install, the licence summary and "this app may connect to the internet for ..." are shown; Install is the
+user's consent. Unlike an engine (D-10 rule 3), the app's network use is not blocked, only stated, from its source.
+(5) Open WebUI listens on 127.0.0.1:3000 only, is pointed at the guarded address with its own key, and is always
+started with a fixed environment (Ollama off, update check off, community sharing off, settings taken from the
+environment on every start so a moved guarded address is picked up). Its login stays on, with one account made at
+install and sign-up off, and only its own address allowed as a web origin: the owner chose this on 2026-12-11 after
+a security review found that Open WebUI 0.14.0 answers every web origin (`CORS_ALLOW_ORIGIN` `*`) and does not check
+Host, so with login off any web page could drive it, admin features that run Python included. The password is copied
+from the card with the page token, never shown, and never in `GET /api/apps`. Changes made in its admin panel do not
+survive a restart; its README says so.
+(6) The Guard names a request `open-webui` when it carries that app's key. The key is a label, not a secret (D-01): any
+other key is still accepted, as before.
+Steps: (1) Open WebUI from the setup page and `launchpad app`; later rows: AnythingLLM (B-94), a Docker mode and an
+outgoing-traffic monitor (B-95).

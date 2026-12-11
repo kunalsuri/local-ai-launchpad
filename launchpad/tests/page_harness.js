@@ -1606,7 +1606,148 @@ Object.assign(scenarios, {
     if (!/running/i.test(p.text("chat-box"))) return "never showed running: " + p.text("chat-box");
     if (p.text("chat-box").split(note).length !== 2) return "the note is not shown exactly once: " + p.text("chat-box");
   },
+
+  // --- Apps the launchpad installs and starts (D-13): one card per app on the Installed tools screen -----------------
+  async "an app that is not installed shows its licence and internet warning, in the open, before Install"() {
+    const p = appsPage(app());
+    await p.start(); await p.click("tools-btn");
+    const card = p.el("apps-list"), t = p.text("apps-list");
+    for (const want of ["Open WebUI", "A chat page for local models", "Open WebUI License", "Keep the name Open WebUI",
+      "This app may connect to the internet:", "version checks — api.openwebui.com", "Installing downloads from:", "pypi.org"])
+      if (!t.includes(want)) return `missing "${want}": ` + t;
+    if (findEl(card, (e) => e.tagName === "DETAILS")) return "the licence or warning is hidden in a collapsed block: " + t;
+    const lic = findEl(card, (e) => e.tagName === "A" && e.getAttribute("href") === "https://licence.example/ow");
+    if (!lic || lic.getAttribute("target") !== "_blank" || !/noopener/.test(lic.getAttribute("rel") || "")) return "the licence link is not an external noopener link";
+    if (!p.button("apps-list", "Install")) return "no Install button: " + t;
+    if (p.button("apps-list", "Start") || findEl(card, (e) => e.tagName === "A" && e.text().includes("Open") && e.getAttribute("href") === "http://127.0.0.1:3000")) return "Start or Open offered before it is installed";
+  },
+
+  async "an app whose prerequisite is missing says so and offers no Install button"() {
+    const p = appsPage(app({ state: "missing", missing: "uv was not found on your PATH, so Open WebUI cannot be installed." }));
+    await p.start(); await p.click("tools-btn");
+    const t = p.text("apps-list");
+    if (!t.includes("uv was not found on your PATH")) return "the missing text is not shown: " + t;
+    if (p.button("apps-list", "Install")) return "an Install button is shown although the program it needs was not found";
+    if (!t.includes("Open WebUI License")) return "the licence should still be readable: " + t;
+  },
+
+  async "Install posts the app name with the page token, shows progress and log, then Start when it is installed"() {
+    const p = appsPage(app());
+    await p.start(); await p.click("tools-btn");
+    p.onPost = { state: "installing", log: ["Collecting open-webui", "Downloading wheel"] };
+    p.button("apps-list", "Install").click(); await p.settle();
+    const post = p.posts[0];
+    if (!post || post.path !== "/api/apps/install" || post.body.name !== "open-webui") return "wrong install request: " + JSON.stringify(p.posts);
+    if (post.token !== STATE.token) return "the install request went without the page token: " + post.token;
+    await p.advance(1100);
+    let t = p.text("apps-list");
+    if (!t.includes("Downloading wheel") || !/installing/i.test(t)) return "no progress or log while installing: " + t;
+    if (p.button("apps-list", "Install") || p.button("apps-list", "Start")) return "a button is offered while installing";
+    p.set({ state: "installed", log: [] });
+    await p.advance(1100);
+    t = p.text("apps-list");
+    if (!p.button("apps-list", "Start")) return "no Start button once installed: " + t;
+    if (p.button("apps-list", "Install")) return "Install is still offered once installed";
+  },
+
+  async "Start is replaced by the blocked text when the app cannot start now"() {
+    const blocked = "Start a chat first: Open WebUI reaches the model through the guarded address.";
+    const p = appsPage(app({ state: "installed", blocked }));
+    await p.start(); await p.click("tools-btn");
+    if (p.button("apps-list", "Start")) return "Start is offered although the app cannot start";
+    if (!p.text("apps-list").includes(blocked)) return "the blocked text is missing: " + p.text("apps-list");
+    const off = findEl(p.el("apps-list"), (e) => e.tagName === "BUTTON" && e.disabled);
+    if (off) return "a disabled button stands in for the reason: " + off.text();
+    p.set({ blocked: "" });
+    await p.click("tools-recheck");
+    await p.click("tools-btn");
+    if (!p.button("apps-list", "Start")) return "Start did not appear once nothing blocks it: " + p.text("apps-list");
+  },
+
+  async "Start posts the app name with the token, shows starting, then Open and Stop when it runs"() {
+    const p = appsPage(app({ state: "installed" }));
+    await p.start(); await p.click("tools-btn");
+    p.onPost = { state: "starting", log: ["INFO Waiting for startup"] };
+    p.button("apps-list", "Start").click(); await p.settle();
+    const post = p.posts[0];
+    if (!post || post.path !== "/api/apps/start" || post.body.name !== "open-webui" || post.token !== STATE.token) return "wrong start request: " + JSON.stringify(p.posts);
+    if (!/starting/i.test(p.text("apps-list")) || !p.text("apps-list").includes("Waiting for startup")) return "no starting state with log: " + p.text("apps-list");
+    p.set({ state: "running" });
+    await p.advance(1100);
+    const open = findEl(p.el("apps-list"), (e) => e.tagName === "A" && e.text().includes("Open") && e.getAttribute("href") === "http://127.0.0.1:3000");
+    if (!open) return "no Open link to the app's address: " + p.text("apps-list");
+    if (open.getAttribute("target") !== "_blank" || !/noopener/.test(open.getAttribute("rel") || "")) return "the Open link does not open a new tab with noopener";
+    if (p.button("apps-list", "Start")) return "Start is offered while running";
+    p.button("apps-list", "Stop").click(); await p.settle();
+    const stop = p.posts[1];
+    if (!stop || stop.path !== "/api/apps/stop" || stop.body.name !== "open-webui" || stop.token !== STATE.token) return "wrong stop request: " + JSON.stringify(p.posts);
+  },
+
+  async "an installed app says who to sign in as, and Copy password fetches it with the token without showing it"() {
+    for (const state of ["installed", "running"]) {
+      const p = appsPage(app({ state, sign_in: "you@launchpad.local" }));
+      await p.start(); await p.click("tools-btn");
+      if (!p.text("apps-list").includes("you@launchpad.local")) return state + ": the sign-in name is not shown: " + p.text("apps-list");
+      const btn = p.button("apps-list", "Copy password");
+      if (!btn) return state + ": no Copy password button";
+      btn.click(); await p.settle();
+      const post = p.posts[p.posts.length - 1];
+      if (!post || post.path !== "/api/apps/credentials" || post.body.name !== "open-webui" || post.token !== STATE.token) return "wrong credentials request: " + JSON.stringify(p.posts);
+      if (p.state.copied[0] !== "pw-secret-9") return "the password was not copied: " + JSON.stringify(p.state.copied);
+      if (p.text("apps-list").includes("pw-secret-9") || p.text("apps-list").includes("pw-secret")) return "the password is shown on the page";
+    }
+    const q = appsPage(app());
+    await q.start(); await q.click("tools-btn");
+    if (q.button("apps-list", "Copy password")) return "Copy password offered before the install";
+  },
+
+  async "a failed app shows what went wrong and its log, and can be installed again"() {
+    const p = appsPage(app({ state: "failed", error: "pip exited with status 1", log: ["ERROR: no matching distribution"] }));
+    await p.start(); await p.click("tools-btn");
+    const t = p.text("apps-list");
+    if (!t.includes("pip exited with status 1") || !t.includes("no matching distribution")) return "error or log missing: " + t;
+    if (!p.button("apps-list", "Install")) return "no way to try again: " + t;
+  },
+
+  async "an error answer to an app action is shown on the card, and the apps list failing does not break the screen"() {
+    const p = appsPage(app(), { refuse: "Another app job is running." });
+    await p.start(); await p.click("tools-btn");
+    p.button("apps-list", "Install").click(); await p.settle();
+    if (!p.text("apps-list").includes("Another app job is running.")) return "the refusal is not shown: " + p.text("apps-list");
+    const q = makePage({ routes: (path) => (path === "/api/state" ? STATE : path === "/api/progress" ? { state: "idle" } : path === "/api/tools" ? TOOLS : path === "/api/apps" ? { __reject: "Failed to fetch" } : {}) });
+    await q.start(); await q.click("tools-btn");
+    if (!q.text("tools-list").includes("Ollama")) return "the tools list broke when /api/apps failed";
+    if (/\b(undefined|null)\b/.test(q.text("apps-list"))) return "undefined or null leaked: " + q.text("apps-list");
+  },
 });
+
+// One Open WebUI as /api/apps describes it, and a page whose server answers for it (state changes through p.set).
+function app(over) {
+  return { name: "open-webui", title: "Open WebUI", version: "0.14.0", summary: "A chat page for local models.",
+    licence: { name: "Open WebUI License", url: "https://licence.example/ow", summary: "Free to use; changes need a licence.", branding: "Keep the name Open WebUI visible." },
+    network: [{ what: "version checks", host: "api.openwebui.com" }], install_hosts: ["pypi.org", "files.pythonhosted.org"],
+    state: "not_installed", missing: "", blocked: "", url: "http://127.0.0.1:3000", log: [], error: "", ...over };
+}
+function appsPage(first, { refuse = "" } = {}) {
+  let cur = first;
+  const posts = [];
+  const p = makePage({ routes: (path, opts) => {
+    if (path === "/api/state") return STATE;
+    if (path === "/api/progress") return { state: "idle" };
+    if (path === "/api/tools") return TOOLS;
+    if (path === "/api/apps" && !(opts && opts.method === "POST")) return { apps: [cur] };
+    if (path.startsWith("/api/apps/")) {
+      posts.push({ path, body: JSON.parse(opts.body), token: opts.headers["X-LP-Token"] });
+      if (path === "/api/apps/credentials") return { email: "you@launchpad.local", password: "pw-secret-9" };
+      if (!refuse) cur = { ...cur, ...p.onPost };           // the server's state after it accepted the action
+      return refuse ? { __status: 409, error: refuse } : { ok: true };
+    }
+    return {};
+  } });
+  p.posts = posts; p.onPost = {};
+  p.set = (over) => { cur = { ...cur, ...over }; };
+  return p;
+}
 
 function findEl(root, pred) {
   if (!root) return null;

@@ -108,11 +108,24 @@ class TestEveryModuleHasTests(unittest.TestCase):
 class TestLaunchers(unittest.TestCase):
     def test_every_unix_launcher_has_windows_and_mac_siblings(self):
         stems = {p.stem for ext in (".sh", ".bat", ".command") for p in REPO.glob(f"*{ext}")}
-        self.assertEqual(stems, {"launchpad"}, "one launcher per OS; serve, setup, radar and detect are words after it (D-09)")
+        self.assertEqual(stems, {"launchpad"}, "one launcher per OS; serve, setup, radar, detect and app are words after it (D-09, D-13)")
         for name in ("launchpad.sh", "launchpad.bat", "launchpad.command"):
             self.assertTrue((REPO / name).is_file(), f"{name} missing from the repository root")
         self.assertFalse((ROOT / "scripts" / "win").exists() or (ROOT / "scripts" / "unix").exists(),
                          "launchers live in the repository root; launchpad/scripts holds the bootstrap and dev-setup only")
+
+    def test_the_app_word_runs_external_apps_and_passes_the_rest_on(self):
+        """D-13: `launchpad app list|install|start ...` runs utils/external_apps.py on the project Python, like the other
+        words. Checked on the launcher text, so it holds before and after the module exists."""
+        bat = source(REPO / "launchpad.bat")
+        self.assertRegex(bat, r'(?im)^if /i "%~1"=="app" goto :app\s*$')
+        self.assertRegex(bat, r'(?im)^:app\s*\n"%LP_PY%" "%~dp0launchpad\\utils\\external_apps\.py" %2 %3 %4 %5 %6 %7 %8 %9\s*$')
+        for path in (REPO / "launchpad.sh",):
+            text = source(path)
+            self.assertRegex(text, r"(?m)^\s*app\)\s+shift; TOOL=external_apps\.py ;;\s*$", f"{path.name}: no app word")
+        self.assertIn("launchpad.sh app ", source(REPO / "launchpad.sh"), "the header lists the word")
+        self.assertIn("launchpad.bat app", bat, "the header lists the word")
+        self.assertIn("launchpad.sh", source(REPO / "launchpad.command"), "the mac launcher passes every word on to the unix one")
 
     def test_mac_launcher_that_pauses_returns_the_tools_exit_status(self):
         """Regression: `read` after the tool made the launcher return read's status, so a failed --strict
@@ -484,13 +497,18 @@ class TestPythonMinimum(unittest.TestCase):
                 self.assertIn(needed, text, f"{path.name} lost {needed}")
 
     def test_nothing_names_an_older_python_as_enough(self):
-        """README, docs, scripts and the workflow say 3.14 and only 3.14 (the history under docs/history is exempt)."""
+        """README, docs, scripts and the workflow say 3.14 and only 3.14 (the history under docs/history is exempt).
+        One narrow exemption (D-13, approved by the owner 2026-12-11, C-10): a line that names Open WebUI may say which
+        older Python that app needs, because the launchpad installs it for the app only, beside its own 3.14."""
         old = re.compile(r"(?i)python(?:\.python)?[ .]?3[ .](?:[0-9]|1[0-3])\b|python-version:\s*[\"']?3\.(?:[0-9]|1[0-3])\b")
+        app_line = re.compile(r"Open WebUI")
         files = [REPO / "README.md", REPO / "AGENTS.md", REPO / "CONTRIBUTING.md", REPO / ".github" / "workflows" / "ci.yml"]
         files += sorted(p for p in (ROOT / "scripts").rglob("*.*") if p.suffix in (".sh", ".bat", ".ps1", ".py", ".command")) + sorted(REPO.glob("launchpad.*")) + sorted((ROOT / "docs").glob("*.md"))
         files += sorted((ROOT / "docs" / "guides").glob("*.md")) + sorted((ROOT / "utils").glob("*.py"))
         for path in files:
             for n, line in enumerate(source(path).splitlines(), 1):
+                if app_line.search(line) and "3.14" in line:      # the app's Python, said beside the project's own
+                    continue
                 self.assertIsNone(old.search(line), f"{path.relative_to(REPO)}:{n}: {line.strip()}")
 
     def test_a_developer_python_pin_exists(self):
@@ -710,7 +728,7 @@ class TestLauncherExitStatus(unittest.TestCase):
 
     def test_launchers_really_pass_the_status_through(self):
         """Run the launchers that exist for this OS with an option no tool accepts: argparse exits with 2."""
-        words = ["", "serve", "setup", "radar", "detect"]      # every word of the one launcher (D-09)
+        words = ["", "serve", "setup", "radar", "detect", "app"]    # every word of the one launcher (D-09)
         if sys.platform == "win32":
             runs = [[str(REPO / "launchpad.bat")] + ([w] if w else []) for w in words]
         else:
@@ -870,7 +888,7 @@ class TestSuiteLeavesTheProjectAlone(unittest.TestCase):
     overwriting the developer's own setup. The runner (and conftest.py for pytest) points them at a temp dir."""
 
     def test_state_models_and_radar_dirs_point_outside_the_project(self):
-        for var in ("STATE_FILE", "MODELS_DIR", "LP_RADAR_DIR", "LP_GUARD_LOG"):
+        for var in ("STATE_FILE", "MODELS_DIR", "LP_RADAR_DIR", "LP_GUARD_LOG", "LP_APPS_DIR"):   # apps: D-13
             value = os.environ.get(var)
             self.assertTrue(value, f"{var} is not set: run the tests with tests/run.py or pytest")
             self.assertNotIn(ROOT.resolve(), Path(value).resolve().parents, f"{var}={value} is inside the project")
@@ -1068,7 +1086,8 @@ class TestImportLayers(unittest.TestCase):
         "foundation": ["hardware", "gguf", "state", "hub", "hf_discover", "term"],
         "domain": ["hf_radar", "barometer", "local_models", "router", "downloads", "llama_install",
                    "chat_server", "guard", "clients", "detect_tools", "compare", "bench", "engines",
-                   "ocr_engine"],     # the OCR page's engine: uses engines and chat_server, used by ui_server
+                   "ocr_engine",      # the OCR page's engine: uses engines and chat_server, used by ui_server
+                   "external_apps"],  # D-13: uses engines and chat_server, used by ui_server and guard_run
         "app": ["ui_server", "model_setup", "guard_run", "serve"],
     }
     # (module, imported module) -> why it is still an upward import. Each one is a large change, left for later.

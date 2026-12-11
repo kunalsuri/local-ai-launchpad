@@ -33,6 +33,7 @@ import time
 from pathlib import Path
 
 import chat_server
+import external_apps
 import guard
 import state
 
@@ -218,6 +219,7 @@ def main(argv=None) -> int:
     mode, mode_text = guard.mode_choice(os.environ, saved)
     watch = guard.Follow(guard.Guard(guard.log_path(), system=cs.system, which=cs.which, run=cs.run,
                                      mode=mode, writer="guard_run"))
+    watch.guard.app_keys = external_apps.app_keys()     # external apps (D-13) are named in the log by their keys
     stop = threading.Event()
     stop_on_signals(stop)
     private = private_port(avoid=args.port)

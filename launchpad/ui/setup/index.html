@@ -534,6 +534,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
       <p class="sub">Local AI programs already on this computer, and how to start each one.</p>
     </div>
     <div id="tools-list"></div>
+    <div id="apps-list" aria-live="polite"></div>
     <p class="center" style="margin-top:22px"><button class="btn" id="tools-recheck"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8 M3 3v5h5 M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16 M16 16h5v5"/></svg>Check again</button></p>
   </section>
 
@@ -1567,7 +1568,71 @@ async function loadTools() {
     box.replaceChildren(...d.tools.map(toolCard));
   } catch (e) { box.replaceChildren(h("div", { class: "notice warn" }, icon("alert"), h("div", {}, "Could not check: " + e.message))); }
 }
-function openTools() { show("v-tools"); loadTools(); }
+function openTools() { show("v-tools"); loadTools(); loadApps(); }
+
+// --- Apps the launchpad installs and starts (utils/external_apps.py, D-13): Open WebUI first --------------------------
+// Pressing Install is the user's consent, so the licence and the internet warning are in the card, never collapsed.
+const APP_STATE = { missing: ["Cannot be installed", "warn"], not_installed: ["Not installed", ""], installing: ["Installing", "accent"],
+  installed: ["Installed", "good"], starting: ["Starting", "accent"], running: ["Running", "good"], failed: ["Failed", "bad"] };
+const APP_BUSY = ["installing", "starting"];
+let appsTimer = null, appsGen = 0, appsError = {};
+function appNotice(text, cls) {
+  return h("div", { class: "notice " + (cls || "warn"), role: "status" }, icon("alert"), h("div", { class: "notice-body" }, text));
+}
+function appCard(a) {
+  const [label, tone] = APP_STATE[a.state] || [a.state, ""];
+  const lic = a.licence || {}, net = a.network || [], hosts = a.install_hosts || [];
+  const kids = [h("div", { class: "tool-head" }, h("b", {}, a.title + (a.version ? " " + a.version : "")), h("span", { class: "pill " + tone }, label)),
+    a.summary ? h("p", {}, a.summary) : null];
+  if (lic.name) kids.push(h("p", { class: "muted" }, h("b", {}, "Licence: "), lic.url ? h("a", { href: lic.url, target: "_blank", rel: "noopener noreferrer" }, icon("external"), lic.name) : lic.name,
+    lic.summary ? " " + lic.summary : ""), lic.branding ? h("p", { class: "muted" }, lic.branding) : null);
+  if (net.length) kids.push(h("div", { class: "notice warn" }, icon("alert"), h("div", { class: "notice-body" }, h("b", {}, "This app may connect to the internet:"),
+    h("ul", { class: "reasons" }, net.map((n) => h("li", {}, n.what + " — " + n.host))))));
+  if (hosts.length && ["not_installed", "missing", "failed"].includes(a.state)) kids.push(h("p", { class: "muted" }, "Installing downloads from: " + hosts.join(", ")));
+  if (appsError[a.name]) kids.push(appNotice(appsError[a.name]));
+  const log = () => (a.log && a.log.length ? h("pre", { class: "log" }, a.log.slice(-30).join("\n")) : null);
+  const act = (what, text, primary, ic) => h("button", { class: "btn small" + (primary ? " primary" : ""), onclick: () => appAct(a.name, what) }, icon(ic), text);
+  if (a.state === "missing") kids.push(appNotice(a.missing || "A program this app needs was not found."));
+  else if (a.state === "not_installed") kids.push(h("div", { class: "actions" }, act("install", "Install", true, "download")));
+  else if (APP_BUSY.includes(a.state)) kids.push(h("p", {}, h("b", {}, (a.state === "installing" ? "Installing " : "Starting ") + a.title + "… "), "This can take a few minutes."),
+    h("div", { class: "progress busy" }, h("i", {})), log());
+  // Login stays on (anyone's web page could drive the app otherwise): one account, made at install. Its password is
+  // fetched with the page token and copied, never shown (GET /api/apps, which needs no token, never carries it).
+  if (a.sign_in && ["installed", "running"].includes(a.state)) kids.push(h("p", { class: "muted" }, "Sign in as ", h("b", {}, a.sign_in),
+    " with the password the launchpad made (if you changed it in the app, use yours). ",
+    h("button", { class: "copy-btn", type: "button", onclick: (e) => appPassword(a.name, e.currentTarget) }, icon("copy"), "Copy password")));
+  if (a.state === "installed") kids.push(a.blocked ? appNotice(a.blocked, "") : h("div", { class: "actions" }, act("start", "Start", true, "check")));
+  else if (a.state === "running") kids.push(h("div", { class: "actions" },
+    h("a", { class: "btn small primary", href: a.url, target: "_blank", rel: "noopener noreferrer" }, icon("external"), "Open"), act("stop", "Stop", false, "xCircle")));
+  else if (a.state === "failed") kids.push(appNotice(a.error || "The app stopped."), log(), h("div", { class: "actions" }, act("install", "Install again", true, "download")));
+  return h("div", { class: "card tool" }, ...kids.filter(Boolean));
+}
+function renderApps(apps) {
+  $("#apps-list").replaceChildren(...(apps.length ? [h("h2", { class: "cmd-label" }, "Apps that use the model"), ...apps.map(appCard)] : []));
+}
+async function loadApps() {
+  clearTimeout(appsTimer);
+  const g = ++appsGen;
+  let d;
+  try { d = await apiSoft("/api/apps"); } catch (e) { d = null; }
+  if (g !== appsGen || view !== "v-tools") return;
+  const apps = d && Array.isArray(d.apps) ? d.apps : [];
+  renderApps(apps);
+  if (apps.some((a) => APP_BUSY.includes(a.state))) appsTimer = setTimeout(loadApps, 1000);
+}
+async function appPassword(name, btn) {
+  let r;
+  try { r = await apiSoft("/api/apps/credentials", { name }); } catch (e) { r = { error: UNREACHABLE }; }
+  if (r.error || !r.password) { appsError = { [name]: r.error || "The password could not be read." }; say(appsError[name]); loadApps(); return; }
+  copy(r.password, btn);
+}
+async function appAct(name, what) {
+  let r;
+  try { r = await apiSoft("/api/apps/" + what, { name }); } catch (e) { r = { error: UNREACHABLE }; }
+  appsError = r.error ? { [name]: r.error } : {};
+  if (r.error) say(r.error);
+  loadApps();
+}
 
 // --- My models (utils/local_models.py): what is in the models folder; deleting needs a second, explicit click ----
 const KIND = { model: "", incomplete: "Split model with parts missing: it cannot load", projector: "Image support file (mmproj) for a model",
@@ -1773,7 +1838,7 @@ $("#models-back").onclick = () => navigate("");
 $("#tools-btn").onclick = () => navigate("#tools");
 $("#radar-btn").onclick = () => navigate("#radar");
 $("#history-btn").onclick = () => navigate("#history");
-$("#tools-recheck").onclick = loadTools;
+$("#tools-recheck").onclick = () => { loadTools(); loadApps(); };
 $("#tools-back").onclick = () => navigate("");
 
 // --- Model radar ------------------------------------------------------------------------------------------------

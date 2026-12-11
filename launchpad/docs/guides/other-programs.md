@@ -34,8 +34,10 @@ curl http://127.0.0.1:8080/v1/chat/completions -H "Content-Type: application/jso
 upload (RAG) and web search. Your model runs offline either way. Web search, if you turn it on, is done by Open WebUI:
 it fetches results from the internet and pastes them into the prompt. The model itself does not browse.
 
-**1. Install and start Open WebUI on port 3000** (the model's server uses `8080`), as its own documentation says. The
-launchpad does not install or start it for you.
+**The easy way:** the launchpad can install and start Open WebUI for you, already connected through the Guard. See
+[Install and run an app: Open WebUI](external-apps.md). The steps below are for an Open WebUI you install yourself.
+
+**1. Install and start Open WebUI on port 3000** (the model's server uses `8080`), as its own documentation says.
 
 Run it directly on your computer, not in Docker: Docker cannot reach the guarded address (it answers `127.0.0.1`
 only), and the address without the guard needs the key that is never shown.

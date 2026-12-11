@@ -148,7 +148,7 @@ def apply_persona(name: str):
 
 
 # Files the app writes for the user. A test that forgets to pin one must not overwrite the developer's own setup.
-ISOLATED_VARS = ("STATE_FILE", "MODELS_DIR", "LP_RADAR_DIR", "LP_GUARD_LOG")
+ISOLATED_VARS = ("STATE_FILE", "MODELS_DIR", "LP_RADAR_DIR", "LP_GUARD_LOG", "LP_APPS_DIR")
 PROXY_VARS = ("http_proxy", "https_proxy", "all_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY")
 NO_PROXY_VARS = ("no_proxy", "NO_PROXY")
 
@@ -165,6 +165,7 @@ def isolate_user_state():
         os.environ.pop(var, None)
     os.environ.update({"STATE_FILE": str(tmp / "state"), "MODELS_DIR": str(tmp / "models"),
                        "LP_RADAR_DIR": str(tmp / "radar"), "LP_GUARD_LOG": str(tmp / "guard.log"),
+                       "LP_APPS_DIR": str(tmp / "apps"),
                        "no_proxy": "127.0.0.1,localhost", "NO_PROXY": "127.0.0.1,localhost"})
 
     def undo() -> None:

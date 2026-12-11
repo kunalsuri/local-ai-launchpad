@@ -171,6 +171,7 @@ can go out of date: the licence at the link is the one that counts.
 | llama.cpp (`llama-server`, `llama-bench`) | Installs the official release into `bin/`, or uses yours; runs every GGUF model | MIT | [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp/blob/master/LICENSE) |
 | Python 3.14 (CPython) | Installed by uv into `.python/`; runs the launchpad | PSF License Version 2 (parts under Zero-Clause BSD) | [python/cpython](https://github.com/python/cpython/blob/main/LICENSE) |
 | uv | You install it; the launchers use it to set up Python | Apache-2.0 or MIT, your choice | [astral-sh/uv](https://github.com/astral-sh/uv) |
+| Open WebUI | Installed on demand into `.external-apps/open-webui/` from PyPI, started behind the Guard ([guide](launchpad/docs/guides/external-apps.md)) | **Open WebUI License** (BSD-3-Clause plus a branding clause: do not remove its name or logo above 50 users in 30 days without permission) | [LICENSE at v0.14.0](https://github.com/open-webui/open-webui/blob/v0.14.0/LICENSE) |
 | LiteParse | Runs the OCRia engine, in `.engines/ocria/` | Apache-2.0 | [run-llama/liteparse](https://github.com/run-llama/liteparse/blob/main/LICENSE) |
 | ONNX Runtime | Downloaded by the OCRia engine's setup | MIT | [microsoft/onnxruntime](https://github.com/microsoft/onnxruntime/blob/main/LICENSE) |
 | **Models it offers** | | | |
@@ -181,7 +182,6 @@ can go out of date: the licence at the link is the one that counts.
 | Ollama | Found by `launchpad detect` | MIT | [ollama/ollama](https://github.com/ollama/ollama) |
 | LM Studio | Found by `launchpad detect` | Its own terms of use | [lmstudio.ai/app-terms](https://lmstudio.ai/app-terms) |
 | Unsloth | Found by `launchpad detect` | Apache-2.0 | [unslothai/unsloth](https://github.com/unslothai/unsloth) |
-| Open WebUI | Settings to connect it | **Open WebUI License** (BSD-style, its own) | [open-webui/open-webui](https://github.com/open-webui/open-webui/blob/main/LICENSE) |
 | Continue, aider | Settings to connect them | Apache-2.0 | [continuedev/continue](https://github.com/continuedev/continue), [Aider-AI/aider](https://github.com/Aider-AI/aider) |
 | OpenCode | Settings to connect it | MIT | [anomalyco/opencode](https://github.com/anomalyco/opencode) |
 | **Developer tools** (tests only, not the program) | | | |

@@ -32,6 +32,7 @@ ALLOWED_IMPORTS = {"__future__", "argparse", "csv", "ctypes", "datetime", "io", 
                    "clients", "guard", "guard_run",
                    "engines", "ocr_engine",          # the OCR page (owner's request, D-10 step 3): ocr_engine.py reads the
                                                      # engines registry; ui_server.py runs the OCR engine through ocr_engine
+                   "external_apps",                  # D-13: reuses engines.py's name and host rules
                    "termios", "tty", "select",       # serve.py: arrow-key menus on macOS and Linux (msvcrt does it on Windows)
                    "barometer"}           # barometer.py: what is new on the Hub, rated for this machine (see its audit test)
 LOCAL_MODULES = {p.stem for p in SOURCES}
@@ -343,17 +344,20 @@ class TestSourceAudit(unittest.TestCase):
 
     def test_only_listed_modules_start_a_program_and_none_names_uv_docker_or_a_python(self):
         """The programs a module may start are listed here, on purpose. No module names uv, docker, py or a versioned
-        Python as a program: the launchpad installs nothing, and runs llama.cpp's own binaries and, from ocr_engine.py
-        (the OCR page, the owner's request), the OCR engine with the engine's own Python from .engines/ocria/, a path
-        engines.env_python builds (see test_ocr_engine_runs_only_the_engine_with_its_own_python_and_talks_only_to_it)."""
+        Python as a program. The launchpad runs llama.cpp's own binaries; from ocr_engine.py (the OCR page, the owner's
+        request) the OCR engine with the engine's own Python from .engines/ocria/, a path engines.env_python builds (see
+        test_ocr_engine_runs_only_the_engine_with_its_own_python_and_talks_only_to_it); and from external_apps.py (D-13,
+        approved by the owner) the external apps' installer (scripts/lib/app_install.py, which alone names uv) and each
+        app's own program from its own environment (see
+        test_external_apps_starts_only_its_installer_and_the_apps_own_program)."""
         for path in SOURCES:
             text = path.read_text(encoding="utf-8")
             self.assertNotRegex(text, r"""["'](uv|docker|py|python3\.\d+)["']""", f"{path.name} names a program it may not start")
         started = {p.name: len(re.findall(r"subprocess\.(?:Popen|run|call|check_output)\(", p.read_text(encoding="utf-8")))
                    for p in SOURCES}
         self.assertEqual({k: v for k, v in started.items() if v},
-                         {"bench.py": 1, "chat_server.py": 1, "hardware.py": 1, "llama_install.py": 2,
-                          "ocr_engine.py": 1, "serve.py": 1},
+                         {"bench.py": 1, "chat_server.py": 1, "external_apps.py": 2, "hardware.py": 1,
+                          "llama_install.py": 2, "ocr_engine.py": 1, "serve.py": 1},
                          "a module that starts a program must be listed here, on purpose")
         self.assertNotRegex(text, r"(getpass|gethostname|getlogin|node\(\)|platform\.(node|uname)|os\.environ\.copy|getnode)")
 
@@ -373,6 +377,27 @@ class TestSourceAudit(unittest.TestCase):
         self.assertNotRegex(text, r"(subprocess|urllib|http\.client|socket|write_text|write_bytes|unlink|shutil|"
                                   r"open\([^)]*['\"][wax])")
         self.assertNotRegex(text, r"(?m)^\s*(import|from)\s+(liteparse|onnxruntime)")
+
+    def test_external_apps_starts_only_its_installer_and_the_apps_own_program(self):
+        """external_apps.py (D-13) starts three things, each as an argument list with no shell: the installer's
+        `--probe` and the installer itself (scripts/lib/app_install.py, run by this Python), and the app's own program
+        from <apps>/<name>/env with its recipe's arguments. It writes no file (the installer makes env, data, key and
+        secret), deletes nothing, and talks only to 127.0.0.1 (chat_server.http_get and port_in_use)."""
+        text = (UTILS / "external_apps.py").read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r"subprocess\.run\(([^,]*)", text),
+                         ["[python or sys.executable", "install_command(app[\"name\"]"])
+        self.assertIn('INSTALLER = Path(__file__).resolve().parent.parent / "scripts" / "lib" / "app_install.py"', text)
+        self.assertIn('str(INSTALLER), "--probe"]', text)
+        self.assertEqual(text.count("subprocess.Popen"), 1, "Popen only as the Runner's default")
+        self.assertIn("self.popen = popen or subprocess.Popen", text)
+        self.assertEqual(re.findall(r"self\.popen\((\w+)", text), ["argv"], "one call, inside _spawn")
+        self.assertEqual(re.findall(r"self\._spawn\(\"(\w+)\", (\w+)\(", text),
+                         [("install", "install_command"), ("app", "start_command")])
+        self.assertIn('env / "Scripts" / (app["program"] + ".exe") if windows else env / "bin" / app["program"]', text)
+        self.assertNotRegex(text, r"(shell=True|os\.system|os\.popen|write_text|write_bytes|unlink|rmtree|shutil|"
+                                  r"urllib|open\([^)]*['\"][wax])")
+        # localhost: the app's own address as an allowed web origin (CORS_ALLOW_ORIGIN, start_env)
+        self.assertNotRegex(text, r"https?://(?!127\.0\.0\.1[:/]|localhost:)[A-Za-z0-9]", "names no address but this computer's")
 
     def test_ocr_engine_runs_only_the_engine_with_its_own_python_and_talks_only_to_it(self):
         """ocr_engine.py (the OCR page, the owner's request, D-10 step 3) starts one program: the engine's server.py

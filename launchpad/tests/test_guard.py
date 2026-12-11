@@ -1625,6 +1625,38 @@ class TestClientAttribution(GuardBase):
             with self.subTest(auth=auth, agent=agent):
                 self.assertEqual(guard.client_of(auth, agent), want)
 
+    def test_an_external_apps_key_names_it_and_any_other_key_is_still_other(self):
+        """D-13 rule 6: the key the launchpad gave an installed app (external_apps.app_keys) names its requests.
+        Only a name the Guard knows is returned; a key mapped to an unknown name is "other"."""
+        keys = {"lp-app-abc": "open-webui", "lp-app-zzz": "evil<script>"}
+        cases = (("Bearer lp-app-abc", "python-requests/2", "open-webui"), ("bearer lp-app-abc", "", "open-webui"),
+                 ("Bearer lp-app-ab", "", "other"), ("Bearer lp-app-zzz", "", "other"), ("lp-app-abc", "", "other"),
+                 ("Bearer sk-local", "opencode/1", "opencode"))
+        for auth, agent, want in cases:
+            with self.subTest(auth=auth):
+                self.assertEqual(guard.client_of(auth, agent, keys), want)
+        self.assertIn("open-webui", guard.CLIENTS)
+
+    def test_the_audit_address_names_an_external_app_by_its_key(self):
+        """The guard's app_keys (set by the setup page and guard_run from external_apps.app_keys) reach the proxy."""
+        up = QuickServer(("127.0.0.1", 0), Upstream)
+        threading.Thread(target=up.serve_forever, daemon=True).start()
+        self.addCleanup(up.server_close)
+        self.addCleanup(up.shutdown)
+        self.g.app_keys = {"lp-app-abc": "open-webui"}
+        proxy = guard.AuditProxy(self.g, up.server_address[1])
+        port = proxy.start(0)
+        self.addCleanup(proxy.stop)
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        conn.request("POST", "/v1/chat/completions", body=b'{"model": "m"}',
+                     headers={"Content-Type": "application/json", "Authorization": "Bearer lp-app-abc"})
+        self.assertEqual(conn.getresponse().status, 200)
+        conn.close()
+        end = time.monotonic() + 5
+        while not self.g.status()["activity"] and time.monotonic() < end:
+            time.sleep(0.02)
+        self.assertEqual(self.g.status()["activity"][-1]["client"], "open-webui")
+
     def test_review_records_the_client_and_never_trusts_or_leaves_it_unbounded(self):
         resp = json.dumps({"choices": [{"message": {"content": "hi"}}]}).encode()
         self.assertEqual(self.g.review("/v1/chat/completions", b"{}", resp, False)["client"], "other")

@@ -626,8 +626,9 @@ function renderElsewhere(g) {
     })));
 }
 
-// Which program asked. The guard only ever names one of three; anything else is shown exactly as received, as text.
-const CLIENT_NAMES = { opencode: "OpenCode", other: "Other programs" };
+// Which program asked. The guard only ever names one of these (guard.CLIENTS; Open WebUI by the key the launchpad gave
+// it, D-13); anything else is shown exactly as received, as text.
+const CLIENT_NAMES = { opencode: "OpenCode", "open-webui": "Open WebUI", other: "Other programs" };
 
 function renderClients(g) {
   const all = (g.guard || {}).activity || [];

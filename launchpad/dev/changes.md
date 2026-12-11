@@ -223,3 +223,61 @@ but the engine, binding without it, could not take: a port in TIME_WAIT. `ocr_en
 pins the new check. The same gap would have met a user who stops and starts the OCR model again soon after a read.
 Not run: LiteParse and the real model through the tab (B-89); Windows and macOS locally (CI only); Firefox and Safari;
 stopping a real engine on Windows (B-92).
+
+## C-10: External apps, Open WebUI first (D-13)
+Date: 2026-12-11
+Decision: D-13
+What: new folder `launchpad/external-apps/` (README with the `app.json` fields, and `open-webui/` with its `app.json` and README),
+new module `launchpad/utils/external_apps.py` (registry, install, start and stop), new installer
+`launchpad/scripts/lib/app_install.py` (the only code besides the bootstrap that names `uv`), `launchpad app install|start|list`,
+an Open WebUI card on the setup page, a Guard key per app (requests named `open-webui`), the setting `LP_APPS_DIR`, and
+`.external-apps/` (git-ignored). New user guide `launchpad/docs/guides/external-apps.md`; `other-programs.md`, `security.md`,
+`reference.md`, AGENTS.md and `launchpad/dev/layout.md` updated.
+Why: D-13. The owner wants the launchpad to install, start and open apps that use the model, starting with Open WebUI.
+Tests changed, each with its reason (nothing deleted or skipped):
+- New: `test_external_apps.py` (the recipe contract, the start environment, install, start and stop, the CLI, and the
+  installer against a fake `uv`), `TestExternalApps` in `test_ui_server.py`, Guard naming tests in `test_guard.py` and
+  `test_guard_run.py`, Open WebUI scenarios in `page_harness.js` and `guard_harness.js`, and the `app` word in the
+  launcher tests.
+- `test_source_audit`, approved by the owner as D-13 rule 3:
+  - `external_apps.py` joins the modules that may start a program (2 `subprocess.run` calls), and the docstring now names
+    the installer and the app.
+  - A new rule pins exactly what it starts: the installer, its `--probe`, and the app from its environment. It writes no
+    file, and names no address but 127.0.0.1.
+  - `engines` and `external_apps` were added to the allowed local imports.
+- `TestImportLayers`: `external_apps` is placed in "domain".
+- `TestSuiteLeavesTheProjectAlone` and `run.py`: `LP_APPS_DIR` is isolated like the other storage settings (stricter).
+- `TestPythonMinimum`, approved by the owner on 2026-12-11: a line naming Open WebUI may name the older Python that app
+  needs, but only when it also states the project's own 3.14.
+- `test_every_activity_entry_names_its_client`: `open-webui` is now a known client (D-13 rule 6). A made-up name is
+  still kept as "other".
+Proof:
+- Each new test failed first: the missing module, the missing launcher word, `client_of`'s missing argument, the
+  unnamed client on the Guard page, the missing routes, and `LP_APPS_DIR` not isolated.
+- `launchpad/tests/run.py --quiet` (Windows host): 1538 tests passed, 16 skipped (Playwright and the POSIX bootstrap
+  tests, as before).
+- The page harness passed 90 of 90 scenarios.
+- The new audit rule fails four broken copies of `external_apps.py`: one with a shell, one starting a third program,
+  one with a remote URL, one writing a file.
+- `external_apps.py list --check` on the shipped recipe: exit 0.
+- The Open WebUI facts in the recipe and README were read in its v0.14.0 source (env.py, config.py,
+  models/config.py, main.py, routers/retrieval.py, retrieval/utils.py, and the package's serve command).
+
+Security fix before the PR: an automated review of the first push found that the recipe ran Open WebUI with its login
+off (`WEBUI_AUTH=False`). Its v0.14.0 source answers every web origin (`CORS_ALLOW_ORIGIN` defaults to `*`, config.py)
+and has no Host check, so any web page could have driven it, admin features that run Python included. The owner chose
+to keep login on:
+- `start_env` sets `WEBUI_AUTH=True`, `ENABLE_SIGNUP=False`, its own address as the only CORS origin, and the one
+  account (`WEBUI_ADMIN_EMAIL` and `_PASSWORD`, env.py and main.py). These are set after the recipe, so no recipe can
+  loosen them.
+- The installer writes `admin`, a random password.
+- `POST /api/apps/credentials` (needs the token) lets the card's **Copy password** copy it. It is never shown and never
+  in `GET /api/apps`.
+- Test first: `test_login_is_always_on_whatever_the_recipe_says`, the credentials tests, and a page-harness scenario.
+- The audit rule now also allows `http://localhost:<port>`, the CORS origin.
+
+Not run:
+- The real install of Open WebUI (the owner chose not to; B-96).
+- macOS and Linux for real (CI only).
+- The card in a real browser (Node harness only).
+- The four personas and coverage were still running when this entry was written (see the PR).
