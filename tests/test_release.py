@@ -14,7 +14,7 @@ OLD_NAME = "llama-cpp-launchpad"
 SKIP_DIRS = {".git", ".venv", "node_modules", ".mypy_cache", ".pytest_cache", "__pycache__", "models", "data",
              "test-results"}
 SKIP_FILES = {".coverage", ".system.env", ".hardware.env", ".launchpad-state"}     # made on one computer, git-ignored
-HISTORY = {"docs/security-audit.md"}     # written before the move: it keeps what was true then
+HISTORY = set()     # files written before the move that may keep the old name: none now (the 2026-12-06 audit was folded into dev/ and deleted)
 
 
 def project_files():
@@ -33,6 +33,11 @@ def text_of(path):
 
 
 class TestName(unittest.TestCase):
+    def test_every_history_entry_is_a_file_that_exists(self):
+        """An entry for a deleted file is a hole the old name can hide in, and it is how a stale allowlist grows."""
+        missing = [h for h in sorted(HISTORY) if not (ROOT / h).exists()]
+        self.assertEqual(missing, [], "HISTORY names files that are not in the repository")
+
     def test_the_old_name_is_gone_outside_history(self):
         stale = []
         for path, rel in project_files():

@@ -64,12 +64,6 @@ container or virtual machine that cannot see your files or processes, would norm
 `llama-server` that takes `--api-key-file`). That is your own set-up: the launchpad neither does it nor checks it, and
 it depends on details such as who else can read the temporary folder.
 
-**The setup page's token.** Every action of the setup page that changes something (start or stop a chat, download or
-delete a model, install llama.cpp, switch the Guard between log and block) is a POST that needs the page's token. The
-token stops other web pages in your browser from using the page. It is not a barrier against a program on this computer:
-`GET /api/state` answers without a token and includes it, so a program running as you that can reach the page's port can
-read it and then do everything the page can, including switching the Guard to log. Nothing here promises more than that.
-
 The line for a request holds field names from the OpenTelemetry GenAI conventions (their status is still
 "Development", so the names may change): `gen_ai.operation.name` (`chat`, `text_completion`, `embeddings`),
 `gen_ai.provider.name` (`llama.cpp`), `gen_ai.request.model`, `gen_ai.usage.input_tokens` and
@@ -101,6 +95,14 @@ Limits:
 - `llama-server`'s own web page is reached through `PORT` as well, so it is checked too (GET requests pass unchanged; the
   page itself is not scanned).
 - The block mode saved on the Guard page (or `LP_GUARD_MODE`) is read when the terminal run starts.
+
+## The setup page's token
+
+Every action of the setup page that changes something (start or stop a chat, download or delete a model, install
+llama.cpp, switch the Guard between log and block) is a POST that needs the page's token. The token stops other web
+pages in your browser from using the page. It is not a barrier against a program on this computer: `GET /api/state`
+answers without a token and includes it, so a program running as you that can reach the page's port can read it and then
+do everything the page can, including switching the Guard to log. Nothing here promises more than that.
 
 ## What it checks
 
@@ -187,18 +189,8 @@ and only on traffic through the guarded address.
 
 ### Planned, not built: ask before running
 
-A third mode, `LP_GUARD_MODE=ask`, would hold a risky tool call and let you decide on the Guard page. It does not
-exist: today `ask` is treated as `log`. Building it needs:
-
-1. **A way for the page to answer.** The guard would keep the held reply and wait. The Guard page would show the
-   command with **Allow** and **Block** buttons, and send your choice back to the setup page (with its page token, like
-   **Check now**).
-2. **A time limit and a default.** A person may not be looking. After a while the call must be blocked, never passed on.
-3. **Streaming clients that wait.** OpenCode and similar programs would see a silent connection until you answer, so the
-   guard would have to keep it alive (or answer with a blocked message and offer a retry).
-4. **A record of each decision**, in the log, with who answered and when.
-
-Until then, the `ask` prompts in OpenCode are the way to be asked before a command runs.
+A third mode, `LP_GUARD_MODE=ask`, which would hold a risky tool call until you answer on the Guard page, is not built:
+today `ask` is treated as `log`. Until then, the `ask` prompts in OpenCode are the way to be asked before a command runs.
 
 ## Rules are hints, not a barrier
 
@@ -231,12 +223,6 @@ computer's own tools, filled in with llama-server's process number:
 A firewall that asks per program gives a second, independent view: OpenSnitch on Linux, LuLu or Little Snitch on macOS,
 and the outbound rules of Windows Defender Firewall. This project does not install them.
 
-The launchpad's own code is checked on every test run by `tests/test_source_audit.py`. The audit reads the source and
-fails if the code connects anywhere other than `huggingface.co`, `github.com`, `api.github.com`, `ollama.com` and
-`127.0.0.1`, runs a program that is not on its list, or writes outside its folders. (`ollama.com` is read once per
-barometer refresh, to show its popular models; nothing is downloaded from it, and `LP_BAROMETER_OLLAMA=0` turns that read
-off.) Anyone can run it: `python tests/run.py -k test_source_audit`.
-
 ### What a download's checksum proves
 
 A model is downloaded only when Hugging Face publishes a SHA-256 for every file of it, and the file is kept only when
@@ -245,6 +231,19 @@ lists one (the setup page says when it does not). That
 checksum comes from the same place as the file. It shows the bytes on your disk are the bytes that source publishes:
 nothing was cut short, damaged or changed on the way. It does not show the source itself is trustworthy: if a Hugging
 Face account or a GitHub release were taken over, the file and its checksum would change together and still match.
+
+## Which hosts the launchpad contacts
+
+The launchpad's own code connects only to Hugging Face (`huggingface.co`: model lists, file headers and downloads),
+GitHub (`github.com`, `api.github.com`: llama.cpp releases), `127.0.0.1` (the setup page, the guard and llama-server) and,
+for the barometer's popularity list, `ollama.com`. That last one is a single read of its library page per barometer
+refresh; nothing is downloaded from it, and `LP_BAROMETER_OLLAMA=0` turns the read off. All of it is over HTTPS: a
+redirect to plain HTTP is refused, and a llama.cpp download may follow redirects only to GitHub's own storage hosts.
+
+`tests/test_source_audit.py` checks this on every test run. It reads the source and fails if the code names any other
+host, runs a program that is not on its list, or writes outside its folders. Anyone can run it:
+`python tests/run.py -k test_source_audit`. This is about the launchpad's own code: what llama-server and your agents
+connect to is what the rest of this page watches.
 
 ## The log
 
@@ -260,20 +259,15 @@ line holds a SHA-256 of the line before it, and the Guard page checks the chain 
   cannot change). That is not built. Until then, if you need proof, keep a copy (or the last line's `hash`)
   somewhere else.
 
-**Size.** A line that would take the log past 16 MB goes into a new file instead: the full file is renamed
-`.launchpad-guard.log.1` (older ones `.2` and `.3`; the fourth is deleted, so at most 64 MB is kept). The new file's
-first line is a `rotate` entry whose `prev` is the last hash of the file it continues, so the chain runs across the
-files and **Export the log** gives all kept files as one chain, oldest first. What this changes: lines in a file that
-was deleted can no longer be shown. The Guard page checks the current file every 2 seconds, and all the kept files against each other (`guard.verify_chain`) when it loads and on **Check now**
-(shown as "Across all the files"). When the oldest kept file starts with a `rotate` entry, its predecessor was
-deleted: that is said plainly and is not counted as tampering. A rotation another program blocks (on Windows, a file
-another process has open cannot be renamed) is skipped and tried again on the next write; the line is still written and
-the page says the log is over its limit.
+**Size.** A log past 16 MB is renamed `.launchpad-guard.log.1` (older ones `.2` and `.3`; the fourth is deleted, so at
+most 64 MB is kept), and a new file starts with a `rotate` entry carrying the last hash on. The chain runs across the
+files, and **Export the log** gives all of them as one chain, oldest first. Lines in a deleted file can no longer be
+shown; the page says so and does not call it tampering. A rotation another program blocks (on Windows, a file another
+process has open) is retried on the next write; the line is still written and the page says the log is over its limit.
 
-Two setup pages running at once share the default log. Each takes an OS lock on the log (`flock` on macOS and Linux,
-`msvcrt.locking` on Windows), reads the last line's hash and appends its line before letting go, so they keep one
-chain. After taking the lock a writer checks that the file it opened is still the log (it may have been rotated while
-it waited) and opens the new one if not, so no line is added to a rotated file. The lock only coordinates the guard's own writers: it does not stop another program from changing the file.
+Two setup pages running at once share the default log through an OS lock (`flock` on macOS and Linux,
+`msvcrt.locking` on Windows), so they keep one chain. The lock only coordinates the guard's own writers: it does not stop
+another program from changing the file.
 
 The log holds what the guard flagged (the rule, the matched text and a little around it), when models started and
 stopped, and one metadata line per POST that llama-server answers (see [Models started from the terminal](#models-started-from-the-terminal)).
@@ -290,6 +284,13 @@ characters of each in those request lines. Every line also carries the process i
   key the launcher made for the guard, so such a program gets 401 instead of an unchecked answer. That holds only when your
   `llama-server` lists `--api-key` in its `--help`; without it there is no key. And a program running as you can read
   the key file and skip the guard (see "Where the key is kept").
+- **It can miss a short connection, a child process and some sockets.** The network check is a snapshot of llama-server's
+  own process every 3 seconds: a connection that opens and closes between two checks is not seen, a program that
+  llama-server starts is not covered, and Unix-domain sockets are not listed (`lsof -i`, `ss -tunap` and `netstat` list
+  network sockets).
+- **It reads the model file late, and only its chat template.** llama-server (native code) has already read the whole
+  file when the guard looks at the template, and nothing checks the weights. The template check is a set of patterns,
+  not a parser: llama-server's built-in template and one set in `EXTRA_ARGS` are not read at all.
 - **It watches llama-server, not OpenCode.** OpenCode may contact its own servers (updates, its model list); that is
   OpenCode, not the model.
 - **It watches what the launcher started:** the chat from the setup page and models started with `serve` (which needs
@@ -299,5 +300,8 @@ characters of each in those request lines. Every line also carries the process i
   allowed. A model started with `serve` then runs without the guard (it says so); one started from the setup page is
   still watched, and the guard raises an alert for that listening socket.
 
-Running llama-server in a container or a sandbox, so that even a bug in it cannot reach your files, is not part of the
-launchpad yet.
+Nothing here contains llama-server: there is no sandbox, firewall rule or network namespace, so an alert reports a
+connection and does not stop it. Running llama-server in a container or a sandbox, so that even a bug in it cannot reach
+your files, is not part of the launchpad yet. To test a model you do not trust, use an isolated or offline machine (or a
+virtual machine) and keep an outbound firewall as a second, independent view (see "Check it yourself"). The launchpad
+neither does that nor checks it.
