@@ -43,7 +43,7 @@ What the Guard checks, and everything it cannot do, is in [Watch what the local 
 | --- | --- | --- |
 | Windows | `scripts\win\launchpad.bat` | `scripts\win\launchpad.bat` |
 | macOS | `scripts/mac/launchpad.command` | `./scripts/unix/launchpad.sh` |
-| Linux | | `./scripts/unix/launchpad.sh` |
+| Linux | none (use a terminal) | `./scripts/unix/launchpad.sh` |
 
 It opens the setup page at `http://127.0.0.1:8765/`: get llama.cpp if it is missing (**Install llama.cpp**), get a model
 that fits, press **Start chatting**. The chat it starts is llama-server itself on `localhost:8080`, which needs a hidden key when your
@@ -72,8 +72,9 @@ every option.
   command and the memory it needs, worked out from the model file's own header.
 - **Get and update llama.cpp** (`/#llama`): official build for your GPU (CUDA, Vulkan or CPU), verified before it is kept.
 - **Model radar and barometer** (`/#radar`, `/barometer`): what is new from the makers and the GGUF quantizers, rated
-  for your computer with an icon and a word each (runs well, runs slowly, too big, no GGUF yet). It asks Hugging Face
-  only when you press *Refresh now*.
+  for your computer with an icon and a word each (runs well, runs slowly, too big, no GGUF yet). The barometer asks
+  Hugging Face only when you press **Refresh now**; the radar when you press **Sync now**, or on first open if nothing
+  is saved yet.
 - **My models** (`/#models`): sizes, free disk, delete, compare two or three models on the same prompts, serve several
   at one address.
 - **Installed tools** (`/#tools`): Ollama, llama.cpp, LM Studio and Unsloth, found or not, and how to start each.
@@ -93,9 +94,16 @@ Every command the page shows is for your OS and uses only programs it found.
 
 ## Use it from other programs
 
-`llama-server` serves an OpenAI-compatible API on this computer only. A model started with `serve` answers at
-`http://localhost:8080/v1` through the Guard (any API key). The setup page shows the address, key and model name, and
-ready settings for Open WebUI, Continue, aider and OpenCode (which asks before every edit, command or web fetch). See
+`llama-server` serves an OpenAI-compatible API on this computer only. Which address to use depends on how the model
+was started, and any API key works on the guarded one:
+
+- **Started from the setup page:** the guarded address it shows, normally `http://127.0.0.1:8081/v1`. The chat itself
+  (`8080`) needs a hidden key when your llama-server lists `--api-key`.
+- **Started with `serve`:** `http://127.0.0.1:8080/v1` (or your `PORT`). The Guard answers there, unless
+  you set `LP_GUARD=0`.
+
+The setup page shows the address, key and model name, and ready settings for Open WebUI, Continue, aider and OpenCode
+(which asks before every edit, command or web fetch). See
 [Use the model from other programs](docs/guides/other-programs.md).
 
 ## Privacy and safety

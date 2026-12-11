@@ -12,7 +12,7 @@ or **Translation** interface, or to start a model from a script. Back to the [do
 | --- | --- | --- |
 | Windows | `scripts\win\serve.bat` | `scripts\win\serve.bat` |
 | macOS | `scripts/mac/serve.command` | `./scripts/unix/serve.sh` |
-| Linux | | `./scripts/unix/serve.sh` |
+| Linux | none (use a terminal) | `./scripts/unix/serve.sh` |
 
 ## What happens
 

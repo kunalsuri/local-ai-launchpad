@@ -39,7 +39,7 @@ Environment variables, on every platform:
 | --- | --- | --- |
 | `MODELS_DIR` | `models/` | Folder with your `.gguf` files |
 | `LLAMA_SERVER` | auto-detected | Path to the `llama-server` program |
-| `PORT` | `8080` | Port for `llama-server` |
+| `PORT` | `8080` | The chat's port. With `serve`, the address you open: the Guard answers there, and `llama-server` itself is there only with `LP_GUARD=0`. With the setup page, `llama-server`'s own port; the guarded address is the next port up |
 | `UI` | ask | `default`, `translation` or `tasks` (skips the menu) |
 | `OPEN_BROWSER` | `1` | Open the browser when the server starts |
 | `KILL_EXISTING` | `1` | Stop a running `llama-server` before starting |
@@ -62,7 +62,7 @@ Environment variables, on every platform:
 | `HF_BASE` | `https://huggingface.co` | For developers and mirrors: where model files are downloaded from (`<HF_BASE>/<repo>/resolve/main/<file>`). Read once when the program starts. A redirect that leaves `https` is refused |
 | `HF_API` | `https://huggingface.co/api` | For developers and mirrors: the Hugging Face API address for setup's lookups, checksum lookups and the barometer. Read once when the program starts. The radar's own scan (`hf_radar.py`) keeps `huggingface.co` |
 | `CATALOG` | `utils/models.catalog` | For developers: another curated model list to recommend from, in the same line format as that file |
-| `LP_GUARD` | on | `0` = `serve` starts `llama-server` without the guard (`serve` needs Python 3.14 or newer either way) |
+| `LP_GUARD` | `1` | `0` = `serve` starts `llama-server` without the guard (`serve` needs Python 3.14 or newer either way) |
 | `LP_GUARD_LOG` | `.launchpad-guard.log` | Where the guard keeps its log |
 | `LP_GUARD_LOG_CONTENT` | off | `1` = the log also keeps the first 2000 characters of each prompt and reply (otherwise only who, which model, how many tokens, how long) |
 | `LP_GUARD_MODE` | `log` | `block` = the guard does not pass on a tool call that breaks an alert-level rule (also switchable on the Guard page) |
@@ -83,10 +83,10 @@ PORT=9000 UI=translation ./scripts/unix/serve.sh
 | **Port in use** | The setup page names the program holding it and offers the next free port. For the scripts, set `PORT=9000`. |
 | **Start chatting failed** | The page shows llama-server's output. "failed to load model" usually means the model is too big for this computer's memory. |
 | **Browser shows `File Not Found`** | Your llama.cpp build lacks the web chat files (some Homebrew builds). Choose **Translation**, or use a release build. |
-| **No `.gguf` models found** | Run `ui` or `model-setup`, or put a `.gguf` file in `models/`. |
+| **No `.gguf` models found** | Run `launchpad` or `model-setup`, or put a `.gguf` file in `models/`. |
 | **Very slow replies** | The setup page's speed test names the cause it can check. Otherwise pick a smaller model, or try `EXTRA_ARGS="-t 8"`. |
 | **Out of memory** | Pick a smaller model; `Q4_K_M` suits most machines. |
-| **"GPU not used"** | Your llama.cpp build is CPU-only. Get a CUDA, Vulkan or Metal build: the setup page's **Get llama.cpp** offers one (**Get a build that uses it**) where it can install one here, or shows the steps. Then run the speed test again. |
+| **"This llama.cpp build cannot use your graphics card"** | The build is CPU-only, or has no backend for your card. The setup page's **Get llama.cpp** offers **Get a build that uses it** where it can install one here, or shows the steps. Then run the speed test again. |
 | **Download stopped** | Press **Try again**, or run the command the page shows (`radar --download ...`): it continues the partial file. |
 | **Radar could not reach Hugging Face** | It shows your last saved scan. Check your connection or proxy, then press **Sync now**. |
 | **Python is missing, or older than 3.14** | Install Python 3.14 or newer from [python.org](https://www.python.org/downloads/), then check with `python3 --version` (`python --version` on Windows). |

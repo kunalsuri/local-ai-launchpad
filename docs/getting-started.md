@@ -24,7 +24,7 @@ connection. Back to the [documentation home](README.md).
 | --- | --- | --- |
 | Windows | `scripts\win\launchpad.bat` | `scripts\win\launchpad.bat` |
 | macOS | `scripts/mac/launchpad.command` | `./scripts/unix/launchpad.sh` |
-| Linux | | `./scripts/unix/launchpad.sh` |
+| Linux | none (use a terminal) | `./scripts/unix/launchpad.sh` |
 
 Your browser opens the setup page, normally at `http://127.0.0.1:8765/` (if that port is taken, the next free one is
 used, and the terminal prints the address). The page is served only to this computer. The terminal window that opened
