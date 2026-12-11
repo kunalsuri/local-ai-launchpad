@@ -191,6 +191,13 @@ class TestClaims(unittest.TestCase):
         self.assertRegex(row, r"--api-key", "chat_server.key_refusal still refuses --api-key / --api-key-file "
                                             "when the launcher gives llama-server its own key, even with this set")
 
+    def test_no_doc_promises_a_log_line_for_every_request(self):
+        """guard.forward() reviews and logs only a POST that llama-server answers; a GET, a refused request and an
+        unanswered one leave no line, so 'one metadata line per request' is false (README and the security guide)."""
+        for name in ("README.md", "docs/guides/security.md"):
+            text = (ROOT / name).read_text(encoding="utf-8")
+            self.assertNotRegex(text, r"(?i)one metadata line per request", name)
+
     def test_security_guide_says_serve_prints_guard_alerts(self):
         """guard_run.Announcer prints `Guard alert: ...` / `Guard warning: ...` once per distinct text; the guide's
         terminal section and its Limits must say so, and must not promise that every alert is printed."""

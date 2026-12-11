@@ -276,7 +276,7 @@ chain. After taking the lock a writer checks that the file it opened is still th
 it waited) and opens the new one if not, so no line is added to a rotated file. The lock only coordinates the guard's own writers: it does not stop another program from changing the file.
 
 The log holds what the guard flagged (the rule, the matched text and a little around it), when models started and
-stopped, and one metadata line per request (see [Models started from the terminal](#models-started-from-the-terminal)).
+stopped, and one metadata line per POST that llama-server answers (see [Models started from the terminal](#models-started-from-the-terminal)).
 It does not keep your prompts or whole replies, unless you set `LP_GUARD_LOG_CONTENT=1`, which keeps the first 2000
 characters of each in those request lines. Every line also carries the process id of the program that wrote it
 (`writer_pid`).

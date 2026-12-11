@@ -118,7 +118,7 @@ What is built, in plain terms (details and limits: [Watch what the local AI does
   file other users cannot read when your llama-server takes `--api-key-file` (otherwise the key is on its command line,
   which other users can read; with neither flag there is no key). A program running as you can read the key and skip
   the Guard ([details](docs/guides/security.md#models-started-from-the-terminal)). `LP_GUARD_MODE=block` stops the worst tool calls.
-- **A hash-chained log** keeps one metadata line per request: which model, token counts, time. No prompt or reply text
+- **A hash-chained log** keeps one metadata line per POST that llama-server answers: which model, token counts, time. No prompt or reply text
   unless you set `LP_GUARD_LOG_CONTENT=1`. The chain shows edits in the middle, not a rewrite of the whole file.
 - **The setup page** listens only on `127.0.0.1`, loads nothing from the internet, and every action that changes
   something needs the page's own token. The token stops other web pages in your browser. It is not a barrier against
