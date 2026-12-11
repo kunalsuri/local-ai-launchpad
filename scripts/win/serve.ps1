@@ -310,8 +310,10 @@ if ($Py) {
 }
 if ($extraList.Count) { $serverArgs += $extraList }   # exactly the flags checked above
 
-# The guard (utils\guard.py): llama-server runs on a private port with a key only the guard holds, and the guard
-# answers on $Port: every request is checked and leaves one line in the guard log. LP_GUARD=0 skips it.
+# The guard (utils\guard.py): llama-server runs on a private port with a key of its own (in a private file when this
+# llama-server takes --api-key-file, else on its command line; a program running as you can read it either way), and the
+# guard answers on $Port: replies are checked, and each POST that llama-server answers leaves one line in the guard log.
+# LP_GUARD=0 skips it. docs/guides/security.md#models-started-from-the-terminal has the details and the limits.
 $serveHost = '127.0.0.1'                              # the --host llama-server gets: the last one given
 for ($i = 0; $i -lt $serverArgs.Count; $i++) {
     if ($serverArgs[$i] -ceq '--host') { $serveHost = if ($i + 1 -lt $serverArgs.Count) { $serverArgs[$i + 1] } else { '' } }

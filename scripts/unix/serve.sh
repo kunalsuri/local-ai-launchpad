@@ -29,7 +29,7 @@ else
   B=; D=; R=; ORANGE=; GREEN=; CYAN=; RED=
 fi
 
-trap 'printf "\e[?25h"' EXIT   # always restore the cursor
+trap 'if [ -t 1 ]; then printf "\e[?25h"; fi' EXIT   # restore the cursor; only a terminal gets the escape code (the exit status is kept)
 
 # --- Python 3.14 is required: it judges EXTRA_ARGS, runs the guard, and reads the settings saved on the setup page ---
 PY="$(command -v python3.14 || command -v python3 || command -v python)"
@@ -264,8 +264,10 @@ done < <(LLAMA_SERVER="$LLAMA_SERVER" "$PY" "$ROOT_DIR/utils/model_setup.py" --p
 
 server_args=(-m "$MODELS_DIR/$name" --host 127.0.0.1 --port "$PORT" ${ui_args[@]+"${ui_args[@]}"} ${mmproj_args[@]+"${mmproj_args[@]}"} ${profile_args[@]+"${profile_args[@]}"} ${extra_list[@]+"${extra_list[@]}"})
 
-# --- The guard (utils/guard.py): llama-server runs on a private port with a key only the guard holds, and the guard
-# answers on PORT: every request is checked and leaves one line in the guard log. LP_GUARD=0 skips it.
+# --- The guard (utils/guard.py): llama-server runs on a private port with a key of its own (in a private file when this
+# llama-server takes --api-key-file, else on its command line; a program running as you can read it either way), and the
+# guard answers on PORT: replies are checked, and each POST that llama-server answers leaves one line in the guard log.
+# LP_GUARD=0 skips it. docs/guides/security.md#models-started-from-the-terminal has the details and the limits.
 serve_host=127.0.0.1                             # the --host llama-server gets: the last one given
 for ((i = 0; i < ${#server_args[@]}; i++)); do
   case "${server_args[$i]}" in
