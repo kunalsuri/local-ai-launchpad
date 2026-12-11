@@ -62,7 +62,7 @@ DELETE_BLOCKS = {
 
 
 def _llama_cpp_install(probe) -> dict:
-    """Windows: winget. macOS: Homebrew. Linux: Homebrew if present, else the release download the README describes.
+    """Windows: winget. macOS: Homebrew. Linux: Homebrew if present, else the release download (LLAMA_RELEASES).
     A command is only given when its package manager was found (rule 3); otherwise say what to do instead."""
     if probe.system == "Windows":
         if probe.which("winget"):
@@ -94,13 +94,21 @@ INSTALL_HINTS = {
 }
 
 
+# What to add when the package-manager check itself failed (the README has no install steps to point at).
+INSTALL_UNCHECKED = {
+    "llama-cpp": f"Download a build for your system from {LLAMA_RELEASES} and copy llama-server into this project's "
+                 "bin folder.",
+    "unsloth": "Install it with pip: pip install unsloth.",
+}
+
+
 def install_hint(tool_id: str, probe) -> dict:
     """-> {"install": always text to show, "install_cmd": only when it is a command that can run here}."""
     hint = INSTALL_HINTS[tool_id]
     try:
         out = dict(hint(probe)) if callable(hint) else {"install": hint}
     except Exception:                                       # noqa: BLE001 - a failed check must not take the page down
-        out = {"install": "Could not check this computer for a package manager. See the README for install steps."}
+        out = {"install": f"Could not check this computer for a package manager. {INSTALL_UNCHECKED.get(tool_id, '')}".strip()}
     out.setdefault("install", out.get("install_cmd", ""))
     return out
 
@@ -141,8 +149,16 @@ DOWNLOAD_ERRORS = {
                 "Press Try again to download it from the start.",
     "no-checksum": "Hugging Face publishes no SHA-256 checksum for this file, so it cannot be checked and nothing was "
                    "downloaded.",
-    "hub-unreachable": "Could not reach Hugging Face to fetch the checksum; try again later. Nothing was downloaded.",
+    "hub-unreachable": "Could not fetch the checksum from Hugging Face. Nothing was downloaded.",
 }
+
+
+def download_error(got) -> str:
+    """The page's words for a download that did not finish (a downloads.Result). A checksum lookup that failed says
+    why (the network or a proxy, a refusal of the site: Result.why) instead of a bare "try again later"."""
+    if got.error == "hub-unreachable" and got.why:
+        return f"Could not fetch the checksum from Hugging Face. {got.why} Nothing was downloaded."
+    return DOWNLOAD_ERRORS.get(got.error, DOWNLOAD_ERRORS[""])
 
 
 class Job:
@@ -623,7 +639,7 @@ class App:
     def _projector_offer(self, repo: str) -> tuple:
         """(file, size) of the repo's projector, or None, and why not: asked of the Hub once per repo."""
         cache = self._projectors
-        if repo not in cache or cache[repo][0] is None and "reach" in cache[repo][1]:
+        if repo not in cache or cache[repo][0] is None and cache[repo][1].startswith(self.ms.PROJECTOR_CHECK_FAILED):
             cache[repo] = self.ms.find_projector(repo)
         return cache[repo]
 
@@ -670,7 +686,7 @@ class App:
                 path, err = None, str(e)
             else:
                 path = got.paths[0] if got.ok else None
-                err = DOWNLOAD_ERRORS.get(got.error, DOWNLOAD_ERRORS[""])
+                err = download_error(got)
             self.vision_dl.replace({"state": "done", "file": Path(path).name} if path
                                    else {"state": "error", "error": err})
         self.vision_dl.start(run)
@@ -1019,7 +1035,7 @@ class App:
                                max_lookups=30, ctx=hf_discover.DEFAULT_CTX, min_tps=3)
         cands = ms.discover_candidates(a, self.hw, lambda _msg: None)
         if cands is None:
-            return {"error": "Could not reach Hugging Face. Check your connection and try again."}
+            return {"error": hub.last_failure()}            # the last request of discover_candidates, on this thread
         results, _ = ms.discover_check(cands, self.hw, a)
         rows = hf_discover.rank(results, "speed" if use == "fast" else "new")[:10]
         rows = [ms.refine_memory(r, self.hw, a.ctx) for r in rows]       # the model file's own header, if readable
@@ -1050,6 +1066,7 @@ class App:
         out = {"updated_at": latest.get("updated_at"), "models": models}
         if latest.get("offline"):
             out["offline"] = True           # the Hub could not be reached: these are the saved results
+            out["offline_why"] = latest.get("offline_why") or ""      # in words: the network or a proxy, a refusal
         if latest.get("hw_sig") and not hardware.same_hardware(latest["hw_sig"], self.hw.sig()):
             out["stale_hw"] = True          # the list was rated for other hardware: a sync makes it right
         if sync and latest.get("hw_note") and not latest.get("offline"):
@@ -1202,7 +1219,7 @@ class App:
                     resume = self.download_commands(offer)[0]["cmd"]
                     sys.stderr.write(f"\n[LAUNCHPAD] Download stopped. It keeps what it has; to continue, run:\n  {resume}\n")
                     sys.stderr.flush()
-                self._set(state="error", error=DOWNLOAD_ERRORS.get(got.error, DOWNLOAD_ERRORS[""]), file=got.file,
+                self._set(state="error", error=download_error(got), file=got.file,
                           repo=offer["repo"])
                 return
             paths = got.paths

@@ -749,8 +749,8 @@ class TestPublishedChecksumIsRequired(Base):
         doc = json.dumps({"id": "org/repo-GGUF", "siblings": siblings})
 
         def http_get(url, timeout=25):
-            if fail:
-                raise urllib.error.URLError("offline")
+            if fail:                                    # True: no answer; an exception: that is what the request raises
+                raise fail if isinstance(fail, BaseException) else urllib.error.URLError("offline")
             return doc
         p = mock.patch.object(hub, "http_get", http_get)
         p.start()
@@ -795,11 +795,23 @@ class TestPublishedChecksumIsRequired(Base):
         path, error, err = self.run_download()
         self.assertIsNone(path)
         self.assertEqual(error, "hub-unreachable", "not the same as 'no checksum published'")
-        self.assertIn("could not reach Hugging Face to fetch the checksum", err)
+        self.assertIn("could not fetch the checksum for m-Q4_K_M.gguf from Hugging Face. No answer from huggingface.co", err)
         self.assertEqual(calls, [], "no fallback to checking the size alone")
         self.assertEqual(self.written(), [])
         self.assertIsNone(ms.published_hashes("org/repo-GGUF"), "no answer is None, not 'no hashes'")
         self.assertIsNone(ms.files_without_checksum("org/repo-GGUF", ["m-Q4_K_M.gguf"]))
+
+    def test_the_wizard_download_behind_a_proxy_that_refuses_the_connection_names_the_proxy(self):
+        """The new user's real failure: the CONNECT is answered 403, urllib raises URLError(OSError('Tunnel ...'))."""
+        self.hub({"m-Q4_K_M.gguf": self.sha()},
+                 fail=urllib.error.URLError(OSError("Tunnel connection failed: 403 Forbidden")))
+        calls = self.fetches()
+        path, error, err = self.run_download()
+        self.assertEqual((path, error), (None, "hub-unreachable"))
+        self.assertIn("network, firewall or proxy: Tunnel connection failed: 403 Forbidden", err)
+        self.assertNotIn("gated", err)
+        self.assertNotIn("Try again later", err)
+        self.assertEqual(calls, [])
 
     def test_an_answer_with_no_checksum_is_still_no_checksum(self):                         # review 11b
         self.hub({"m-Q4_K_M.gguf": None})
@@ -1240,6 +1252,27 @@ class TestSharedPolicies(Base):
         for repo in (long + "/b", "a/" + long, "a", "a/b/c", "-a/b", "a/.b", "a b/c", "../x", "a/b\n"):
             self.assertFalse(ms.HF_REPO.fullmatch(repo), repr(repo))
         self.assertEqual(ms.HF_REPO.pattern, hf_discover.REPO.pattern)
+
+
+class TestFindProjectorFailures(Base):
+    def lookup(self, exc):
+        with mock.patch.object(hub, "http_get", side_effect=exc):
+            return ms.find_projector("o/M-GGUF")
+
+    def test_a_proxy_that_refuses_the_connection_is_named_not_called_gated(self):
+        found, why = self.lookup(urllib.error.URLError(OSError("Tunnel connection failed: 403 Forbidden")))
+        self.assertIsNone(found)
+        self.assertTrue(why.startswith(ms.PROJECTOR_CHECK_FAILED), why)
+        self.assertIn("network, firewall or proxy: Tunnel connection failed: 403 Forbidden", why)
+        self.assertNotIn("gated", why)
+
+    def test_a_site_that_answers_with_an_error_is_not_blamed_on_the_network(self):
+        gone = urllib.error.HTTPError("https://huggingface.co/api/models/o/M-GGUF", 503, "x", {}, io.BytesIO(b""))
+        self.addCleanup(gone.close)
+        found, why = self.lookup(gone)
+        self.assertIsNone(found)
+        self.assertIn("HTTP 503", why)
+        self.assertNotIn("network, firewall or proxy", why)
 
 
 class TestStateAll(Base):

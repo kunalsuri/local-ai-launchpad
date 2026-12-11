@@ -9,6 +9,7 @@ import http.server
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -535,16 +536,46 @@ class TestWhyARequestFailed(unittest.TestCase):
         self.assertIn("connection refused", hub.failure_text(network["connection refused"], self.HOST))
         self.assertIn("timed out", hub.failure_text(network["timeout"], self.HOST))
 
-    def test_a_404_from_the_site_is_not_found_and_a_401_or_403_is_private_or_gated(self):
+    def test_text_taken_from_the_error_is_one_line_of_printable_ascii_and_short(self):
+        """A proxy's reason phrase (or an OSError message) reaches the terminal as it is. A fake proxy that answers
+        `HTTP/1.1 403 <ESC>[2J<ESC>[Hfake text` to a CONNECT made the terminal clear the screen."""
+        nasty = "Tunnel connection failed: 403 \x1b[2J\x1b[Hfake\r\ntext \x07 café ‮" + "x" * 5000
+        for name, exc in {"URLError": urllib.error.URLError(OSError(nasty)),
+                          "OSError": OSError(nasty),
+                          "ValueError": ValueError(nasty)}.items():
+            text = hub.failure_text(exc, self.HOST)
+            self.assertIn(self.HOST, text, name)
+            self.assertRegex(text, r"\A[\x20-\x7e]+\Z", f"{name}: one line, printable ASCII only")
+            self.assertLess(len(text), 400, name)
+        proxy = hub.failure_text(urllib.error.URLError(OSError(nasty)), self.HOST)
+        self.assertIn("Tunnel connection failed: 403", proxy, "the readable start of the proxy's words is kept")
+        detail = re.search(r"proxy: (.*)\)\. If", proxy).group(1)
+        self.assertLessEqual(len(detail), 160)
+
+    def test_the_text_of_a_reason_that_is_only_control_characters_is_not_empty(self):
+        text = hub.failure_text(urllib.error.URLError(OSError("\x1b\x1b\r\n")), self.HOST)
+        self.assertRegex(text, r"\A[\x20-\x7e]+\Z")
+        self.assertIn("OSError", text, "the name of the error stands in for words that cannot be shown")
+
+    def test_a_404_or_a_401_from_the_site_is_not_found_or_private_or_gated(self):
+        """Hugging Face answers an unauthenticated 401 for a private or gated repo AND for one that does not exist,
+        and huggingface_hub 2.7.0 (src/huggingface_hub/utils/_http.py, lines 953-963) treats both as
+        RepositoryNotFound. This launcher sends no token, so 401 reads like 404."""
         gone = hub.failure_text(self.http_error(404), self.HOST)
         self.assertIn("not found (misspelled, private or gated)", gone)
         self.assertNotIn("network", gone)
-        for code in (401, 403):
-            text = hub.failure_text(self.http_error(code), self.HOST)
-            self.assertIn("private or gated", text, code)
-            self.assertIn(self.HOST, text, code)
-            self.assertIn(str(code), text, code)
-            self.assertNotIn("network", text, code)
+        unauthorized = hub.failure_text(self.http_error(401), self.HOST)
+        self.assertIn("was not found, or is private or gated", unauthorized)
+        self.assertIn("Check the name", unauthorized)
+        self.assertIn(self.HOST, unauthorized)
+        self.assertNotIn("network", unauthorized)
+
+    def test_a_403_from_the_site_is_a_refusal_for_a_private_or_gated_repository(self):
+        text = hub.failure_text(self.http_error(403), self.HOST)
+        self.assertIn("private or gated", text)
+        self.assertIn(self.HOST, text)
+        self.assertIn("403", text)
+        self.assertNotIn("network", text)
 
     def test_any_other_answer_of_the_site_is_said_with_its_code(self):
         text = hub.failure_text(self.http_error(503), self.HOST)

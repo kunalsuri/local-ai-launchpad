@@ -341,11 +341,15 @@ def dynamic_alternatives(detail: dict, hw: Hw, name: str, total_b: float, chosen
 
 
 # --- Download (downloads.py) and speed test ----------------------------------------------------
+PROJECTOR_CHECK_FAILED = "Could not check whether this model can read images."     # the setup page asks again after this
+
+
 def find_projector(repo: str):
-    """A vision model's projector file in its Hugging Face repo -> ((file, size), "") or (None, why not)."""
+    """A vision model's projector file in its Hugging Face repo -> ((file, size), "") or (None, why not). When the
+    Hub gave no answer, why starts with PROJECTOR_CHECK_FAILED and says why (the network, a proxy, a refusal)."""
     data = hub.http_json(f"{hub.HF_API}/models/{repo}?blobs=true")
     if not isinstance(data, dict):
-        return None, "Could not reach Hugging Face to check whether this model can read images."
+        return None, f"{PROJECTOR_CHECK_FAILED} {hub.last_failure()}"
     found = hf_discover.projector_for(data.get("siblings"))
     return (found, "") if found else (None, "This model does not read images (its repository has no mmproj file).")
 

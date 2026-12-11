@@ -540,6 +540,26 @@ const scenarios = {
     if (ok.text("done-next").includes("Download a Linux release")) return "install step shown although llama-server exists";
   },
 
+  async "with no install text from the server the page names where llama.cpp builds come from, not a README step"() {
+    // The README has no install steps; the page used to say "See the README for install steps." when the server sent none.
+    const noText = (llama_install) => makePage({ routes: (path) => (path === "/api/state" ? { ...STATE, llama_server: false, llama_install } : { state: "idle" }) });
+    for (const li of [{}, { install: "" }]) {
+      const p = noText(li);
+      await p.start();
+      const w = p.text("warn");
+      if (/README/.test(w)) return "the warning still sends the user to the README: " + w;
+      if (!w.includes("github.com/ggml-org/llama.cpp/releases")) return "the warning does not say where builds come from: " + w;
+    }
+    // After a model download, with no way to install here (no button): the same words, not a README step.
+    const p = makePage({ routes: finishing({ ...STATE, llama_server: false, llama_install: {} }, { state: "done", title: "Qwen", bench: "skipped", tps: 0 }) });
+    await p.start();
+    await p.advance(600);
+    if (p.visible() !== "v-done") return "expected v-done, got " + p.visible();
+    const t = p.text("done-next");
+    if (/README/.test(t)) return "the done screen sends the user to the README: " + t;
+    if (!t.includes("github.com/ggml-org/llama.cpp/releases")) return "the done screen does not say where builds come from: " + t;
+  },
+
   async "the llama.cpp warning gives this computer's install step, with a copy button only for a command"() {
     const text = makePage({ routes: (path) => (path === "/api/state" ? { ...STATE, llama_server: false } : { state: "idle" }) });
     await text.start();
@@ -657,6 +677,23 @@ const scenarios = {
     if (!/could not reach hugging face/i.test(t)) return "no offline notice: " + t;
     if (!t.includes("2026-10-30")) return "should say how old the saved results are: " + t;
     if (!p.text("radar-list").includes("a/m-GGUF")) return "saved results should still be listed";
+  },
+
+  async "an offline radar shows the reason the server gives: a refusing proxy is the network, not a gated repository"() {
+    const why = "No answer from huggingface.co (network, firewall or proxy: Tunnel connection failed: 403 Forbidden). "
+      + "If this computer blocks that site (firewall, proxy), models cannot be fetched; try again on another network.";
+    for (const models of [[radarModel()], []]) {
+      const p = makePage({ hash: "#radar", routes: idle((path) => (path.startsWith("/api/radar")
+        ? { offline: true, offline_why: why, updated_at: models.length ? "2026-10-30T00:00:00Z" : "", models } : {})) });
+      await p.start();
+      const label = (models.length ? "with" : "without") + " a saved scan: ";
+      const t = p.text("radar-notice");
+      if (!t.includes("network, firewall or proxy: Tunnel connection failed: 403 Forbidden")) return label + "the proxy is not named: " + t;
+      if (/gated/i.test(t)) return label + "calls a blocked network gated: " + t;
+      if (!/could not reach hugging face/i.test(t)) return label + "lost the headline: " + t;
+      if (models.length && !t.includes("2026-10-30")) return label + "lost the saved date: " + t;
+      if (!models.length && !/no saved results yet/i.test(t)) return label + "lost 'no saved results yet': " + t;
+    }
   },
 
   async "offline with no saved scan says only that"() {
