@@ -3,12 +3,14 @@
     python utils/guard_run.py --port PORT [--model FILE] --server LLAMA_SERVER -- LLAMA_SERVER_ARGUMENTS...
 
 The arguments are the ones the serve script built (they may contain --host and --port; --port is replaced). This
-program starts llama-server on a private port of its own with a password only it knows (--api-key, when this build
+program starts llama-server on a private port of its own with a password of its own (--api-key, when this build
 lists that flag; the password goes in a private --api-key-file when this build lists that, so it is not in the process
 list), and opens the guard's audit address on PORT and on no other port (it stops if PORT is taken), the port the user
-asked for. A --host that is not this computer is refused (serve.sh / serve.ps1 do not use the guard then). Everything a person or a
-program sends to PORT is passed on with the password added, checked against guard_rules.json, and left as one line in
-the guard log (guard.py). Programs that talk to the private port without the password get 401.
+asked for. A --host that is not this computer is refused (serve.sh / serve.ps1 do not use the guard then). Every
+request sent to PORT is passed on with the password added; a POST that llama-server answers is checked against
+guard_rules.json and left as one line in the guard log (guard.py), while a GET or a refused request leaves no line. Programs that talk to the private
+port without the password get 401. The password is not a secret from programs running as the same user: they can read
+the key file or the process list (docs/guides/security.md, D-01 in dev/decisions.md).
 
 It is the same guard the setup page runs (guard.Follow): the chat template of --model is checked once, and
 llama-server's own network connections every few seconds. llama-server is started by chat_server.ChatServer, which

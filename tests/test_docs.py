@@ -283,7 +283,23 @@ class TestClaims(unittest.TestCase):
                  + sorted((ROOT / "scripts").rglob("*.ps1")) + sorted((ROOT / "scripts").rglob("*.bat")))
         for path in files:
             with self.subTest(file=path.name):
-                self.assertNotRegex(path.read_text(encoding="utf-8"), r"(?i)only the guard (holds|knows)")
+                self.assertNotRegex(path.read_text(encoding="utf-8"), r"(?i)only (it|the guard) (holds|knows)")
+
+    def test_no_program_says_everything_sent_to_the_port_leaves_one_line_in_the_log(self):
+        """guard.forward() logs only a POST that llama-server answers (dev/backlog.md B-11; docs/guides/security.md,
+        "The log"): a GET, a refused request and an unanswered one leave no line. utils/guard_run.py once said
+        "Everything a person or a program sends to PORT is ... left as one line in the guard log"."""
+        for path in sorted((ROOT / "utils").glob("*.py")):
+            with self.subTest(file=path.name):
+                text = " ".join(path.read_text(encoding="utf-8").split())
+                self.assertNotRegex(text, r"(?i)\beverything\b.{0,300}?\bone line in the (guard )?log")
+
+    def test_package_json_names_the_python_the_app_needs(self):
+        """The app needs Python term.MIN_PYTHON (3.14), not "Python 3" (AGENTS.md section 1)."""
+        major, minor = re.search(r"(?m)^MIN_PYTHON = \((\d+), (\d+)\)", (ROOT / "utils" / "term.py").read_text(encoding="utf-8")).groups()
+        description = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["description"]
+        self.assertIn(f"Python {major}.{minor}", description)
+        self.assertNotRegex(description, rf"Python {major}\b(?!\.)")
 
     def test_the_setup_pages_token_is_said_to_stop_web_pages_not_programs_on_this_computer(self):
         """GET /api/state has token=False and returns the token (utils/ui_server.py), so any program running as the

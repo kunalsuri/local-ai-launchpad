@@ -1,7 +1,7 @@
 {
   "name": "local-ai-launchpad-dev",
   "private": true,
-  "description": "Developer tools only. The app itself needs nothing but Python 3: this installs the real-browser test (tests/browser_check.js) and what tools/docs-media/capture.py needs to make the documentation's pictures (Playwright, and xterm.js to draw terminal recordings).",
+  "description": "Developer tools only. The app itself needs nothing but Python 3.14 (its standard library): this installs the real-browser test (tests/browser_check.js) and what tools/docs-media/capture.py needs to make the documentation's pictures (Playwright, and xterm.js to draw terminal recordings).",
   "license": "Apache-2.0",
   "scripts": {
     "browsers": "playwright install chromium",
