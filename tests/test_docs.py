@@ -451,6 +451,50 @@ class TestDevLedger(unittest.TestCase):
             self.assertIn(word, readme)
 
 
+def read(name):
+    return (ROOT / name).read_text(encoding="utf-8")
+
+
+def flat(text):
+    return " ".join(text.split())
+
+
+class TestReadmeIsTheShortEntry(unittest.TestCase):
+    """README.md is the one-page entry for a user. It says what the project is, how to start, and links the rest; the
+    map of the code is AGENTS.md's, the commands and settings are docs/reference.md's."""
+
+    def test_headings_are_plain_words_so_every_anchor_is_plain(self):
+        for line in read("README.md").splitlines():
+            if line.startswith("#"):
+                self.assertTrue(line.isascii(), f"an emoji or symbol makes the anchor fragile: {line}")
+
+    def test_there_is_no_contents_line_github_shows_its_own_outline(self):
+        self.assertNotRegex(read("README.md"), r"(?m)^#+\s*\S*\s*Contents\b")
+        self.assertNotIn("](#", read("README.md").split("## Requirements", 1)[0], "no jump list above the first section")
+
+    def test_two_badges_license_and_platforms(self):
+        text = read("README.md")
+        self.assertIn("license-Apache", text)
+        self.assertIn("platform-Linux", text)
+        self.assertNotIn("powered%20by", text, "stated in the first paragraph")
+        self.assertNotIn("runtime%20dependencies", text, "stated in the first paragraph")
+
+    def test_develop_links_the_map_and_the_ledger_and_has_one_test_command_and_no_folder_sketch(self):
+        develop = part(read("README.md"), "\n## Develop\n", "\n## ")
+        self.assertIn("](AGENTS.md)", develop)
+        self.assertIn("](dev/backlog.md)", develop)
+        self.assertIn("](tests/README.md)", develop)
+        self.assertEqual(len([l for l in develop.splitlines() if "python tests/run.py" in l]), 1,
+                         "one test command; the others are in tests/README.md")
+        self.assertNotRegex(develop, r"(?m)^models/\s+your", "AGENTS.md holds the map of the folders")
+
+    def test_the_limits_are_in_the_security_guide_not_in_a_dated_audit(self):
+        text = read("README.md")
+        self.assertNotIn("goals-audit", text)
+        self.assertNotIn("security-audit", text)
+        self.assertRegex(flat(part(text, "A model file is numbers", "\n## ")), r"docs/guides/security\.md")
+
+
 class TestMediaManifest(unittest.TestCase):
     def setUp(self):
         self.manifest = json.loads((MEDIA / "manifest.json").read_text(encoding="utf-8"))
