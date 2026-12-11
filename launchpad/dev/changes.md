@@ -210,5 +210,11 @@ Why: the owner asked for an OCR tab on the main page with its own start and stop
 Proof: as reported by the agents that wrote them, not re-run afterwards: the new server tests failed first, and all 38
 harness scenarios failed against the C-08 page. Checked directly: `ocr_e2e_check.js` failed with a wrong token put in and passed with it restored. Results of the
 full runs: see the PR.
+Found by CI on the first push and fixed: (1) on Windows, `ocr_engine.shown` kept backslashes when asked for the macOS and
+Linux steps (three `TestStatus` tests red on `windows-latest`); paths are now written with `/` first. (2) On macOS, the
+fake engine and `launchpad/engines/engine_server.py` called `socket.getfqdn()` in `HTTPServer.server_bind`, so the fake
+never listened within a test's 15 s (nine tests red on `macos-latest`); both now only bind, as `ui_server.Server`,
+`chat_server` and `fake_llama_server.py` already did. New tests `TestEngineServer.test_binds_without_a_host_name_lookup`
+and `TestFakeEngine.test_the_fake_binds_without_a_host_name_lookup` failed first with "getfqdn called".
 Not run: LiteParse and the real model through the tab (B-89); Windows and macOS locally (CI only); Firefox and Safari;
 stopping a real engine on Windows (B-92).

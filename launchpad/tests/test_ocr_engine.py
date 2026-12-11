@@ -282,6 +282,20 @@ class TestRead(Base):
         self.assertIn("not JSON", data["error"])
 
 
+class TestFakeEngine(unittest.TestCase):
+    def test_the_fake_binds_without_a_host_name_lookup(self):
+        """On the macOS CI runner the fake printed its arguments and then sat in HTTPServer.server_bind's
+        socket.getfqdn() past every test's 15-second wait. Like fake_llama_server.py, it only binds."""
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("fake_ocr_engine", FAKE)
+        fake = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(fake)
+        with unittest.mock.patch.object(socket, "getfqdn", side_effect=AssertionError("getfqdn called")):
+            server = fake.Server(("127.0.0.1", 0), fake.BaseHTTPRequestHandler)
+        self.addCleanup(server.server_close)
+        self.assertEqual(server.server_address[0], "127.0.0.1")
+
+
 class TestSetupSteps(unittest.TestCase):
     def test_a_readme_without_the_section_gives_no_steps_and_says_where_it_looked(self):
         folder = Path(tempfile.mkdtemp(prefix="lp-ocr-readme-"))

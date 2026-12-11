@@ -17,7 +17,7 @@ import json
 import os
 import sys
 import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 
 CHUNK = 64 * 1024
 
@@ -25,6 +25,12 @@ CHUNK = 64 * 1024
 class Server(ThreadingHTTPServer):
     allow_reuse_address = False         # like engine_server.LocalServer: a busy port is refused, never shared
     daemon_threads = True
+
+    def server_bind(self):
+        # Bind only. HTTPServer.server_bind also runs socket.getfqdn(), which outlasted every test's wait on the
+        # macOS CI runner (as in fake_llama_server.py).
+        super(HTTPServer, self).server_bind()
+        self.server_name, self.server_port = "127.0.0.1", self.server_address[1]
 
 
 def main(argv=None) -> int:

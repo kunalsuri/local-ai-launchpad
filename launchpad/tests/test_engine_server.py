@@ -9,6 +9,7 @@ import json
 import sys
 import threading
 import unittest
+import unittest.mock
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -112,6 +113,15 @@ class TestEngineServer(unittest.TestCase):
         big = "y" * 500_000
         run = self.start(post_routes={"/echo": lambda body: (200, {"text": big})})
         self.assertEqual(run.call("POST", "/echo", body=b"x")[1]["text"], big)
+
+    def test_binds_without_a_host_name_lookup(self):
+        """HTTPServer.server_bind calls socket.getfqdn(), which took tens of seconds on the macOS CI runner (see
+        fake_llama_server.py): an engine started from the setup page stayed "Starting" that long. It only needs to bind."""
+        import socket
+        with unittest.mock.patch.object(socket, "getfqdn", side_effect=AssertionError("getfqdn called")):
+            server = engine_server.make_server(0, name="demo", health=lambda: {}, post_routes={})
+        self.addCleanup(server.server_close)
+        self.assertEqual(server.server_address[0], "127.0.0.1")
 
 
 class TestTemplate(unittest.TestCase):
