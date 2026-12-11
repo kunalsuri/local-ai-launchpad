@@ -988,6 +988,8 @@ class App:
                 "have": all(downloads.local_path(m["repo"], f, sz)[1] for f, sz in files),
                 "need_mb": m.get("need_mb"), "memory_from": m.get("memory_from", "estimate"),
                 "memory_bound": m.get("memory_bound", ""), "memory_note": m.get("memory_note", ""),
+                "licence": m.get("licence", ""), "licence_check": ms.licence_needs_check(m.get("licence", "")),
+                "licence_url": ms.licence_url(m["repo"]),
                 "commands": self.download_commands(offer)}
 
     def download_commands(self, offer: dict) -> list:

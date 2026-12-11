@@ -3,5 +3,8 @@ Copyright 2026 Kunal Suri
 
 Licensed under the Apache License, Version 2.0 (see LICENSE).
 
-This project does not include or redistribute third-party software. llama.cpp (llama-server) and the
-model files it helps you download are separate projects with their own licenses, fetched on your request.
+The Apache License 2.0 covers this project's own code only. This project does not include or redistribute
+third-party software or models. llama.cpp (llama-server), Python, the engines' packages (such as LiteParse and
+ONNX Runtime) and the model files it helps you download are separate projects with their own licenses, fetched on
+your request. You are responsible for checking and following each one's license; the README's License section
+lists them.

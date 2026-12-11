@@ -1,0 +1,3 @@
+liteparse==2.23.3
+# The OCRia engine's own environment (.engines/ocria/), never the project's .venv (D-10).
+# LiteParse 2.23.3 declares no runtime dependencies; ONNX Runtime is fetched by `server.py --pull`.

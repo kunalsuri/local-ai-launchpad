@@ -919,7 +919,19 @@ function where(m) {
   return "on your processor";
 }
 function meta(m) {
-  return h("span", {}, h("span", { class: "verdict " + m.verdict }, VERDICT[m.verdict] || ""), " " + where(m) + " · " + m.size_h);
+  return h("span", {}, h("span", { class: "verdict " + m.verdict }, VERDICT[m.verdict] || ""), " " + where(m) + " · " + m.size_h +
+    (m.licence_url ? " · " + licenceText(m) : ""));
+}
+
+// The licence a model's Hugging Face repository states (B-87). Shown before Get; a licence that is not a common open
+// one, or none on record, comes with a request to read it first and a link to the page that has it.
+function licenceText(m) {
+  return "Licence: " + (m.licence || "not shown here");
+}
+function licenceNote(m) {
+  if (!m.licence_check || !m.licence_url) return null;
+  return h("p", { class: "note" }, "Read it before you use this model, especially for commercial use: some licences forbid that or add limits. ",
+    h("a", { href: m.licence_url, target: "_blank", rel: "noopener noreferrer" }, icon("external"), "The model's page"));
 }
 
 // --- Choose -> pick -> download -> done --------------------------------------------------------------------------
@@ -953,8 +965,10 @@ async function pick(u) {
         h("li", { class: "pill " + VERDICT_TONE[m.verdict] }, VERDICT[m.verdict] || ""),
         h("li", { class: "pill" }, icon(m.where === "gpu" ? "gpu" : "monitor"), where(m)),
         h("li", { class: "pill" }, icon("download"), m.size_h),
-        m.tps ? h("li", { class: "pill" }, icon("fast"), "~" + m.tps + " tokens/s est.") : null),
+        m.tps ? h("li", { class: "pill" }, icon("fast"), "~" + m.tps + " tokens/s est.") : null,
+        m.licence_url ? h("li", { class: "pill" }, licenceText(m)) : null),
       m.note ? h("p", { class: "note" }, m.note) : null,
+      licenceNote(m),
       explainCard(m),
       h("div", { class: "actions" },
         h("button", { class: "btn primary", onclick: () => install(m) }, icon(m.have ? "check" : "download"), m.have ? "Use this model" : "Get this model"),

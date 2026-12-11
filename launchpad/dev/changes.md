@@ -118,3 +118,51 @@ change (the hf_radar one above, fixed and rerun green) and 3 that fail the same 
 Not run: `--as mac`, `--as mac-intel`, `--as linux-arm`; the slow suites (browser, launcher subprocess ones beyond `--fast`);
 CI on this layout (first run reads `setup-uv` and the `launchpad/` working directories); `launchpad.sh` and `launchpad.command`
 on a real macOS or Linux; the POSIX bootstrap tests (they skip on Windows); the push hook against a real push.
+
+## C-06: Engines and the lab (D-10 step 1)
+Date: 2026-12-11
+Decision: D-10
+What: new folders `launchpad/engines/` (the contract in its README, `engine_server.py` shared by every engine, `_template/`, and
+`ocria/`: OCRia-nano through LiteParse 2.23.3, `--pull`, `--port`, `--file`), `launchpad/lab/` (README only) and
+`models/engines/` (README only; its contents are git-ignored). New module `launchpad/utils/engines.py` (reads manifests, lists
+engines, builds their command lines; starts nothing). New tests `test_engines.py`, `test_engine_server.py`, `test_engine_ocria.py`
+(LiteParse is never imported: a fake parser stands in). `.gitignore` ignores `.engines/` and the contents of `models/engines/`.
+AGENTS.md section 2 lists the two folders and now links the three `.claude/rules` files, saying that other agents read them
+by hand and that CI is their gate.
+Why: D-10. The owner wants to try models llama.cpp does not run (OCR first) without changing `utils/`.
+Tests changed, each made stricter, none loosened: `test_harness.TestSourcesCompileCleanly` now also compiles and scans
+`launchpad/engines/` and `launchpad/lab/`; `test_source_audit` has a new rule that `engines.py` only reads; `test_docs.GUIDES`
+now link-checks the engines and lab READMEs.
+Proof: `launchpad/tests/run.py --quiet`: 1474 tests in about 9 minutes, all passed, 16 skipped (Playwright and the POSIX
+bootstrap tests, as before). The first full run caught `engines` missing from `TestImportLayers.LAYERS` (placed in
+"domain": it imports only `term`, and serve will use it) and a path in this entry. A second full run started at the same
+time as another failed once in `test_the_model_starts_behind_the_guard_unless_it_is_turned_off` (two suites, one
+port); alone it passes. Earlier: `run.py -k test_engine -k test_docs -k test_source_audit -k TestSourcesCompileCleanly -k TestEveryModuleHasTests -k TestPythonMinimum`:
+192 tests passed; the same set without the last two under `--as mac`, `mac-intel`, `linux` and `linux-arm`: 178 passed each.
+`engines.py --list` and `--check` on the real folders: exit 0; `launchpad/engines/ocria/server.py --file README.md`: refused in words, exit 1.
+Real run (Windows x64): the engine was set up with the README's commands and read a rendered invoice from PNG, JPEG and
+an image-only PDF, by `--file` and over HTTP; it found that LiteParse's Markdown drops the title (B-86), so each page now
+carries its plain text too (test first: `test_each_page_keeps_its_plain_text_because_the_markdown_can_drop_lines`).
+Not run: the full suite under the four personas (only the subset above); `--cov --min 85`; the engine on macOS and Linux
+(B-83); CI.
+
+## C-07: The built-in model list is two models with their licences (D-11, B-87)
+Date: 2026-12-11
+Decision: D-11
+What: `launchpad/utils/models.catalog` has a new field, `licence` (between tags and note), and holds Qwen3 1.7B and 4B
+only. A catalog in the old six-field format (also one given with `CATALOG`) is refused with the line and the format. The
+13 models it held are now `launchpad/tests/fixtures/catalog_13.catalog`, with their licences. The setup page's cards, its
+"Also good" list and `model-setup` show the licence; the README's licence table lists the two models.
+Tests changed, with the reason: `TestRecommend` and `test_catalog_verdicts_for_dense_models_do_not_move` test the ranking,
+not the shipped list, so they read the 13-model fixture through `CATALOG` (same rows, same expectations, nothing
+loosened). `test_catalog_is_well_formed` became `test_the_fixture_catalog_is_well_formed` (13 rows, each with a licence)
+plus `TestShippedCatalog`, which pins the owner's two models and checks every use still has one. New:
+`TestLicence`, `test_a_card_carries_the_licence_and_where_to_read_it`, a page-harness scenario for the card, and
+`test_the_license_section_separates_this_code_from_what_it_fetches_and_lists_each` for the README.
+Why: the owner asked for a short list and for every offered model to show its licence; one of the 13 (Qwen2.5-Coder-3B)
+is research-only.
+Proof: each new test failed first for the missing field or text. `launchpad/tests/run.py --quiet`: 1482 tests, all passed,
+16 skipped (Playwright and the POSIX bootstrap tests, as before). `-k test_model_setup -k test_ui_server -k test_docs -k
+test_engine` under `--as mac`, `mac-intel`, `linux`, `linux-arm`: 485 passed each. `model_setup.py --list` printed
+`Licence: apache-2.0` under both models.
+Not run: the full suite under the personas; `--cov --min 85`; the page in a real browser (only the Node harness); CI.

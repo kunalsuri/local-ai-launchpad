@@ -152,7 +152,38 @@ python launchpad/tests/run.py        # offline, no GPU or llama.cpp needed; the 
 
 ## License
 
-[Apache License 2.0](LICENSE), © 2026 Kunal Suri. See [NOTICE](NOTICE).
+**This project's own code**, everything in this repository (the launchers, `launchpad/`, the docs and the tests), is
+licensed under the [Apache License 2.0](LICENSE), © 2026 Kunal Suri. See [NOTICE](NOTICE).
 
-llama.cpp, Open WebUI and the models you download are separate projects with their own licenses; this project does
-not include them.
+**That licence covers this code and nothing else.** The launchpad does not include or redistribute other projects:
+it downloads, installs or starts them when you ask, and each keeps the licence its authors chose, which they can change.
+**You are responsible for checking and following the licence of every model and program you use with it**, before you
+use it and again before any commercial use. A model's licence matters most: some forbid commercial use, set user or
+revenue limits, or add a use policy. A GGUF file made by a quantizer (ggml-org, bartowski, unsloth...) carries the
+licence of the model it was made from.
+
+The table below is a starting point, read from each project's own page on 2026-12-11. It is not legal advice, and it
+can go out of date: the licence at the link is the one that counts.
+
+| Component | How the launchpad uses it | Licence (2026-12-11) | Read it at |
+| --- | --- | --- | --- |
+| **Programs it installs or starts** | | | |
+| llama.cpp (`llama-server`, `llama-bench`) | Installs the official release into `bin/`, or uses yours; runs every GGUF model | MIT | [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp/blob/master/LICENSE) |
+| Python 3.14 (CPython) | Installed by uv into `.python/`; runs the launchpad | PSF License Version 2 (parts under Zero-Clause BSD) | [python/cpython](https://github.com/python/cpython/blob/main/LICENSE) |
+| uv | You install it; the launchers use it to set up Python | Apache-2.0 or MIT, your choice | [astral-sh/uv](https://github.com/astral-sh/uv) |
+| LiteParse | Runs the OCRia engine, in `.engines/ocria/` | Apache-2.0 | [run-llama/liteparse](https://github.com/run-llama/liteparse/blob/main/LICENSE) |
+| ONNX Runtime | Downloaded by the OCRia engine's setup | MIT | [microsoft/onnxruntime](https://github.com/microsoft/onnxruntime/blob/main/LICENSE) |
+| **Models it offers** | | | |
+| OCRia-nano (OCR engine) | Downloaded by the OCRia engine's setup | **OCRia-nano Model License** (based on Open RAIL-M): free below $2M revenue and $2M funding; a commercial licence is needed above that, or for a product that competes with LlamaParse | [llamaindex/OCRia-nano](https://huggingface.co/llamaindex/OCRia-nano) |
+| Qwen3 1.7B, 4B | The built-in list the setup page recommends from (two models, shown with their licence before you download) | Apache-2.0 | [1.7B](https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF), [4B](https://huggingface.co/ggml-org/Qwen3-4B-GGUF) |
+| Any other model | Found by the radar, the barometer or a Hugging Face search, or put in `models/` by you | Its own (Gemma, Llama, research-only and other licences are common): read its Hugging Face page, and the original model's if it is a quantized copy | The model's page |
+| **Programs it only finds or writes settings for** (it does not install them) | | | |
+| Ollama | Found by `launchpad detect` | MIT | [ollama/ollama](https://github.com/ollama/ollama) |
+| LM Studio | Found by `launchpad detect` | Its own terms of use | [lmstudio.ai/app-terms](https://lmstudio.ai/app-terms) |
+| Unsloth | Found by `launchpad detect` | Apache-2.0 | [unslothai/unsloth](https://github.com/unslothai/unsloth) |
+| Open WebUI | Settings to connect it | **Open WebUI License** (BSD-style, its own) | [open-webui/open-webui](https://github.com/open-webui/open-webui/blob/main/LICENSE) |
+| Continue, aider | Settings to connect them | Apache-2.0 | [continuedev/continue](https://github.com/continuedev/continue), [Aider-AI/aider](https://github.com/Aider-AI/aider) |
+| OpenCode | Settings to connect it | MIT | [anomalyco/opencode](https://github.com/anomalyco/opencode) |
+| **Developer tools** (tests only, not the program) | | | |
+| pytest, xterm.js | Test runner; terminal pictures in the docs | MIT | [pytest](https://github.com/pytest-dev/pytest), [xterm.js](https://github.com/xtermjs/xterm.js) |
+| coverage.py, Playwright | Coverage; the real-browser checks | Apache-2.0 | [coverage.py](https://github.com/coveragepy/coveragepy), [Playwright](https://github.com/microsoft/playwright) |

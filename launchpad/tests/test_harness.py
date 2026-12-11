@@ -842,8 +842,15 @@ class TestPersonas(unittest.TestCase):
 
 
 class TestSourcesCompileCleanly(unittest.TestCase):
+    # The engines and the lab are outside the utils/ audit, not outside these two checks (D-10).
+    ENGINES_AND_LAB = sorted((ROOT / "engines").rglob("*.py")) + sorted(
+        p for p in (ROOT / "lab").rglob("*.py") if ".venv" not in p.parts)
+
+    def test_engines_and_lab_are_included(self):
+        self.assertIn(ROOT / "engines" / "engine_server.py", self.ENGINES_AND_LAB)
+
     def test_no_syntax_or_escape_warnings(self):
-        for path in UTILS + TESTS + [HERE / "run.py", HERE / "fakes.py"]:
+        for path in UTILS + TESTS + [HERE / "run.py", HERE / "fakes.py"] + self.ENGINES_AND_LAB:
             with warnings.catch_warnings():
                 warnings.simplefilter("error")
                 try:
@@ -852,7 +859,7 @@ class TestSourcesCompileCleanly(unittest.TestCase):
                     self.fail(f"{path.name}: {e}")
 
     def test_no_stray_control_characters(self):
-        for path in UTILS + TESTS:
+        for path in UTILS + TESTS + self.ENGINES_AND_LAB:
             bad = [c for c in source(path) if ord(c) < 32 and c not in "\n\r\t"]
             self.assertFalse(bad, f"{path.name} contains control characters {bad!r}")
 
@@ -1055,7 +1062,7 @@ class TestImportLayers(unittest.TestCase):
     LAYERS = {
         "foundation": ["hardware", "gguf", "state", "hub", "hf_discover", "term"],
         "domain": ["hf_radar", "barometer", "local_models", "router", "downloads", "llama_install",
-                   "chat_server", "guard", "clients", "detect_tools", "compare", "bench"],
+                   "chat_server", "guard", "clients", "detect_tools", "compare", "bench", "engines"],
         "app": ["ui_server", "model_setup", "guard_run", "serve"],
     }
     # (module, imported module) -> why it is still an upward import. Each one is a large change, left for later.
