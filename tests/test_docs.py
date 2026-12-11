@@ -299,7 +299,7 @@ class TestClaims(unittest.TestCase):
         guide = " ".join((DOCS / "guides" / "security.md").read_text(encoding="utf-8").split())
         page = " ".join((DOCS / "setup-page.md").read_text(encoding="utf-8").split())
         readme = " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
-        texts = {"security.md": part(guide, "**The setup page's token.**", "\n\n"),
+        texts = {"security.md": part(guide, "## The setup page's token", "\n## "),
                  "setup-page.md": part(page, "Everything that changes something", "## "),
                  "README.md": part(readme, "- **The setup page**", "- **Network access")}
         for name, text in texts.items():
@@ -362,6 +362,48 @@ class TestClaims(unittest.TestCase):
         text = (DOCS / "goals-audit.md").read_text(encoding="utf-8")
         self.assertRegex(text, r"(?m)^\| 3\.\d+ \|[^\n]*/api/state[^\n]*token")
         self.assertRegex(" ".join(text.split()), r"(?i)line numbers (refer|are) [^.]*b32982b")
+
+    def test_the_security_guide_keeps_the_anchors_other_pages_link_to(self):
+        """README, the setup-page doc and the guides link to these sections; each is the single source for its claim."""
+        guide = (DOCS / "guides" / "security.md").read_text(encoding="utf-8")
+        have = anchors(DOCS / "guides" / "security.md")
+        for anchor in ("the-setup-pages-token", "which-hosts-the-launchpad-contacts", "models-started-from-the-terminal",
+                       "use-opencode-through-the-guard", "block-mode-stop-a-dangerous-tool-call"):
+            self.assertIn(anchor, have, f"security.md lost the heading #{anchor}")
+        hosts = " ".join(part(guide, "## Which hosts the launchpad contacts", "\n## ").split())
+        allowed = re.search(r"ALLOWED_HOSTS = \{([^}]*)\}", (HERE / "test_source_audit.py").read_text(encoding="utf-8")).group(1)
+        for host in re.findall(r'"([^"]+)"', allowed):
+            self.assertIn(host, hosts, f"the source audit allows {host}; the guide's host list must name it")
+        self.assertIn("LP_BAROMETER_OLLAMA=0", hosts)
+        self.assertIn("tests/test_source_audit.py", hosts)
+
+    def test_the_security_guide_says_what_the_watch_misses_and_what_to_do_with_an_untrusted_model(self):
+        """guard.connections() asks about one process id (lsof -p PID -i, ss -tunap) every guard.EVERY seconds: a
+        connection that opens and closes between two checks, one made by a child process, and a Unix-domain socket are
+        not seen. The README's advice for a model you do not trust (isolated or offline machine) is in the guide too."""
+        cannot = " ".join(part((DOCS / "guides" / "security.md").read_text(encoding="utf-8"),
+                               "## What the guard cannot do", "\n## ").split())
+        self.assertRegex(cannot, r"(?i)between two checks|shorter than")
+        self.assertRegex(cannot, r"(?i)child process")
+        self.assertRegex(cannot, r"(?i)isolated or offline machine")
+        self.assertRegex(cannot, r"(?i)does not (stop|contain|sandbox)|not part of the launchpad")
+
+    def test_the_security_guide_is_short_where_the_design_is_in_the_ledger(self):
+        """'Ask before running' is not built: the guide says so in two lines and the four design points are one
+        backlog row. The log's Size paragraph is the behaviour, not the lock internals (guard.py's docstrings)."""
+        guide = (DOCS / "guides" / "security.md").read_text(encoding="utf-8")
+        planned = part(guide, "### Planned, not built: ask before running", "\n## ").strip().splitlines()[1:]
+        self.assertLessEqual(len([l for l in planned if l.strip()]), 3, "two lines, not a design note")
+        self.assertIn("LP_GUARD_MODE=ask", " ".join(planned))
+        backlog = (ROOT / "dev" / "backlog.md").read_text(encoding="utf-8")
+        row = next((l for l in backlog.splitlines() if "LP_GUARD_MODE=ask" in l), "")
+        self.assertTrue(row, "the design of the ask mode is a backlog row")
+        for point in (r"(?i)allow", r"(?i)time limit|timeout", r"(?i)streaming|keep.*alive", r"(?i)record|log"):
+            self.assertRegex(row, point)
+        size = " ".join(section(guide, "**Size.**", "\n\n").split())
+        self.assertLessEqual(len(size.split()), 120, "about four lines: the behaviour and the limits, not the internals")
+        for word in ("16 MB", "64 MB", "Export the log", "chain", "deleted"):
+            self.assertIn(word, size)
 
     def test_every_python_file_named_in_the_docs_exists(self):
         """A backticked `name.py` in the docs must be a file that is really in the repository (any folder)."""

@@ -37,6 +37,7 @@ Seeded 2026-12-11 from the UX simulation (four simulated users on the tree befor
 | B-24 | open | `docs/goals-audit.md` cites `file:line` places taken on `b32982b`; many moved. It says so now. Replace the citations by function or heading names. | `docs/goals-audit.md` | Traceability audit 2026-12-11 | |
 | B-25 | open | `AGENTS.md` says "browser tests/docs-media"; the folder is `tools/docs-media/`. The wording is ambiguous. | `AGENTS.md` | UX simulation, docs check | |
 | B-26 | open | The security gaps rated High and Medium (no sandbox, a 3-second poll, one PID watched, no isolation advice, Windows console close) are tracked in the goals audit, rows 3.1 to 3.12. Work from there. | `docs/goals-audit.md` (Gaps table) | Goals audit 2026-12-10 | |
+| B-71 | open | The "ask before running" mode (`LP_GUARD_MODE=ask`) is not built (today `ask` reads as `log`). It needs: a way for the Guard page to answer the setup page (Allow and Block buttons, sent with the page token); a time limit after which the call is blocked, never passed on; a way to keep a streaming client waiting, or to answer with a blocked message and offer a retry; and a log record of each decision with who answered and when. | `utils/guard.py` (MODES, AuditProxy), `ui/guard/index.html` | Security audit 2026-12-06 (second pass, row B) |  |
 
 ## Done in PR #3
 
