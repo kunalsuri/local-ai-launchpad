@@ -12,7 +12,9 @@ the guard log (guard.py). Programs that talk to the private port without the pas
 
 It is the same guard the setup page runs (guard.Follow): the chat template of --model is checked once, and
 llama-server's own network connections every few seconds. llama-server is started by chat_server.ChatServer, which
-hides the password wherever llama-server's output repeats it. Ctrl-C or SIGTERM stops llama-server and the audit
+hides the password wherever llama-server's output repeats it. Each new warning or alert the guard records (a chat
+template with hidden instructions, a connection that leaves this computer) is printed once, in plain ASCII and without
+anything a model wrote (Announcer); it changes nothing about whether the model runs. Ctrl-C or SIGTERM stops llama-server and the audit
 address; the exit status is llama-server's own (0 when it was stopped on request).
 
 Python standard library only. It starts no program but llama-server, writes only through the guard (its log), and
@@ -49,6 +51,58 @@ def say(text: str) -> None:
         print(text, flush=True)
     except Exception:                                           # noqa: BLE001 - a closed pipe, an unshowable character
         pass
+
+
+SHOWN = 240             # characters of one event shown in the terminal (the log and the Guard page keep the whole text)
+
+
+def plain(text) -> str:
+    """One line of printable ASCII, cut at SHOWN: anything else (a control or escape character, another script) is
+    dropped. Text taken from a model file or a model's output must not be able to write to the terminal."""
+    kept = "".join(c for c in str(text) if " " <= c <= "~")
+    return kept if len(kept) <= SHOWN else kept[:SHOWN - 3] + "..."
+
+
+def event_text(event: dict) -> str:
+    """What the terminal says about a warn or alert event of the guard. The text of an event can hold what a model
+    wrote (the name of a tool it called) or what a model file holds (the key of a template), so an event about a model's
+    reply is rebuilt from the rule's own words (its `what` and id in guard_rules.json); the matched text, the tool
+    name, prompts and replies are never printed."""
+    finding = event.get("finding")
+    if event.get("kind") in ("agent", "blocked") and isinstance(finding, dict) and finding.get("what"):
+        if event["kind"] == "blocked":
+            return f"The guard blocked a tool call: {finding['what']} (rule {finding.get('id', '?')}). It was not run."
+        where = "a tool call" if finding.get("in") == "tool call" else "a reply"
+        return f"{finding['what']}, in {where} (rule {finding.get('id', '?')})."
+    return str(event.get("text", ""))
+
+
+class Announcer:
+    """Prints the guard's new warn and alert events (guard.Guard.events) to the terminal, once per distinct text:
+    `serve` used to say nothing while the Guard page and the log held an alert. It only reports: whether the model
+    starts or a call is blocked is the guard's mode, not this. `out` is a function taking one line (never raises)."""
+
+    def __init__(self, g, out=say):
+        self.g, self.out = g, out
+        self.count = 0                      # events recorded so far that were looked at (counts never shrink)
+        self.texts = set()                  # printed already
+
+    def poll(self) -> None:
+        g = self.g
+        with g.lock:
+            total = sum(g.counts.values())
+            if total == self.count:
+                return
+            fresh = list(g.events)[-min(total - self.count, len(g.events)):]   # the list keeps the newest MAX_EVENTS only
+            self.count = total
+        for event in fresh:
+            if event.get("severity") not in ("warn", "alert"):
+                continue
+            text = plain(event_text(event))
+            if text and text not in self.texts:
+                self.texts.add(text)
+                label = "alert" if event["severity"] == "alert" else "warning"
+                self.out(f"Guard {label}: {text}")
 
 
 def host_of(args: list) -> str:
@@ -183,9 +237,12 @@ def main(argv=None) -> int:
     else:
         say(f"llama-server runs on private port {private} with no key: this llama-server does not list --api-key, so "
             "other programs on this computer can reach that port without the guard. A newer llama.cpp closes it.")
+    announce = Announcer(watch.guard)
+    announce.poll()                                             # what the first check found (the chat template), after the mode line
     last = time.monotonic()
     try:
         while proc.poll() is None and not stop.wait(0.25):
+            announce.poll()                                     # also what agents' replies and the connections check found
             if time.monotonic() - last >= guard.EVERY:
                 follow(proc.pid)
                 last = time.monotonic()
