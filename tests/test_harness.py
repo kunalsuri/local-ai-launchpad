@@ -388,16 +388,19 @@ class TestServeMenuSplitModels(unittest.TestCase):
         if sys.platform == "win32":
             self.skipTest("no pseudo-terminal on Windows; serve.ps1 has no cursor-restoring trap")
         import pty
+        import select
         master, slave = pty.openpty()
         try:
             done = self.serve_without_python(stdout=slave, stderr=slave, text=True)
-            os.close(slave)
-            slave = -1
+            # Read before closing our own copy of the slave. The macOS CI runner (2026-12-11) returned nothing at all
+            # when the slave was closed first, with serve.sh's exit status already checked and 1; with the slave still
+            # open the finished program's output is waiting in the master, here as on Linux. The program has exited,
+            # so everything it wrote is already there: stop at the first quiet half second.
             chunks = []
-            while True:
+            while select.select([master], [], [], 0.5)[0]:
                 try:
                     data = os.read(master, 4096)
-                except OSError:                         # EIO: the other end is closed (Linux)
+                except OSError:
                     break
                 if not data:
                     break
