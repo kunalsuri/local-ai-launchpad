@@ -378,6 +378,7 @@ def sync_radar(hw: hardware.Hw | None = None, hdir: Path | None = None,
     seen_ids = set()
     repos_to_check = []
     answered = False                            # did any listing request get an answer (even an empty one)?
+    why = ""                                    # why the last listing request that got none failed (hub.last_failure)
 
     # A fixed share of each listing, so the busiest list cannot crowd out the others (recent models used to
     # never be asked for). A repo seen in an earlier list is skipped and does not use up the next one's share.
@@ -386,6 +387,8 @@ def sync_radar(hw: hardware.Hw | None = None, hdir: Path | None = None,
         quota = max(1, round(max_repos * share))
         listing = fetch_hf_repos(sort=sort_key, limit=quota + 10, search=search)     # +10: room for repeats
         answered = answered or listing is not None
+        if listing is None:
+            why = hub.last_failure()            # read at once: it is the failure of this thread's last Hub request
         taken = 0
         min_dl = int(os.environ.get("MIN_DL", "100"))      # setup's floor: a brand-new repo nobody uses is not "new"
         for r in listing or []:
@@ -422,8 +425,8 @@ def sync_radar(hw: hardware.Hw | None = None, hdir: Path | None = None,
     else:
         cached = load_latest(hdir)
         if cached and cached.get("models"):
-            return dict(cached, offline=offline)
-    return {
+            return dict(cached, offline=offline, **({"offline_why": why} if offline else {}))
+    out = {
         # Offline with nothing evaluated and nothing saved: there was no sync, so there is no date ("" = none).
         "updated_at": "" if offline else dt.datetime.now(dt.timezone.utc).isoformat(),
         "total_scanned": len(repos_to_check),
@@ -435,6 +438,9 @@ def sync_radar(hw: hardware.Hw | None = None, hdir: Path | None = None,
         "offline": offline,
         "hw_note": hw_note,                     # what changed since the last list, "" when nothing did
     }
+    if offline:
+        out["offline_why"] = why                # in words: the network or a proxy, a refusal of the site
+    return out
 
 
 def render_dashboard(data: dict, gpu_only: bool = False, cluster: str = "all", limit: int = 15) -> str:

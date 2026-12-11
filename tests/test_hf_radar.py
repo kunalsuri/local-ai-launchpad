@@ -722,6 +722,23 @@ class TestSyncOffline(unittest.TestCase):
         self.assertTrue(out["offline"])
         self.assertEqual(out["updated_at"], "2026-10-30T00:00:00Z")
 
+    def test_an_offline_sync_says_why_and_a_proxy_that_refuses_the_connection_is_not_gated(self):
+        refused = urllib.error.URLError(OSError("Tunnel connection failed: 403 Forbidden"))
+        saved = {"updated_at": "2026-10-30T00:00:00Z", "models": [{"repo": "a/b-GGUF"}]}
+        for name, held in (("nothing saved", None), ("a saved scan", saved)):
+            if held:
+                (self.tmp / "latest.json").write_text(json.dumps(held), encoding="utf-8")
+            with mock.patch.object(hub, "http_get", side_effect=refused):
+                out = hf_radar.sync_radar(self.hw, hdir=self.tmp)
+            self.assertTrue(out["offline"], name)
+            self.assertIn("network, firewall or proxy: Tunnel connection failed: 403 Forbidden", out["offline_why"], name)
+            self.assertNotIn("gated", out["offline_why"], name)
+
+    def test_an_answered_sync_has_no_offline_reason(self):
+        with mock.patch.object(hub, "http_json", return_value=[]):
+            out = hf_radar.sync_radar(self.hw, hdir=self.tmp)
+        self.assertNotIn("offline_why", out)
+
     def test_an_answered_sync_with_no_matches_still_has_a_date(self):
         with mock.patch.object(hub, "http_json", return_value=[]):
             out = hf_radar.sync_radar(self.hw, hdir=self.tmp)

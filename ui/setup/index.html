@@ -902,6 +902,9 @@ async function goHome() {
 }
 
 const UNREACHABLE = "Could not reach the setup page's server. Is its window still open? Start it again, then press Try again.";
+// When the server sent no install text and there is no Install llama.cpp button: where the builds come from (the same
+// releases address as LLAMA_RELEASES in utils/ui_server.py).
+const LLAMA_BUILDS = "Download a build for your system from github.com/ggml-org/llama.cpp/releases and copy llama-server into this project's bin folder.";
 let gen = 0;
 
 const VERDICT_TONE = { smooth: "good", usable: "warn", slow: "bad", tight: "bad" };      // the pill colour of each verdict; the words say the same
@@ -1103,7 +1106,7 @@ async function done(j) {
     next.replaceChildren(
       h("p", {}, h("b", {}, "One more step: llama.cpp is not installed. "), "It is the program that runs the model." + (button ? "" : " Install it:")),
       button ? h("div", { class: "actions" }, button)
-        : li.install_cmd ? cmdRow(li.install_cmd) : h("p", { class: "note", style: "margin:0" }, li.install || "See the README for install steps."),
+        : li.install_cmd ? cmdRow(li.install_cmd) : h("p", { class: "note", style: "margin:0" }, li.install || LLAMA_BUILDS),
       button ? null : h("p", {}, "Then start chatting with:"), button ? null : cmdRow(S.serve_cmd));
   } else {
     let d = null;
@@ -1427,7 +1430,7 @@ function llamaOffer(L) {
       h("p", { class: "cmd-label" }, "It runs:"), cmdRow(o.cmd)];
   }
   const li = S.llama_install || {};                       // nothing this page can run here: the instructions only
-  return [li.install_cmd ? cmdRow(li.install_cmd) : h("p", { class: "note" }, li.install || "See the README for install steps.")];
+  return [li.install_cmd ? cmdRow(li.install_cmd) : h("p", { class: "note" }, li.install || LLAMA_BUILDS)];
 }
 
 // A newer release (utils/llama_install.py update_info). The button is the existing install, only for a copy in bin/; a
@@ -2005,6 +2008,7 @@ async function loadRadar(sync = false) {
     radarOffline = !!d.offline;
     $("#radar-notice").replaceChildren(...(radarOffline ? [h("div", { class: "notice warn" }, icon("alert"), h("div", { class: "notice-body" },
       h("b", {}, "Could not reach Hugging Face. "),
+      d.offline_why ? d.offline_why + " " : "",           // the server's words: the network or a proxy, a refusal of the site
       radarModels.length && d.updated_at ? "Showing the saved results from " + d.updated_at.slice(0, 10) + "." : "There are no saved results yet."))] : []),
       ...(d.stale_hw ? [h("div", { class: "notice warn" }, icon("alert"), h("div", { class: "notice-body" },
         "This list was made for different hardware. Refresh to update it."))] : []),
@@ -2128,7 +2132,7 @@ function renderWarn() {
     warn.append(h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" },
       h("b", {}, broken ? "llama-server was found at " + S.llama.found + ", but it does not start. " : "llama.cpp is not installed yet. "),
       "You can download models now; running them and the speed test need llama.cpp. ",
-      button ? h("div", { class: "actions" }, button) : li.install_cmd ? ["Install it with:", cmdRow(li.install_cmd)] : li.install)));
+      button ? h("div", { class: "actions" }, button) : li.install_cmd ? ["Install it with:", cmdRow(li.install_cmd)] : li.install || LLAMA_BUILDS)));
   } else if (S.gpu_unused) {
     const button = llamaButton("Get a build that uses it");
     warn.append(h("div", { class: "notice info", role: "status" }, icon("info"), h("div", { class: "notice-body" },

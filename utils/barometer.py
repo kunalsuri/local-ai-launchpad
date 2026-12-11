@@ -752,14 +752,19 @@ class _Hub:
 
     def __init__(self, fetch, budget: int):
         self.fetch, self.budget, self.used, self.skipped = fetch, budget, 0, 0
+        self.failure = ""                   # in words, why the last request of get() that got no answer failed
 
     def get(self, url: str) -> tuple:
-        """-> (answer or None, why not). why: '' | 'no answer from Hugging Face' | BUDGET_USED_UP."""
+        """-> (answer or None, why not). why: '' | 'no answer from Hugging Face' | BUDGET_USED_UP. The words of the
+        failure itself (the network, a proxy, a refusal) are kept in self.failure when the fetch is the Hub's own
+        (hub.http_json): only that one writes hub.last_failure(), on this thread, right before it returns None."""
         if self.used >= self.budget:
             self.skipped += 1
             return None, BUDGET_USED_UP
         self.used += 1
         data = self.fetch(url)
+        if data is None and self.fetch is hub.http_json:
+            self.failure = hub.last_failure()
         return data, "" if data is not None else "no answer from Hugging Face"
 
     def get_many(self, urls: list) -> list:
@@ -812,8 +817,9 @@ def _refresh(hw, fetch, budget: int, now: float, fetch_text, held_note: str = ""
         entry.update(ok=True, why="", count=len(listings[lid]))
     if not any(e["ok"] for e in lists.values()):
         age = None if prev is None else max(0, int(now - prev["updated_ts"]))
-        message = ("No answer from Hugging Face. Showing the snapshot from " + age_text(age) + " ago." if prev
-                   else "No answer from Hugging Face, and no saved snapshot yet.")
+        said = budgeted.failure or "No answer from Hugging Face."      # the Hub's own words say network, proxy or refusal
+        message = (f"{said} Showing the snapshot from " + age_text(age) + " ago." if prev
+                   else f"{said} There is no saved snapshot yet.")
         return {"state": "offline", "kept": prev is not None, "age_s": age, "message": message}
 
     tps_fn = bench.tps_fn(hw)

@@ -7,6 +7,7 @@ import sys
 import threading
 import unittest
 import unittest.mock as mock
+import urllib.error
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "utils"))
@@ -557,6 +558,33 @@ class TestRefresh(Base):
         self.assertEqual((out["state"], out["kept"]), ("offline", False))
         self.assertIsNone(b.view()["snapshot"])
         self.assertIn("no saved", b.view()["refresh"]["message"].lower())
+
+    def test_a_proxy_that_refuses_the_connection_is_named_in_the_offline_message_not_called_gated(self):
+        """The refresh asks through hub.http_json (no fake fetch), so the reason of the failed request is the Hub's own."""
+        refused = urllib.error.URLError(OSError("Tunnel connection failed: 403 Forbidden"))
+        reason = "network, firewall or proxy: Tunnel connection failed: 403 Forbidden"
+        with mock.patch.object(hub, "http_get", side_effect=refused):
+            nothing = b.refresh(HW, now=1.0)
+        self.assertEqual((nothing["state"], nothing["kept"]), ("offline", False))
+        self.assertIn(reason, nothing["message"])
+        self.assertIn("no saved snapshot yet", nothing["message"].lower())
+        self.assertNotIn("gated", nothing["message"])
+        b.refresh(HW, fetch=self.hub([]), now=1000.0)
+        with mock.patch.object(hub, "http_get", side_effect=refused):
+            kept = b.refresh(HW, now=1000.0 + 7200)
+        self.assertEqual((kept["state"], kept["kept"]), ("offline", True))
+        self.assertIn(reason, kept["message"])
+        self.assertIn("Showing the snapshot from 2 hours ago.", kept["message"])
+        self.assertEqual(b.view(now=1000.0 + 7200)["refresh"]["message"], kept["message"], "the page reads the same words")
+
+    def test_the_offline_message_does_not_borrow_an_old_failure_when_the_fetch_is_not_the_hubs(self):
+        """last_failure() is the Hub's record of its own calls; a fetch the caller supplied never wrote to it."""
+        refused = urllib.error.URLError(OSError("Tunnel connection failed: 403 Forbidden"))
+        with mock.patch.object(hub, "http_get", side_effect=refused):
+            hub.http_json(f"{hub.HF_API}/models?limit=1")               # leaves a failure on record on this thread
+        out = b.refresh(HW, fetch=lambda url: None, now=1.0)
+        self.assertNotIn("Tunnel connection failed", out["message"])
+        self.assertTrue(out["message"].startswith("No answer from Hugging Face"))
 
     def test_partial_failure_shows_what_worked_and_what_did_not(self):                         # B28
         b.refresh(HW, fetch=self.hub([]), now=1000.0)

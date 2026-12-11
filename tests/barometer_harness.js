@@ -347,7 +347,7 @@ const first = (v, label) => Object.entries(v.snapshot.rows).find(([, r]) => r.la
     expect(p.text("last") === "Last refresh: 3 hours ago", p.text("last"));
     expect(p.text("panel-overview").includes("Run well here"), "the saved snapshot is still shown");
     // Offline with nothing saved yet.
-    const none = load(html, routes(Object.assign(clone(EMPTY), { refresh: { state: "offline", message: "No answer from Hugging Face, and no saved snapshot yet." } })));
+    const none = load(html, routes(Object.assign(clone(EMPTY), { refresh: { state: "offline", message: "No answer from Hugging Face. There is no saved snapshot yet." } })));
     await settle();
     expect(!none.el("banner").hidden && none.text("banner").includes("no saved snapshot yet") && none.text("last") === "Never refreshed", none.text("banner"));
     // A clean snapshot has no banner.
@@ -360,7 +360,7 @@ const first = (v, label) => Object.entries(v.snapshot.rows).find(([, r]) => r.la
     expect(gone.text("progress").includes("Could not reach the setup page's server"), gone.text("progress"));
     // A refresh that ends offline shows the banner.
     let posted = false;
-    const r = routes(EMPTY, { "/api/barometer": () => (posted ? Object.assign(clone(EMPTY), { refresh: { state: "offline", message: "No answer from Hugging Face, and no saved snapshot yet." } }) : EMPTY),
+    const r = routes(EMPTY, { "/api/barometer": () => (posted ? Object.assign(clone(EMPTY), { refresh: { state: "offline", message: "No answer from Hugging Face. There is no saved snapshot yet." } }) : EMPTY),
       "/api/barometer/refresh": () => { posted = true; return { __status: 202 }; } });
     const q = load(html, r);
     await settle();
@@ -373,7 +373,7 @@ const first = (v, label) => Object.entries(v.snapshot.rows).find(([, r]) => r.la
   await check("P7b a failed refresh is said once: the banner carries the message, the progress line does not repeat it", async () => {
     const said = (p, msg) => p.everything().split(msg).length - 1;
     // Refresh pressed with nothing saved, and it ends offline.
-    const msg = "No answer from Hugging Face, and no saved snapshot yet.";
+    const msg = "No answer from Hugging Face. There is no saved snapshot yet.";
     let posted = false;
     const r = routes(EMPTY, { "/api/barometer": () => (posted ? Object.assign(clone(EMPTY), { refresh: { state: "offline", message: msg } }) : EMPTY),
       "/api/barometer/refresh": () => { posted = true; return { __status: 202 }; } });
@@ -411,7 +411,7 @@ const first = (v, label) => Object.entries(v.snapshot.rows).find(([, r]) => r.la
   });
 
   await check("P7c after a failed first refresh the Overview does not say 'Not refreshed yet' as if nothing was tried", async () => {
-    const msg = "No answer from Hugging Face, and no saved snapshot yet.";
+    const msg = "No answer from Hugging Face. There is no saved snapshot yet.";
     const p = load(html, routes(Object.assign(clone(EMPTY), { refresh: { state: "offline", message: msg } })));
     await settle();
     const ov = p.text("panel-overview");
