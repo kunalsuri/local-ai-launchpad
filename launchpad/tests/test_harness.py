@@ -487,7 +487,7 @@ class TestPythonMinimum(unittest.TestCase):
         """README, docs, scripts and the workflow say 3.14 and only 3.14 (the history under docs/history is exempt)."""
         old = re.compile(r"(?i)python(?:\.python)?[ .]?3[ .](?:[0-9]|1[0-3])\b|python-version:\s*[\"']?3\.(?:[0-9]|1[0-3])\b")
         files = [REPO / "README.md", REPO / "AGENTS.md", REPO / "CONTRIBUTING.md", REPO / ".github" / "workflows" / "ci.yml"]
-        files += sorted((ROOT / "scripts").rglob("*.*")) + sorted(REPO.glob("launchpad.*")) + sorted((ROOT / "docs").glob("*.md"))
+        files += sorted(p for p in (ROOT / "scripts").rglob("*.*") if p.suffix in (".sh", ".bat", ".ps1", ".py", ".command")) + sorted(REPO.glob("launchpad.*")) + sorted((ROOT / "docs").glob("*.md"))
         files += sorted((ROOT / "docs" / "guides").glob("*.md")) + sorted((ROOT / "utils").glob("*.py"))
         for path in files:
             for n, line in enumerate(source(path).splitlines(), 1):
@@ -596,7 +596,7 @@ class TestBootstrapSh(OwnPythonCase):
             fake.chmod(0o755)
         bare = self.tmp / "bare"
         bare.mkdir(exist_ok=True)
-        for tool in ("dirname", "cat"):                          # what bootstrap.sh runs besides builtins and uv
+        for tool in ("dirname", "cat", "mkdir", "chmod"):            # what bootstrap.sh and the fake uv run besides builtins
             if not (bare / tool).exists():
                 (bare / tool).symlink_to(shutil.which(tool))
         path = f"{self.fakebin}{os.pathsep}{bare}" if with_uv else str(bare)

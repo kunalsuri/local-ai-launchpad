@@ -8,6 +8,7 @@ import shutil
 import sys
 import tempfile
 import time
+import types
 import unittest
 import urllib.error
 from pathlib import Path
@@ -784,7 +785,7 @@ class TestRadarDownloadCli(unittest.TestCase):
         load.return_value = {"models": [{"repo": "t/m", "file": "m.gguf", "size_bytes": 5}]}
         out = io.StringIO()
         with mock.patch("sys.stdout", out), mock.patch.object(hf_radar.sys, "platform", "win32"), \
-                mock.patch.object(hf_radar.platform, "system", return_value="Windows"):
+                mock.patch.object(hf_radar, "platform", types.SimpleNamespace(system=lambda: "Windows")):
             self.assertEqual(hf_radar.download_model_cli("t/m"), 1)
         text = out.getvalue()
         self.assertIn('launchpad.bat radar --download "t/m"', text)
