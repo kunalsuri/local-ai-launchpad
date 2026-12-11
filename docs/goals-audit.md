@@ -11,7 +11,7 @@ Does the codebase do what the project is for? Three goals were checked, each aga
 Three read-only Claude Sonnet sub-agents, one per goal, each asked for `file:line` evidence and for "unchecked" instead
 of a guess. The main session (Claude Opus advising) then re-read the lines behind the claims that matter most, listed
 as *re-read* below. Every other line number is the sub-agent's and was not re-opened, so treat those as leads to
-confirm, not as proof. No live call was made to Hugging Face or GitHub for this audit, and no exploit was attempted. Where a claim is about what a third-party program does (llama.cpp, `lsof`), it is marked
+confirm, not as proof. **The line numbers refer to commit `b32982b`**, the tree that was audited (`git show b32982b:<path>` shows it); later edits have moved many lines, so find a cited place by its function or heading, not by number. No live call was made to Hugging Face or GitHub for this audit, and no exploit was attempted. Where a claim is about what a third-party program does (llama.cpp, `lsof`), it is marked
 **unchecked** unless the code of this repo settles it.
 
 ## The short answer
@@ -104,7 +104,7 @@ those two places. It cannot see inside the weights.
   addresses and invisible characters (`utils/guard.py:277-290,999`).
 - **Agent tool calls** go through a guarded address and are checked against `guard_rules.json`; `LP_GUARD_MODE=block`
   stops alert-level calls (`utils/guard.py:1035-1044`).
-- **Log.** One metadata line per request, no prompt text unless asked, created `0600`, hash-chained, with the chain's
+- **Log.** One metadata line per POST that llama-server answers, no prompt text unless asked, created `0600`, hash-chained, with the chain's
   limits documented (`utils/guard.py:557-569,768`, `docs/guides/security.md`).
 - **The limits are stated** in the guide, on the Guard page and in the README. One claim in this repo's own README was too strong and was corrected in the same change: it said the launchpad
   talks only to Hugging Face and GitHub, but the code also reads `ollama.com` (see `docs/guides/security.md`). The
@@ -125,6 +125,7 @@ those two places. It cannot see inside the weights.
 | 3.9 | Low | A loopback remote is always "stays on this computer", so a local relay is not flagged; the allowlist admits local-file flags (`--lora`, `--grammar-file`, `-md`, `--chat-template-file`). Whether llama-server fetches URLs given to those is unchecked. | `utils/guard.py:211-216`, `utils/chat_server.py:231-277` |
 | 3.10 | Medium | **No isolation advice and no offline mode.** The tool does not tell you to check a new model on an isolated or offline machine, and sets neither `--offline` nor `HF_HUB_OFFLINE`. Downloading and running happen in the same session. | grep of `utils/`, `docs/`, `README.md` |
 | 3.11 | Medium | **Same-user bypass of the guard through the proxy key.** When llama-server takes `--api-key-file`, the key is in a file only your user can read (otherwise it is on the command line, or there is none), but a program running as you can read it (its path is in llama-server's command line) and talk to the private port directly. The key keeps out other users, not a same-user agent. Documented; no fix planned (owner decision). | `utils/chat_server.py:323-333,594`, `docs/guides/security.md` ("What a program running as you can do") |
+| 3.12 | Medium | **Same-user control of the setup page through its token.** `GET /api/state` answers without a token and includes the page token, so any program running as you that can reach the page's port can use every action the page has, including switching the Guard to log, starting or stopping chats, downloading and deleting models. The token keeps other web pages out, not local programs. Documented; no fix planned (owner decision). | `utils/ui_server.py` (the `/api/state` route has `token=False`), `docs/guides/security.md` ("The setup page's token") |
 
 ## What to build next, in order of value for these goals
 

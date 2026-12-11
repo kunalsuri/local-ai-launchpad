@@ -194,7 +194,7 @@ class TestClaims(unittest.TestCase):
     def test_no_doc_promises_a_log_line_for_every_request(self):
         """guard.forward() reviews and logs only a POST that llama-server answers; a GET, a refused request and an
         unanswered one leave no line, so 'one metadata line per request' is false (README and the security guide)."""
-        for name in ("README.md", "docs/guides/security.md"):
+        for name in ("README.md", "docs/guides/security.md", "docs/goals-audit.md"):
             text = (ROOT / name).read_text(encoding="utf-8")
             self.assertNotRegex(text, r"(?i)one metadata line per request", name)
 
@@ -354,6 +354,14 @@ class TestClaims(unittest.TestCase):
     def test_goals_audit_lists_the_same_user_gap_for_the_proxy_key(self):
         text = (DOCS / "goals-audit.md").read_text(encoding="utf-8")
         self.assertRegex(text, r"(?m)^\| 3\.\d+ \| Medium \|[^\n]*(?i:running as you|same user)[^\n]*key")
+
+    def test_goals_audit_lists_the_page_token_gap_and_dates_its_line_numbers(self):
+        """GET /api/state hands the page token to any local program (owner decision: documented, not fixed), so the
+        audit must list it like 3.11; and its file:line citations were taken on one commit and move with every edit,
+        so the doc must say which commit they refer to instead of letting them pass for current."""
+        text = (DOCS / "goals-audit.md").read_text(encoding="utf-8")
+        self.assertRegex(text, r"(?m)^\| 3\.\d+ \|[^\n]*/api/state[^\n]*token")
+        self.assertRegex(" ".join(text.split()), r"(?i)line numbers (refer|are) [^.]*b32982b")
 
     def test_every_python_file_named_in_the_docs_exists(self):
         """A backticked `name.py` in the docs must be a file that is really in the repository (any folder)."""
