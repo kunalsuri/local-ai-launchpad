@@ -473,7 +473,7 @@ class App:
 
     def chat_view(self) -> dict:
         """The chat's status for the page. With a per-run --api-key, llama-server's own port refuses requests without
-        the key, so "Open the chat" links to the guarded address, which adds it (security audit item A)."""
+        the key, so "Open the chat" links to the guarded address, which adds it."""
         c = self.chat.status()
         if c.get("state") == "running" and self.chat.api_key:
             if self.guard_proxy is None or self.guard_pid != c.get("pid"):     # not yet, or a previous run's

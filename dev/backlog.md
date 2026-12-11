@@ -66,6 +66,7 @@ B-27 to B-29 were never used. "Unverified" means nobody ran it on the real thing
 | B-72 | open | Minor items from the 2026-12-06 audit, each unchecked today: `.hardware.env` escapes quotes but not `$`, backslash or backtick (only a regex in `dev-setup.ps1` reads it); the `.part` and router temporary files have predictable names. | `utils/hardware.py` (render_report), `utils/downloads.py`, `utils/router.py` | Security audit 2026-12-06 |  |
 | B-73 | open | Never done: fuzzing, a live DNS-rebinding test against the setup page and the guard, a semgrep run (its registry was blocked), and a read of `serve.bat`, `launchpad.bat`, the `.command` files, the `dev-*.ps1` scripts and the Node harnesses. | `utils/ui_server.py`, `utils/guard.py`, `scripts/mac/serve.command` | Security audit 2026-12-06 |  |
 | B-74 | open | Left unchecked by the goals audit: live Hugging Face and GitHub behaviour (including whether upstream publishes asset digests today), how `lsof`, `ss` and `netstat` list UDP sockets on each OS version, how `serve.ps1` resolves settings, and how close the `bench.py` speed estimates are to real speeds. | `utils/bench.py`, `utils/llama_install.py`, `scripts/win/serve.ps1` | Goals audit 2026-12-10 | B-21 |
+| B-75 | open | The docs-media capture script reads README text that no longer exists (`A launcher for`, `**What it is not:**`, `## Contents`), so its README scene gets the wrong input. | `tools/docs-media/scenes.js` (readmeParagraphs) | Docs clean-up, coder report 2026-12-11 | |
 
 ## Done in PR #3
 
