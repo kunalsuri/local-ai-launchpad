@@ -361,6 +361,55 @@ class TestServeMenuSplitModels(unittest.TestCase):
         self.assertNotIn("SERVED", out)
         self.assertNotIn("guard is OFF", out, "it did not get as far as serving")
 
+    def serve_without_python(self, **popen):
+        """serve.sh on a PATH with no Python: it exits 1 through its EXIT trap, before anything is started."""
+        bare = self.tmp / "bare-path"
+        bare.mkdir(exist_ok=True)
+        for tool in ("dirname", "tr"):
+            if not (bare / tool).exists():
+                (bare / tool).symlink_to(shutil.which(tool))
+        env = dict(os.environ, PATH=str(bare), MODELS_DIR=str(self.models), LLAMA_SERVER=str(self.server), UI="default",
+                   LP_GUARD="0", EXTRA_ARGS="", KILL_EXISTING="0", OPEN_BROWSER="0", CHECK_DAYS="0")
+        return subprocess.run([shutil.which("bash"), str(ROOT / "scripts" / "unix" / "serve.sh")], input="2\n", env=env,
+                              timeout=60, **popen)
+
+    def test_serve_sh_writes_no_escape_codes_when_its_output_is_not_a_terminal(self):
+        """The EXIT trap restores the cursor (show-cursor, ESC [?25h). Piped into a file or another program, that escape
+        is stray bytes: it is printed only when stdout is a terminal. The exit status stays the tool's (rule 7)."""
+        if sys.platform == "win32":
+            self.skipTest("serve.ps1 has no cursor-restoring trap; serve.sh is the one checked here")
+        done = self.serve_without_python(capture_output=True, text=True)
+        out = done.stdout + done.stderr
+        self.assertEqual(done.returncode, 1, out)
+        self.assertIn("Not started: serve needs Python 3.14 or newer", out)
+        self.assertNotIn("\x1b", out, "colours are off and no cursor escape either when stdout is not a terminal")
+
+    def test_serve_sh_still_restores_the_cursor_when_stdout_is_a_terminal(self):
+        if sys.platform == "win32":
+            self.skipTest("no pseudo-terminal on Windows; serve.ps1 has no cursor-restoring trap")
+        import pty
+        master, slave = pty.openpty()
+        try:
+            done = self.serve_without_python(stdout=slave, stderr=slave, text=True)
+            os.close(slave)
+            slave = -1
+            chunks = []
+            while True:
+                try:
+                    data = os.read(master, 4096)
+                except OSError:                         # EIO: the other end is closed (Linux)
+                    break
+                if not data:
+                    break
+                chunks.append(data)
+        finally:
+            os.close(master)
+            if slave != -1:
+                os.close(slave)
+        out = b"".join(chunks).decode("utf-8", "replace")
+        self.assertEqual(done.returncode, 1, out)
+        self.assertTrue(out.endswith("\x1b[?25h"), repr(out[-40:]))
+
     def test_a_missing_llama_server_points_at_the_setup_page(self):
         """No llama-server anywhere: serve.sh says where it looked and gives the one sentence every program uses
         (the setup page's Install llama.cpp button, started by the unix launcher), and still exits 1 (rule 7)."""

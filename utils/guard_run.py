@@ -54,6 +54,7 @@ def say(text: str) -> None:
 
 
 SHOWN = 240             # characters of one event shown in the terminal (the log and the Guard page keep the whole text)
+MAX_TEXTS = 500         # distinct texts the terminal remembers having printed; after that it prints no new ones
 
 
 def plain(text) -> str:
@@ -85,7 +86,8 @@ class Announcer:
     def __init__(self, g, out=say):
         self.g, self.out = g, out
         self.count = 0                      # events recorded so far that were looked at (counts never shrink)
-        self.texts = set()                  # printed already
+        self.texts = set()                  # printed already (at most MAX_TEXTS: a run can last weeks)
+        self.capped = False                 # the one line about the cap was printed
 
     def poll(self) -> None:
         g = self.g
@@ -100,6 +102,11 @@ class Announcer:
                 continue
             text = plain(event_text(event))
             if text and text not in self.texts:
+                if len(self.texts) >= MAX_TEXTS:
+                    if not self.capped:
+                        self.capped = True
+                        self.out("Guard: further guard messages are in the log and on the Guard page.")
+                    continue
                 self.texts.add(text)
                 label = "alert" if event["severity"] == "alert" else "warning"
                 self.out(f"Guard {label}: {text}")
@@ -232,8 +239,13 @@ def main(argv=None) -> int:
         return port_busy(cs, args.port)
     say(f"Guard on: http://127.0.0.1:{watch.proxy.port} (everything sent there is checked and logged to {watch.guard.log_file}).")
     say(mode_text)
-    if cs.api_key:
-        say(f"llama-server runs on private port {private}; only the guard holds its key. LP_GUARD=0 starts it without the guard.")
+    if cs.key_file:
+        say(f"llama-server runs on private port {private} with a key in a private file; a program running as you can read "
+            "it (see docs/guides/security.md). LP_GUARD=0 starts it without the guard.")
+    elif cs.api_key:
+        say(f"llama-server runs on private port {private} with a key on its command line, which other users of this "
+            "computer can list; a program running as you can read it too (see docs/guides/security.md). A newer "
+            "llama.cpp keeps the key off the command line. LP_GUARD=0 starts it without the guard.")
     else:
         say(f"llama-server runs on private port {private} with no key: this llama-server does not list --api-key, so "
             "other programs on this computer can reach that port without the guard. A newer llama.cpp closes it.")
@@ -253,7 +265,8 @@ def main(argv=None) -> int:
         cs.stop()
         if cs.reader is not None:
             cs.reader.join(10)                                  # llama-server's last words
-        follow(None)                                            # closes the guarded address, says so in the log
+        announce.poll()                                         # what came in since the last poll (up to 0.25 s ago)
+        follow(None)                                           # closes the guarded address, says so in the log
     return 0 if stop.is_set() else exit_status(proc.poll())
 
 

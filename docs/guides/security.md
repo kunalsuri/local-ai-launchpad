@@ -31,12 +31,15 @@ key it was given, or by OpenCode's User-Agent. **Export the log** downloads the 
 `serve.sh`, `serve.command` and `serve.ps1` (and so the launcher's model menu) run `utils/guard_run.py` before anything
 else. It starts `llama-server` on a private port of its own with a fresh key that is never printed (the output lines
 that repeat it are masked), and answers on the `PORT` you asked for (`8080` by default), on that port only: if it is
-taken, the run stops and says what holds it, rather than opening a neighbouring port. Everything sent to `PORT`
-gets the key added, is checked like the setup page's guarded address, and leaves **one line in the log**. The same
+taken, the run stops and says what holds it, rather than opening a neighbouring port. A request sent to `PORT` is passed
+on with the key added. Every POST that llama-server answers, whatever its path, is checked like the setup page's guarded
+address and leaves **one line in the log**. A GET (for example `/health`, or the page llama-server serves at `/`) is passed
+on but not checked and not logged. A request the guard refused (a Host or Origin it does not answer, a body over its size
+limit), or that llama-server did not answer, gets an error and is not logged. The same
 network check (every 3 seconds) and chat-template check run there too. What they find is also printed in the
 terminal, one line each, the first time it is seen: `Guard alert: ...` or `Guard warning: ...`. A chat template problem
-is printed right after the `Guard mode:` line. The line is plain ASCII and at most about 240 characters. For a reply or
-a tool call it names only the rule (its description and id), never the prompt, the reply or the tool's name or
+is printed after the start-up lines (`Guard on:`, `Guard mode:` and the line that names llama-server's private port).
+The line is plain ASCII and at most about 240 characters. For a reply or a tool call it names only the rule (its description and id), never the prompt, the reply or the tool's name or
 arguments. The key is never printed. Printing changes nothing: the model still starts, and only block mode stops a tool
 call. The Guard page and the log keep every event. Ctrl-C, closing the terminal (SIGHUP on macOS
 and Linux) and SIGTERM stop both. On Windows Ctrl-Break stops both; closing the console window does not reach the program
@@ -60,6 +63,12 @@ contain. That is not built, and nothing here promises it. Running the agent as a
 container or virtual machine that cannot see your files or processes, would normally keep it from the key file (with a
 `llama-server` that takes `--api-key-file`). That is your own set-up: the launchpad neither does it nor checks it, and
 it depends on details such as who else can read the temporary folder.
+
+**The setup page's token.** Every action of the setup page that changes something (start or stop a chat, download or
+delete a model, install llama.cpp, switch the Guard between log and block) is a POST that needs the page's token. The
+token stops other web pages in your browser from using the page. It is not a barrier against a program on this computer:
+`GET /api/state` answers without a token and includes it, so a program running as you that can reach the page's port can
+read it and then do everything the page can, including switching the Guard to log. Nothing here promises more than that.
 
 The line for a request holds field names from the OpenTelemetry GenAI conventions (their status is still
 "Development", so the names may change): `gen_ai.operation.name` (`chat`, `text_completion`, `embeddings`),
