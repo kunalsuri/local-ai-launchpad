@@ -20,7 +20,7 @@ MEDIA = DOCS / "media"
 sys.path.insert(0, str(ROOT / "tools" / "docs-media"))
 import capture  # noqa: E402
 
-PAGES = [ROOT / "README.md"] + sorted(DOCS.rglob("*.md"))
+PAGES = [ROOT / "README.md", ROOT / "models" / "README.md", ROOT / "tools" / "docs-media" / "README.md"] + sorted(DOCS.rglob("*.md"))
 # The guides agents and contributors read: their links are checked too, so a moved rule cannot leave a dead link.
 GUIDES = [ROOT / "AGENTS.md", ROOT / "CLAUDE.md", HERE / "README.md"] + sorted((ROOT / ".claude" / "skills").rglob("*.md"))
 LINK = re.compile(r"!?\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)|<(?:img|video|source|a)\b[^>]*?(?:src|href)=\"([^\"]+)\"")
@@ -305,9 +305,9 @@ class TestClaims(unittest.TestCase):
         guide = " ".join((DOCS / "guides" / "security.md").read_text(encoding="utf-8").split())
         page = " ".join((DOCS / "setup-page.md").read_text(encoding="utf-8").split())
         readme = " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
-        texts = {"security.md": part(guide, "## The setup page's token", "\n## "),
+        texts = {"security.md": part(guide, "## The setup page's token", " ## "),
                  "setup-page.md": part(page, "Everything that changes something", "## "),
-                 "README.md": part(readme, "- **The setup page**", "- **Network access")}
+                 "README.md": part(readme, "- **The setup page**", "- **Network")}
         self.assertIn("GET /api/state", texts["security.md"], "security.md is the one place that explains the token")
         for name, text in texts.items():
             with self.subTest(file=name):
@@ -316,8 +316,13 @@ class TestClaims(unittest.TestCase):
                     self.assertIn("security.md#the-setup-pages-token", text, "one sentence, then the link to the source")
                 self.assertRegex(text, r"(?i)(not|no) (a )?(stop|barrier|protect)[^.]*(program|computer)|"
                                        r"(does not|do not|cannot) (stop|keep out)[^.]*(program|computer)")
+        self.assertIn("GET /api/state", texts["security.md"], "the guide is the one place that says how")
         self.assertRegex(texts["security.md"], r"(?i)switch(ing)? the Guard to log")
         self.assertRegex(texts["security.md"], r"(?i)running as you")
+        for name in ("setup-page.md", "README.md"):
+            with self.subTest(file=name, single_source=True):
+                self.assertIn("security.md#the-setup-pages-token", texts[name], "one sentence plus the link")
+                self.assertNotIn("GET /api/state", texts[name], "said once, in the guide")
 
     def test_serve_guide_says_the_guard_answers_on_port_and_llama_server_is_on_a_private_port(self):
         """serve.sh / serve.ps1 run utils/guard_run.py by default: PORT is the guard's address, llama-server is on a
@@ -502,6 +507,222 @@ class TestDevLedger(unittest.TestCase):
         self.assertLessEqual(len(readme.splitlines()), 40, "dev/README.md is a page, not a manual")
         for word in ("backlog.md", "decisions.md", "Status"):
             self.assertIn(word, readme)
+
+
+def read(name):
+    return (ROOT / name).read_text(encoding="utf-8")
+
+
+def flat(text):
+    return " ".join(text.split())
+
+
+class TestReadmeIsTheShortEntry(unittest.TestCase):
+    """README.md is the one-page entry for a user. It says what the project is, how to start, and links the rest; the
+    map of the code is AGENTS.md's, the commands and settings are docs/reference.md's."""
+
+    def test_headings_are_plain_words_so_every_anchor_is_plain(self):
+        for line in read("README.md").splitlines():
+            if line.startswith("#"):
+                self.assertTrue(line.isascii(), f"an emoji or symbol makes the anchor fragile: {line}")
+
+    def test_there_is_no_contents_line_github_shows_its_own_outline(self):
+        self.assertNotRegex(read("README.md"), r"(?m)^#+\s*\S*\s*Contents\b")
+        self.assertNotIn("](#", read("README.md").split("## Requirements", 1)[0], "no jump list above the first section")
+
+    def test_two_badges_license_and_platforms(self):
+        text = read("README.md")
+        self.assertIn("license-Apache", text)
+        self.assertIn("platform-Linux", text)
+        self.assertNotIn("powered%20by", text, "stated in the first paragraph")
+        self.assertNotIn("runtime%20dependencies", text, "stated in the first paragraph")
+
+    def test_develop_links_the_map_and_the_ledger_and_has_one_test_command_and_no_folder_sketch(self):
+        develop = part(read("README.md"), "\n## Develop\n", "\n## ")
+        self.assertIn("](AGENTS.md)", develop)
+        self.assertIn("](dev/backlog.md)", develop)
+        self.assertIn("](tests/README.md)", develop)
+        self.assertEqual(len([l for l in develop.splitlines() if "python tests/run.py" in l]), 1,
+                         "one test command; the others are in tests/README.md")
+        self.assertNotRegex(develop, r"(?m)^models/\s+your", "AGENTS.md holds the map of the folders")
+
+    def test_the_limits_are_in_the_security_guide_not_in_a_dated_audit(self):
+        text = read("README.md")
+        self.assertNotIn("goals-audit", text)
+        self.assertNotIn("security-audit", text)
+        self.assertRegex(flat(part(text, "A model file is numbers", "\n## ")), r"docs/guides/security\.md")
+
+
+def ui_and_utils_text():
+    """Everything a user can read on a screen or in a message: the pages and the Python that words the messages."""
+    files = sorted((ROOT / "ui").rglob("*.html")) + sorted((ROOT / "utils").glob("*.py"))
+    return flat("\n".join(p.read_text(encoding="utf-8") for p in files))
+
+
+class TestUserDocsSayWhatTheProgramDoes(unittest.TestCase):
+    """Each claim below was wrong once (docs audit at 6421af3, A1-A5, A13, A15, A16) and is pinned to the code."""
+
+    def chat_ports(self):
+        sys.path.insert(0, str(ROOT / "utils"))
+        try:
+            import chat_server
+        finally:
+            sys.path.pop(0)
+        return chat_server.DEFAULT_PORT, chat_server.DEFAULT_PORT + 1
+
+    def test_the_address_for_other_programs_depends_on_how_the_model_was_started(self):
+        """A chat started from the setup page is llama-server itself (its hidden key refuses everything else) and the
+        guarded address is the next port up (ui_server.guard_tick: listen=port + 1); serve answers on PORT itself
+        (guard_run: listen=args.port, strict=True). Every place that gives the address says both."""
+        plain, guarded = self.chat_ports()
+        places = {"README.md": part(read("README.md"), "\n## Use it from other programs\n", "\n## "),
+                  "docs/guides/other-programs.md": part(read("docs/guides/other-programs.md"), "## The values", "\n## "),
+                  "docs/reference.md (PORT)": next((l for l in read("docs/reference.md").splitlines()
+                                                    if l.startswith("| `PORT`")), "")}
+        for name, text in places.items():
+            with self.subTest(file=name):
+                text = flat(text)
+                self.assertRegex(text, r"(?i)setup page", "which way the model was started")
+                self.assertRegex(text, r"(?i)\bserve\b|`serve`")
+                self.assertRegex(text, rf":{guarded}|next port up|port \+ 1|PORT \+ 1", "the guarded address of the setup page")
+                self.assertRegex(text, rf"(?i)guard", "who answers there")
+        readme = flat(places["README.md"])
+        self.assertIn(f"127.0.0.1:{guarded}/v1", readme)
+        self.assertIn(f"127.0.0.1:{plain}/v1", readme)
+        self.assertNotRegex(readme, rf"(?i)started with `serve` answers at `http://localhost:{plain}/v1` through the Guard",
+                            "the old sentence sent a setup-page user to the port that answers 401")
+
+    def test_the_reference_says_who_listens_on_port_and_has_one_default_style(self):
+        row = flat(next(l for l in read("docs/reference.md").splitlines() if l.startswith("| `PORT`")))
+        self.assertNotRegex(row, r"\| Port for `llama-server` \|$", "wrong for serve, where the Guard answers on PORT")
+        self.assertIn("LP_GUARD=0", row)
+        guard = flat(next(l for l in read("docs/reference.md").splitlines() if l.startswith("| `LP_GUARD` ")))
+        self.assertRegex(guard, r"\| `1` \|", "the default is written as the value, like every other row")
+
+    def test_troubleshooting_names_launchers_that_exist_and_quotes_what_the_program_prints(self):
+        text = read("docs/reference.md")
+        table = section(text, "\n## Troubleshooting\n", "\n## ")
+        scripts = {p.stem for p in (ROOT / "scripts").rglob("*.*") if p.suffix in (".sh", ".bat", ".command")}
+        for name in re.findall(r"(?i)\brun `([\w-]+)`", text):
+            self.assertIn(name, scripts, f"reference.md says to run `{name}`, which is no launcher in scripts/")
+        for line in table.splitlines():
+            cell = line.split("|")[1] if line.startswith("| **") else ""
+            for quoted in re.findall(r'"([^"]{6,})"', cell):
+                self.assertIn(quoted.lower(), ui_and_utils_text().lower(), f"troubleshooting quotes a message the program never prints: {quoted}")
+        self.assertNotIn('"GPU not used"', table)
+        self.assertIn("cannot use your graphics card", table)
+
+    def test_the_radar_and_the_barometer_have_their_own_buttons(self):
+        """The barometer asks Hugging Face only on Refresh now; the radar's button is Sync now, and it asks by itself
+        on first open when nothing is saved (ui_server.radar: `if not latest: latest = hf_radar.sync_radar(...)`)."""
+        bullet = flat(part(read("README.md"), "- **Model radar and barometer**", "\n- **"))
+        self.assertIn("**Refresh now**", bullet)
+        self.assertIn("**Sync now**", bullet)
+        self.assertRegex(bullet, r"(?i)first open")
+        everything = ui_and_utils_text()
+        for label in ("Refresh now", "Sync now"):
+            self.assertIn(label, everything)
+        source = flat(read("utils/ui_server.py"))
+        self.assertIn("if not latest: latest = hf_radar.sync_radar(", source)
+
+    def test_every_button_the_guides_name_is_on_a_page(self):
+        pages = flat("\n".join(p.read_text(encoding="utf-8") for p in (ROOT / "ui").rglob("*.html")))
+        for label in ("Install llama.cpp", "Install with Homebrew", "Get a build that uses it", "Install the CPU build instead",
+                      "Get llama.cpp", "Update llama.cpp", "Start chatting", "Open the chat", "Get this model", "Use this model",
+                      "Try again", "Refresh now", "Sync now", "Download & test", "Stop"):
+            self.assertIn(label, pages, f"{label}: named in the guides, not on any page")
+
+    def test_the_models_folder_page_starts_with_the_checked_way(self):
+        text = flat(read("models/README.md"))
+        lead = text[:text.index("curl")]
+        self.assertRegex(lead, r"(?i)setup page")
+        self.assertRegex(lead, r"SHA-256")
+        self.assertNotRegex(text.split("curl", 1)[0], r"(?i)so download them yourself")
+
+    def test_the_setup_page_reference_goes_back_to_the_documentation_home_like_every_page(self):
+        first = read("docs/setup-page.md").split("\n## ", 1)[0]
+        self.assertRegex(first, r"Back to the \[documentation home\]\(README\.md\)")
+
+    def test_a_launcher_table_has_no_empty_cell(self):
+        for name in ("README.md", "docs/getting-started.md", "docs/guides/serve.md"):
+            for line in read(name).splitlines():
+                if re.match(r"\| (Windows|macOS|Linux) \|", line):
+                    cells = [c.strip() for c in line.strip().strip("|").split("|")]
+                    self.assertTrue(all(cells), f"{name}: an empty cell in {line}")
+
+
+class TestOneSourcePerFact(unittest.TestCase):
+    """A fact said in four places drifts in four ways (PORT and LP_GUARD already had). Each fact below has one home;
+    the other pages say a short sentence and link to it."""
+    HOSTS = "security.md#which-hosts-the-launchpad-contacts"
+
+    def pages(self):
+        return [ROOT / "README.md"] + sorted(DOCS.rglob("*.md"))
+
+    def test_the_hosts_the_code_contacts_are_listed_once_and_linked_from_the_entry_pages(self):
+        privacy = part(read("README.md"), "\n## Privacy and safety\n", "\n## ")
+        needs = part(read("docs/getting-started.md"), "\n## What you need\n", "\n## ")
+        for name, text in (("README.md privacy", privacy), ("getting-started.md what you need", needs)):
+            with self.subTest(where=name):
+                self.assertIn(self.HOSTS, text)
+                self.assertNotIn("ollama.com", text, "the list of hosts is the security guide's")
+        self.assertIn("ollama.com", read("README.md").split("\n## ", 1)[0], "the one-sentence intro keeps the hosts")
+
+    def test_the_environment_variables_are_a_table_only_in_the_reference(self):
+        holders = [str(p.relative_to(ROOT)) for p in self.pages()
+                   if any(l.startswith("| `EXTRA_ARGS`") or l.startswith("| `KILL_EXISTING`") for l in p.read_text(encoding="utf-8").splitlines())]
+        self.assertEqual(holders, ["docs/reference.md"])
+        serve = flat(read("docs/guides/serve.md"))
+        self.assertIn("All settings: [reference](../reference.md#configuration)", serve)
+        self.assertIn("PORT=9000 UI=translation", serve, "the guide keeps its example commands")
+
+    def test_the_presets_are_a_table_only_in_the_setup_page_reference(self):
+        holders = [str(p.relative_to(ROOT)) for p in self.pages() if "| *Short chats* |" in p.read_text(encoding="utf-8")]
+        self.assertEqual(holders, ["docs/setup-page.md"])
+        start = flat(read("docs/getting-started.md"))
+        self.assertIn("setup-page.md#how-will-you-use-it-presets", start)
+
+    def test_the_launcher_table_is_in_the_readme_and_getting_started_and_the_setup_page_links_it(self):
+        page = read("docs/setup-page.md")
+        self.assertNotRegex(page, r"(?m)^\| (Windows|macOS|Linux) \|")
+        self.assertNotIn("scripts\\win\\launchpad.bat", page)
+        self.assertIn("getting-started.md#1-open-the-setup-page", page)
+        for name in ("README.md", "docs/getting-started.md"):
+            self.assertIn("| macOS | `scripts/mac/launchpad.command` |", read(name), name)
+
+
+class TestDocsHomeAndMedia(unittest.TestCase):
+    """The pages promise nothing that does not exist; the rules for making pictures are tool material and live beside
+    the tool, the manifest stays where TestMediaManifest reads it."""
+
+    def test_no_page_has_a_not_recorded_yet_banner(self):
+        for page in PAGES:
+            self.assertNotIn("Screenshots and video", page.read_text(encoding="utf-8"), page.relative_to(ROOT))
+
+    def test_the_picture_rules_live_beside_the_capture_tool(self):
+        self.assertFalse((MEDIA / "README.md").exists(), "moved to tools/docs-media/README.md")
+        rules = ROOT / "tools" / "docs-media" / "README.md"
+        self.assertTrue(rules.is_file())
+        self.assertTrue((MEDIA / "manifest.json").is_file(), "the manifest stays where the tests and the tool read it")
+        self.assertIn("(../../docs/media/manifest.json)", rules.read_text(encoding="utf-8"))
+        self.assertIn("(capture.py)", rules.read_text(encoding="utf-8"))
+        self.assertIn("](../tools/docs-media/README.md)", read("docs/README.md"))
+
+    def test_the_picture_rules_are_checked_for_dead_links_like_the_pages(self):
+        self.assertIn(ROOT / "tools" / "docs-media" / "README.md", PAGES)
+        self.assertIn(ROOT / "models" / "README.md", PAGES)
+
+    def test_pictures_and_videos_is_a_line_that_links_the_rules(self):
+        text = part(read("docs/README.md"), "\n## Pictures and videos\n", "\n## ")
+        self.assertLessEqual(len([l for l in text.splitlines() if l.strip() and not l.startswith("#")]), 2)
+        self.assertIn("tools/docs-media/README.md", text)
+
+    def test_for_contributors_points_at_the_ledger_the_rules_and_the_tests_not_at_dated_audits(self):
+        text = part(read("docs/README.md"), "\n## For contributors\n", "\n### ")
+        for target in ("../dev/README.md", "../AGENTS.md", "../tests/README.md"):
+            self.assertIn(f"]({target})", text)
+        self.assertNotIn("goals-audit", text)
+        self.assertNotIn("security-audit", text)
 
 
 class TestMediaManifest(unittest.TestCase):

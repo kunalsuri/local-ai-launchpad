@@ -4,15 +4,13 @@
 browser. Use it once you have a model (the [setup page](../getting-started.md) gets one), when you want the **Tasks**
 or **Translation** interface, or to start a model from a script. Back to the [documentation home](../README.md).
 
-> **Screenshots and video:** not recorded yet; see [How the pictures are made](../media/README.md).
-
 ## Start it
 
 | OS | Double-click | Or, in a terminal in the project folder |
 | --- | --- | --- |
 | Windows | `scripts\win\serve.bat` | `scripts\win\serve.bat` |
 | macOS | `scripts/mac/serve.command` | `./scripts/unix/serve.sh` |
-| Linux | | `./scripts/unix/serve.sh` |
+| Linux | none (use a terminal) | `./scripts/unix/serve.sh` |
 
 ## What happens
 
@@ -89,19 +87,8 @@ because the Guard listens on this computer only.
 
 ## Settings
 
-All optional, as environment variables, on every OS.
-
-| Variable | Default | Meaning |
-| --- | --- | --- |
-| `MODELS_DIR` | `models/` | Folder with your `.gguf` files |
-| `LLAMA_SERVER` | found as above | Path to the `llama-server` program |
-| `PORT` | `8080` | The port you open: the Guard's address (with `LP_GUARD=0`, `llama-server`'s own) |
-| `LP_GUARD` | `1` | `0` starts `llama-server` without the Guard |
-| `UI` | ask | `default`, `translation` or `tasks`: skip the interface menu |
-| `OPEN_BROWSER` | `1` | Open the browser when the server is ready |
-| `KILL_EXISTING` | `1` | Stop a running `llama-server` first |
-| `EXTRA_ARGS` | empty | More `llama-server` flags, e.g. `"-t 8 -c 8192"` |
-| `CHECK_DAYS` | `7` | Days between new-model offers (`0` = never) |
+All optional, as environment variables, on every OS. All settings: [reference](../reference.md#configuration). For
+example:
 
 ```bash
 PORT=9000 UI=translation ./scripts/unix/serve.sh

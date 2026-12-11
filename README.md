@@ -1,13 +1,11 @@
 <div align="center">
 
-# 🚀 local-ai-launchpad
+# local-ai-launchpad
 
 **Local AI in one command.** Fresh models. Fresh llama.cpp. Inference you can watch.
 
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 ![Platforms](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-blue)
-![Powered by](https://img.shields.io/badge/powered%20by-llama.cpp-orange)
-![Dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen)
 
 </div>
 
@@ -18,7 +16,7 @@ standard library only, no `pip install`. The model runs here. The launchpad's ow
 **New here?** [Getting started](docs/getting-started.md) goes from nothing to a first reply. Everything else is in the
 [documentation](docs/README.md).
 
-## ✨ Why this exists
+## Why this exists
 
 | | The goal | What the code does about it | The honest limit |
 | --- | --- | --- | --- |
@@ -29,15 +27,9 @@ standard library only, no `pip install`. The model runs here. The launchpad's ow
 A model file is numbers: it cannot open a socket by itself. The risks are **llama-server** (native code that parses the
 file) and **agents** that act on the model's text. The Guard watches those two places. It cannot see inside the weights.
 
-The full evidence, with every gap and what to build next, is in the [goals audit](docs/goals-audit.md).
+What the Guard checks, and everything it cannot do, is in [Watch what the local AI does](docs/guides/security.md).
 
-## 📋 Contents
-
-[Requirements](#-requirements) · [Start](#start) · [What you can do](#-what-you-can-do) ·
-[Interfaces](#-interfaces) · [Use it from other programs](#-use-it-from-other-programs) ·
-[Privacy and safety](#-privacy-and-safety) · [Develop](#-develop) · [License](#license)
-
-## 🧰 Requirements
+## Requirements
 
 - **Python 3.14 or newer**, standard library only. CI tests Linux, macOS and Windows on 3.14.
 - **llama.cpp's `llama-server`**: the setup page can get it for you.
@@ -51,7 +43,7 @@ The full evidence, with every gap and what to build next, is in the [goals audit
 | --- | --- | --- |
 | Windows | `scripts\win\launchpad.bat` | `scripts\win\launchpad.bat` |
 | macOS | `scripts/mac/launchpad.command` | `./scripts/unix/launchpad.sh` |
-| Linux | | `./scripts/unix/launchpad.sh` |
+| Linux | none (use a terminal) | `./scripts/unix/launchpad.sh` |
 
 It opens the setup page at `http://127.0.0.1:8765/`: get llama.cpp if it is missing (**Install llama.cpp**), get a model
 that fits, press **Start chatting**. The chat it starts is llama-server itself on `localhost:8080`, which needs a hidden key when your
@@ -70,7 +62,7 @@ hand, put any `.gguf` in `models/` ([models/README.md](models/README.md)); files
 checksum-verified. `detect-tools` (`.sh`, `.bat`, `.command`) lists Ollama, llama.cpp, LM Studio and Unsloth if you want
 to see what is already installed.
 
-## 🎛️ What you can do
+## What you can do
 
 The setup page (normally `http://127.0.0.1:8765/`) does all of this; the [full reference](docs/setup-page.md) lists
 every option.
@@ -80,8 +72,9 @@ every option.
   command and the memory it needs, worked out from the model file's own header.
 - **Get and update llama.cpp** (`/#llama`): official build for your GPU (CUDA, Vulkan or CPU), verified before it is kept.
 - **Model radar and barometer** (`/#radar`, `/barometer`): what is new from the makers and the GGUF quantizers, rated
-  for your computer with an icon and a word each (runs well, runs slowly, too big, no GGUF yet). It asks Hugging Face
-  only when you press *Refresh now*.
+  for your computer with an icon and a word each (runs well, runs slowly, too big, no GGUF yet). The barometer asks
+  Hugging Face only when you press **Refresh now**; the radar when you press **Sync now**, or on first open if nothing
+  is saved yet.
 - **My models** (`/#models`): sizes, free disk, delete, compare two or three models on the same prompts, serve several
   at one address.
 - **Installed tools** (`/#tools`): Ollama, llama.cpp, LM Studio and Unsloth, found or not, and how to start each.
@@ -89,7 +82,7 @@ every option.
 
 Every command the page shows is for your OS and uses only programs it found.
 
-## 💬 Interfaces
+## Interfaces
 
 `serve` asks which one to open (or set `UI=`):
 
@@ -99,14 +92,21 @@ Every command the page shows is for your OS and uses only programs it found.
 | **Translation** | Language pairs, formal or informal register, and a history of your last 20 translations (kept in this browser only). |
 | **Tasks** | *Summarize*, *Explain code*, *Rewrite*: open or drop a text or code file (up to 1 MB). |
 
-## 🔌 Use it from other programs
+## Use it from other programs
 
-`llama-server` serves an OpenAI-compatible API on this computer only. A model started with `serve` answers at
-`http://localhost:8080/v1` through the Guard (any API key). The setup page shows the address, key and model name, and
-ready settings for Open WebUI, Continue, aider and OpenCode (which asks before every edit, command or web fetch). See
+`llama-server` serves an OpenAI-compatible API on this computer only. Which address to use depends on how the model
+was started, and any API key works on the guarded one:
+
+- **Started from the setup page:** the guarded address it shows, normally `http://127.0.0.1:8081/v1`. The chat itself
+  (`8080`) needs a hidden key when your llama-server lists `--api-key`.
+- **Started with `serve`:** `http://127.0.0.1:8080/v1` (or your `PORT`). The Guard answers there, unless
+  you set `LP_GUARD=0`.
+
+The setup page shows the address, key and model name, and ready settings for Open WebUI, Continue, aider and OpenCode
+(which asks before every edit, command or web fetch). See
 [Use the model from other programs](docs/guides/other-programs.md).
 
-## 🔒 Privacy and safety
+## Privacy and safety
 
 What is built, in plain terms (details and limits: [Watch what the local AI does](docs/guides/security.md)):
 
@@ -121,14 +121,12 @@ What is built, in plain terms (details and limits: [Watch what the local AI does
 - **A hash-chained log** keeps one metadata line per POST that llama-server answers: which model, token counts, time. No prompt or reply text
   unless you set `LP_GUARD_LOG_CONTENT=1`. The chain shows edits in the middle, not a rewrite of the whole file.
 - **The setup page** listens only on `127.0.0.1`, loads nothing from the internet, and every action that changes
-  something needs the page's own token. The token stops other web pages in your browser. It is not a barrier against
-  programs on this computer: any program running as you can read it from `GET /api/state` and use the page's actions,
-  including switching the Guard to log ([details](docs/guides/security.md)).
-- **Network access is limited to** Hugging Face (models), GitHub releases (llama.cpp) and one read of `ollama.com`'s
-  library page per barometer refresh (`LP_BAROMETER_OLLAMA=0` turns it off), over HTTPS; a test fails if the code
-  connects anywhere else. The
-  launchpad writes inside its own folder (the Guard's key file goes in a private temp folder), and needs no admin
-  rights; `winget` and `brew` install llama.cpp system-wide.
+  something needs the page's own token. The token stops other web pages in your browser; it is not a barrier against
+  programs on this computer ([the setup page's token](docs/guides/security.md#the-setup-pages-token)).
+- **Network and files.** The code connects only to the hosts
+  [listed here](docs/guides/security.md#which-hosts-the-launchpad-contacts), over HTTPS, and a test fails if it
+  connects anywhere else. The launchpad writes inside its own folder (the Guard's key file goes in a private temp
+  folder) and needs no admin rights; `winget` and `brew` install llama.cpp system-wide.
 - **`utils/` is standard library only**, and a source audit in the tests enforces it, along with bans on `shell=True`
   and `eval`.
 
@@ -139,25 +137,17 @@ or newer, `serve` does not start at all (not even with `LP_GUARD=0`: Python also
 isolated or offline machine and keep an outbound firewall such as Little Snitch, LuLu, OpenSnitch or Windows Firewall
 as a second, independent view.
 
-## 🧪 Develop
+## Develop
 
-Read [AGENTS.md](AGENTS.md) (the rules, each from a real bug) and [tests/README.md](tests/README.md) (test first: red,
-green, refactor). The project is **not accepting contributions at the moment** ([CONTRIBUTING.md](CONTRIBUTING.md));
-the guides are for working on your own fork. Security problems: [SECURITY.md](SECURITY.md).
+The project is **not accepting contributions at the moment** ([CONTRIBUTING.md](CONTRIBUTING.md)); the guides are for
+working on your own fork. Security problems: [SECURITY.md](SECURITY.md).
+
+[AGENTS.md](AGENTS.md) is the entry for AI agents and fork authors: the rules (each from a real bug) and the map of the
+code. [tests/README.md](tests/README.md) is the test workflow (test first: red, green, refactor), and
+[dev/backlog.md](dev/backlog.md) lists what is open and [dev/decisions.md](dev/decisions.md) what the owner decided.
 
 ```bash
-python tests/run.py                    # same command on every OS and in CI (-k NAME, --repeat 5, --cov --min 85)
-python tests/run.py --as mac           # pretend to be another machine: mac, mac-intel, linux, linux-arm
-```
-
-The tests run offline, without a GPU or llama.cpp. Commands, environment variables and fixes are in the
-[reference](docs/reference.md).
-
-```
-models/      your .gguf files (git-ignored)          bin/     optional llama-server (git-ignored)
-scripts/     launchers: win / mac / unix              ui/      setup page, translation, tasks (one HTML file each)
-utils/       all Python, standard library only       tests/   tests, source audit, runner, fake machine
-docs/        guides, setup page reference, media     tools/   docs-media: makes the docs' screenshots and videos
+python tests/run.py        # offline, no GPU or llama.cpp needed; the same command on every OS and in CI
 ```
 
 ## License
