@@ -77,3 +77,39 @@ the Unix and PowerShell serve scripts, which duplicated about 600 lines; (2) `la
 subcommand (`serve`, `radar`, `detect`, `setup`), replacing the other wrappers; (3) everything except the launchers, the
 README, the licence files and `models/` moves into one folder named launchpad. The project is pre-alpha: no compatibility with
 old launcher names is kept, and the release version will be taken as the base. D-08 and D-03 stand.
+
+## D-10: Engines and the lab: models that llama.cpp does not run
+Status: accepted. Step 1 (the registry, the folder contract, the OCRia-nano engine and the lab) was done on 2026-12-11 (C-06); steps 2 and 3 are open rows B-80 to B-83
+Decided: 2026-12-11
+Why: the owner wants to try local models that do not run in llama.cpp (first OCRia-nano, an ONNX OCR pipeline run by
+LiteParse) without breaking the standard-library promise. The line the project already draws for llama-server, a
+program it starts but did not write, is kept: an **engine** is such a program. The rules:
+(1) `launchpad/utils/` is unchanged: standard library only (D-03), the project's own Python (D-08). It never imports an engine's
+packages; it reads an engine's `engine.json` and, from step 2, starts the engine as a program.
+(2) Each engine is a folder `launchpad/engines/<name>/` with `engine.json` (what `launchpad/utils/engines.py` checks), a pinned
+`requirements.txt`, a `server.py` and a README, and a test file `launchpad/tests/test_engine_<name>.py` that runs without the
+engine's packages (a fake stands in). Its packages go into its own environment, `.engines/<name>/` (git-ignored), built
+from the project's Python 3.14, never into `.venv`.
+(3) An engine listens on 127.0.0.1 only, checks Host and Origin as the setup page does, caps what it accepts, and needs no
+network to answer. Anything it downloads happens in a separate setup step, and `engine.json` names every host that step
+contacts.
+(4) `engine.json` states the model's licence and a summary in plain words; it is shown before setup. The owner judged
+OCRia-nano's licence (custom, based on Open RAIL-M, with revenue and competing-product limits) acceptable for this
+project's current use; a fork must make its own judgement.
+(5) `launchpad/lab/` holds experiments: outside the `utils/` audit, never shipped, never started by the launchers. It still
+passes the repository-wide checks (compile, no stray control characters); "loose" does not mean new skips. Moving an
+experiment into `engines/` means meeting rule (2) to (4).
+Steps: (1) registry, contract, OCRia engine, lab; (2) `launchpad engine setup|serve <name>` in the launchers with the
+Guard in front; (3) a page that uses an engine (OCR), and a small set of pages with expected text to measure it.
+Model kinds that llama.cpp runs (vision models with an mmproj file) are not engines: they stay on the llama-server path.
+
+## D-11: The built-in model list is two models, each with its licence
+Status: accepted
+Decided: 2026-12-11
+Why: the owner wants a short list while the project is young, and every model it offers to carry its licence (B-87).
+`launchpad/utils/models.catalog` holds Qwen3 1.7B and Qwen3 4B (both Apache-2.0), which between them cover chat,
+translation, coding and fast. Each line has a licence field, shown before a download; a licence that is not a common open
+one is shown with a request to read it first. The 13 models it held before are kept as a test fixture
+(`launchpad/tests/fixtures/catalog_13.catalog`) so the recommendation tests still cover every size and use. A model
+added to the list also needs its row in the README's licence table (a test checks it). Hugging Face searches, the radar
+and the barometer still offer any model.

@@ -1,0 +1,16 @@
+# The 13-model catalog shipped until 2026-12-11 (D-11 cut the real one to two), kept so the recommendation tests
+# exercise every use, size and quantization. Same format as launchpad/utils/models.catalog. Licences are the
+# Hugging Face `license` of each repository, read on 2026-12-11.
+gemma-3-1b-it-Q4_K_M|ggml-org/gemma-3-1b-it-GGUF|gemma-3-1b-it-Q4_K_M.gguf|806058240|chat,fast|gemma|Smallest and fastest; answers are rough
+Llama-3.2-1B-Instruct-Q4_K_M|bartowski/Llama-3.2-1B-Instruct-GGUF|Llama-3.2-1B-Instruct-Q4_K_M.gguf|807694464|chat,fast|llama3.2|Tiny and quick; fine for short tasks
+Qwen3-1.7B-Q4_K_M|ggml-org/Qwen3-1.7B-GGUF|Qwen3-1.7B-Q4_K_M.gguf|1282439264|chat,translation,fast|apache-2.0|Small, multilingual, good speed
+qwen2.5-coder-1.5b-q8_0|ggml-org/Qwen2.5-Coder-1.5B-Q8_0-GGUF|qwen2.5-coder-1.5b-q8_0.gguf|1646573056|coding,fast|apache-2.0|Small coding model
+Llama-3.2-3B-Instruct-Q4_K_M|bartowski/Llama-3.2-3B-Instruct-GGUF|Llama-3.2-3B-Instruct-Q4_K_M.gguf|2019377696|chat|llama3.2|Solid small all-rounder
+Phi-3.5-mini-instruct-Q4_K_M|bartowski/Phi-3.5-mini-instruct-GGUF|Phi-3.5-mini-instruct-Q4_K_M.gguf|2393232672|chat|mit|Strong reasoning for its size, mostly English
+gemma-3-4b-it-Q4_K_M|ggml-org/gemma-3-4b-it-GGUF|gemma-3-4b-it-Q4_K_M.gguf|2489757856|chat,translation|gemma|Best small all-rounder; keeps to vous or tu
+Qwen3-4B-Q4_K_M|ggml-org/Qwen3-4B-GGUF|Qwen3-4B-Q4_K_M.gguf|2497280640|chat,translation,coding|apache-2.0|Capable and multilingual
+qwen2.5-coder-3b-q8_0|ggml-org/Qwen2.5-Coder-3B-Q8_0-GGUF|qwen2.5-coder-3b-q8_0.gguf|3285476160|coding|qwen-research|Mid-size coding model
+Qwen2.5-Coder-7B-Instruct-Q4_K_M|bartowski/Qwen2.5-Coder-7B-Instruct-GGUF|Qwen2.5-Coder-7B-Instruct-Q4_K_M.gguf|4683074336|coding|apache-2.0|Strong coding model, needs about 8 GB of memory
+gemma-3-12b-it-Q4_K_M|ggml-org/gemma-3-12b-it-GGUF|gemma-3-12b-it-Q4_K_M.gguf|7300574976|chat,translation|gemma|High quality, needs 12 GB or more
+Qwen3-8B-Q8_0|ggml-org/Qwen3-8B-GGUF|Qwen3-8B-Q8_0.gguf|8709518656|chat,translation,coding|apache-2.0|Very capable, needs 12 GB or more
+Qwen3-14B-Q4_K_M|ggml-org/Qwen3-14B-GGUF|Qwen3-14B-Q4_K_M.gguf|9001753376|chat,translation,coding|apache-2.0|Large, needs 16 GB or more

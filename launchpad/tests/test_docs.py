@@ -26,7 +26,8 @@ PAGES = [ROOT / "README.md", ROOT / "models" / "README.md", APP / "tools" / "doc
 # The guides agents and contributors read: their links are checked too, so a moved rule cannot leave a dead link.
 GUIDES = ([ROOT / "AGENTS.md", ROOT / "CLAUDE.md", HERE / "README.md", ROOT / "CONTRIBUTING.md", ROOT / "SECURITY.md",
            ROOT / "models" / "README.md"]
-          + sorted((APP / "dev").glob("*.md")) + sorted((ROOT / ".claude" / "skills").rglob("*.md")))
+          + sorted((APP / "dev").glob("*.md")) + sorted((ROOT / ".claude" / "skills").rglob("*.md"))
+          + sorted((APP / "engines").rglob("README.md")) + [APP / "lab" / "README.md"])
 LINK = re.compile(r"!?\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)|<(?:img|video|source|a)\b[^>]*?(?:src|href)=\"([^\"]+)\"")
 MEDIA_TYPES = {".png", ".gif", ".mp4", ".webm", ".cast", ".svg", ".jpg", ".jpeg", ".webp"}
 
@@ -764,6 +765,26 @@ class TestReadmeIsTheShortEntry(unittest.TestCase):
     def test_there_is_no_contents_line_github_shows_its_own_outline(self):
         self.assertNotRegex(read("README.md"), r"(?m)^#+\s*\S*\s*Contents\b")
         self.assertNotIn("](#", read("README.md").split("## Requirements", 1)[0], "no jump list above the first section")
+
+    def test_the_license_section_separates_this_code_from_what_it_fetches_and_lists_each(self):
+        """The owner's code is Apache-2.0; what the launchpad installs, downloads or starts has its own licence, which
+        the user must check. The table must name every model the catalog offers and every engine, so adding one
+        without its licence fails here (a catalog model, Qwen2.5-Coder-3B, turned out to be research-only)."""
+        section = part(read("README.md"), "## License", "\n## ")
+        self.assertTrue(section, "README.md has no License section")
+        flat_section = flat(section)
+        self.assertIn("](LICENSE)", section)
+        self.assertRegex(flat_section, r"(?i)this project's own code")
+        self.assertRegex(flat_section, r"(?i)you are responsible for checking")
+        self.assertRegex(flat_section, r"(?i)not legal advice")
+        self.assertRegex(section, r"(?m)^\| Component \|")
+        for line in (APP / "utils" / "models.catalog").read_text(encoding="utf-8").splitlines():
+            if line.strip() and not line.startswith("#"):
+                repo = line.split("|")[1].strip()
+                self.assertIn(f"https://huggingface.co/{repo})", section, f"the licence table does not link {repo}")
+        for manifest in sorted((APP / "engines").glob("[!_]*/engine.json")):
+            engine = json.loads(manifest.read_text(encoding="utf-8"))
+            self.assertIn(engine["licence"]["url"], section, f"the licence table does not link {engine['name']}'s licence")
 
     def test_two_badges_license_and_platforms(self):
         text = read("README.md")

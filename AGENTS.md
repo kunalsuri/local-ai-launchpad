@@ -60,9 +60,16 @@ The file-by-file map is [launchpad/dev/layout.md](launchpad/dev/layout.md); `tes
 | `tools/` | Developer tools, not part of the app (`ui_sync.py`, the documentation media). |
 | `docs/` | User documentation, checked by `launchpad/tests/test_docs.py`. |
 | `dev/` | The ledger that survives sessions: backlog, decisions, layout, change log (rule 16). |
-| `models/`, `bin/`, `data/`, `.venv/`, `.python/` | Made or filled at run time, git-ignored (models, llama.cpp, radar snapshots, the project's own Python). |
+| `engines/` | Programs that run a model llama.cpp does not (OCR first), each in its own environment, outside `utils/` (D-10). The contract: [launchpad/engines/README.md](launchpad/engines/README.md); `launchpad/utils/engines.py --check` enforces it. |
+| `lab/` | Experiments, never shipped or started by the launchers ([launchpad/lab/README.md](launchpad/lab/README.md), D-10). |
+| `models/`, `bin/`, `data/`, `.venv/`, `.python/`, `.engines/` | Made or filled at run time, git-ignored (models, llama.cpp, radar snapshots, the project's own Python, the engines' environments). |
 
-Rules that apply to one area only live in `.claude/rules/`, with a `paths:` list, and load when you touch those files.
+A model llama.cpp runs, including a vision model with its `mmproj` file, is not an engine: it stays on the `llama-server` path.
+
+Rules that apply to one area only live in `.claude/rules/`, with a `paths:` list: Claude Code loads them when you touch
+those files. Any other agent reads them by hand before editing the area: [utils](.claude/rules/utils.md),
+[ui and tests](.claude/rules/ui-and-tests.md), [launchers](.claude/rules/launchers.md). The push hook in `.claude/hooks/`
+runs only in Claude Code too; for every other agent, CI is the gate.
 
 ---
 

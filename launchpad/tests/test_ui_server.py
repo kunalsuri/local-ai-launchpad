@@ -645,6 +645,17 @@ class TestApi(UiBase):
         self.assertNotIn("Q4_K_M", m[0]["title"])                       # the quantization is not part of the headline
         self.assertEqual(self.get_json("/api/recommend?use=nonsense")["models"], self.get_json("/api/recommend?use=chat")["models"])
 
+    def test_a_card_carries_the_licence_and_where_to_read_it(self):
+        """B-87: the licence is on the card before Get is pressed. A model with no stated licence, or one that is not
+        a common open licence, is marked so the page asks the user to read it first."""
+        top = self.get_json("/api/recommend?use=chat")["models"][0]
+        self.assertEqual((top["licence"], top["licence_check"]), ("apache-2.0", False))
+        self.assertEqual(top["licence_url"], f"https://huggingface.co/{top['repo']}")
+        row = {"name": "G-Q4", "size": 5, "tps": 20, "mode": "gpu", "files": [("g.gguf", 5)], "repo": "o/G-GGUF"}
+        for licence in ("gemma", ""):
+            card = self.app.card({**row, "licence": licence})
+            self.assertEqual((card["licence"], card["licence_check"]), (licence, True))
+
     def test_more_searches_the_hub(self):
         d = self.get_json("/api/more?use=chat")
         repos = [x["repo"] for x in d["models"]]

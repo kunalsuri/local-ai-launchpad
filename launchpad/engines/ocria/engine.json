@@ -1,0 +1,17 @@
+{
+  "name": "ocria",
+  "title": "OCRia-nano: local OCR of PDFs and pictures",
+  "kind": "ocr",
+  "summary": "Reads the text, tables and layout of scanned pages and photos on this computer, on the CPU, and returns Markdown. A 32M-parameter ONNX pipeline run by LlamaIndex's LiteParse; not a llama.cpp model.",
+  "entry": "server.py",
+  "requirements": "requirements.txt",
+  "setup": ["--pull"],
+  "hosts": ["pypi.org", "files.pythonhosted.org", "huggingface.co", "api.nuget.org", "github.com"],
+  "licence": {
+    "name": "OCRia-nano Model License (based on Open RAIL-M); LiteParse is Apache-2.0",
+    "url": "https://huggingface.co/llamaindex/OCRia-nano",
+    "summary": "Free for research, personal use, and commercial use by organisations under $2M annual revenue and $2M total funding. Larger organisations, and any OCR or document-parsing product that competes with LlamaParse or LlamaCloud, need a commercial licence from LlamaIndex. Read the full licence before use."
+  },
+  "model": {"repo": "llamaindex/OCRia-nano", "revision": "v1.5.0", "via": "liteparse models.pull"},
+  "api": {"health": "/health", "routes": ["POST /v1/ocr"]}
+}

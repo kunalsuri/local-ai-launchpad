@@ -360,6 +360,14 @@ class TestSourceAudit(unittest.TestCase):
         self.assertIn("(d / name).unlink()", text)
         self.assertNotRegex(text, r"(subprocess|urllib|http\.client|run_cmd|write_text|write_bytes|open\()")
 
+    def test_engines_registry_only_reads(self):
+        """engines.py (D-10) checks the engines' manifests and builds their command lines; in step 1 it starts
+        nothing, writes nothing and opens no connection, and it never imports an engine's own packages."""
+        text = (UTILS / "engines.py").read_text(encoding="utf-8")
+        self.assertNotRegex(text, r"(subprocess|urllib|http\.client|socket|write_text|write_bytes|unlink|shutil|"
+                                  r"open\([^)]*['\"][wax])")
+        self.assertNotRegex(text, r"(?m)^\s*(import|from)\s+(liteparse|onnxruntime)")
+
     def test_compare_starts_servers_only_through_chat_server_and_talks_only_to_them(self):
         text = (UTILS / "compare.py").read_text(encoding="utf-8")
         self.assertNotRegex(text, r"(subprocess|urllib|run_cmd|write_text|write_bytes|open\(|unlink|shutil)")

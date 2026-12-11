@@ -23,8 +23,11 @@ local-ai-launchpad/
 │   └── skills/pre-push/SKILL.md # The one "before you say done" checklist
 ├── .python-version            # 3.14, for uv and pyenv
 ├── data/                      # Created at run time, git-ignored: radar snapshots (hf_history/)
+├── .engines/                  # Created by hand for now, git-ignored: one environment per engine (D-10)
 ├── models/                    # Target directory for downloaded .gguf models (the .gguf files are git-ignored)
-│   └── README.md              # How to add a model by hand
+│   ├── README.md              # How to add a model by hand
+│   └── engines/               # What an engine's setup step downloads; its contents are git-ignored (D-10)
+│       └── README.md          # What goes here
 └── launchpad/                 # Everything the launchers run, and everything about it (D-09)
     ├── pytest.ini                 # Pytest config (promotes SyntaxWarning/FutureWarning/invalid escape to errors)
     ├── requirements.txt           # Developer Python dependencies only (pytest, coverage)
@@ -53,8 +56,24 @@ local-ai-launchpad/
     │   ├── llama_install.py       # Official ggml-org/llama.cpp release installer/updater into bin/
     │   ├── local_models.py        # Safe models/ scanner, projector pairing, and constrained model deletion
     │   ├── router.py              # llama-server router mode preset INI writer (.launchpad-models.ini)
+    │   ├── engines.py             # Registry of engines (D-10): checks each engine.json, lists them, builds their command lines; reads only
     │   ├── clients.py             # Config snippets for OpenAI-API clients, Open WebUI, Continue, aider and OpenCode
     │   └── models.catalog         # Curated pipe-delimited catalog of public GGUF models
+    ├── engines/                   # Programs that run a model llama.cpp does not, each in its own environment (D-10)
+    │   ├── README.md              # The contract every engine keeps, and how to add one
+    │   ├── engine_server.py       # Shared server code: 127.0.0.1 only, Host and Origin checks, size cap, JSON (standard library)
+    │   ├── _template/             # Copy to add an engine: engine.json, requirements.txt, server.py, README.md
+    │   │   ├── engine.json        # The template's manifest
+    │   │   ├── requirements.txt   # Pinned packages (none for the template)
+    │   │   ├── server.py          # Answers POST /v1/run with the size of the body
+    │   │   └── README.md          # What to replace, in order
+    │   └── ocria/                 # OCRia-nano through LiteParse: local OCR of PDFs and pictures to Markdown
+    │       ├── engine.json        # Manifest: licence, hosts its setup contacts, routes
+    │       ├── requirements.txt   # liteparse, pinned
+    │       ├── server.py          # --pull, --port (POST /v1/ocr, GET /health), --file
+    │       └── README.md          # Licence, setup by hand, use, what is unchecked
+    ├── lab/                       # Experiments: never shipped or started by the launchers (D-10)
+    │   └── README.md              # The lab's rules, and how an experiment becomes an engine
     ├── ui/                        # Single-file vanilla HTML/CSS/JS interfaces (no build step, no external CDNs)
     │   ├── _shared/               # THE source of the common look and code: design.css, core.js, history.js (tasks, translation), header-app.html, header-solo.html. Pages hold marker-delimited copies; edit here, then run python tools/ui_sync.py
     │   ├── barometer/index.html   # Barometer page (/barometer): tabs, labels, Refresh now, download via the setup flow

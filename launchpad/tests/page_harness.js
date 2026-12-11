@@ -966,6 +966,33 @@ const scenarios = {
     if (!/about 3\.5 GB of memory to run \(worked out from the model file itself\)/.test(exact.text("top"))) return "exact memory not explained: " + exact.text("top");
   },
 
+  // --- The licence is shown before Get (B-87) --------------------------------------------------------------------
+  async "the recommended model shows its licence, and asks to read one that is not a common open licence"() {
+    const card = (licence, check) => ({ id: "a|m.gguf", title: "M", repo: "o/M-GGUF", quant: "Q4_K_M", verdict: "smooth",
+      where: "cpu", size: 1e9, size_h: "1 GB", tps: 30, have: false, note: "", commands: [],
+      licence, licence_check: check, licence_url: "https://huggingface.co/o/M-GGUF" });
+    const other = { ...card("gemma", true), id: "b|n.gguf", title: "N" };
+    const open = makePage({ routes: idle((path) => (path === "/api/recommend" ? { models: [card("apache-2.0", false), other] } : {})) });
+    await open.start();
+    open.button("tiles", "General chat").click(); await open.settle();
+    const top = open.text("top");
+    if (!top.includes("Licence: apache-2.0")) return "the licence is not on the card: " + top;
+    if (/read it before/i.test(top)) return "an open licence asks to be read first: " + top;
+    if (!open.text("others").includes("Licence: gemma")) return "the other models do not show their licence: " + open.text("others");
+    const gated = makePage({ routes: idle((path) => (path === "/api/recommend" ? { models: [card("gemma", true)] } : {})) });
+    await gated.start();
+    gated.button("tiles", "General chat").click(); await gated.settle();
+    const g = gated.text("top");
+    if (!g.includes("Licence: gemma") || !/read it before you use this model/i.test(g)) return "a non-open licence is not flagged: " + g;
+    const link = findEl(gated.el("top"), (e) => e.tagName === "A" && (e.getAttribute("href") || e.href) === "https://huggingface.co/o/M-GGUF");
+    if (!link) return "no link to the model's page, where the licence is";
+    const none = makePage({ routes: idle((path) => (path === "/api/recommend" ? { models: [card("", true)] } : {})) });
+    await none.start();
+    none.button("tiles", "General chat").click(); await none.settle();
+    if (!/Licence: not shown here/.test(none.text("top")) || !/read it before you use this model/i.test(none.text("top")))
+      return "a model without a licence on record does not say so: " + none.text("top");
+  },
+
   // --- A slow speed test explains itself ----------------------------------------------------------------------
   async "a slow speed test shows why it was slow and what to do"() {
     const done = { state: "done", id: "o/M-GGUF|m.gguf", title: "M", bench: "ok", tps: 3,

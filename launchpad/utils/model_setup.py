@@ -171,14 +171,33 @@ def upgrade_label(size_mb: int, installed_mb: int) -> str:
 
 
 # --- Catalog and recommendations ------------------------------------------------------------
+CATALOG_FIELDS = "name|repo|file|size|tags|licence|note"
+# Licences anyone may use, change and share, commercially too, with attribution (Hugging Face's ids). Any other
+# licence, or none stated, is shown with a request to read it first (B-87): some forbid commercial use or add limits.
+OPEN_LICENCES = frozenset({"apache-2.0", "mit", "bsd-2-clause", "bsd-3-clause", "isc"})
+
+
+def licence_needs_check(licence: str) -> bool:
+    return (licence or "").strip().lower() not in OPEN_LICENCES
+
+
+def licence_url(repo: str) -> str:
+    """The model's Hugging Face page, which states its licence (a quantized copy carries the original's)."""
+    return f"https://huggingface.co/{repo}"
+
+
 def load_catalog() -> list:
-    rows = []
-    for line in catalog_path().read_text(encoding="utf-8").splitlines():
+    rows, path = [], catalog_path()
+    for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         if not line.strip() or line.lstrip().startswith("#"):
             continue
-        name, repo, file, size, tags, note = line.split("|", 5)
+        parts = line.split("|", 6)
+        if len(parts) != 7 or not parts[5].strip():
+            raise ValueError(f"{path.name} line {n}: expected {CATALOG_FIELDS} (the licence is the Hugging Face "
+                             f"licence id, such as apache-2.0): {line}")
+        name, repo, file, size, tags, licence, note = parts
         rows.append({"name": name, "repo": repo, "file": file, "size": int(size),
-                     "tags": tags.split(","), "note": note})
+                     "tags": tags.split(","), "licence": licence.strip().lower(), "note": note})
     return rows
 
 
@@ -455,6 +474,10 @@ def print_rows(rows: list) -> None:
         say(f"  {Style.B}{i}){Style.R} {m['name']:<34} {human_size(m['size']):>8}  "
             f"{verdict_label(m['verdict'])}  {Style.D}~{m['tps']} t/s{Style.R}")
         say(f"       {Style.D}{m['note']}{Style.R}")
+        licence = m.get("licence") or "not stated"
+        say(f"       {Style.D}Licence: {licence}{Style.R}" + (
+            f"  {Style.YELLOW}check it before you use it: {licence_url(m['repo'])}{Style.R}"
+            if licence_needs_check(m.get("licence", "")) else ""))
 
 
 def pick_and_install(rows: list, hw: Hw) -> int:

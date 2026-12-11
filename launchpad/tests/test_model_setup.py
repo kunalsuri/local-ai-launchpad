@@ -228,6 +228,15 @@ class TestFit(Base):
 
 
 class TestRecommend(Base):
+    """The ranking, on the 13-model catalog that covers every use and size (tests/fixtures/catalog_13.catalog). The
+    shipped catalog holds two models (D-11); TestShippedCatalog checks it."""
+
+    def setUp(self):
+        super().setUp()
+        p = mock.patch.dict(os.environ, {"CATALOG": str(FIX / "catalog_13.catalog")})
+        p.start()
+        self.addCleanup(p.stop)
+
     def names(self, use, hw):
         return [m["name"] for m in ms.recommend(use, hw)]
 
@@ -254,18 +263,62 @@ class TestRecommend(Base):
 
     def test_row_shape(self):
         row = ms.recommend("chat", self.hw())[0]
-        for key in ("name", "repo", "file", "size", "mode", "tps", "verdict", "note"):
+        for key in ("name", "repo", "file", "size", "mode", "tps", "verdict", "note", "licence"):
             self.assertIn(key, row)
 
-    def test_catalog_is_well_formed(self):
-        rows = ms.load_catalog()
-        self.assertGreater(len(rows), 8)
+    def test_the_fixture_catalog_is_well_formed(self):
+        self.assert_well_formed(ms.load_catalog(), at_least=13)
+
+    def assert_well_formed(self, rows, at_least):
+        self.assertGreaterEqual(len(rows), at_least)
         for m in rows:
             self.assertTrue(m["file"].endswith(".gguf"), m)
             self.assertGreater(m["size"], MIN := 300_000_000, m)
             self.assertTrue(set(m["tags"]) <= {"chat", "translation", "coding", "fast"}, m)
             self.assertRegex(m["repo"], r"^[\w.-]+/[\w.-]+$")
+            self.assertRegex(m["licence"], r"^[a-z0-9][a-z0-9.-]*$", f"{m['name']}: licence is the Hub's id, lower case")
         self.assertEqual(len({m["name"] for m in rows}), len(rows), "duplicate names")
+
+
+class TestShippedCatalog(Base):
+    """D-11: the shipped catalog is the two models the owner chose, each with its licence (B-87)."""
+
+    def test_it_is_qwen3_1_7b_and_4b_both_apache(self):
+        rows = ms.load_catalog()
+        TestRecommend.assert_well_formed(self, rows, at_least=1)
+        self.assertEqual([(m["repo"], m["licence"]) for m in rows],
+                         [("ggml-org/Qwen3-1.7B-GGUF", "apache-2.0"), ("ggml-org/Qwen3-4B-GGUF", "apache-2.0")])
+
+    def test_every_use_still_has_a_model(self):
+        tags = {t for m in ms.load_catalog() for t in m["tags"]}
+        self.assertEqual(tags, {"chat", "translation", "coding", "fast"})
+
+
+class TestLicence(Base):
+    def test_common_open_licences_need_no_extra_check_and_the_rest_do(self):
+        for licence in ("apache-2.0", "mit", "bsd-3-clause", "Apache-2.0"):
+            self.assertFalse(ms.licence_needs_check(licence), licence)
+        for licence in ("", "other", "gemma", "llama3.2", "qwen-research", "cc-by-nc-4.0"):
+            self.assertTrue(ms.licence_needs_check(licence), licence)
+
+    def test_a_catalog_line_without_the_licence_field_is_refused_in_words(self):
+        old = self.tmp / "old.catalog"
+        old.write_text("m|o/r-GGUF|m.gguf|400000000|chat|A note\n", encoding="utf-8")
+        with mock.patch.dict(os.environ, {"CATALOG": str(old)}):
+            with self.assertRaisesRegex(ValueError, r"(?s)old\.catalog line 1.*licence"):
+                ms.load_catalog()
+
+    def test_the_terminal_list_shows_each_licence_and_where_to_read_one_that_needs_checking(self):
+        out = io.StringIO()
+        rows = [dict(name="Open", repo="o/open-GGUF", size=1, verdict="smooth", tps=30, note="n", licence="apache-2.0"),
+                dict(name="Gated", repo="o/gated-GGUF", size=1, verdict="smooth", tps=30, note="n", licence="gemma")]
+        with contextlib.redirect_stdout(out):
+            ms.print_rows(rows)
+        text = out.getvalue()
+        self.assertIn("Licence: apache-2.0", text)
+        self.assertIn("Licence: gemma", text)
+        self.assertIn("check it before you use it: https://huggingface.co/o/gated-GGUF", text)
+        self.assertNotIn("https://huggingface.co/o/open-GGUF", text)
 
 
 class TestHardware(Base):
@@ -591,7 +644,8 @@ class TestWeeklyCheckUsesTheSharedEngine(Base):
             "nv12": [s] * 13,
             "mac16": [s, s, s, s, s, s, s, s, s, s, u, u, u],
         }
-        catalog = ms.load_catalog()
+        with mock.patch.dict(os.environ, {"CATALOG": str(FIX / "catalog_13.catalog")}):   # the 13 models (D-11)
+            catalog = ms.load_catalog()
         self.assertEqual(len(catalog), 13)
         for key, hw in machines.items():
             got = [(ms.recommend("any", hw, [m]) or [{"verdict": n}])[0]["verdict"] for m in catalog]

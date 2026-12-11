@@ -6,7 +6,13 @@ Start it with `launchpad` ([how, for each OS](getting-started.md#1-open-the-setu
 ## Get a model
 
 - Answers *"What will you use it for?"*, picks the model that fits your CPU/GPU/RAM, downloads it (resumable) and runs
-  a speed test.
+  a speed test. It picks from a short built-in list (Qwen3 1.7B and 4B), and **See other options** searches Hugging Face
+  for more.
+- **The licence is shown before you download.** Each card says *Licence:* and the licence id its Hugging Face page
+  states (`apache-2.0` for both built-in models). When that is not a common open licence (Apache-2.0, MIT, BSD, ISC), or
+  the page has none on record for a model found by a search, the card asks you to read it before you use the model,
+  with a link to the model's page. `model-setup` in a terminal prints the same line. Checking the licence is up to
+  you: see the README's License section.
 - Every download (page, `model-setup`, `radar --download`) is checked against the SHA-256 Hugging Face publishes for the
   file; a file that does not match is not kept. A file with no published SHA-256 (every part of a split model needs
   its own) is not downloaded at all, and nothing is written to `models/`; the page says why.
