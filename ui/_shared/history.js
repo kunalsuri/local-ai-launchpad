@@ -71,6 +71,19 @@ function historyList(cfg) {
   return { init, add: addEntry, get count() { return items.length; } };
 }
 
+// One sentence for an HTTP error from llama-server. Its error bodies are JSON like {"error":{"message","code"}}; a 503
+// whose message is empty or says "loading" means the model is still loading. Any other JSON error shows its message;
+// a body that is not JSON (or has no message) shows its first 300 characters, as before.
+function describeChatError(status, bodyText) {
+  let msg = "";
+  try {
+    const j = JSON.parse(bodyText), e = j && j.error;
+    msg = typeof e === "string" ? e : (e && typeof e.message === "string" ? e.message : "");
+    if (status === 503 && e && (!msg || /load/i.test(msg))) return "The model is still loading. Try again in a few seconds.";
+  } catch (ignore) { /* not JSON: the raw text is shown below */ }
+  return "llama-server answered " + status + ": " + (msg || bodyText).slice(0, 300);
+}
+
 // Streams a chat answer from the llama-server that serves this page (OpenAI-style /v1/chat/completions, server-sent
 // events). Calls onText(textSoFar) after each read. Returns { text, tokens, secs }; tokens is what the server counted,
 // else the number of pieces. Throws on an HTTP error, and an AbortError when `signal` is aborted.
@@ -80,7 +93,7 @@ async function streamChat(messages, temperature, signal, onText) {
     method: "POST", headers: { "Content-Type": "application/json" }, signal,
     body: JSON.stringify({ messages, stream: true, stream_options: { include_usage: true }, temperature }),
   });
-  if (!res.ok) throw new Error("llama-server answered " + res.status + ": " + (await res.text()).slice(0, 300));
+  if (!res.ok) throw new Error(describeChatError(res.status, await res.text()));
   const reader = res.body.getReader(), dec = new TextDecoder();
   let buf = "", text = "", pieces = 0, usage = null;
   while (true) {
