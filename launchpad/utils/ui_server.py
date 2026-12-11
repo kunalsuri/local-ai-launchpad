@@ -41,16 +41,21 @@ import hf_discover
 import hub
 import llama_install
 import local_models
+import ocr_engine
 import router
 import state
 
 PAGE = Path(__file__).resolve().parent.parent / "ui" / "setup" / "index.html"
 GUARD_PAGE = Path(__file__).resolve().parent.parent / "ui" / "guard" / "index.html"
 BAROMETER_PAGE = Path(__file__).resolve().parent.parent / "ui" / "barometer" / "index.html"
+OCR_PAGE = Path(__file__).resolve().parent.parent / "ui" / "ocr" / "index.html"
 GUARD_EVERY = guard.EVERY                    # seconds between the guard's checks of the running llama-server
 USES = ("chat", "coding", "translation", "fast")
 SEARCH_FOR_USE = {"coding": "coder"}            # extra Hub search text per use
 MAX_BODY = 4096
+RAW_MAX_BODY = ocr_engine.MAX_BODY              # a file for a raw=True route (/api/ocr/read): the engine's own cap
+RAW_DRAIN = 2 * RAW_MAX_BODY                    # an over-cap body up to this is read and dropped, so the 413 arrives
+CHUNK = 64 * 1024                               # replies are written in pieces (rule 9)
 LLAMA_RELEASES = "github.com/ggml-org/llama.cpp/releases"
 MAX_IDS = 200                                    # models one delete request may name
 DELETE_BLOCKS = {
@@ -305,6 +310,8 @@ class App:
             system=lambda: self.probe.system, which=lambda name: self.probe.which(name),
             run=lambda args, timeout=20: self.probe.run(args, timeout),
             gpu_usable=lambda: self.hw.gpu_usable)
+        # The OCR page's engine (D-10): started with the engine's own Python, reached only through /api/ocr/read.
+        self.ocr = ocr_engine.OcrEngine(system=lambda: self.probe.system)
         # Installing llama.cpp: into the project's bin/ (Windows, Linux) or with Homebrew (macOS, if found).
         self.bin_dir = detect_tools.ROOT / "bin"
         self.llama_version = llama_install.server_version       # `llama-server --version`: does the copy found run?
@@ -440,10 +447,24 @@ class App:
             return self.installer.start(variant)
 
     def close(self) -> None:
-        """The page server is stopping: stop the chat it started (and nothing else), and the guard's
-        address."""
+        """The page server is stopping: stop the chat and the OCR engine it started (and nothing else), and the
+        guard's address."""
         self.chat.stop()
+        self.ocr.stop()
         self.guard_tick()
+
+    # --- the OCR page (ocr_engine.py): its engine is a child of this server; files reach it only through here ---
+    def ocr_status(self) -> tuple:
+        return 200, self.ocr.status()
+
+    def ocr_start(self) -> tuple:
+        return self.ocr.start()
+
+    def ocr_stop(self) -> tuple:
+        return 200, self.ocr.stop()
+
+    def ocr_read(self, data: bytes) -> tuple:
+        return self.ocr.read(data)
 
     # --- the guard (guard.py) ---------------------------------------------------------------------------------
     def guard_tick(self) -> None:
@@ -1254,11 +1275,12 @@ class App:
             self._set(state="error", error=f"Something went wrong: {e}")
 
 
-Route = namedtuple("Route", "fn token effects", defaults=(False,))
+Route = namedtuple("Route", "fn token effects raw", defaults=(False, False))
 Route.__doc__ = """One URL the setup server answers.
 
 fn(app, q, body) returns (status, object) for JSON, or a Raw for a page or a download. q is the parsed query,
-body the parsed JSON object (empty for a GET).
+body the parsed JSON object (empty for a GET), or, for a POST marked raw=True, the request's bytes as they came
+(a file, up to RAW_MAX_BODY: see Handler.post_raw).
 token is required, on purpose, with no default: True = X-LP-Token must match, False = open, or a function of the
 query that says so, for a route that is open until a query asks for the expensive form (/api/radar?sync=1).
 effects marks a GET that asks the network or writes a cache: it must not be open, because a web page can fire a GET
@@ -1338,6 +1360,8 @@ ROUTES = {
     ("GET", "/"): Route(_page(PAGE, "setup"), token=False),
     ("GET", "/guard"): Route(_page(GUARD_PAGE, "guard"), token=False),
     ("GET", "/barometer"): Route(_page(BAROMETER_PAGE, "barometer"), token=False),
+    ("GET", "/ocr"): Route(_page(OCR_PAGE, "ocr"), token=False),
+    ("GET", "/api/ocr"): Route(lambda app, q, body: app.ocr_status(), token=False),
     ("GET", "/api/barometer"): Route(_barometer, token=False),
     ("GET", "/api/guard"): Route(lambda app, q, body: (200, app.guard_status(full=_flag(q, "full"))),
                                  token=lambda q: _flag(q, "full"), effects=True),
@@ -1378,6 +1402,9 @@ ROUTES = {
     ("POST", "/api/compare/stop"): Route(lambda app, q, body: (200, app.compare_stop()), token=True),
     ("POST", "/api/vision/get"): Route(lambda app, q, body: app.vision_get(body), token=True),
     ("POST", "/api/models/delete"): Route(lambda app, q, body: app.delete_model(body), token=True),
+    ("POST", "/api/ocr/start"): Route(lambda app, q, body: app.ocr_start(), token=True),
+    ("POST", "/api/ocr/stop"): Route(lambda app, q, body: app.ocr_stop(), token=True),
+    ("POST", "/api/ocr/read"): Route(lambda app, q, body: app.ocr_read(body), token=True, raw=True),
 }
 
 
@@ -1408,7 +1435,8 @@ def make_handler(app: App):
             self.send_header("Content-Security-Policy", csp)
             self.send_header("Referrer-Policy", "no-referrer")
             self.end_headers()
-            self.wfile.write(body)
+            for start in range(0, len(body), CHUNK):          # an OCR answer can be megabytes (rule 9)
+                self.wfile.write(body[start:start + CHUNK])
 
         def reply(self, code: int, obj) -> None:
             self.send(code, json.dumps(obj).encode("utf-8"), "application/json; charset=utf-8")
@@ -1433,7 +1461,53 @@ def make_handler(app: App):
                 return self.reply(403, {"error": "forbidden"})
             self.answer(route, q, {})
 
+        def refusal(self) -> bool:
+            """Host, Origin and token, the checks every POST passes; True when one failed (and was answered)."""
+            if not self.host_ok():
+                self.reply(403, {"error": "forbidden"})
+                return True
+            origin = self.headers.get("Origin")
+            if origin and urlparse(origin).netloc != self.headers.get("Host"):
+                self.reply(403, {"error": "forbidden"})
+                return True
+            if not self.token_ok():
+                self.reply(403, {"error": "forbidden"})
+                return True
+            return False
+
+        def post_raw(self, route) -> None:
+            """A POST whose body is a file (raw=True: /api/ocr/read), not JSON. Its whole body is read before any
+            refusal (rule 8). A body over RAW_MAX_BODY is read and dropped up to RAW_DRAIN, then answered 413; past
+            that, or without a Content-Length (chunked), the connection is closed after the answer."""
+            chunked = bool(self.headers.get("Transfer-Encoding"))
+            try:
+                length = -1 if chunked else int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = -1
+            parts, left = [], min(length, RAW_DRAIN)
+            while left > 0:
+                piece = self.rfile.read(min(CHUNK, left))
+                if not piece:
+                    break
+                left -= len(piece)
+                if length <= RAW_MAX_BODY:
+                    parts.append(piece)
+            if length < 0 or length > RAW_MAX_BODY:
+                self.close_connection = True
+            if self.refusal():
+                return
+            if chunked:
+                return self.reply(411, {"error": "Send the file with a Content-Length."})
+            if length < 0:
+                return self.reply(400, {"error": "Content-Length is not a number."})
+            if length > RAW_MAX_BODY:
+                return self.reply(413, {"error": ocr_engine.TOO_LARGE})
+            self.answer(route, {}, b"".join(parts))
+
         def do_POST(self):
+            route = ROUTES.get(("POST", urlparse(self.path).path))
+            if route is not None and route.raw:
+                return self.post_raw(route)
             # Read the body first, even if we are about to refuse the request: answering without reading it
             # makes the client's connection reset (WinError 10054) instead of showing our 403.
             try:

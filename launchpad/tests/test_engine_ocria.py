@@ -131,30 +131,10 @@ class TestServer(unittest.TestCase):
         self.assertEqual(status, 500)
         self.assertIn("no model", data["error"])
 
-    def test_the_ocr_page_is_served_at_the_root_and_reads_a_file_from_the_same_origin(self):
-        """The page and the engine share one origin, so the page's POST passes the Origin check unchanged."""
-        from test_engine_server import get_raw
-        parser = FakeParser()
-        run = Running(self, ocria.make_server(0, ocria.Reader(lambda: parser)))
-        status, reply, body = get_raw(run.port, "/")
-        self.assertEqual(status, 200)
-        self.assertEqual(body.replace(b' nonce="', b'"').split(b'"')[0], ocria.PAGE.read_bytes().split(b'"')[0])
-        self.assertIn(b"<title>OCR", body)
-        self.assertIn("connect-src 'self'", reply.getheader("Content-Security-Policy"))
-        own = f"http://127.0.0.1:{run.port}"
-        status, data, _ = run.call("POST", "/v1/ocr", body=PNG, headers={"Origin": own})
-        self.assertEqual(status, 200)
-        self.assertEqual(data["pages"][0]["text"], "Invoice Total: 42")
-
-    def test_the_page_is_the_shared_ui_one(self):
-        self.assertEqual(ocria.PAGE, ocria.HERE.parents[1] / "ui" / "ocr" / "index.html")
-        self.assertTrue(ocria.PAGE.is_file())
-
     def test_the_manifest_and_the_server_agree(self):
         import json
         manifest = json.loads((ocria.HERE / "engine.json").read_text(encoding="utf-8"))
         self.assertIn("POST /v1/ocr", manifest["api"]["routes"])
-        self.assertEqual(manifest["api"]["page"], "/")
         self.assertEqual(manifest["setup"], ["--pull"])
         for host in ("huggingface.co", "api.nuget.org", "github.com"):
             self.assertIn(host, manifest["hosts"])

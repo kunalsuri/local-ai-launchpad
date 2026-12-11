@@ -1067,7 +1067,8 @@ class TestImportLayers(unittest.TestCase):
     LAYERS = {
         "foundation": ["hardware", "gguf", "state", "hub", "hf_discover", "term"],
         "domain": ["hf_radar", "barometer", "local_models", "router", "downloads", "llama_install",
-                   "chat_server", "guard", "clients", "detect_tools", "compare", "bench", "engines"],
+                   "chat_server", "guard", "clients", "detect_tools", "compare", "bench", "engines",
+                   "ocr_engine"],     # the OCR page's engine: uses engines and chat_server, used by ui_server
         "app": ["ui_server", "model_setup", "guard_run", "serve"],
     }
     # (module, imported module) -> why it is still an upward import. Each one is a large change, left for later.

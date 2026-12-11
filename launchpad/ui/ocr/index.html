@@ -117,6 +117,7 @@ a.btn, a.nav { text-decoration: none; }
 @media (max-width: 720px) {
   .site-header { padding: 8px 12px; gap: var(--s-2); }
   .site-nav { order: 3; width: 100%; margin: 0 -4px; }
+  .nav { padding: 0 9px; gap: 5px; }   /* four links fit a 390px phone without the last one being cut off */
   .theme-btn .label { display: none; }
 }
 
@@ -220,17 +221,27 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
   .engine-badge span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .what { margin: 8px 0 16px; color: var(--text-2); font-size: 15px; }
 
-  .notice { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 16px; padding: 12px 14px; border-radius: var(--r);
-    border: 1px solid var(--border-strong); background: var(--surface-2); font-size: 14px; }
-  .notice svg { flex: none; width: 18px; height: 18px; margin-top: 1px; fill: none; stroke: currentColor; stroke-width: 2;
-    stroke-linecap: round; stroke-linejoin: round; color: var(--text-2); }
-  .notice code { font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
+  /* The engine panel: the state, the one button that applies, then what is missing or went wrong. */
+  .engine-card { margin: 0 0 16px; }
+  .engine-row { display: flex; align-items: center; gap: 10px 12px; flex-wrap: wrap; }
+  .engine-row .pill { font-size: 14px; padding: 5px 12px; }
+  .engine-row .pill svg { width: 15px; height: 15px; }
+  .engine-title { color: var(--text-3); font-size: 14px; }
+  .engine-actions { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+  .engine-card .notice { margin: 12px 0 0; }
+  .engine-card .notice .cmd { margin-top: 8px; }
+  .engine-card .notice p { margin: 0 0 4px; }
+  .engine-card details { margin-top: 12px; }
+  .engine-card summary { cursor: pointer; font-size: 14px; font-weight: 600; color: var(--text-2); min-height: 28px; }
+  @media (max-width: 640px) { .engine-actions { margin-left: 0; width: 100%; } .engine-actions .btn { flex: 1; } }
 
   .drop { background: var(--surface); border: 2px dashed var(--border-strong); border-radius: var(--r-lg); padding: 28px 16px;
     display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
   .drop.drag { border-color: var(--accent); background: var(--accent-soft); }
   .drop-title { font-size: 16px; font-weight: 600; margin: 0; }
   .drop-note { font-size: 13px; color: var(--text-3); margin: 0; }
+  .drop-why { font-size: 14px; color: var(--text-2); margin: 0; }
+  .drop.off { border-style: solid; background: var(--surface-2); }
   .file-status { margin: 4px 0 0; font-size: 14px; color: var(--text-2); overflow-wrap: anywhere; }
   .file-status.error { color: var(--bad); }
   .btn[disabled] { opacity: .5; cursor: default; }
@@ -254,6 +265,12 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
 <a class="sr-only" href="#main">Skip to content</a>
 <header class="site-header">
   <div class="brand"><span class="brand-mark"><svg viewBox="0 0 24 24"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg></span>local-ai-launchpad</div>
+  <nav class="site-nav" aria-label="Pages">
+    <a class="nav" href="/" data-page="setup"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Setup</a>
+    <a class="nav" href="/barometer" data-page="barometer"><svg viewBox="0 0 24 24"><path d="M12 20a8 8 0 1 0-8-8m8 4a4 4 0 1 0-4-4m4 0V4m0 8 5.5-5.5"/></svg>Barometer</a>
+    <a class="nav" href="/guard" data-page="guard"><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Guard</a>
+    <a class="nav" aria-current="page" href="/ocr" data-page="ocr"><svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h4"/></svg>OCR</a>
+  </nav>
   <div class="header-end"><button class="theme-btn" id="theme-btn" type="button"><svg viewBox="0 0 24 24" id="theme-icon"><path id="theme-path" d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6zm4 15h8m-4-4v4"/></svg><span class="label" id="theme-label">Auto</span></button></div>
 </header>
 <!-- LP-SHARED:header END -->
@@ -263,15 +280,33 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
     <h1>OCR</h1>
     <div class="pill outline engine-badge" title="OCR engine"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4a2 2 0 0 0 1-1.7Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg><span id="engine">connecting...</span></div>
   </div>
-  <p class="what">Read the text of a scanned PDF or a picture. You get it back as Markdown and as plain text, read on this computer.</p>
+  <p class="what">Start the OCR model, then read the text of a scanned PDF or a picture. You get it back as Markdown and as plain text, read on this computer.</p>
 
-  <div class="notice" id="notice" role="alert" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg><span id="notice-text"></span></div>
+  <section class="card engine-card" id="engine-card" aria-labelledby="engine-h">
+    <h2 id="engine-h">OCR model</h2>
+    <div class="engine-row">
+      <span class="pill" id="engine-state" role="status"></span>
+      <span class="engine-title" id="engine-title"></span>
+      <div class="engine-actions">
+        <button type="button" class="btn primary" id="start" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l14 8-14 8z"/></svg>Start OCR model</button>
+        <button type="button" class="btn" id="stop" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h12v12H6z"/></svg>Stop OCR model</button>
+        <button type="button" class="btn small" id="recheck" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M3 3v5h5M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16M16 16h5v5"/></svg>Check again</button>
+      </div>
+    </div>
+    <div id="engine-msg" role="alert" hidden></div>
+    <div id="engine-error" hidden></div>
+    <div id="engine-setup" hidden></div>
+    <div id="engine-model" hidden></div>
+    <div id="engine-licence" hidden></div>
+    <details id="log-box" hidden><summary>What the OCR engine printed</summary><pre id="log-text"></pre></details>
+  </section>
 
-  <form class="drop" id="drop">
+  <form class="drop off" id="drop">
     <p class="drop-title">Drop a file here</p>
     <p class="drop-note">PDF, PNG, JPEG or TIFF, up to 32 MB</p>
     <button type="button" class="btn primary" id="choose"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg><span id="choose-text">Choose file</span></button>
     <input type="file" id="file" hidden accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff,application/pdf,image/png,image/jpeg,image/tiff" aria-label="Choose a PDF or a picture">
+    <p class="drop-why" id="drop-why"></p>
     <p class="file-status" id="file-status" role="status" hidden></p>
   </form>
 
@@ -290,7 +325,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
     <p class="meta" id="stats"></p>
     <p class="view-note" id="view-note"></p>
   </section>
-  <p class="hint">Everything stays on your computer: the file goes only to the OCR engine that served this page (127.0.0.1), which deletes its copy once the file is read. Large PDFs take a while: the engine reads one page after another, on the CPU.</p>
+  <p class="hint">Everything stays on your computer: the file goes to this setup page on this computer, which passes it to the OCR engine on 127.0.0.1. The engine deletes its temporary copy once the file is read. Large PDFs take a while: the engine reads one page after another, on the CPU.</p>
 </main>
 
 <script>
@@ -458,8 +493,8 @@ function initTheme() {
 }
 // LP-SHARED:core END
 (function () {
-  // The engine's limits (launchpad/engines/ocria/server.py: MAX_BODY, SIGNATURES). The engine checks the file's own
-  // first bytes again; this check only saves sending a file it would refuse.
+  // The engine's limits (launchpad/engines/ocria/server.py: MAX_BODY, SIGNATURES). The setup page and the engine check the
+  // file again; this check only saves sending a file they would refuse.
   var MAX = 32 * 1024 * 1024;
   var TYPES = { pdf: "PDF", png: "PNG", jpg: "JPEG", jpeg: "JPEG", tif: "TIFF", tiff: "TIFF" };
   var MIMES = ["application/pdf", "image/png", "image/jpeg", "image/tiff"];
@@ -468,13 +503,15 @@ function initTheme() {
       note: "If a line seems to be missing here, look at Plain text: the Markdown step can leave out a line the model read." },
     text: { save: "Save .txt", ext: ".txt", mime: "text/plain", note: "The text as the model read it, page by page, without layout." }
   };
-  var view = "markdown", busy = false, ready = false, controller = null, reply = null, fileName = "";
+  var NOT_ANSWERING = "The setup page is not answering. Is the launchpad still running?";
+  var POLL_FAST = 1000, POLL_SLOW = 5000, POLL_RETRY = 3000;   // starting or stopping; running (is it still alive?); the setup page did not answer
+  var view = "markdown", busy = false, controller = null, reply = null, fileName = "";
+  var engine = null, acting = false, actionError = "", lastState = "", pollTimer = null, gen = 0, pollFailed = false;
 
   function niceSize(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : n >= 1024 ? Math.round(n / 1024) + " KB" : n + " bytes"; }
   function fileMsg(text, error) {
     var s = $("#file-status"); s.textContent = text; s.hidden = !text; s.className = "file-status" + (error ? " error" : "");
   }
-  function notice(text) { $("#notice-text").textContent = text; $("#notice").hidden = !text; }
   function extOf(name) { var m = /\.([A-Za-z0-9]+)$/.exec(name || ""); return m ? m[1].toLowerCase() : ""; }
   function stem(name) { return (name || "ocr").replace(/\.[A-Za-z0-9]+$/, "") || "ocr"; }
 
@@ -512,6 +549,7 @@ function initTheme() {
     $("#choose-text").textContent = on ? "Stop" : "Choose file";
     $("#choose").setAttribute("aria-label", on ? "Stop waiting for the text" : "Choose file");
     $("#drop").classList.toggle("busy", on);
+    showRead();
   }
 
   // Why this file will not be sent, or "" when it can be.
@@ -525,8 +563,9 @@ function initTheme() {
 
   async function read(file, extra) {
     if (busy) return;
-    if (!ready) { fileMsg("The OCR model is not ready, so the file was not sent. See the message above.", true); return; }
-    var why = refusal(file);
+    var why = readBlocker();
+    if (why) { fileMsg("The file was not sent. " + why, true); return; }
+    why = refusal(file);
     if (why) { fileMsg(why, true); return; }
     var name = file.name || "file", started = performance.now();
     fileName = name; reply = null;
@@ -534,13 +573,15 @@ function initTheme() {
     fileMsg("Reading " + name + " (" + niceSize(file.size) + ")..." + (extra || ""), false);
     $("#result").hidden = true; $("#stats").textContent = "";
     try {
-      var r = await fetch("/v1/ocr", { method: "POST", body: file, signal: controller.signal,
-        headers: { "Content-Type": "application/octet-stream" } });
+      await ensureToken();
+      var r = await fetch("/api/ocr/read", { method: "POST", body: file, signal: controller.signal,
+        headers: { "X-LP-Token": LP.token || "", "Content-Type": "application/octet-stream" } });
       var data = null;
       try { data = await r.json(); } catch (e) { /* not JSON: said below */ }
       if (!r.ok || !data || typeof data !== "object") {
-        var msg = data && typeof data.error === "string" && data.error ? data.error : "The engine answered HTTP " + r.status + ".";
+        var msg = data && typeof data.error === "string" && data.error ? data.error : "The setup page answered HTTP " + r.status + ".";
         fileMsg("", false); showText("Could not read " + name + ": " + msg, true);
+        if (r.status === 409 || r.status === 502) refresh();   // the engine is not where the panel says: ask again
         return;
       }
       reply = { text: String(data.text || ""), pages: Array.isArray(data.pages) ? data.pages : [] };
@@ -551,7 +592,7 @@ function initTheme() {
     } catch (e) {
       fileMsg("", false);
       if (e && e.name === "AbortError") showText("Stopped waiting. The engine still finishes this file before it reads the next one.", true);
-      else showText("The OCR engine is not answering. Is its window still open? Start it again, then reload this page.", true);
+      else showText(NOT_ANSWERING, true);
     } finally {
       controller = null; setBusy(false);
     }
@@ -594,21 +635,163 @@ function initTheme() {
   initTheme();
   setView(view);
 
-  // Is the engine there, and is its model installed? Until both are known to be yes, nothing is sent.
-  fetch("/health").then(function (r) { return r.json(); }).then(function (j) {
-    if (j && j.model_installed) {
-      ready = true;
-      $("#engine").textContent = j.model === "ocria-nano" ? "OCRia-nano" : String(j.model || "ready");
-      return;
+  // ---- The engine panel. The setup server starts and stops the OCR engine; GET /api/ocr says where it is. ----
+  var STATES = ["idle", "starting", "running", "stopping", "stopped", "failed"];
+  function stateOf(s) { return s && STATES.indexOf(s.state) !== -1 ? s.state : "idle"; }
+  function words(v) { return typeof v === "string" ? v : ""; }
+  function strings(v) { return Array.isArray(v) ? v.filter(function (x) { return typeof x === "string" && x; }) : []; }
+
+  async function ensureToken() {
+    if (LP.token) return;
+    var s = await api("/api/state");
+    LP.token = typeof s.token === "string" ? s.token : "";
+  }
+
+  // Rebuilds a block only when what it shows has changed, so a Copy button is not reset by every poll. No text, no block.
+  function block(id, sig, build) {
+    var el = $("#" + id);
+    el.hidden = !sig;
+    if (!sig) { el.sig = ""; return; }
+    if (el.sig === sig) return;
+    el.sig = sig;
+    fill(el, build());
+  }
+  function note(kind, iconName, kids) { return h("div", { class: "notice " + kind }, icon(iconName), h("div", { class: "notice-body" }, kids)); }
+  function commands(list) { return list.map(function (c) { return h("div", { class: "cmd" }, h("code", null, c), copyButton(c)); }); }
+
+  // Why a file cannot be read now, or "" when it can. Reading needs the engine running AND its model installed.
+  function readBlocker() {
+    if (!engine) return pollFailed ? NOT_ANSWERING : "Checking the OCR model...";
+    var state = stateOf(engine);
+    if (state === "starting") return "The OCR model is starting. Reading is possible once it is running.";
+    if (state === "stopping") return "The OCR model is stopping.";
+    if (engine.set_up !== true) return "Set up the OCR engine to read a file.";
+    if (engine.model_installed === false) return "Install the OCR model to read a file.";
+    if (state !== "running") return "Start the OCR model to read a file.";
+    if (engine.model_installed !== true) return "The page cannot tell whether the OCR model is installed, so reading is off.";
+    return "";
+  }
+  function showRead() {
+    var why = readBlocker();
+    $("#choose").disabled = busy ? false : !!why;       // while a file is read the same button is Stop waiting
+    $("#drop").classList.toggle("off", !!why);
+    $("#drop-why").textContent = busy ? "" : why;
+  }
+
+  function paint() {
+    var s = engine, state = s ? stateOf(s) : "", setUp = !!s && s.set_up === true, model = s ? s.model_installed : null;
+    var live = state === "starting" || state === "running" || state === "stopping";
+    var canStart = setUp && model !== false && !live, canStop = state === "starting" || state === "running";
+
+    var pill = !s ? (pollFailed ? ["bad", "alert", "Status unknown"] : ["accent", "hourglass", "Checking the OCR model..."])
+      : state === "starting" ? ["accent", "hourglass", "Starting the OCR model..."]
+      : state === "stopping" ? ["accent", "hourglass", "Stopping the OCR model..."]
+      : state === "running" ? ["good", "checkCircle", "Running"]
+      : !setUp ? ["warn", "alert", "Not set up"]
+      : state === "failed" ? ["bad", "xCircle", "Failed"]
+      : ["outline", "info", "Not running"];
+    $("#engine-state").className = "pill " + pill[0];
+    fill("#engine-state", icon(pill[1]), pill[2]);
+    $("#engine").textContent = s ? words(s.title) || "OCR engine" : pollFailed ? "not reachable" : "connecting...";
+    $("#engine-title").textContent = state === "running" ? words(s.title) : "";
+
+    $("#start").hidden = !canStart; $("#start").disabled = acting;
+    $("#stop").hidden = !canStop; $("#stop").disabled = acting;
+    $("#recheck").hidden = !((s && (!setUp || model === false)) || (!s && pollFailed));
+
+    var msg = actionError || (pollFailed ? NOT_ANSWERING : "");
+    if (msg && state === "failed" && msg === words(s.error)) msg = "";                  // the failure panel already says it
+    block("engine-msg", msg, function () { return note("bad", "alert", msg); });
+    block("engine-error", state === "failed" ? "e:" + words(s.error) + canStart : "", function () {
+      return note("bad", "xCircle", [h("b", null, "The OCR model failed. "), words(s.error) || "No reason was given.", canStart ? " Press Start OCR model to try again." : ""]);
+    });
+    var steps = s ? strings(s.setup_steps) : [];
+    block("engine-setup", s && !setUp && !live ? "s:" + steps.join("\n") : "", function () {
+      return note("warn", "alert", [
+        h("p", null, "The OCR engine is not set up on this computer yet, so it cannot be started."
+          + (steps.length ? " Run " + (steps.length === 1 ? "this command" : "these commands") + " once in a terminal, then press Check again." : "")
+          + " The OCR guide (launchpad/docs/guides/ocr.md) explains each step.")
+      ].concat(commands(steps)));
+    });
+    var pull = s ? words(s.pull_command) : "";
+    block("engine-model", s && setUp && model === false ? "m:" + pull : "", function () {
+      return note("warn", "alert", [
+        h("p", null, "The OCR model is not installed on this computer yet, so no file can be read."
+          + (pull ? " Download it once with this command, then press Check again." : ""))
+      ].concat(commands(pull ? [pull] : [])));
+    });
+    var lic = s && s.licence && typeof s.licence === "object" ? s.licence : null;
+    block("engine-licence", lic && !live && (words(lic.name) || words(lic.summary)) ? "l:" + JSON.stringify(lic) : "", function () {
+      var safe = /^https?:\/\//i.test(words(lic.url));
+      return note("info", "info", [
+        h("p", null, h("b", null, "Licence" + (words(lic.name) ? ": " + words(lic.name) : "") + ". "), words(lic.summary)),
+        h("p", null, "Read it before you start the OCR model. ", safe ? h("a", { class: "link", href: lic.url, target: "_blank", rel: "noopener noreferrer" }, "Read the licence") : null)]);
+    });
+    var lines = s ? strings(s.log) : [];
+    var showLog = lines.length > 0 && (state === "starting" || state === "failed");
+    $("#log-box").hidden = !showLog;
+    if (showLog) $("#log-text").textContent = lines.join("\n");
+    if (state === "failed" && lastState !== "failed") $("#log-box").setAttribute("open", "");
+    lastState = state;
+    showRead();
+  }
+
+  function render(s, keepError) {
+    if (!keepError && stateOf(s) !== lastState) actionError = "";
+    engine = s;
+    paint();
+  }
+
+  // One poll timer at most. Starting and stopping change quickly; a running engine is only watched for dying; a steady one is left alone.
+  function nextDelay() {
+    if (pollFailed) return POLL_RETRY;
+    var state = engine ? stateOf(engine) : "";
+    return state === "starting" || state === "stopping" ? POLL_FAST : state === "running" ? POLL_SLOW : 0;
+  }
+  function schedule(ms) { clearTimeout(pollTimer); pollTimer = ms ? setTimeout(refresh, ms) : null; }
+
+  async function refresh() {
+    var g = ++gen;
+    clearTimeout(pollTimer); pollTimer = null;
+    try {
+      var s = await api("/api/ocr");
+      if (g !== gen) return;
+      pollFailed = false;
+      render(s);
+    } catch (e) {
+      if (g !== gen) return;
+      pollFailed = true;
+      paint();
     }
-    $("#engine").textContent = "model not installed";
-    $("#choose").disabled = true;
-    notice("The OCR model is not installed yet. Stop the engine (Ctrl+C in its window), run it once with --pull to download the model, start it again, then reload this page. The OCR guide shows the commands.");
-  }).catch(function () {
-    $("#engine").textContent = "engine not reachable";
-    $("#choose").disabled = true;
-    notice("The OCR engine is not answering. Start it again, then reload this page.");
-  });
+    schedule(nextDelay());
+  }
+
+  async function act(path) {
+    if (acting) return;
+    acting = true; actionError = "";
+    var g = ++gen;
+    clearTimeout(pollTimer); pollTimer = null;
+    paint();
+    try {
+      await ensureToken();
+      var s = await api(path, {});
+      if (g === gen) { pollFailed = false; render(s, true); }
+    } catch (e) {
+      var body = e && e.body;
+      if (g === gen && body && typeof body === "object" && typeof body.state === "string") render(body, true);   // a refusal that says where the engine is
+      actionError = e && e.name === "TypeError" ? NOT_ANSWERING : words(e && e.message) || NOT_ANSWERING;
+    }
+    acting = false;
+    paint();
+    if (g === gen) schedule(nextDelay());
+  }
+
+  $("#start").onclick = function () { act("/api/ocr/start"); };
+  $("#stop").onclick = function () { act("/api/ocr/stop"); };
+  $("#recheck").onclick = function () { actionError = ""; refresh(); };
+  paint();
+  refresh();
+  ensureToken().catch(function () { /* asked for again when a button needs it */ });
 })();
 </script>
 </body>

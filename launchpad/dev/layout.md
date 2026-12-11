@@ -57,11 +57,12 @@ local-ai-launchpad/
     │   ├── local_models.py        # Safe models/ scanner, projector pairing, and constrained model deletion
     │   ├── router.py              # llama-server router mode preset INI writer (.launchpad-models.ini)
     │   ├── engines.py             # Registry of engines (D-10): checks each engine.json, lists them, builds their command lines; reads only
+    │   ├── ocr_engine.py          # The OCR page's engine (D-12): starts/stops the OCR engine for the setup page, forwards a file to it
     │   ├── clients.py             # Config snippets for OpenAI-API clients, Open WebUI, Continue, aider and OpenCode
     │   └── models.catalog         # Curated pipe-delimited catalog of public GGUF models
     ├── engines/                   # Programs that run a model llama.cpp does not, each in its own environment (D-10)
     │   ├── README.md              # The contract every engine keeps, and how to add one
-    │   ├── engine_server.py       # Shared server code: 127.0.0.1 only, Host and Origin checks, size cap, JSON, an optional page at GET / (standard library)
+    │   ├── engine_server.py       # Shared server code: 127.0.0.1 only, Host and Origin checks, size cap, JSON (standard library)
     │   ├── _template/             # Copy to add an engine: engine.json, requirements.txt, server.py, README.md
     │   │   ├── engine.json        # The template's manifest
     │   │   ├── requirements.txt   # Pinned packages (none for the template)
@@ -70,7 +71,7 @@ local-ai-launchpad/
     │   └── ocria/                 # OCRia-nano through LiteParse: local OCR of PDFs and pictures to Markdown
     │       ├── engine.json        # Manifest: licence, hosts its setup contacts, routes
     │       ├── requirements.txt   # liteparse, pinned
-    │       ├── server.py          # --pull, --port (the OCR page at GET /, POST /v1/ocr, GET /health), --file
+    │       ├── server.py          # --pull, --port (POST /v1/ocr, GET /health), --file
     │       └── README.md          # Licence, setup by hand, use, what is unchecked
     ├── lab/                       # Experiments: never shipped or started by the launchers (D-10)
     │   └── README.md              # The lab's rules, and how an experiment becomes an engine
@@ -81,7 +82,7 @@ local-ai-launchpad/
     │   ├── guard/index.html       # Guard page (/guard): verdict, clients, log/block mode, connections, agent activity, runs started elsewhere (terminal), events, log export
     │   ├── tasks/index.html       # Summarize, Explain code, Rewrite UI with file drop and browser history
     │   ├── translation/index.html # Translation UI with vous/tu switch and browser history
-    │   └── ocr/index.html         # OCR page, served by the OCR engine at GET /: a PDF or a picture in, Markdown and plain text out
+    │   └── ocr/index.html         # OCR page (/ocr): start/stop the OCR engine, then a PDF or a picture in, Markdown and plain text out
     ├── docs/                      # User documentation (start at README.md); checked by tests/test_docs.py
     │   ├── README.md              # Documentation home, and the style rules for these pages
     │   ├── getting-started.md     # From nothing to a first reply, on every OS
@@ -112,6 +113,7 @@ local-ai-launchpad/
         ├── conftest.py            # Pytest safety net reusing run.isolate_user_state()
         ├── fakes.py               # FakeProbe virtual machine for cross-OS testing without executing host tools
         ├── fake_llama_server.py   # Real localhost subprocess stand-in for llama-server
+        ├── fake_ocr_engine.py     # Real localhost subprocess stand-in for the OCR engine (health, /v1/ocr, failure knobs)
         ├── barometer_fixture.py   # Builds the barometer snapshot the barometer harness reads
         ├── fixtures/              # Canned Hugging Face responses, llama.cpp output, GGUF headers, a /proc/meminfo
         ├── fake_dom.js            # The fake browser the five Node harnesses share (DOM, fetch, timers, scenario runner)
@@ -119,12 +121,13 @@ local-ai-launchpad/
         ├── subpages_harness.js    # Node fake-DOM scenario harness for ui/tasks/index.html & ui/translation/index.html
         ├── guard_harness.js       # Node fake-DOM scenario harness for ui/guard/index.html
         ├── barometer_harness.js   # Node fake-DOM scenario harness for ui/barometer/index.html (snapshot from tests/barometer_fixture.py)
-        ├── ocr_harness.js         # Node fake-DOM scenario harness for ui/ocr/index.html against a fake OCR engine
+        ├── ocr_harness.js         # Node fake-DOM scenario harness for ui/ocr/index.html against a stand-in for /api/state and /api/ocr*
         ├── browser_check.js       # Playwright Chromium layout/flow check for setup page (run via test_browser.py)
         ├── shared_check.js        # Playwright check: the six pages share accent, font, .btn.primary height and header markup
         ├── tasks_check.js         # Playwright Chromium check for ui/tasks/index.html
         ├── translation_check.js   # Playwright Chromium check for ui/translation/index.html
-        ├── ocr_check.js           # Playwright Chromium check for ui/ocr/index.html, served by the real OCR engine server
+        ├── ocr_check.js           # Playwright Chromium check for ui/ocr/index.html against a stand-in for the setup server's /api
+        ├── ocr_e2e_check.js       # Playwright: the OCR tab on the real setup server, Start (fake engine), read, Stop
         ├── test_source_audit.py   # Static AST security and sandbox audit over utils/*.py; its rules are its docstrings
         ├── test_harness.py        # Mechanical enforcement of repo/TDD/launcher/CI invariants
         ├── test_docs.py           # The docs: links, named files, claims, and this layout tree

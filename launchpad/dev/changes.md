@@ -187,3 +187,28 @@ Proof: the new engine tests failed first (`make_server() got an unexpected keywo
 `api.page`). The harness was run against a copy of the page with three faults put in (the file not sent as the body, no
 "model ready" check, the text view showing Markdown) and failed five scenarios. Results of the full runs: see the PR.
 Not run: the page with LiteParse and the real model (B-89); Firefox and Safari; Windows and macOS locally (CI only).
+
+## C-09: The OCR page moves to the setup page, which starts and stops the engine (D-12, B-90)
+Date: 2026-12-11
+Decision: D-12
+What: the setup server serves `/ocr` (nonce policy, no token in the page) and `GET /api/ocr`, `POST /api/ocr/start`,
+`/api/ocr/stop`, `/api/ocr/read` (token, Host and Origin checked, raw body read before any refusal, 32 MB cap). New
+`launchpad/utils/ocr_engine.py` (OcrEngine) runs the engine. Every app page's header gains an OCR tab
+(`launchpad/ui/_shared/header-app.html`; the OCR page moves from header-solo to header-app in `ui_sync.py`). The OCR page
+gains an engine panel: state, Start OCR model, Stop OCR model, Check again, the setup commands, the licence, the engine's
+output. The engine no longer serves a page: `launchpad/engines/engine_server.py`, `launchpad/engines/ocria/server.py`, `launchpad/engines/ocria/engine.json`
+and their tests are back to their state before C-08. New tests: `test_ocr_engine.py` with `launchpad/tests/fake_ocr_engine.py`,
+`test_ui_server.TestOcrApi`, `ocr_e2e_check.js` (`test_browser.TestOcrEndToEnd`), and the audit test
+`test_ocr_engine_runs_only_the_engine_with_its_own_python_and_talks_only_to_it`; `ocr_harness.js` grows to 38 scenarios and
+`ocr_check.js` uses stand-in answers.
+Tests changed, with the reason: removed `test_engine_server.TestEnginePage`, `TestRun.test_an_engine_with_a_page_says_which_address_to_open`,
+and `test_engine_ocria`'s two page tests, all added by C-08 for the engine-served page, which no longer exists; against the
+branch C-08 started from, no test is removed. `test_browser.TestOcrPage`'s test was renamed (`test_ocr_page_in_a_real_browser`) because it now runs the page against
+stand-ins instead of the engine server. The source audit's allowlists gain `ocr_engine` (it imports `engines`, uses `http.client`
+for 127.0.0.1 only, and starts one program: the engine's Python); a new test pins each of those. Nothing was loosened.
+Why: the owner asked for an OCR tab on the main page with its own start and stop (D-12).
+Proof: as reported by the agents that wrote them, not re-run afterwards: the new server tests failed first, and all 38
+harness scenarios failed against the C-08 page. Checked directly: `ocr_e2e_check.js` failed with a wrong token put in and passed with it restored. Results of the
+full runs: see the PR.
+Not run: LiteParse and the real model through the tab (B-89); Windows and macOS locally (CI only); Firefox and Safari;
+stopping a real engine on Windows (B-92).

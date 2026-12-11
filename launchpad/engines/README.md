@@ -12,7 +12,7 @@ A vision model that llama.cpp runs (a `.gguf` with its `mmproj` projector) is **
 
 | Path | What it is |
 | --- | --- |
-| [engine_server.py](engine_server.py) | The server code every engine shares: 127.0.0.1 only, Host and Origin checks, a size cap, JSON replies, an optional page at `GET /`. Standard library only |
+| [engine_server.py](engine_server.py) | The server code every engine shares: 127.0.0.1 only, Host and Origin checks, a size cap, JSON replies. Standard library only |
 | [_template/](_template/README.md) | Copy this folder to add an engine |
 | [ocria/](ocria/README.md) | OCRia-nano: local OCR of PDFs and pictures, run by LiteParse |
 
@@ -41,12 +41,10 @@ And outside the folder:
 
 Serving needs no network: anything to download happens in the setup step, and `hosts` says where it goes.
 
-**A page of its own.** An engine may give `make_server` a `page`: one single-file page in `launchpad/ui/<page>/`, kept in
-step with the shared look by `launchpad/tools/ui_sync.py`. The engine serves it at `GET /` with a policy that runs only
-that page's script (a fresh nonce on each answer) and lets it talk to this engine only. Served from the engine's own
-address, the page passes the Origin check as it is: the engine still refuses every other web page. The OCR engine does
-this ([the OCR page](../docs/guides/ocr.md)); its page is tested by `ocr_harness.js` and, in a real browser against the
-real engine server, `ocr_check.js`.
+**A page for an engine** belongs to the setup page, not to the engine. The OCR engine's page is `/ocr` on the setup
+page ([the OCR page](../docs/guides/ocr.md)): `launchpad/utils/ocr_engine.py` starts and stops the engine with its own
+Python and forwards each file to it on 127.0.0.1, so the browser talks only to the setup page (with its token) and the
+engine keeps refusing every web page.
 
 ## Add one
 
@@ -62,5 +60,6 @@ Something you only want to try goes to [launchpad/lab/](../lab/README.md) first.
 ## Not built yet
 
 The launchers do not set up or start engines yet, and the Guard is not in front of them: D-10 step 2, rows B-80 and
-B-81 in [the backlog](../dev/backlog.md). Until then, set up and start an engine by hand, as its README says. The OCR
-engine has its page (D-10 step 3, B-82); the measure of its quality on real scans is still open (B-83).
+B-81 in [the backlog](../dev/backlog.md). Until then, set up an engine by hand, as its README says. The OCR engine is the
+exception for starting: the setup page's OCR tab starts and stops it (D-12); the measure of its quality on real scans is
+still open (B-83).

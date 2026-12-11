@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Copy the shared UI source into each page. A developer tool: standard library only, no build step at runtime.
 
-Every page in ui/ is one self-contained file (AGENTS.md: no build, no CDN, and no static-file route: the setup, barometer
-and guard pages are served by utils/ui_server.py, the tasks and translation pages by llama-server from their own
-folder, the OCR page by the OCR engine). So the CSS, the helper JavaScript and the page header that all six pages
+Every page in ui/ is one self-contained file (AGENTS.md: no build, no CDN, and no static-file route: the setup, barometer,
+guard and OCR pages are served by utils/ui_server.py, the tasks and translation pages by llama-server from their own
+folder). So the CSS, the helper JavaScript and the page header that all six pages
 share cannot be a served file. Instead they live once, in ui/_shared/ (never served), and this tool copies them into every page between markers:
 
     /* LP-SHARED:design BEGIN */ ... /* LP-SHARED:design END */      ui/_shared/design.css      inside <style>
@@ -34,16 +34,15 @@ MARKERS = {
 }
 MASTERS = {"design": "design.css", "core": "core.js", "history": "history.js"}
 
-# page folder -> the shared blocks it carries. "header" is header-app.html (the three pages the setup server serves,
-# with links to each other) or header-solo.html (the two llama-server pages and the OCR engine's page: other
-# origins, so no links across).
+# page folder -> the shared blocks it carries. "header" is header-app.html (the four pages the setup server serves,
+# with links to each other) or header-solo.html (the two llama-server pages: other origins, so no links across).
 PAGES = {
     "setup": ("design", "core", "header:app"),
     "barometer": ("design", "core", "header:app"),
     "guard": ("design", "core", "header:app"),
     "tasks": ("design", "core", "history", "header:solo"),
     "translation": ("design", "core", "history", "header:solo"),
-    "ocr": ("design", "core", "header:solo"),            # served by the OCR engine (launchpad/engines/ocria/)
+    "ocr": ("design", "core", "header:app"),             # served by the setup server; it starts and stops the OCR engine and relays files to it
 }
 
 

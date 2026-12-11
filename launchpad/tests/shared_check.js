@@ -11,7 +11,7 @@ const { chromium } = require("playwright");
 
 const UI = process.argv[2];
 const PAGES = ["setup", "barometer", "guard", "tasks", "translation", "ocr"];
-const APP = ["setup", "barometer", "guard"];          // the three that carry the Setup / Barometer / Guard links
+const APP = ["setup", "barometer", "guard", "ocr"];    // the four that carry the Setup / Barometer / Guard / OCR links
 const results = [];
 const check = (name, detail) => results.push({ name, ok: !detail, detail: detail || "" });
 
@@ -158,14 +158,14 @@ async function fieldFocus(browser, page, scheme, forced) {
       const heights = PAGES.map((p) => [p, all[p].primary]);
       check(`${scheme}: .btn.primary is 42px high on every page`, heights.every(([, h]) => h === 42) ? "" : JSON.stringify(heights));
       const appHeaders = new Set(APP.map((p) => all[p].header));
-      check(`${scheme}: setup, barometer and guard have the same header markup`, appHeaders.size === 1 && !appHeaders.has("") ? "" : "the headers differ");
-      const soloHeaders = new Set(["tasks", "translation", "ocr"].map((p) => all[p].header));
-      check(`${scheme}: tasks, translation and ocr have the same header markup`, soloHeaders.size === 1 && !soloHeaders.has("") ? "" : "the headers differ");
+      check(`${scheme}: setup, barometer, guard and ocr have the same header markup`, appHeaders.size === 1 && !appHeaders.has("") ? "" : "the headers differ");
+      const soloHeaders = new Set(["tasks", "translation"].map((p) => all[p].header));
+      check(`${scheme}: tasks and translation have the same header markup`, soloHeaders.size === 1 && !soloHeaders.has("") ? "" : "the headers differ");
       for (const page of PAGES) {
         const rings = await focusRings(browser, page, scheme);
         for (const [name, label] of [["primary", ".btn.primary"], ["tab", "the active .tab"], ["card", "a clickable .card"], ...(page === "setup" ? [["tile", "a use-case .tile"]] : []), ["nav", "the first nav link"]]) {
           const f = rings[name];
-          if (!f) { if (name !== "nav" || APP.includes(page)) check(`${scheme}: ${page}: ${label} shows a focus ring on keyboard focus`, "no such element"); continue; }   // tasks, translation and ocr have no nav links
+          if (!f) { if (name !== "nav" || APP.includes(page)) check(`${scheme}: ${page}: ${label} shows a focus ring on keyboard focus`, "no such element"); continue; }   // tasks and translation have no nav links
           check(`${scheme}: ${page}: ${label} shows a focus ring on keyboard focus`, f.focused && (f.line || f.shadow) ? "" : JSON.stringify(f));
         }
         check(`${scheme}: ${page}: focusing .btn.primary keeps it 42px high`, rings.primary.height === 42 && rings.primary.heightBefore === 42 ? "" : JSON.stringify([rings.primary.heightBefore, rings.primary.height]));

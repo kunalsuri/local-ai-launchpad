@@ -107,6 +107,7 @@ a.btn, a.nav { text-decoration: none; }
 @media (max-width: 720px) {
   .site-header { padding: 8px 12px; gap: var(--s-2); }
   .site-nav { order: 3; width: 100%; margin: 0 -4px; }
+  .nav { padding: 0 9px; gap: 5px; }   /* four links fit a 390px phone without the last one being cut off */
   .theme-btn .label { display: none; }
 }
 

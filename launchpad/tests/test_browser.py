@@ -175,20 +175,50 @@ class TestPageHistoryAndFiles(unittest.TestCase):
 
 @NEEDS_BROWSER
 class TestOcrPage(unittest.TestCase):
-    """ui/ocr/index.html in real Chromium, served by the real OCR engine server with a fake parser (tests/ocr_check.js)."""
+    """ui/ocr/index.html in real Chromium (tests/ocr_check.js). Every request is answered by the script, like the tasks page:
+    the page at /ocr and a stand-in for the setup server's /api/state and /api/ocr*. No engine or server is started."""
 
-    def test_ocr_page_against_the_real_engine_server(self):
-        import test_engine_ocria as teo
-        from test_engine_server import Running
-        with unittest.mock.patch.object(teo.ocria, "model_installed", return_value=True):
-            run = Running(self, teo.ocria.make_server(0, teo.ocria.Reader(teo.FakeParser)))
-            done = subprocess.run(["node", str(HERE / "ocr_check.js"), str(run.port)], cwd=str(ROOT), env=node_env(),
-                                  capture_output=True, text=True, timeout=300)
+    def test_ocr_page_in_a_real_browser(self):
+        done = subprocess.run(["node", str(HERE / "ocr_check.js"), str(ROOT / "ui" / "ocr" / "index.html")], cwd=str(ROOT), env=node_env(),
+                              capture_output=True, text=True, timeout=300)
         rows = [json.loads(line) for line in done.stdout.splitlines() if line.startswith("{")]
-        self.assertGreaterEqual(len(rows), 13, done.stdout + done.stderr)
+        self.assertGreaterEqual(len(rows), 60, done.stdout + done.stderr)
         failed = [f"{r['name']}: {r['detail']}" for r in rows if not r["ok"]]
         self.assertEqual(failed, [], "\n".join(failed))
         self.assertEqual(done.returncode, 0, done.stderr)
+
+
+@NEEDS_BROWSER
+class TestOcrEndToEnd(tui.UiBase):
+    """tests/ocr_e2e_check.js: the setup page's OCR tab, the real /ocr page under the real server's policy, Start (a real
+    process: tests/fake_ocr_engine.py in place of the engine), a read through /api/ocr/read, Stop. Nothing stood in."""
+
+    def setUp(self):
+        super().setUp()
+        import engines
+        import ocr_engine
+        import test_ocr_engine as toe
+        env_root = self.tmp / "engines-env"
+        python = engines.env_python("ocria", env_root, windows=False)
+        python.parent.mkdir(parents=True)
+        python.write_bytes(b"")                                         # "set up": the engine's own Python is there
+        models = self.tmp / "models-engines"
+        (models / ocr_engine.MODEL_FOLDER).mkdir(parents=True)          # and its model
+        self.app.ocr = ocr_engine.OcrEngine(
+            system="Linux", environ=toe.pinned_environ(), env_root=env_root, model_dir=models,
+            base_port=tui.ui_server.chat_server.free_port(),
+            command=lambda port: [sys.executable, str(toe.FAKE), "--port", str(port)])
+        self.addCleanup(self.app.ocr.stop)
+
+    def test_ocr_tab_start_read_stop_against_the_real_server(self):
+        done = subprocess.run(["node", str(HERE / "ocr_e2e_check.js"), str(self.port)], cwd=str(ROOT), env=node_env(),
+                              capture_output=True, text=True, timeout=300)
+        rows = [json.loads(line) for line in done.stdout.splitlines() if line.startswith("{")]
+        self.assertEqual(len(rows), 7, done.stdout + done.stderr)
+        failed = [f"{r['name']}: {r['detail']}" for r in rows if not r["ok"]]
+        self.assertEqual(failed, [], "\n".join(failed))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.app.ocr.status()["state"], "stopped")
 
 
 class TestBrowserRequired(unittest.TestCase):

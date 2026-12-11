@@ -54,7 +54,7 @@ The file-by-file map is [launchpad/dev/layout.md](launchpad/dev/layout.md); `tes
 | Folder | What is in it |
 | --- | --- |
 | `utils/` | The program. Python standard library only, one module per job, each with a `launchpad/tests/test_<name>.py`. |
-| `ui/` | The six single-file pages (the OCR page is served by the OCR engine, not by `utils/`). `launchpad/ui/_shared/` is the one source of the common look (rule 15). |
+| `ui/` | The six single-file pages. `launchpad/ui/_shared/` is the one source of the common look (rule 15). |
 | `scripts/` | Launchers for Windows, macOS and Linux (`win`, `unix`, `mac`) and the bootstrap every one calls (`lib`, D-08). |
 | `tests/` | The offline suite and its doubles ([launchpad/tests/README.md](launchpad/tests/README.md)). |
 | `tools/` | Developer tools, not part of the app (`ui_sync.py`, the documentation media). |

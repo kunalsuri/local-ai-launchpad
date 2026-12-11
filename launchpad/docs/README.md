@@ -21,7 +21,7 @@ Each guide does one thing, from start to finish.
 | [Run a model from the terminal](guides/serve.md) | The `serve` menus, what it passes to llama-server, and running it from a script |
 | [Summarize, explain code, rewrite](guides/tasks.md) | The **Tasks** interface |
 | [Translate text](guides/translation.md) | The **Translation** interface |
-| [Read the text of a scan or a photo](guides/ocr.md) | The **OCR** page: a PDF or a picture in, Markdown and plain text out, read by the local OCR engine |
+| [Read the text of a scan or a photo](guides/ocr.md) | The **OCR** tab of the setup page: start the OCR model, then a PDF or a picture in, Markdown and plain text out |
 | [Use the model from other programs](guides/other-programs.md) | The values to paste into any OpenAI-API program, Open WebUI, Continue, aider and OpenCode |
 | [Watch what the local AI does](guides/security.md) | The **Guard** page: network, model file and agent checks, OpenCode with permission prompts, and how to check it yourself |
 

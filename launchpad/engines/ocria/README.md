@@ -48,8 +48,10 @@ runtime). To put them elsewhere, set `LITEPARSE_MODEL_DIR` before `--pull` and b
 
 ## Use it
 
-**From the page.** Start the engine (below) and open `http://127.0.0.1:8091/`: drop a PDF or a picture, get its
-Markdown and plain text, copy or save them. [The OCR page guide](../../docs/guides/ocr.md) says how to use it.
+**From the setup page.** Open the **OCR** tab of the setup page, press **Start OCR model**, then drop a PDF or a
+picture: you get its Markdown and plain text. The setup page starts this engine and passes each file to it.
+[The OCR page guide](../../docs/guides/ocr.md) says how to use it. The commands in "Set it up" above are also what that
+page shows when the engine is not set up (`launchpad/utils/ocr_engine.py` reads them from this file).
 
 Read one file and print its Markdown:
 
@@ -66,7 +68,6 @@ curl.exe --data-binary "@scan.pdf" http://127.0.0.1:8091/v1/ocr
 
 | Request | Answer |
 | --- | --- |
-| `GET /` | The OCR page (`launchpad/ui/ocr/index.html`) |
 | `GET /health` | `{"status": "ok", "engine": "ocria", "model": "ocria-nano", "model_installed": true}` |
 | `POST /v1/ocr`, the file as the body (PDF, PNG, JPEG or TIFF, up to 32 MB) | `{"text": "...", "pages": [{"page": 1, "markdown": "...", "text": "..."}]}` |
 
@@ -90,5 +91,5 @@ table, except that the Markdown left out the title (the plain text has it). Over
 Whether LiteParse checks ONNX Runtime's checksum, whether it is safe across threads (the engine sends one file at a time),
 that it opens no connection while reading a file, its default DPI (its README says 250, its source 300), and how well it
 reads real scans, photos and other scripts. The tests use a fake parser. The OCR page has been checked in Chromium
-against the engine server with that fake parser, not yet with LiteParse and the real model. Record what you find in
+against the setup page with a stand-in engine, not yet with LiteParse and the real model (B-89). Record what you find in
 [the backlog](../../dev/backlog.md) (row B-83).
