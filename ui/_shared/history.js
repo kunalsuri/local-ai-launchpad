@@ -72,16 +72,20 @@ function historyList(cfg) {
 }
 
 // One sentence for an HTTP error from llama-server. Its error bodies are JSON like {"error":{"message","code"}}; a 503
-// whose message is empty or says "loading" means the model is still loading. Any other JSON error shows its message;
-// a body that is not JSON (or has no message) shows its first 300 characters, as before.
+// whose message is empty or has the word "load", "loading" or "loaded" means the model is still loading (a word match:
+// "overloaded" and "payload" are not loading). That llama-server words it "Loading model" is from memory, unverified;
+// the fake server in tests uses it for /health. Any other JSON error shows its message. A body that is not JSON (or has
+// no message) shows its first 300 characters, and an empty body gets a sentence of its own instead of a bare colon.
 function describeChatError(status, bodyText) {
   let msg = "";
   try {
     const j = JSON.parse(bodyText), e = j && j.error;
     msg = typeof e === "string" ? e : (e && typeof e.message === "string" ? e.message : "");
-    if (status === 503 && e && (!msg || /load/i.test(msg))) return "The model is still loading. Try again in a few seconds.";
+    if (status === 503 && e && (!msg || /\bload(ing|ed)?\b/i.test(msg))) return "The model is still loading. Try again in a few seconds.";
   } catch (ignore) { /* not JSON: the raw text is shown below */ }
-  return "llama-server answered " + status + ": " + (msg || bodyText).slice(0, 300);
+  const detail = String(msg || bodyText || "").trim().slice(0, 300);
+  if (!detail) return status === 503 ? "llama-server is not ready (HTTP 503)." : "llama-server answered HTTP " + status + " with no message.";
+  return "llama-server answered " + status + ": " + detail;
 }
 
 // Streams a chat answer from the llama-server that serves this page (OpenAI-style /v1/chat/completions, server-sent

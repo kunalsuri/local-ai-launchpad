@@ -208,6 +208,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
 @media (forced-colors: active) {
   .btn, .tab, .pill, .copy-btn, .theme-btn, .card, .notice, .nav[aria-current="page"], .tab[aria-selected="true"], .tab[aria-pressed="true"] { border: 1px solid CanvasText; }
   :focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
+  input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid Highlight; outline-offset: 0; }   /* box-shadow is dropped here, and the field rule above sets outline: none */
 }
 /* LP-SHARED:design END */
 
@@ -243,12 +244,12 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
   .composer textarea { display: block; width: 100%; min-height: 52px; max-height: 40vh; resize: none; border: 0; outline: 0; box-shadow: none; background: transparent;
     padding: 8px 8px 4px; font-size: 16px; line-height: 1.5; }
   .bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
-  .pills { display: flex; align-items: center; gap: 4px; min-width: 0; }
+  .pills { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; min-width: 0; }   /* wraps instead of squeezing the swap button when the row is too narrow (641-676px) */
   .pills .tabs { flex: none; }
   .settings-bar { display: none; margin-left: auto; }
   .pills select { min-height: 36px; padding-block: 4px; font-size: 14px; max-width: 160px; text-overflow: ellipsis; }
   .tabs[hidden] { display: none; }
-  .swap { width: 36px; height: 36px; border-radius: var(--r-full); display: grid; place-items: center; color: var(--text-3); font-size: 16px; }
+  .swap { flex: none; width: 36px; height: 36px; border-radius: var(--r-full); display: grid; place-items: center; color: var(--text-3); font-size: 16px; }
   .swap:hover { background: var(--surface-2); color: var(--text); }
   .model-badge { flex: 1 1 0; min-width: 44px; max-width: 220px; margin-left: auto; }
   .model-badge span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -622,16 +623,20 @@ function historyList(cfg) {
 }
 
 // One sentence for an HTTP error from llama-server. Its error bodies are JSON like {"error":{"message","code"}}; a 503
-// whose message is empty or says "loading" means the model is still loading. Any other JSON error shows its message;
-// a body that is not JSON (or has no message) shows its first 300 characters, as before.
+// whose message is empty or has the word "load", "loading" or "loaded" means the model is still loading (a word match:
+// "overloaded" and "payload" are not loading). That llama-server words it "Loading model" is from memory, unverified;
+// the fake server in tests uses it for /health. Any other JSON error shows its message. A body that is not JSON (or has
+// no message) shows its first 300 characters, and an empty body gets a sentence of its own instead of a bare colon.
 function describeChatError(status, bodyText) {
   let msg = "";
   try {
     const j = JSON.parse(bodyText), e = j && j.error;
     msg = typeof e === "string" ? e : (e && typeof e.message === "string" ? e.message : "");
-    if (status === 503 && e && (!msg || /load/i.test(msg))) return "The model is still loading. Try again in a few seconds.";
+    if (status === 503 && e && (!msg || /\bload(ing|ed)?\b/i.test(msg))) return "The model is still loading. Try again in a few seconds.";
   } catch (ignore) { /* not JSON: the raw text is shown below */ }
-  return "llama-server answered " + status + ": " + (msg || bodyText).slice(0, 300);
+  const detail = String(msg || bodyText || "").trim().slice(0, 300);
+  if (!detail) return status === 503 ? "llama-server is not ready (HTTP 503)." : "llama-server answered HTTP " + status + " with no message.";
+  return "llama-server answered " + status + ": " + detail;
 }
 
 // Streams a chat answer from the llama-server that serves this page (OpenAI-style /v1/chat/completions, server-sent
