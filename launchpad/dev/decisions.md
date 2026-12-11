@@ -79,7 +79,7 @@ README, the licence files and `models/` moves into one folder named launchpad. T
 old launcher names is kept, and the release version will be taken as the base. D-08 and D-03 stand.
 
 ## D-10: Engines and the lab: models that llama.cpp does not run
-Status: accepted. Step 1 (the registry, the folder contract, the OCRia-nano engine and the lab) was done on 2026-12-11 (C-06); steps 2 and 3 are open rows B-80 to B-83
+Status: accepted. Step 1 (the registry, the folder contract, the OCRia-nano engine and the lab) was done on 2026-12-11 (C-06); step 3's page was done on 2026-12-11 (C-08, B-82: the engine serves it); step 2 and step 3's measure are open rows B-80, B-81, B-83
 Decided: 2026-12-11
 Why: the owner wants to try local models that do not run in llama.cpp (first OCRia-nano, an ONNX OCR pipeline run by
 LiteParse) without breaking the standard-library promise. The line the project already draws for llama-server, a

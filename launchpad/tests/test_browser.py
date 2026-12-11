@@ -132,7 +132,7 @@ class TestBrowser(tui.UiBase):
 
 @NEEDS_BROWSER
 class TestSharedLook(unittest.TestCase):
-    def test_the_five_pages_share_accent_font_button_height_and_header(self):
+    def test_the_six_pages_share_accent_font_button_height_and_header(self):
         """tests/shared_check.js: one source (ui/_shared/) means one look, in light and in dark."""
         done = subprocess.run(["node", str(HERE / "shared_check.js"), str(ROOT / "ui")],
                               cwd=str(ROOT), env=node_env(), capture_output=True, text=True, timeout=300)
@@ -171,6 +171,24 @@ class TestPageHistoryAndFiles(unittest.TestCase):
     def test_translation_history_in_a_real_browser(self):
         rows, done = run_page_check("translation_check.js", "translation")
         self.check_rows(rows, done, 27)
+
+
+@NEEDS_BROWSER
+class TestOcrPage(unittest.TestCase):
+    """ui/ocr/index.html in real Chromium, served by the real OCR engine server with a fake parser (tests/ocr_check.js)."""
+
+    def test_ocr_page_against_the_real_engine_server(self):
+        import test_engine_ocria as teo
+        from test_engine_server import Running
+        with unittest.mock.patch.object(teo.ocria, "model_installed", return_value=True):
+            run = Running(self, teo.ocria.make_server(0, teo.ocria.Reader(teo.FakeParser)))
+            done = subprocess.run(["node", str(HERE / "ocr_check.js"), str(run.port)], cwd=str(ROOT), env=node_env(),
+                                  capture_output=True, text=True, timeout=300)
+        rows = [json.loads(line) for line in done.stdout.splitlines() if line.startswith("{")]
+        self.assertGreaterEqual(len(rows), 13, done.stdout + done.stderr)
+        failed = [f"{r['name']}: {r['detail']}" for r in rows if not r["ok"]]
+        self.assertEqual(failed, [], "\n".join(failed))
+        self.assertEqual(done.returncode, 0, done.stderr)
 
 
 class TestBrowserRequired(unittest.TestCase):

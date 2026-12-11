@@ -12,7 +12,7 @@ A vision model that llama.cpp runs (a `.gguf` with its `mmproj` projector) is **
 
 | Path | What it is |
 | --- | --- |
-| [engine_server.py](engine_server.py) | The server code every engine shares: 127.0.0.1 only, Host and Origin checks, a size cap, JSON replies. Standard library only |
+| [engine_server.py](engine_server.py) | The server code every engine shares: 127.0.0.1 only, Host and Origin checks, a size cap, JSON replies, an optional page at `GET /`. Standard library only |
 | [_template/](_template/README.md) | Copy this folder to add an engine |
 | [ocria/](ocria/README.md) | OCRia-nano: local OCR of PDFs and pictures, run by LiteParse |
 
@@ -25,7 +25,7 @@ Each engine is a folder `launchpad/engines/<name>/` (lower-case letters, digits,
 
 | File | Rule |
 | --- | --- |
-| `engine.json` | `name` (the folder's), `title`, `kind` (`ocr`, `speech`, `embedding`, `image`, `other`), `summary`, `entry`, `requirements`, `setup` (the options of the setup step), `hosts` (every host setup contacts, bare names), `licence` (`name`, an `https://` `url`, a plain-words `summary`), `api` (`health` and `routes`) |
+| `engine.json` | `name` (the folder's), `title`, `kind` (`ocr`, `speech`, `embedding`, `image`, `other`), `summary`, `entry`, `requirements`, `setup` (the options of the setup step), `hosts` (every host setup contacts, bare names), `licence` (`name`, an `https://` `url`, a plain-words `summary`), `api` (`health` and `routes`; `page` when it serves one) |
 | `requirements.txt` | Every package pinned to one version (`name==version`) |
 | `server.py` | Started with `--port N` it serves on 127.0.0.1 through `engine_server.make_server`; with the `setup` options it downloads what it needs, once. It imports its own packages only inside functions |
 | `README.md` | What it does, its licence in plain words, how to set it up |
@@ -41,6 +41,13 @@ And outside the folder:
 
 Serving needs no network: anything to download happens in the setup step, and `hosts` says where it goes.
 
+**A page of its own.** An engine may give `make_server` a `page`: one single-file page in `launchpad/ui/<page>/`, kept in
+step with the shared look by `launchpad/tools/ui_sync.py`. The engine serves it at `GET /` with a policy that runs only
+that page's script (a fresh nonce on each answer) and lets it talk to this engine only. Served from the engine's own
+address, the page passes the Origin check as it is: the engine still refuses every other web page. The OCR engine does
+this ([the OCR page](../docs/guides/ocr.md)); its page is tested by `ocr_harness.js` and, in a real browser against the
+real engine server, `ocr_check.js`.
+
 ## Add one
 
 1. Copy `_template/` to `<name>/`, set `name` in `engine.json` to the folder name, fill in the rest.
@@ -54,6 +61,6 @@ Something you only want to try goes to [launchpad/lab/](../lab/README.md) first.
 
 ## Not built yet
 
-The launchers do not set up or start engines yet, the Guard is not in front of them, and no page uses one: those are
-D-10 steps 2 and 3, rows B-80 to B-83 in [the backlog](../dev/backlog.md). Until then, set up and start an engine by
-hand, as its README says.
+The launchers do not set up or start engines yet, and the Guard is not in front of them: D-10 step 2, rows B-80 and
+B-81 in [the backlog](../dev/backlog.md). Until then, set up and start an engine by hand, as its README says. The OCR
+engine has its page (D-10 step 3, B-82); the measure of its quality on real scans is still open (B-83).

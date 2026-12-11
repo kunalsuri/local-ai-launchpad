@@ -1,5 +1,5 @@
 /* ---------------------------------------------------------------------------------------------------------
-   Shared design: tokens and components used by all five pages (setup, barometer, guard, tasks, translation).
+   Shared design: tokens and components used by all six pages (setup, barometer, guard, tasks, translation, ocr).
    MASTER COPY. Never served. `python tools/ui_sync.py` copies it into every page, between the LP-SHARED:design
    markers; edit it here, never inside a page. Page-specific CSS goes outside the markers.
    Light is the default; dark follows the system unless the theme button pins one.

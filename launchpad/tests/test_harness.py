@@ -1027,7 +1027,12 @@ class TestRepoCanBeCheckedOutByCi(unittest.TestCase):
 
 
 class TestSharedUiIsInSync(unittest.TestCase):
-    """The five pages share ui/_shared/ by copy (tools/ui_sync.py); a stale copy is a failing test."""
+    """The six pages share ui/_shared/ by copy (tools/ui_sync.py); a stale copy is a failing test."""
+
+    def test_every_page_folder_is_synced(self):
+        """A page folder ui_sync.py does not know would keep an old copy of the look forever, with no test failing."""
+        folders = {p.name for p in (ROOT / "ui").iterdir() if p.is_dir() and p.name != "_shared"}
+        self.assertEqual(folders, set(self.sync_tool().PAGES))
 
     @staticmethod
     def sync_tool():
@@ -1044,7 +1049,7 @@ class TestSharedUiIsInSync(unittest.TestCase):
         want = {
             "setup": ["design", "core", "header"], "barometer": ["design", "core", "header"],
             "guard": ["design", "core", "header"], "tasks": ["design", "core", "history", "header"],
-            "translation": ["design", "core", "history", "header"],
+            "translation": ["design", "core", "history", "header"], "ocr": ["design", "core", "header"],
         }
         for page, names in want.items():
             text = source(ROOT / "ui" / page / "index.html")

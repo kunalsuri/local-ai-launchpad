@@ -166,3 +166,24 @@ Proof: each new test failed first for the missing field or text. `launchpad/test
 test_engine` under `--as mac`, `mac-intel`, `linux`, `linux-arm`: 485 passed each. `model_setup.py --list` printed
 `Licence: apache-2.0` under both models.
 Not run: the full suite under the personas; `--cov --min 85`; the page in a real browser (only the Node harness); CI.
+
+## C-08: The OCR page, served by the OCR engine (D-10 step 3, B-82)
+Date: 2026-12-11
+Decision: D-10
+What: new page `launchpad/ui/ocr/index.html` (drop a PDF or a picture, get Markdown and plain text, Copy, Save). The OCR
+engine serves it at `GET /`: `engine_server.make_server` takes an optional `page`, sent with a fresh script nonce and
+the setup page's policy (`connect-src 'self'`, `frame-ancestors 'none'`); `engine.json` gains `api.page`. `ui_sync.py`
+knows the sixth page (header-solo). New tests: `TestEnginePage` and `TestRun` (engine_server), the page and manifest
+tests in `test_engine_ocria.py`, `test_harness.TestSharedUiIsInSync.test_every_page_folder_is_synced`,
+`ocr_harness.js` (15 scenarios, `TestPageScript.test_ocr_page_scenarios`) and `ocr_check.js` (`test_browser.TestOcrPage`,
+real Chromium against the real engine server with a fake parser). New guide `launchpad/docs/guides/ocr.md`.
+Tests changed, with the reason: `shared_check.js` now measures six pages, and its test was renamed from
+`test_the_five_pages_share_...` to `test_the_six_pages_share_...` (same checks, one more page); the marker list in
+`test_every_page_carries_the_shared_markers` gained `ocr`. Nothing was loosened.
+Why: the owner asked for an OCR interface. Serving the page from the engine keeps the engine's refusal of every other
+web page as it is (B-82 asked how a llama-server page would reach the engine; this avoids the question rather than
+opening CORS).
+Proof: the new engine tests failed first (`make_server() got an unexpected keyword argument 'page'`, no `PAGE`, no
+`api.page`). The harness was run against a copy of the page with three faults put in (the file not sent as the body, no
+"model ready" check, the text view showing Markdown) and failed five scenarios. Results of the full runs: see the PR.
+Not run: the page with LiteParse and the real model (B-89); Firefox and Safari; Windows and macOS locally (CI only).

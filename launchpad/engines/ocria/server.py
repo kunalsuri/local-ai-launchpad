@@ -2,7 +2,8 @@
 
 Runs in its own environment, .engines/ocria/ (README.md says how to make it), never in the project's .venv:
   server.py --pull            download OCRia-nano and ONNX Runtime once (LiteParse checks the model's SHA-256)
-  server.py --port 8091       answer POST /v1/ocr (the file as the request body) and GET /health on 127.0.0.1
+  server.py --port 8091       serve the OCR page at http://127.0.0.1:8091/ (launchpad/ui/ocr/index.html), and answer
+                              POST /v1/ocr (the file as the request body) and GET /health, on 127.0.0.1 only
   server.py --file scan.png   read one file and print its Markdown, without a server
 
 The model goes into models/engines/ocria-nano in this project (LITEPARSE_MODEL_DIR), unless that variable is set.
@@ -26,6 +27,7 @@ import engine_server  # noqa: E402
 
 REPO = HERE.parents[2]
 MODEL_DIR = REPO / "models" / "engines"        # LiteParse adds ocria-nano/ under it; git-ignored
+PAGE = HERE.parents[1] / "ui" / "ocr" / "index.html"   # served at GET /: drop a file, get its text
 MODEL = "ocria-nano"
 DEFAULT_PORT = 8091
 MAX_BODY = 32 * 1024 * 1024
@@ -108,7 +110,7 @@ def pull(models_module=None, say=print) -> str:
 def make_server(port: int, reader: Reader | None = None):
     reader = reader or Reader()
     return engine_server.make_server(
-        port, name="ocria", max_body=MAX_BODY, post_routes={"/v1/ocr": reader.read},
+        port, name="ocria", max_body=MAX_BODY, post_routes={"/v1/ocr": reader.read}, page=PAGE,
         health=lambda: {"status": "ok", "engine": "ocria", "model": MODEL, "model_installed": model_installed()})
 
 
@@ -132,7 +134,7 @@ def main(argv: list | None = None) -> int:
         return 0
     if not model_installed():
         print(f"The model is not in {use_model_dir()} yet: run this with --pull first.", file=sys.stderr)
-    engine_server.run(make_server(args.port), "OCRia-nano")
+    engine_server.run(make_server(args.port), "OCRia-nano", has_page=True)
     return 0
 
 
