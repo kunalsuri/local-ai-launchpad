@@ -172,6 +172,13 @@ What is in the models folder, with size, origin, architecture and free disk spac
 
 Ollama, llama.cpp, LM Studio and Unsloth: found or not, version, location, and how to start or install each one.
 
+## OCR (`/ocr`)
+
+The **OCR** tab in the header. **Start OCR model** starts the OCR engine on 127.0.0.1 (beside the chat model, not
+instead of it), **Stop OCR model** stops it, and closing the setup page stops it too. While it runs, drop a PDF or a
+picture to get its text as Markdown and plain text. Until the engine is set up, the page shows the commands to run once.
+Everything it can say, and what to do: [Read the text of a scan or a photo](guides/ocr.md).
+
 ## Behaviour that applies everywhere
 
 - **Every command shown is for your OS** and only uses programs that were found: `scripts\win\...bat` and `curl.exe`

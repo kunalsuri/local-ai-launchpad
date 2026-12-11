@@ -25,7 +25,7 @@ Each engine is a folder `launchpad/engines/<name>/` (lower-case letters, digits,
 
 | File | Rule |
 | --- | --- |
-| `engine.json` | `name` (the folder's), `title`, `kind` (`ocr`, `speech`, `embedding`, `image`, `other`), `summary`, `entry`, `requirements`, `setup` (the options of the setup step), `hosts` (every host setup contacts, bare names), `licence` (`name`, an `https://` `url`, a plain-words `summary`), `api` (`health` and `routes`) |
+| `engine.json` | `name` (the folder's), `title`, `kind` (`ocr`, `speech`, `embedding`, `image`, `other`), `summary`, `entry`, `requirements`, `setup` (the options of the setup step), `hosts` (every host setup contacts, bare names), `licence` (`name`, an `https://` `url`, a plain-words `summary`), `api` (`health` and `routes`; `page` when it serves one) |
 | `requirements.txt` | Every package pinned to one version (`name==version`) |
 | `server.py` | Started with `--port N` it serves on 127.0.0.1 through `engine_server.make_server`; with the `setup` options it downloads what it needs, once. It imports its own packages only inside functions |
 | `README.md` | What it does, its licence in plain words, how to set it up |
@@ -41,6 +41,11 @@ And outside the folder:
 
 Serving needs no network: anything to download happens in the setup step, and `hosts` says where it goes.
 
+**A page for an engine** belongs to the setup page, not to the engine. The OCR engine's page is `/ocr` on the setup
+page ([the OCR page](../docs/guides/ocr.md)): `launchpad/utils/ocr_engine.py` starts and stops the engine with its own
+Python and forwards each file to it on 127.0.0.1, so the browser talks only to the setup page (with its token) and the
+engine keeps refusing every web page.
+
 ## Add one
 
 1. Copy `_template/` to `<name>/`, set `name` in `engine.json` to the folder name, fill in the rest.
@@ -54,6 +59,7 @@ Something you only want to try goes to [launchpad/lab/](../lab/README.md) first.
 
 ## Not built yet
 
-The launchers do not set up or start engines yet, the Guard is not in front of them, and no page uses one: those are
-D-10 steps 2 and 3, rows B-80 to B-83 in [the backlog](../dev/backlog.md). Until then, set up and start an engine by
-hand, as its README says.
+The launchers do not set up or start engines yet, and the Guard is not in front of them: D-10 step 2, rows B-80 and
+B-81 in [the backlog](../dev/backlog.md). Until then, set up an engine by hand, as its README says. The OCR engine is the
+exception for starting: the setup page's OCR tab starts and stops it (D-12); the measure of its quality on real scans is
+still open (B-83).

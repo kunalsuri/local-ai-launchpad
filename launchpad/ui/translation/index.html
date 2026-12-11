@@ -9,7 +9,7 @@
 <style>
 /* LP-SHARED:design BEGIN */
 /* ---------------------------------------------------------------------------------------------------------
-   Shared design: tokens and components used by all five pages (setup, barometer, guard, tasks, translation).
+   Shared design: tokens and components used by all six pages (setup, barometer, guard, tasks, translation, ocr).
    MASTER COPY. Never served. `python tools/ui_sync.py` copies it into every page, between the LP-SHARED:design
    markers; edit it here, never inside a page. Page-specific CSS goes outside the markers.
    Light is the default; dark follows the system unless the theme button pins one.
@@ -117,6 +117,7 @@ a.btn, a.nav { text-decoration: none; }
 @media (max-width: 720px) {
   .site-header { padding: 8px 12px; gap: var(--s-2); }
   .site-nav { order: 3; width: 100%; margin: 0 -4px; }
+  .nav { padding: 0 9px; gap: 5px; }   /* four links fit a 390px phone without the last one being cut off */
   .theme-btn .label { display: none; }
 }
 
@@ -387,7 +388,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
 <script>
 "use strict";
 // LP-SHARED:core BEGIN
-// Shared helpers for all five pages. MASTER COPY: never served. `python tools/ui_sync.py` copies it into every
+// Shared helpers for all six pages. MASTER COPY: never served. `python tools/ui_sync.py` copies it into every
 // page between the LP-SHARED:core markers; edit it here, never inside a page. Text from a server or a model is only
 // ever inserted as text (createTextNode / textContent), never as HTML.
 const LP = { token: "" };                           // the page token from /api/state; api() sends it on every request

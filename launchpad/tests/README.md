@@ -49,22 +49,25 @@ scripts need Playwright with Chromium (`npm ci && npx playwright install chromiu
 
 | Script | What it checks | Run by | Needs |
 | --- | --- | --- | --- |
-| `fake_dom.js` | Not a check: the fake browser the four Node harnesses share (DOM built from the page's markup, fetch, virtual timers, script extraction, the scenario runner) | the four harnesses below | Node |
+| `fake_dom.js` | Not a check: the fake browser the five Node harnesses share (DOM built from the page's markup, fetch, virtual timers, script extraction, the scenario runner) | the five harnesses below | Node |
 | `page_harness.js` | The setup page's real script under a fake DOM, fetch, timers, clipboard and URL history: screens, polling, Back/Forward, focus. The fake DOM follows the real one where it matters (`append(null)` shows "null") | `test_ui_server.py`, `TestPageScript.test_scenarios` | Node |
 | `subpages_harness.js` | The scripts of `launchpad/ui/tasks/` and `launchpad/ui/translation/` with a fake DOM, fetch and `localStorage` | `test_ui_server.py`, `TestPageScript.test_tasks_and_translation_scenarios` | Node |
 | `guard_harness.js` | The Guard page's script: idle, clean, alerts (model text shown as text, never markup), the event filter, a check that could not run, the setup page gone, Check now with the page token, the one-line verdict, activity grouped by client, the log/block switch and the log export link | `test_ui_server.py`, `TestPageScript.test_guard_page_scenarios` | Node |
 | `barometer_harness.js` | The Barometer page's script on a snapshot made by the real barometer (`barometer_fixture.py`) | `test_ui_server.py`, `TestPageScript.test_barometer_page_scenarios` | Node |
+| `ocr_harness.js` | The OCR page's script against a stand-in for `/api/state` and `/api/ocr*`: every engine state (not set up, idle, starting, running, stopping, stopped, failed with its log as text), Start and Stop with the token, model not installed, the setup page not answering, every read error in the server's words, pre-checks that send nothing, Stop waiting, views, Copy, Save, and no runaway polling | `test_ui_server.py`, `TestPageScript.test_ocr_page_scenarios` | Node |
 | `browser_check.js` | The real setup page and real server in Chromium at 360 / 768 / 1280 px, light and dark: no sideways scrolling, no script errors, no "null"/"undefined" on screen, no unnamed buttons, tap targets of at least 32 px on phones; choose, download, copy, browser history; Start chatting against the fake llama-server | `test_browser.py`, `TestBrowser.test_layout_rendering_and_flows_in_a_real_browser` and `test_start_chatting_in_a_real_browser` | Playwright |
 | `tasks_check.js` | The Tasks page (Summarize, Explain code, Rewrite, History, Open file) in Chromium, against a stand-in for llama-server's `/v1` API | `test_browser.py`, `TestBrowser.test_tasks_page_in_a_real_browser` and `TestPageHistoryAndFiles` (history, open file) | Playwright |
 | `translation_check.js` | The Translation page's History list in Chromium, against the same kind of stand-in | `test_browser.py`, `TestPageHistoryAndFiles.test_translation_history_in_a_real_browser` | Playwright |
-| `shared_check.js` | The five pages share one look: computed `--accent`, body font, the height of a `.btn.primary` (42 px) and the header markup, in light and dark | `test_browser.py`, `TestSharedLook` | Playwright |
+| `ocr_check.js` | The OCR page in Chromium against a stand-in for the setup server: start, read, views, Save download, stop; no script errors, no "null"/"undefined", named buttons, the OCR tab current, no sideways scrolling at 390, 768 and 1280 px in light and dark | `test_browser.py`, `TestOcrPage` | Playwright |
+| `ocr_e2e_check.js` | Nothing stood in for the page: the setup page's OCR tab, `/ocr` under the real server's policy, Start (a real process, `fake_ocr_engine.py`), a read through `/api/ocr/read`, the engine's refusal, Stop | `test_browser.py`, `TestOcrEndToEnd` | Playwright |
+| `shared_check.js` | The six pages share one look: computed `--accent`, body font, the height of a `.btn.primary` (42 px) and the header markup, in light and dark | `test_browser.py`, `TestSharedLook` | Playwright |
 
 The Node harnesses are skipped, with a reason, when Node is not installed. The Playwright checks are skipped when
 Playwright or Chromium is absent, so a green run without them does not prove the browser checks. CI runs them on all
 three OSes with `LP_REQUIRE_BROWSER=1`, where a missing browser fails instead of skipping
 (`test_browser.TestBrowserRequired`).
 
-`test_harness.TestSharedUiIsInSync`: the five pages carry copies of `launchpad/ui/_shared/` (design.css, core.js, history.js, the
+`test_harness.TestSharedUiIsInSync`: the six pages carry copies of `launchpad/ui/_shared/` (design.css, core.js, history.js, the
 two headers) between `LP-SHARED` markers; `launchpad/tools/ui_sync.py` writes them (`--check` only reports). The test fails with
 "run python launchpad/tools/ui_sync.py" when a page or a master was edited alone.
 
@@ -75,6 +78,9 @@ two headers) between `LP-SHARED` markers; `launchpad/tools/ui_sync.py` writes th
 - `fake_llama_server.py`: a stand-in llama-server, run as a real process: `--version`, `--list-devices`, and
   `-m FILE --port N` with a `/health` that answers 503 while "loading", then 200. Start chatting is tested against it
   on every OS (real ports, real start and stop). Failure knobs: `FAKE_LLAMA_EXIT`, `FAKE_LLAMA_VERSION_FAIL`.
+- `fake_ocr_engine.py`: a stand-in OCR engine, run as a real process with `--port N`: `/health` (503 while loading,
+  then 200), `POST /v1/ocr` with a fixed reply, the real engine's Host and Origin refusals. Failure knobs: `--exit`,
+  `--die-on-read`, `--not-json`, `--no-model`. The setup page's OCR start, stop and read are tested against it.
 - `fixtures/`: canned Hugging Face responses, a `/proc/meminfo`, benchmark output, and
   `launchpad/tests/fixtures/llama_release_reconstructed.json`, a llama.cpp release listing for the installer's asset matching.
   Asset names follow llama.cpp's `release-publish.yml`; sizes and digests are made up (see its `_provenance`).

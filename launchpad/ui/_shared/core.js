@@ -1,4 +1,4 @@
-// Shared helpers for all five pages. MASTER COPY: never served. `python tools/ui_sync.py` copies it into every
+// Shared helpers for all six pages. MASTER COPY: never served. `python tools/ui_sync.py` copies it into every
 // page between the LP-SHARED:core markers; edit it here, never inside a page. Text from a server or a model is only
 // ever inserted as text (createTextNode / textContent), never as HTML.
 const LP = { token: "" };                           // the page token from /api/state; api() sends it on every request

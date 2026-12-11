@@ -166,3 +166,60 @@ Proof: each new test failed first for the missing field or text. `launchpad/test
 test_engine` under `--as mac`, `mac-intel`, `linux`, `linux-arm`: 485 passed each. `model_setup.py --list` printed
 `Licence: apache-2.0` under both models.
 Not run: the full suite under the personas; `--cov --min 85`; the page in a real browser (only the Node harness); CI.
+
+## C-08: The OCR page, served by the OCR engine (D-10 step 3, B-82)
+Date: 2026-12-11
+Decision: D-10
+What: new page `launchpad/ui/ocr/index.html` (drop a PDF or a picture, get Markdown and plain text, Copy, Save). The OCR
+engine serves it at `GET /`: `engine_server.make_server` takes an optional `page`, sent with a fresh script nonce and
+the setup page's policy (`connect-src 'self'`, `frame-ancestors 'none'`); `engine.json` gains `api.page`. `ui_sync.py`
+knows the sixth page (header-solo). New tests: `TestEnginePage` and `TestRun` (engine_server), the page and manifest
+tests in `test_engine_ocria.py`, `test_harness.TestSharedUiIsInSync.test_every_page_folder_is_synced`,
+`ocr_harness.js` (15 scenarios, `TestPageScript.test_ocr_page_scenarios`) and `ocr_check.js` (`test_browser.TestOcrPage`,
+real Chromium against the real engine server with a fake parser). New guide `launchpad/docs/guides/ocr.md`.
+Tests changed, with the reason: `shared_check.js` now measures six pages, and its test was renamed from
+`test_the_five_pages_share_...` to `test_the_six_pages_share_...` (same checks, one more page); the marker list in
+`test_every_page_carries_the_shared_markers` gained `ocr`. Nothing was loosened.
+Why: the owner asked for an OCR interface. Serving the page from the engine keeps the engine's refusal of every other
+web page as it is (B-82 asked how a llama-server page would reach the engine; this avoids the question rather than
+opening CORS).
+Proof: the new engine tests failed first (`make_server() got an unexpected keyword argument 'page'`, no `PAGE`, no
+`api.page`). The harness was run against a copy of the page with three faults put in (the file not sent as the body, no
+"model ready" check, the text view showing Markdown) and failed five scenarios. Results of the full runs: see the PR.
+Not run: the page with LiteParse and the real model (B-89); Firefox and Safari; Windows and macOS locally (CI only).
+
+## C-09: The OCR page moves to the setup page, which starts and stops the engine (D-12, B-90)
+Date: 2026-12-11
+Decision: D-12
+What: the setup server serves `/ocr` (nonce policy, no token in the page) and `GET /api/ocr`, `POST /api/ocr/start`,
+`/api/ocr/stop`, `/api/ocr/read` (token, Host and Origin checked, raw body read before any refusal, 32 MB cap). New
+`launchpad/utils/ocr_engine.py` (OcrEngine) runs the engine. Every app page's header gains an OCR tab
+(`launchpad/ui/_shared/header-app.html`; the OCR page moves from header-solo to header-app in `ui_sync.py`). The OCR page
+gains an engine panel: state, Start OCR model, Stop OCR model, Check again, the setup commands, the licence, the engine's
+output. The engine no longer serves a page: `launchpad/engines/engine_server.py`, `launchpad/engines/ocria/server.py`, `launchpad/engines/ocria/engine.json`
+and their tests are back to their state before C-08. New tests: `test_ocr_engine.py` with `launchpad/tests/fake_ocr_engine.py`,
+`test_ui_server.TestOcrApi`, `ocr_e2e_check.js` (`test_browser.TestOcrEndToEnd`), and the audit test
+`test_ocr_engine_runs_only_the_engine_with_its_own_python_and_talks_only_to_it`; `ocr_harness.js` grows to 38 scenarios and
+`ocr_check.js` uses stand-in answers.
+Tests changed, with the reason: removed `test_engine_server.TestEnginePage`, `TestRun.test_an_engine_with_a_page_says_which_address_to_open`,
+and `test_engine_ocria`'s two page tests, all added by C-08 for the engine-served page, which no longer exists; against the
+branch C-08 started from, no test is removed. `test_browser.TestOcrPage`'s test was renamed (`test_ocr_page_in_a_real_browser`) because it now runs the page against
+stand-ins instead of the engine server. The source audit's allowlists gain `ocr_engine` (it imports `engines`, uses `http.client`
+for 127.0.0.1 only, and starts one program: the engine's Python); a new test pins each of those. Nothing was loosened.
+Why: the owner asked for an OCR tab on the main page with its own start and stop (D-12).
+Proof: as reported by the agents that wrote them, not re-run afterwards: the new server tests failed first, and all 38
+harness scenarios failed against the C-08 page. Checked directly: `ocr_e2e_check.js` failed with a wrong token put in and passed with it restored. Results of the
+full runs: see the PR.
+Found by CI on the first push and fixed: (1) on Windows, `ocr_engine.shown` kept backslashes when asked for the macOS and
+Linux steps (three `TestStatus` tests red on `windows-latest`); paths are now written with `/` first. (2) On macOS, the
+fake engine and `launchpad/engines/engine_server.py` called `socket.getfqdn()` in `HTTPServer.server_bind`, so the fake
+never listened within a test's 15 s (nine tests red on `macos-latest`); both now only bind, as `ui_server.Server`,
+`chat_server` and `fake_llama_server.py` already did. New tests `TestEngineServer.test_binds_without_a_host_name_lookup`
+and `TestFakeEngine.test_the_fake_binds_without_a_host_name_lookup` failed first with "getfqdn called". (3) Then on macOS
+the engine was given a port that `chat_server.port_in_use` calls free (it binds with SO_REUSEADDR, as llama-server does)
+but the engine, binding without it, could not take: a port in TIME_WAIT. `ocr_engine` now also asks
+`chat_server.held_for_a_strict_bind`. `TestStartStop.test_a_port_in_time_wait_is_not_chosen` failed first on Linux
+(the engine got the TIME_WAIT port) with a listener set up so Linux behaves as macOS does; `test_chat_server.TestStrictBind`
+pins the new check. The same gap would have met a user who stops and starts the OCR model again soon after a read.
+Not run: LiteParse and the real model through the tab (B-89); Windows and macOS locally (CI only); Firefox and Safari;
+stopping a real engine on Windows (B-92).

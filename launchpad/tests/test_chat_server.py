@@ -1049,6 +1049,37 @@ class TestPortChecksDoNoNameLookups(unittest.TestCase):
             occ = Occupied(self)
             self.assertTrue(chat_server.port_in_use(occ.port))
             self.assertGreater(chat_server.next_free_port(occ.port), occ.port)
+            self.assertFalse(chat_server.held_for_a_strict_bind(port))
+            self.assertTrue(chat_server.held_for_a_strict_bind(occ.port))
+
+
+class TestStrictBind(unittest.TestCase):
+    def test_a_port_in_time_wait_is_free_for_llama_server_but_held_for_a_strict_bind(self):
+        """port_in_use binds with reuse, as llama-server does; an engine binds without it. A port left in TIME_WAIT
+        (made here by the listening side closing first; the listener's SO_REUSEADDR lets Linux behave as macOS does)
+        is free for the first and busy for the second."""
+        import socket
+        import time
+        listener = socket.socket()
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(1)
+        port = listener.getsockname()[1]
+        client = socket.create_connection(("127.0.0.1", port))
+        accepted, _ = listener.accept()
+        accepted.close()
+        time.sleep(0.1)
+        client.close()
+        listener.close()
+        strict = socket.socket()
+        try:
+            strict.bind(("127.0.0.1", port))
+            refused = False             # Windows: no TIME_WAIT hold on a strict bind
+        except OSError:
+            refused = True
+        finally:
+            strict.close()
+        self.assertEqual(chat_server.held_for_a_strict_bind(port), refused)
 
 
 class TestWhoUsesThePort(unittest.TestCase):
