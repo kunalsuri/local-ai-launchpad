@@ -108,13 +108,19 @@ def mode_choice(environ=None, saved=None) -> tuple:
     return "log", "Guard mode: log (default; LP_GUARD_MODE=block or the Guard page changes it)"
 
 
-CLIENTS = ("opencode", "other")                    # the only values an activity entry's "client" can take
+CLIENTS = ("opencode", "open-webui", "other")      # the only values an activity entry's "client" can take
 
 
-def client_of(authorization, user_agent) -> str:
-    """Which program sent a request: "opencode" (User-Agent contains it, any case), else "other". Headers are
-    untrusted: only one of CLIENTS is ever returned, never text taken from the request. (The authorization header
-    is accepted and ignored: no key names a client.)"""
+def client_of(authorization, user_agent, app_keys=None) -> str:
+    """Which program sent a request. An external app the launchpad installed (D-12) is named by the key it was given
+    (app_keys: {key: app name}, from external_apps.app_keys); else "opencode" when the User-Agent contains it (any
+    case); else "other". Headers are untrusted: only one of CLIENTS is ever returned, never text taken from the
+    request. A key names a client only; it does not let anything in or keep anything out (any key is accepted, D-01)."""
+    scheme, _, token = (authorization or "").partition(" ")
+    if scheme.lower() == "bearer" and app_keys:
+        name = app_keys.get(token.strip())
+        if name in CLIENTS:
+            return name
     return "opencode" if "opencode" in (user_agent or "").lower() else "other"
 
 
@@ -698,6 +704,7 @@ class Guard:
         self.log_content = os.environ.get("LP_GUARD_LOG_CONTENT") == "1"   # keep the start of prompts and replies too
         self.rules = load_rules() if rules is None else rules
         self._system, self.which, self.run = system, which, run
+        self.app_keys = {}                  # {key: app name} of installed external apps (D-12); names a client only
         self.lock = threading.Lock()
         self.verifier = LogVerifier()       # the log page's check of the chain, which only reads new lines
         self.events = collections.deque(maxlen=MAX_EVENTS)
@@ -1272,7 +1279,8 @@ def _proxy_handler(proxy: AuditProxy):
             if self.command == "POST":
                 proxy.guard.review(self.path, body, bytes(kept), streamed, truncated=cut[0] and not blocked,
                                    blocked=blocked, status=reply.status, started=began,
-                                   client=client_of(self.headers.get("Authorization"), self.headers.get("User-Agent")))
+                                   client=client_of(self.headers.get("Authorization"), self.headers.get("User-Agent"),
+                                                    proxy.guard.app_keys))
 
         def open_stream(self, reply) -> None:
             self.send_response(reply.status)

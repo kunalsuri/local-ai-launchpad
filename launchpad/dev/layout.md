@@ -24,6 +24,7 @@ local-ai-launchpad/
 ├── .python-version            # 3.14, for uv and pyenv
 ├── data/                      # Created at run time, git-ignored: radar snapshots (hf_history/)
 ├── .engines/                  # Created by hand for now, git-ignored: one environment per engine (D-10)
+├── .external-apps/            # Created at run time, git-ignored: one folder per installed external app (env/, data/, key) (D-12)
 ├── models/                    # Target directory for downloaded .gguf models (the .gguf files are git-ignored)
 │   ├── README.md              # How to add a model by hand
 │   └── engines/               # What an engine's setup step downloads; its contents are git-ignored (D-10)
@@ -57,6 +58,7 @@ local-ai-launchpad/
     │   ├── local_models.py        # Safe models/ scanner, projector pairing, and constrained model deletion
     │   ├── router.py              # llama-server router mode preset INI writer (.launchpad-models.ini)
     │   ├── engines.py             # Registry of engines (D-10): checks each engine.json, lists them, builds their command lines; reads only
+    │   ├── external_apps.py       # Registry, install, start and stop of external apps (D-12): reads app.json, starts only the installer and the app's own program
     │   ├── clients.py             # Config snippets for OpenAI-API clients, Open WebUI, Continue, aider and OpenCode
     │   └── models.catalog         # Curated pipe-delimited catalog of public GGUF models
     ├── engines/                   # Programs that run a model llama.cpp does not, each in its own environment (D-10)
@@ -72,6 +74,11 @@ local-ai-launchpad/
     │       ├── requirements.txt   # liteparse, pinned
     │       ├── server.py          # --pull, --port (POST /v1/ocr, GET /health), --file
     │       └── README.md          # Licence, setup by hand, use, what is unchecked
+    ├── external-apps/             # Recipes of programs that use the model, installed on demand into .external-apps/ (D-12)
+    │   ├── README.md              # What an external app is, the app.json fields, how to add one
+    │   └── open-webui/            # Open WebUI 0.14.0 from PyPI
+    │       ├── app.json           # The recipe: package, Python, port, licence, hosts, environment
+    │       └── README.md          # Licence in plain words, install and start, environment, what it may connect to, what is not checked
     ├── lab/                       # Experiments: never shipped or started by the launchers (D-10)
     │   └── README.md              # The lab's rules, and how an experiment becomes an engine
     ├── ui/                        # Single-file vanilla HTML/CSS/JS interfaces (no build step, no external CDNs)
@@ -91,6 +98,7 @@ local-ai-launchpad/
     │   │   ├── tasks.md           # The Tasks interface
     │   │   ├── translation.md     # The Translation interface
     │   │   ├── other-programs.md  # Use the model from OpenAI-API programs, Open WebUI, Continue, aider, OpenCode
+    │   │   ├── external-apps.md   # Install, start and remove Open WebUI; what it may connect to
     │   │   └── security.md        # The Guard page, how to check it yourself, what it cannot do
     │   └── media/                 # The documentation's pictures and videos
     │       └── manifest.json      # What each was made from (date, machine, llama-server, model)
@@ -100,6 +108,7 @@ local-ai-launchpad/
     │   └── decisions.md           # Owner decisions, binding
     ├── scripts/                   # The bootstrap every launcher calls, and the Windows developer setup
     │   ├── lib/                   # The bootstrap every launcher calls (bootstrap.bat, bootstrap.sh) and venv_check.py: uv, .python/, .venv, requirements.txt (D-08)
+    │   │   └── app_install.py     # The external apps' installer: the only code besides the bootstrap that names uv (D-12)
     │   └── dev-setup.ps1          # Windows developer setup: runs the bootstrap, then checks llama.cpp, Ollama and LM Studio
     ├── tools/                     # Developer tools, not part of the app
     │   ├── ui_sync.py             # Copies ui/_shared/ into the five pages between LP-SHARED markers (--check fails on drift)
@@ -121,6 +130,7 @@ local-ai-launchpad/
         ├── shared_check.js        # Playwright check: the five pages share accent, font, .btn.primary height and header markup
         ├── tasks_check.js         # Playwright Chromium check for ui/tasks/index.html
         ├── translation_check.js   # Playwright Chromium check for ui/translation/index.html
+        ├── test_external_apps.py  # External apps: recipe checks, install, start, Guard key (fakes stand in for uv and the app)
         ├── test_source_audit.py   # Static AST security and sandbox audit over utils/*.py; its rules are its docstrings
         ├── test_harness.py        # Mechanical enforcement of repo/TDD/launcher/CI invariants
         ├── test_docs.py           # The docs: links, named files, claims, and this layout tree

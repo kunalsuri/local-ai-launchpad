@@ -98,7 +98,8 @@ def snippets(port: int, models: list, system: str, which, guarded: int = 0) -> l
          "text": f"{address}Model{'s' if several else ''}: {names}"},
         opencode(api, models, bool(guarded)),
         {"id": "open-webui", "label": "Open WebUI", "kind": "values",
-         "note": "Then pick the model in a new chat. See the README for starting Open WebUI on port 3000. " + docker,
+         "note": "Then pick the model in a new chat. To have the launchpad install and start it, already connected, "
+                 "use Apps that use the model on the Installed tools screen. " + docker,
          "text": f"Admin Panel > Settings > Connections > OpenAI API\nURL: {api}/v1\nAPI key: {KEY}"},
         {"id": "continue", "label": "Continue (VS Code, JetBrains): config.yaml", "kind": "file",
          "note": "Add this to Continue's config.yaml (or add the model entry to the models you have).",

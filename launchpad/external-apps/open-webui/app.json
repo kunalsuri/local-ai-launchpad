@@ -1,0 +1,32 @@
+{
+  "name": "open-webui",
+  "title": "Open WebUI",
+  "summary": "A chat app in your browser with conversation history and document upload, pointed at the model the launchpad runs, through the Guard. Installed into this project folder from PyPI; its code is not part of this project.",
+  "version": "0.14.0",
+  "package": "open-webui==0.14.0",
+  "python": "3.12",
+  "port": 3000,
+  "program": "open-webui",
+  "args": ["serve", "--host", "127.0.0.1", "--port", "{port}"],
+  "health": "/health",
+  "install_hosts": ["pypi.org", "files.pythonhosted.org", "github.com"],
+  "network": [
+    {"what": "When it starts, it downloads the document-search model sentence-transformers/all-MiniLM-L6-v2 the first time, and checks it for updates on every later start.", "host": "huggingface.co"},
+    {"what": "Features you turn on in its settings (web search, image generation, speech) contact the services you choose there.", "host": "the services you choose"}
+  ],
+  "licence": {
+    "name": "Open WebUI License (BSD-3-Clause with a branding clause)",
+    "url": "https://github.com/open-webui/open-webui/blob/v0.14.0/LICENSE",
+    "summary": "Free to use, change and share, like BSD-3-Clause. You may not remove or change the \"Open WebUI\" name and logo unless your deployment has 50 or fewer users in any 30 days, you have written permission, or you hold an enterprise licence.",
+    "branding": "The launchpad never changes Open WebUI's branding."
+  },
+  "env": {
+    "WEBUI_AUTH": "False",
+    "ENABLE_PERSISTENT_CONFIG": "False",
+    "ENABLE_OLLAMA_API": "False",
+    "ENABLE_OPENAI_API": "True",
+    "ENABLE_VERSION_UPDATE_CHECK": "false",
+    "ENABLE_COMMUNITY_SHARING": "False",
+    "ENABLE_WEB_SEARCH": "False"
+  }
+}

@@ -64,6 +64,7 @@ Environment variables, on every platform:
 | `LP_GUARD` | `1` | `0` = `serve` starts `llama-server` without the guard (`serve` needs Python 3.14 or newer either way) |
 | `LP_GUARD_LOG` | `.launchpad-guard.log` | Where the guard keeps its log |
 | `LP_GUARD_LOG_CONTENT` | off | `1` = the log also keeps the first 2000 characters of each prompt and reply (otherwise only who, which model, how many tokens, how long) |
+| `LP_APPS_DIR` | `.external-apps` in the project folder | Where external apps (Open WebUI) are installed: each gets its own environment, data and Guard key there. See [Install and run an app](guides/external-apps.md) |
 | `LP_GUARD_MODE` | `log` | `block` = the guard does not pass on a tool call that breaks an alert-level rule (also switchable on the Guard page) |
 
 ```bash
@@ -92,5 +93,5 @@ PORT=9000 UI=translation ./launchpad.sh serve
 | **Setup of the project's Python failed** | The lines above that message are uv's. The first start needs the network (Python and the packages are downloaded once). To start over, delete the `.venv` and `.python` folders in the project and start again. |
 | **`Permission denied` on a `.sh` script** | `bash ./launchpad.sh`, or once: `chmod +x scripts/unix/*.sh scripts/mac/*.command`. |
 | **macOS won't open a `.command` file** | ZIP downloads are quarantined. Right-click → **Open** once, or run `xattr -dr com.apple.quarantine .` in the project folder. |
-| **Open WebUI** problems | See [Open WebUI](guides/other-programs.md#open-webui): run it outside Docker and point it at the guarded address. |
+| **Open WebUI** problems | The launchpad's own install: [Install and run an app](guides/external-apps.md). One you installed yourself: see [Open WebUI](guides/other-programs.md#open-webui): run it outside Docker and point it at the guarded address. |
 
