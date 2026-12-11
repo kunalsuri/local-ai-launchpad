@@ -1,4 +1,4 @@
-"""Tests for utils/engines.py: the registry of engines, programs that run a model llama.cpp does not (D-10).
+"""Tests for utils/engines.py: the registry of engines, programs that run a model llama.cpp does not.
 
 An engine is a folder launchpad/engines/<name>/ with engine.json, a pinned requirements.txt, a server.py and a README.
 The registry only reads: it checks each manifest and says what is wrong in words, so an agent or a person adding an
@@ -181,7 +181,7 @@ class TestCommandLine(Base):
 
 
 class TestTheRealEngines(unittest.TestCase):
-    """The engines in this repository keep the contract, and each has its own test file (D-10 rule 2)."""
+    """The engines in this repository keep the contract, and each has its own test file."""
 
     def test_every_engine_and_the_template_are_valid(self):
         folders = sorted(p for p in engines.ENGINES_DIR.iterdir() if p.is_dir() and p.name != "__pycache__")

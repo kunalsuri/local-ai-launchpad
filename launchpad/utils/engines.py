@@ -1,4 +1,4 @@
-"""local-ai-launchpad: the registry of engines, programs that run a model llama.cpp does not (D-10).
+"""local-ai-launchpad: the registry of engines, programs that run a model llama.cpp does not.
 
 An engine is a folder launchpad/engines/<name>/ holding:
   engine.json       what this module checks (REQUIRED below), including the model's licence and the hosts its setup
@@ -6,7 +6,7 @@ An engine is a folder launchpad/engines/<name>/ holding:
   requirements.txt  the engine's own packages, each pinned to one version (name==version); they go into the
                     engine's own environment, .engines/<name>/, never into the project's .venv
   server.py         (the `entry`) a small server on 127.0.0.1; run with `--port N`, or with the `setup` arguments
-  README.md         what it does and how to set it up by hand until the launchers do it (D-10 step 2)
+  README.md         what it does and how to set it up by hand until the launchers do it
 
 A folder whose name starts with "_" (the template) is checked but not listed as an engine.
 
@@ -154,7 +154,7 @@ def report(engines_dir: Path | None = None, env_root: Path | None = None) -> dic
 
 
 def main(argv: list | None = None) -> int:
-    parser = argparse.ArgumentParser(description="The engines: models that llama.cpp does not run (D-10).")
+    parser = argparse.ArgumentParser(description="The engines: models that llama.cpp does not run.")
     what = parser.add_mutually_exclusive_group()
     what.add_argument("--list", action="store_true", help="every engine, its licence, set up or not (default)")
     what.add_argument("--check", action="store_true", help="exit 1 when an engine breaks the contract")

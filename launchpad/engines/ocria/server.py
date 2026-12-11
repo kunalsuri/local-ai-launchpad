@@ -1,4 +1,4 @@
-"""OCRia-nano engine: local OCR of PDFs and pictures, run by LlamaIndex's LiteParse (D-10).
+"""OCRia-nano engine: local OCR of PDFs and pictures, run by LlamaIndex's LiteParse.
 
 Runs in its own environment, .engines/ocria/ (README.md says how to make it), never in the project's .venv:
   server.py --pull            download OCRia-nano and ONNX Runtime once (LiteParse checks the model's SHA-256)

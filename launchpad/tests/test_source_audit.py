@@ -30,9 +30,9 @@ ALLOWED_IMPORTS = {"__future__", "argparse", "csv", "ctypes", "datetime", "io", 
                    "hardware", "bench", "hf_discover", "ui_server", "detect_tools", "hf_radar", "model_setup", "state", "hub", "downloads", "term",
                    "chat_server", "llama_install", "gguf", "local_models", "compare", "router",
                    "clients", "guard", "guard_run",
-                   "engines", "ocr_engine",          # the OCR page (owner's request, D-10 step 3): ocr_engine.py reads the
+                   "engines", "ocr_engine",          # the OCR page: ocr_engine.py reads the
                                                      # engines registry; ui_server.py runs the OCR engine through ocr_engine
-                   "external_apps",                  # D-13: reuses engines.py's name and host rules
+                   "external_apps",                  # reuses engines.py's name and host rules
                    "termios", "tty", "select",       # serve.py: arrow-key menus on macOS and Linux (msvcrt does it on Windows)
                    "barometer"}           # barometer.py: what is new on the Hub, rated for this machine (see its audit test)
 LOCAL_MODULES = {p.stem for p in SOURCES}
@@ -346,8 +346,8 @@ class TestSourceAudit(unittest.TestCase):
         """The programs a module may start are listed here, on purpose. No module names uv, docker, py or a versioned
         Python as a program. The launchpad runs llama.cpp's own binaries; from ocr_engine.py (the OCR page, the owner's
         request) the OCR engine with the engine's own Python from .engines/ocria/, a path engines.env_python builds (see
-        test_ocr_engine_runs_only_the_engine_with_its_own_python_and_talks_only_to_it); and from external_apps.py (D-13,
-        approved by the owner) the external apps' installer (scripts/lib/app_install.py, which alone names uv) and each
+        test_ocr_engine_runs_only_the_engine_with_its_own_python_and_talks_only_to_it); and from external_apps.py (approved by the owner)
+        the external apps' installer (scripts/lib/app_install.py, which alone names uv) and each
         app's own program from its own environment (see
         test_external_apps_starts_only_its_installer_and_the_apps_own_program)."""
         for path in SOURCES:
@@ -371,7 +371,7 @@ class TestSourceAudit(unittest.TestCase):
         self.assertNotRegex(text, r"(subprocess|urllib|http\.client|run_cmd|write_text|write_bytes|open\()")
 
     def test_engines_registry_only_reads(self):
-        """engines.py (D-10) checks the engines' manifests and builds their command lines; in step 1 it starts
+        """engines.py checks the engines' manifests and builds their command lines; in step 1 it starts
         nothing, writes nothing and opens no connection, and it never imports an engine's own packages."""
         text = (UTILS / "engines.py").read_text(encoding="utf-8")
         self.assertNotRegex(text, r"(subprocess|urllib|http\.client|socket|write_text|write_bytes|unlink|shutil|"
@@ -379,7 +379,7 @@ class TestSourceAudit(unittest.TestCase):
         self.assertNotRegex(text, r"(?m)^\s*(import|from)\s+(liteparse|onnxruntime)")
 
     def test_external_apps_starts_only_its_installer_and_the_apps_own_program(self):
-        """external_apps.py (D-13) starts three things, each as an argument list with no shell: the installer's
+        """external_apps.py starts three things, each as an argument list with no shell: the installer's
         `--probe` and the installer itself (scripts/lib/app_install.py, run by this Python), and the app's own program
         from <apps>/<name>/env with its recipe's arguments. It writes no file (the installer makes env, data, key and
         secret), deletes nothing, and talks only to 127.0.0.1 (chat_server.http_get and port_in_use)."""
@@ -400,7 +400,7 @@ class TestSourceAudit(unittest.TestCase):
         self.assertNotRegex(text, r"https?://(?!127\.0\.0\.1[:/]|localhost:)[A-Za-z0-9]", "names no address but this computer's")
 
     def test_ocr_engine_runs_only_the_engine_with_its_own_python_and_talks_only_to_it(self):
-        """ocr_engine.py (the OCR page, the owner's request, D-10 step 3) starts one program: the engine's server.py
+        """ocr_engine.py (the OCR page) starts one program: the engine's server.py
         with the engine's own Python (engines.serve_command, .engines/ocria/), as a list, or the command a test gives.
         It writes no file, never imports the engine's packages, and talks over HTTP to 127.0.0.1 only (the engine)."""
         text = (UTILS / "ocr_engine.py").read_text(encoding="utf-8")

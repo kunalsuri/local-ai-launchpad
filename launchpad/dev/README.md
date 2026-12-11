@@ -1,29 +1,51 @@
 # dev/: the project's memory between sessions
 
-Entry point for agents: [AGENTS.md](../../AGENTS.md). A new session, human or AI, starts with no memory of the last one.
-This folder is what survives. It is a ledger, not an audit: keep it short.
+Entry point for agents: [AGENTS.md](../../AGENTS.md); the rule is rule 16 there, the procedure is this page. A new
+session, human or AI, starts with no memory of the last one. This folder is what survives. It is a ledger, not an audit:
+keep it short. It starts empty at v0.
 
 | File | What it holds |
 | --- | --- |
-| [backlog.md](backlog.md) | One row per thing found: what, where, who found it and how, and whether it is open or done. |
-| [decisions.md](decisions.md) | What the owner decided and why. Binding: do not undo one because it looks wrong. |
-| [changes.md](changes.md), [layout.md](layout.md) | Every change that moves files or launchers (what, why, proof, not run); the file-by-file map, which a test keeps true. |
+| [backlog.md](backlog.md) | One row per thing found and not fixed: what, where, who found it and how, open or done. |
+| [decisions.md](decisions.md) | What the owner decided and why. One append-only file. Binding. |
+| [layout.md](layout.md) | The file-by-file map, which a test keeps true. |
 
-When to read, add and close a row is AGENTS.md rule 16. `TestDevLedger` checks the columns, statuses, paths and line numbers.
+## The procedure
 
-## Row format
+1. **Read first.** Before non-trivial work read `decisions.md` (short). Read `backlog.md` only to pick work or to avoid
+   duplicating a row.
+2. **Write nothing in `dev/` while you work.** A finding you do not fix, or a choice you make that someone might undo,
+   goes under a "Findings" heading in your final report or the pull request body. That survives the session; a scratch
+   file in the tree does not.
+3. **Final pass, once, at the end.** After the tests pass and the work is clean, the last step of the
+   [pre-push skill](../../.claude/skills/pre-push/SKILL.md) lists what you propose: new backlog rows, new decisions, rows
+   to close. The owner answers **write**, **edit** or **skip**. Only on write do the entries go in, in one commit that
+   touches `dev/` and nothing else. On skip, nothing is written and the final report says so.
+4. **IDs are assigned in that pass**: the next number after the highest in that file (`B-01`, `D-01`), never reused. If a
+   merge gives two rows one ID, renumber in `dev/` only; nothing outside it cites an ID.
+5. **Nothing outside `dev/` cites an ID.** Code, docs and tests give the reason in words. The link runs one way, from the
+   ledger to the code, by path plus a function or heading. `test_docs.TestDevLedger` fails on a cited ID elsewhere.
+6. **A decision that changes behaviour gets a pinning test**, whose docstring states the reason in words. That is what
+   keeps it binding; the file alone does not.
+7. **Moves, renames of anything users type, and launcher changes** are recorded in the commit message: what moved, why,
+   what was run, what was not.
+8. **Closing.** Set a row to `done` or `wontfix` with a Ref (commit, PR or decision). A decision is never edited away:
+   mark it `superseded` and add the new entry.
 
-`| ID | Status | What | Where | Found by | Ref |`. Status is `open`, `doing`, `done` or `wontfix`. Where is a path plus a
-function or heading, never a line number. Found by is the source and its date (a simulation, an audit, a user report).
-A `done` or `wontfix` row needs a Ref (the PR, commit or decision). A decision is `## D-nn: title` with `Status:`,
-`Decided:` (a date) and `Why:` lines.
+## What counts
 
-**Picking a row:** there is no priority column. Take rows in ID order unless the owner names one; set it to `doing` while you work on it and back to `open` if you stop. Rows citing a decision (`D-nn`) follow that decision.
+- **A backlog row:** a finding you are not fixing in this change.
+- **A decision:** a choice, with its reason, that a later session might otherwise undo because it looks wrong.
 
-**The next ID** continues after the highest one in that file, whichever section holds it (`B-nn` in the backlog, `D-nn` in
-decisions). An ID is never reused, so a row you finish stays, set to `done`.
+## Formats
+
+Backlog row: `| ID | Status | What | Where | Found by | Ref |`. Status is `open`, `doing`, `done` or `wontfix`. Where is a
+path plus a function or heading, never a line number. Found by is the source and its date. A `done` or `wontfix` row
+needs a Ref. Decision: `## D-nn: title` with `Status:` (`accepted` or `superseded`), `Decided:` (YYYY-MM-DD) and
+`Why:` lines. Pick a row in ID order unless the owner names one; set it `doing` while you work and back to `open` if you
+stop.
 
 ## What does not belong here
 
-Raw agent reports, screenshots, transcripts and long write-ups. Put the one line here and link the PR or commit. Facts
-about how the code works belong in the docs, and rules for contributors belong in `AGENTS.md`.
+Raw agent reports, screenshots, transcripts and long write-ups: put one line here and link the PR or commit. How the
+code works belongs in the docs; rules for contributors belong in `AGENTS.md`.

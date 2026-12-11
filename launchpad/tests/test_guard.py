@@ -1626,7 +1626,7 @@ class TestClientAttribution(GuardBase):
                 self.assertEqual(guard.client_of(auth, agent), want)
 
     def test_an_external_apps_key_names_it_and_any_other_key_is_still_other(self):
-        """D-13 rule 6: the key the launchpad gave an installed app (external_apps.app_keys) names its requests.
+        """The key the launchpad gave an installed app (external_apps.app_keys) names its requests.
         Only a name the Guard knows is returned; a key mapped to an unknown name is "other"."""
         keys = {"lp-app-abc": "open-webui", "lp-app-zzz": "evil<script>"}
         cases = (("Bearer lp-app-abc", "python-requests/2", "open-webui"), ("bearer lp-app-abc", "", "open-webui"),

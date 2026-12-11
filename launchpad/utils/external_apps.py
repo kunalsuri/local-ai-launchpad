@@ -1,10 +1,10 @@
-"""local-ai-launchpad: external apps, programs that use the model the launchpad runs (D-13). Open WebUI is the first.
+"""local-ai-launchpad: external apps, programs that use the model the launchpad runs. Open WebUI is the first.
 
-An engine (engines.py, D-10) runs a model; an external app talks to one. Each app is:
+An engine (engines.py) runs a model; an external app talks to one. Each app is:
   a recipe in git     launchpad/external-apps/<name>/app.json (what this module checks) and README.md
   an install          <LP_APPS_DIR>/<name>/ (default .external-apps/, git-ignored): env/ (its own environment, built
                       from the Python its package needs), data/ (its chats and settings), key (the label the Guard
-                      names it by; not a secret, D-01), secret (its session secret) and admin (the password of its
+                      names it by; not a secret), secret (its session secret) and admin (the password of its
                       one sign-in: login stays on, see OURS)
 
 What this module may start, and nothing else (test_source_audit pins it):
@@ -172,7 +172,7 @@ def start_command(app: dict, root: Path | None = None, windows: bool | None = No
 
 
 def install_command(name: str, root: Path | None = None, python: str | None = None, recipes: Path | None = None) -> list:
-    """The argument list that installs an app: the installer, run by this Python (the project's own, D-08)."""
+    """The argument list that installs an app: the installer, run by this Python (the project's own)."""
     argv = [python or sys.executable, str(INSTALLER), name, "--apps-dir", str(Path(root or apps_dir()))]
     if recipes is not None and Path(recipes).resolve() != RECIPES_DIR.resolve():
         argv += ["--recipes", str(recipes)]
@@ -198,7 +198,7 @@ def _read_text(path: Path) -> str:
 
 
 def app_keys(root: Path | None = None) -> dict:
-    """{key: app name} for every installed app that has a key: the Guard names a request by it (D-13 rule 6)."""
+    """{key: app name} for every installed app that has a key: the Guard names a request by it."""
     root = Path(root or apps_dir())
     keys = {}
     if not root.is_dir():
@@ -499,7 +499,7 @@ def main(argv: list | None = None) -> int:
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--recipes", help=argparse.SUPPRESS)       # the tests point these at temporary folders
     common.add_argument("--apps-dir", help=argparse.SUPPRESS)
-    parser = argparse.ArgumentParser(description="External apps that use the model (D-13): Open WebUI first.")
+    parser = argparse.ArgumentParser(description="External apps that use the model: Open WebUI first.")
     sub = parser.add_subparsers(dest="cmd", required=True)
     p_list = sub.add_parser("list", parents=[common], help="every app, installed or not, its licence")
     p_list.add_argument("--check", action="store_true", help="exit 1 when a recipe breaks the contract")

@@ -1,4 +1,4 @@
-"""TEMPLATE engine: copy this folder to launchpad/engines/<name>/ to add an engine (D-10, README.md beside this file).
+"""TEMPLATE engine: copy this folder to launchpad/engines/<name>/ to add an engine (README.md beside this file).
 
 Replace `work` with the call into your model, import your packages inside it (never at the top of this file: the
 test suite loads it without them), and keep the server from engine_server: it holds the protections every engine

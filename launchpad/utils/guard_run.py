@@ -10,7 +10,7 @@ asked for. A --host that is not this computer is refused (serve does not use the
 request sent to PORT is passed on with the password added; a POST that llama-server answers is checked against
 guard_rules.json and left as one line in the guard log (guard.py), while a GET or a refused request leaves no line. Programs that talk to the private
 port without the password get 401. The password is not a secret from programs running as the same user: they can read
-the key file or the process list (docs/guides/security.md, D-01 in dev/decisions.md).
+the key file or the process list (docs/guides/security.md).
 
 It is the same guard the setup page runs (guard.Follow): the chat template of --model is checked once, and
 llama-server's own network connections every few seconds. llama-server is started by chat_server.ChatServer, which
@@ -219,7 +219,7 @@ def main(argv=None) -> int:
     mode, mode_text = guard.mode_choice(os.environ, saved)
     watch = guard.Follow(guard.Guard(guard.log_path(), system=cs.system, which=cs.which, run=cs.run,
                                      mode=mode, writer="guard_run"))
-    watch.guard.app_keys = external_apps.app_keys()     # external apps (D-13) are named in the log by their keys
+    watch.guard.app_keys = external_apps.app_keys()     # external apps are named in the log by their keys
     stop = threading.Event()
     stop_on_signals(stop)
     private = private_port(avoid=args.port)

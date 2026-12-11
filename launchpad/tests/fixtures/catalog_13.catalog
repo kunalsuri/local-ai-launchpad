@@ -1,4 +1,4 @@
-# The 13-model catalog shipped until 2026-12-11 (D-11 cut the real one to two), kept so the recommendation tests
+# The 13-model catalog shipped until 2026-12-11 (the real one was then cut to two), kept so the recommendation tests
 # exercise every use, size and quantization. Same format as launchpad/utils/models.catalog. Licences are the
 # Hugging Face `license` of each repository, read on 2026-12-11.
 gemma-3-1b-it-Q4_K_M|ggml-org/gemma-3-1b-it-GGUF|gemma-3-1b-it-Q4_K_M.gguf|806058240|chat,fast|gemma|Smallest and fastest; answers are rough

@@ -295,8 +295,8 @@ class TestClaims(unittest.TestCase):
         self.assertRegex(text, r"(?i)not checked|nothing here checks|does not check")
 
     def test_the_two_dated_audits_are_gone_and_nothing_points_at_them(self):
-        """The goals audit and the 2026-12-06 security audit were folded into dev/backlog.md and dev/decisions.md and
-        deleted (git history keeps them): open work has one home, and no page may link to a file that is not there."""
+        """The goals audit and the 2026-12-06 security audit were deleted (git history keeps them): no page
+        may link to a file that is not there."""
         for name in ("goals-audit.md", "security-audit.md"):
             self.assertFalse((DOCS / name).exists(), f"docs/{name} was folded into the ledger and deleted")
         pages = [p for p in ROOT.rglob("*.md") if not {".git", "node_modules", ".claude"} & set(p.relative_to(ROOT).parts)]
@@ -306,7 +306,7 @@ class TestClaims(unittest.TestCase):
 
     def test_no_document_cites_a_line_number(self):
         """`file.py:123` rots with the next edit (the old goals audit cited a commit that is gone and most of its places
-        had moved). A document names a function or a heading. dev/backlog.md's Where column has the same rule."""
+        had moved). A document names a function or a heading. The Where column of dev/backlog.md has the same rule."""
         problems = []
         for page in [ROOT / "README.md", ROOT / "SECURITY.md", ROOT / "CONTRIBUTING.md", ROOT / "AGENTS.md",
                      ROOT / "models" / "README.md"] + sorted(DOCS.rglob("*.md")) + sorted((APP / "dev").glob("*.md")):
@@ -325,7 +325,7 @@ class TestClaims(unittest.TestCase):
                 self.assertNotRegex(path.read_text(encoding="utf-8"), r"(?i)only (it|the guard) (holds|knows)")
 
     def test_no_program_says_everything_sent_to_the_port_leaves_one_line_in_the_log(self):
-        """guard.forward() logs only a POST that llama-server answers (dev/backlog.md B-11; docs/guides/security.md,
+        """guard.forward() logs only a POST that llama-server answers (docs/guides/security.md,
         "The log"): a GET, a refused request and an unanswered one leave no line. utils/guard_run.py once said
         "Everything a person or a program sends to PORT is ... left as one line in the guard log"."""
         for path in sorted((APP / "utils").glob("*.py")):
@@ -413,20 +413,16 @@ class TestClaims(unittest.TestCase):
         self.assertNotIn("right after the `Guard mode:` line", text)
         self.assertRegex(text, r"(?i)after the start-up lines")
 
-    def test_the_two_same_user_decisions_cite_the_security_guide_and_name_the_gaps(self):
-        """D-01 (the Guard does not defend against an agent running as you, via the proxy key) and D-02 (GET /api/state
-        hands the page token to any local program) are owner decisions: documented, not fixed. They cite the sections of
-        the security guide that say so, and those sections exist."""
-        decisions = (APP / "dev" / "decisions.md").read_text(encoding="utf-8")
+    def test_the_security_guide_names_the_two_same_user_gaps(self):
+        """The Guard does not defend against an agent running as you (it can read the proxy key), and GET /api/state hands
+        the page token to any local program. Both are documented, not fixed: the guide's sections that say so exist."""
         guide = (DOCS / "guides" / "security.md").read_text(encoding="utf-8")
-        d01 = section(decisions, "## D-01:", "\n## ")
-        d02 = section(decisions, "## D-02:", "\n## ")
-        self.assertIn("docs/guides/security.md", d01)
-        self.assertIn("docs/guides/security.md", d02)
         self.assertIn("**What a program running as you can do.**", guide)
         self.assertIn("## The setup page's token", guide)
-        self.assertRegex(" ".join(d01.split()), r"(?i)(running as you|same user)[^.]*(key|llama-server)")
-        self.assertRegex(" ".join(d02.split()), r"/api/state[^.]*token")
+        same_user = " ".join(section(guide, "**What a program running as you can do.**", "\n\n").split())
+        token = " ".join(section(guide, "## The setup page's token", "\n## ").split())
+        self.assertRegex(same_user, r"(?i)(running as you|same user)[^.]*(key|llama-server)|(key|llama-server)[^.]*(running as you|same user)")
+        self.assertRegex(token, r"/api/state[^.]*token")
 
     def test_the_security_guide_keeps_the_anchors_other_pages_link_to(self):
         """README, the setup-page doc and the guides link to these sections; each is the single source for its claim."""
@@ -453,18 +449,12 @@ class TestClaims(unittest.TestCase):
         self.assertRegex(cannot, r"(?i)isolated or offline machine")
         self.assertRegex(cannot, r"(?i)does not (stop|contain|sandbox)|not part of the launchpad")
 
-    def test_the_security_guide_is_short_where_the_design_is_in_the_ledger(self):
-        """'Ask before running' is not built: the guide says so in two lines and the four design points are one
-        backlog row. The log's Size paragraph is the behaviour, not the lock internals (guard.py's docstrings)."""
+    def test_the_security_guide_is_short(self):
+        """'Ask before running' is not built: the guide says so in two lines. The log's Size paragraph is the behaviour, not the lock internals (guard.py's docstrings)."""
         guide = (DOCS / "guides" / "security.md").read_text(encoding="utf-8")
         planned = part(guide, "### Planned, not built: ask before running", "\n## ").strip().splitlines()[1:]
         self.assertLessEqual(len([l for l in planned if l.strip()]), 3, "two lines, not a design note")
         self.assertIn("LP_GUARD_MODE=ask", " ".join(planned))
-        backlog = (APP / "dev" / "backlog.md").read_text(encoding="utf-8")
-        row = next((l for l in backlog.splitlines() if "LP_GUARD_MODE=ask" in l), "")
-        self.assertTrue(row, "the design of the ask mode is a backlog row")
-        for point in (r"(?i)allow", r"(?i)time limit|timeout", r"(?i)streaming|keep.*alive", r"(?i)record|log"):
-            self.assertRegex(row, point)
         size = " ".join(section(guide, "**Size.**", "\n\n").split())
         self.assertLessEqual(len(size.split()), 120, "about four lines: the behaviour and the limits, not the internals")
         for word in ("16 MB", "64 MB", "Export the log", "chain", "deleted"):
@@ -473,7 +463,7 @@ class TestClaims(unittest.TestCase):
     # Backticked names the repository does not hold, on purpose: files other programs read or the program writes.
     NOT_IN_THE_REPOSITORY = {
         "opencode.json": "the file the setup page writes for OpenCode, in the user's own project",
-        "utils/_http.py": "a file of the huggingface_hub package, which dev/backlog.md B-22 cites",
+        "utils/_http.py": "a file of the huggingface_hub package",
         "release-publish.yml": "a workflow file of the llama.cpp repository (tests/README.md, fixtures)",
     }
     # (page, name) pairs that are known mistakes in a page this change does not own. Each is a wrong claim, not a
@@ -510,7 +500,7 @@ class TestClaims(unittest.TestCase):
         self.assertFalse(problems, "\n" + "\n".join(problems))
         self.assertEqual(self.KNOWN_WRONG_NAMES - used, set(), "a KNOWN_WRONG_NAMES pair is not in any page any more")
 
-    # Pages that still cite file:line, to be deleted by the fold (dev/backlog B-24). Empty once they are gone.
+    # Pages that still cite file:line. Empty: none do.
     HISTORY_WITH_LINE_NUMBERS = set()
 
     def test_no_page_outside_dev_cites_a_line_number(self):
@@ -544,8 +534,8 @@ class TestClaims(unittest.TestCase):
 class TestDevLedger(unittest.TestCase):
     """dev/ is the project's memory between sessions: what was found, what is open, what the owner decided and must
     not be undone. It only works if it stays small, parseable and true, so the format is checked (AGENTS.md rule 16).
-    A row names a place by path plus a function or heading, never by line number: line numbers rotted in
-    the old goals audit within one change."""
+    The ledger starts empty at v0, so these checks hold for any number of rows, none included. A row names a place by
+    path plus a function or heading, never by line number: line numbers rot within one change."""
     DEV = APP / "dev"
     STATUSES = {"open", "doing", "done", "wontfix"}
     PATH_LIKE = re.compile(r"/|\.(py|js|md|sh|ps1|html|json|css|yml|catalog|command)$")
@@ -562,7 +552,6 @@ class TestDevLedger(unittest.TestCase):
 
     def test_backlog_rows_have_the_six_columns_a_valid_status_and_a_unique_id(self):
         rows = self.rows()
-        self.assertGreaterEqual(len(rows), 10, "the ledger was seeded with the audit findings; it must not be emptied")
         ids = [r[0] for r in rows]
         self.assertEqual(len(ids), len(set(ids)), "duplicate backlog IDs")
         for r in rows:
@@ -582,7 +571,6 @@ class TestDevLedger(unittest.TestCase):
     def test_decisions_have_a_status_a_date_and_unique_ids_and_backlog_refs_resolve(self):
         text = (self.DEV / "decisions.md").read_text(encoding="utf-8")
         heads = re.findall(r"(?m)^## (D-\d+): \S", text)
-        self.assertGreaterEqual(len(heads), 4, "the owner's decisions from the UX-simulation fix series are recorded")
         self.assertEqual(len(heads), len(set(heads)), "duplicate decision IDs")
         for block in re.split(r"(?m)^## ", text)[1:]:
             name = block.split(":", 1)[0]
@@ -595,23 +583,58 @@ class TestDevLedger(unittest.TestCase):
 
     def test_agents_md_makes_the_ledger_a_rule_and_the_readme_says_how(self):
         agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
-        self.assertRegex(agents, r"(?m)^16\. \*\*[^\n]*\*\*[^\n]*dev/backlog\.md")
+        self.assertRegex(agents, r"(?m)^16\. \*\*[^\n]*\*\*[^\n]*dev/README\.md")
         self.assertIn("dev/decisions.md", agents)
         readme = (self.DEV / "README.md").read_text(encoding="utf-8")
-        self.assertLess(len(readme.splitlines()), 30, "dev/README.md is a page, not a manual")
+        flat = " ".join(readme.split())
+        self.assertLess(len(readme.splitlines()), 70, "dev/README.md is a page, not a manual")
         for word in ("backlog.md", "decisions.md", "Status"):
             self.assertIn(word, readme)
         self.assertIn("(../../AGENTS.md)", readme, "dev/README.md says AGENTS.md is the entry point")
-        self.assertRegex(readme, r"(?i)rule 16", "the rules live in AGENTS.md rule 16, not in a second copy here")
-        self.assertRegex(" ".join(readme.split()), r"(?i)never reused", "an ID is never reused")
-        self.assertNotRegex(readme, r"(?m)^\d\. \*\*", "dev/README.md holds no numbered copy of rule 16")
+        self.assertRegex(readme, r"(?i)rule 16", "the rule lives in AGENTS.md rule 16; this page is the procedure")
+        self.assertRegex(flat, r"(?i)never reused", "an ID is never reused")
+
+    def test_the_procedure_writes_nothing_mid_task_and_asks_the_owner_once_at_the_end(self):
+        """The ledger is written in one final pass the owner answers with write, edit or skip, never while the work is
+        going on (a half-finished change would leave rows that are wrong by the time it lands). Rule 16, the pre-push
+        skill and dev/README.md must say the same thing, or an agent follows whichever copy it read first."""
+        flat = " ".join((self.DEV / "README.md").read_text(encoding="utf-8").split())
+        self.assertRegex(flat, r"(?i)write nothing in `dev/` while you work")
+        self.assertRegex(flat, r"(?i)final pass")
+        for answer in ("write", "edit", "skip"):
+            self.assertIn(f"**{answer}**", flat)
+        skill = " ".join((ROOT / ".claude" / "skills" / "pre-push" / "SKILL.md").read_text(encoding="utf-8").split())
+        self.assertRegex(skill, r"(?i)ledger pass")
+        self.assertIn("dev/README.md", skill)
+        agents = " ".join((ROOT / "AGENTS.md").read_text(encoding="utf-8").split())
+        self.assertRegex(agents, r"(?i)nothing in `launchpad/dev/` while you work|write nothing in `dev/`")
+
+    LEDGER_ID = re.compile(r"\b[DBC]-\d{2,3}\b")
+    TEXT = {".py", ".md", ".js", ".html", ".sh", ".bat", ".yml", ".txt", ".json", ".css", ".ps1", ".command", ".catalog"}
+
+    def test_nothing_outside_dev_cites_a_ledger_id(self):
+        """A D-nn or B-nn in code, a doc or a test ties it to a row that a later session renumbers or deletes (a merge
+        once renumbered rows across a hundred places). The reason goes in words; the ledger points at the code by path,
+        never the other way."""
+        files, _ = repo_tree()
+        problems = []
+        for rel in files:
+            if rel.startswith("launchpad/dev/") or Path(rel).suffix not in self.TEXT:
+                continue
+            path = ROOT / rel
+            if path.stat().st_size > 2_000_000:
+                continue
+            for n, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+                if self.LEDGER_ID.search(line):
+                    problems.append(f"{rel}:{n}: {line.strip()[:80]}")
+        self.assertEqual(problems, [], "a ledger ID outside launchpad/dev/: say the reason in words")
 
 
 class TestAgentGuide(unittest.TestCase):
     """AGENTS.md is the one entry point for an agent in a new session: a map that must stay true. Without a check the
     layout tree and the "if you change X, update Y" table drift from the files, and the agent that trusts them loops."""
     AGENTS = ROOT / "AGENTS.md"
-    # Pages the fold will delete (dev/backlog B-24); AGENTS.md must not name them, so the tree test skips them.
+    # Pages AGENTS.md must not name, so the tree test skips them. Empty: none.
     FOLDED_DOCS = set()
 
     def test_the_map_names_the_tests_and_functions_a_cold_agent_needs_and_they_exist(self):
@@ -738,7 +761,7 @@ class TestAgentGuide(unittest.TestCase):
         self.assertNotRegex(head, r"(?i)repeat", "the body runs no --repeat: AGENTS.md section 4 says only for a flaky test")
         self.assertIn("../../../AGENTS.md", skill, "the skill points back at the entry point")
         self.assertRegex(skill, r"\bnot run\b", "an unrun check is reported as 'not run', never as passed")
-        for step in ("--as mac-intel", "--as linux-arm", "--cov --min 85", "git status", "dev/backlog.md", "CI"):
+        for step in ("--as mac-intel", "--as linux-arm", "--cov --min 85", "git status", "dev/README.md", "CI"):
             self.assertIn(step, skill)
 
 

@@ -1,4 +1,4 @@
-"""Tests for launchpad/engines/ocria/server.py: OCRia-nano through LiteParse, a local OCR engine (D-10).
+"""Tests for launchpad/engines/ocria/server.py: OCRia-nano through LiteParse, a local OCR engine.
 
 LiteParse is not installed in the project's Python, and must not be: a fake parser stands in. What is checked is the
 engine's own behaviour: which files it accepts, that the file reaches the parser and is deleted afterwards, the

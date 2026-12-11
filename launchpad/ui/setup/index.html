@@ -926,7 +926,7 @@ function meta(m) {
     (m.licence_url ? " · " + licenceText(m) : ""));
 }
 
-// The licence a model's Hugging Face repository states (B-87). Shown before Get; a licence that is not a common open
+// The licence a model's Hugging Face repository states. Shown before Get; a licence that is not a common open
 // one, or none on record, comes with a request to read it first and a link to the page that has it.
 function licenceText(m) {
   return "Licence: " + (m.licence || "not shown here");
@@ -1139,7 +1139,7 @@ async function done(j) {
 
 // --- Start chatting: the setup page runs llama-server for this model (utils/chat_server.py) ---------------------
 let chatModel = "", chatTimer = null, chatGen = 0;
-const SERVE_TIP = {};   // the one launcher opens the setup page when double-clicked; serve is a word after it (D-09)
+const SERVE_TIP = {};   // the one launcher opens the setup page when double-clicked; serve is a word after it
 
 function serveFromTerminal() {
   return terminalDetails([{ label: "Or pick the model and an interface (llama.cpp chat, Translation, Tasks) from a menu in a terminal" + (SERVE_TIP[S.os] ? " (" + SERVE_TIP[S.os].replace(/^Or d/, "or d").replace(/\.$/, "") + ")" : "") + ":", cmd: S.serve_cmd }]);
@@ -1570,7 +1570,7 @@ async function loadTools() {
 }
 function openTools() { show("v-tools"); loadTools(); loadApps(); }
 
-// --- Apps the launchpad installs and starts (utils/external_apps.py, D-13): Open WebUI first --------------------------
+// --- Apps the launchpad installs and starts (utils/external_apps.py): Open WebUI first --------------------------
 // Pressing Install is the user's consent, so the licence and the internet warning are in the card, never collapsed.
 const APP_STATE = { missing: ["Cannot be installed", "warn"], not_installed: ["Not installed", ""], installing: ["Installing", "accent"],
   installed: ["Installed", "good"], starting: ["Starting", "accent"], running: ["Running", "good"], failed: ["Failed", "bad"] };

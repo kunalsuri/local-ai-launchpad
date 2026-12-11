@@ -112,10 +112,10 @@ CLIENTS = ("opencode", "open-webui", "other")      # the only values an activity
 
 
 def client_of(authorization, user_agent, app_keys=None) -> str:
-    """Which program sent a request. An external app the launchpad installed (D-13) is named by the key it was given
+    """Which program sent a request. An external app the launchpad installed is named by the key it was given
     (app_keys: {key: app name}, from external_apps.app_keys); else "opencode" when the User-Agent contains it (any
     case); else "other". Headers are untrusted: only one of CLIENTS is ever returned, never text taken from the
-    request. A key names a client only; it does not let anything in or keep anything out (any key is accepted, D-01)."""
+    request. A key names a client only; it does not let anything in or keep anything out (any key is accepted)."""
     scheme, _, token = (authorization or "").partition(" ")
     if scheme.lower() == "bearer" and app_keys:
         name = app_keys.get(token.strip())
@@ -704,7 +704,7 @@ class Guard:
         self.log_content = os.environ.get("LP_GUARD_LOG_CONTENT") == "1"   # keep the start of prompts and replies too
         self.rules = load_rules() if rules is None else rules
         self._system, self.which, self.run = system, which, run
-        self.app_keys = {}                  # {key: app name} of installed external apps (D-13); names a client only
+        self.app_keys = {}                  # {key: app name} of installed external apps; names a client only
         self.lock = threading.Lock()
         self.verifier = LogVerifier()       # the log page's check of the chain, which only reads new lines
         self.events = collections.deque(maxlen=MAX_EVENTS)

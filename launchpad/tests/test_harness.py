@@ -108,14 +108,14 @@ class TestEveryModuleHasTests(unittest.TestCase):
 class TestLaunchers(unittest.TestCase):
     def test_every_unix_launcher_has_windows_and_mac_siblings(self):
         stems = {p.stem for ext in (".sh", ".bat", ".command") for p in REPO.glob(f"*{ext}")}
-        self.assertEqual(stems, {"launchpad"}, "one launcher per OS; serve, setup, radar, detect and app are words after it (D-09, D-13)")
+        self.assertEqual(stems, {"launchpad"}, "one launcher per OS; serve, setup, radar, detect and app are words after it")
         for name in ("launchpad.sh", "launchpad.bat", "launchpad.command"):
             self.assertTrue((REPO / name).is_file(), f"{name} missing from the repository root")
         self.assertFalse((ROOT / "scripts" / "win").exists() or (ROOT / "scripts" / "unix").exists(),
                          "launchers live in the repository root; launchpad/scripts holds the bootstrap and dev-setup only")
 
     def test_the_app_word_runs_external_apps_and_passes_the_rest_on(self):
-        """D-13: `launchpad app list|install|start ...` runs utils/external_apps.py on the project Python, like the other
+        """`launchpad app list|install|start ...` runs utils/external_apps.py on the project Python, like the other
         words. Checked on the launcher text, so it holds before and after the module exists."""
         bat = source(REPO / "launchpad.bat")
         self.assertRegex(bat, r'(?im)^if /i "%~1"=="app" goto :app\s*$')
@@ -207,7 +207,7 @@ class TestServeMenuSplitModels(unittest.TestCase):
             self.server.chmod(0o755)
 
     def serve(self, choice, ui="default", stdin_extra="", cwd=None, **extra_env):
-        cmd = [sys.executable, str(ROOT / "utils" / "serve.py")]     # the launchers only start this (D-09)
+        cmd = [sys.executable, str(ROOT / "utils" / "serve.py")]     # the launchers only start this
         env = dict(os.environ, MODELS_DIR=str(self.models), LLAMA_SERVER=str(self.server), KILL_EXISTING="0",
                    OPEN_BROWSER="0", CHECK_DAYS="0", UI=ui, EXTRA_ARGS="", STATE_FILE=str(self.state), LP_ALLOW_LAN="",
                    LP_GUARD="0", LP_GUARD_LOG=str(self.tmp / "guard.log"))   # most tests look at the plain command
@@ -376,7 +376,7 @@ class TestServeMenuSplitModels(unittest.TestCase):
 
     def test_serve_runs_through_the_launchers_on_the_project_python(self):
         """The launchers hold no logic: they go through the bootstrap and start utils/serve.py. There is no second copy
-        of the menu, the projector pairing or the guard rules (D-09)."""
+        of the menu, the projector pairing or the guard rules."""
         for path in (REPO / "launchpad.sh", REPO / "launchpad.bat"):
             text = source(path)
             with self.subTest(script=path.name):
@@ -483,7 +483,7 @@ class TestPythonMinimum(unittest.TestCase):
             self.assertIn("require_python()", source(path), f"{path.name} has a command line but no version check")
 
     def test_the_launchers_run_on_the_project_python_never_one_from_the_system(self):
-        """Decision D-08: every launcher goes through scripts/lib/bootstrap.*, which sets up .venv from the Python uv
+        """Every launcher goes through scripts/lib/bootstrap.*, which sets up .venv from the Python uv
         installs under .python. No launcher looks for python, python3 or the py launcher on the PATH."""
         launchers = [REPO / "launchpad.sh", REPO / "launchpad.bat"]
         for path in launchers:
@@ -498,7 +498,7 @@ class TestPythonMinimum(unittest.TestCase):
 
     def test_nothing_names_an_older_python_as_enough(self):
         """README, docs, scripts and the workflow say 3.14 and only 3.14 (the history under docs/history is exempt).
-        One narrow exemption (D-13, approved by the owner 2026-12-11, C-10): a line that names Open WebUI may say which
+        One narrow exemption (approved by the owner): a line that names Open WebUI may say which
         older Python that app needs, because the launchpad installs it for the app only, beside its own 3.14."""
         old = re.compile(r"(?i)python(?:\.python)?[ .]?3[ .](?:[0-9]|1[0-3])\b|python-version:\s*[\"']?3\.(?:[0-9]|1[0-3])\b")
         app_line = re.compile(r"Open WebUI")
@@ -526,7 +526,7 @@ class TestPythonMinimum(unittest.TestCase):
 
 
 class OwnPythonCase(unittest.TestCase):
-    """Decision D-08: the project runs on its own Python 3.14 (uv installs it under .python, .venv is built from it and
+    """The project runs on its own Python 3.14 (uv installs it under .python, .venv is built from it and
     holds requirements.txt), and never on one found on the system. These tests run the real bootstrap scripts against a
     copy of the project in a temporary folder, with a fake `uv` that only writes down what it was asked to do, so they
     need no network and do not depend on which Python or uv this machine has."""
@@ -728,7 +728,7 @@ class TestLauncherExitStatus(unittest.TestCase):
 
     def test_launchers_really_pass_the_status_through(self):
         """Run the launchers that exist for this OS with an option no tool accepts: argparse exits with 2."""
-        words = ["", "serve", "setup", "radar", "detect", "app"]    # every word of the one launcher (D-09)
+        words = ["", "serve", "setup", "radar", "detect", "app"]    # every word of the one launcher
         if sys.platform == "win32":
             runs = [[str(REPO / "launchpad.bat")] + ([w] if w else []) for w in words]
         else:
@@ -860,7 +860,7 @@ class TestPersonas(unittest.TestCase):
 
 
 class TestSourcesCompileCleanly(unittest.TestCase):
-    # The engines and the lab are outside the utils/ audit, not outside these two checks (D-10).
+    # The engines and the lab are outside the utils/ audit, not outside these two checks.
     ENGINES_AND_LAB = sorted((ROOT / "engines").rglob("*.py")) + sorted(
         p for p in (ROOT / "lab").rglob("*.py") if ".venv" not in p.parts)
 
@@ -888,7 +888,7 @@ class TestSuiteLeavesTheProjectAlone(unittest.TestCase):
     overwriting the developer's own setup. The runner (and conftest.py for pytest) points them at a temp dir."""
 
     def test_state_models_and_radar_dirs_point_outside_the_project(self):
-        for var in ("STATE_FILE", "MODELS_DIR", "LP_RADAR_DIR", "LP_GUARD_LOG", "LP_APPS_DIR"):   # apps: D-13
+        for var in ("STATE_FILE", "MODELS_DIR", "LP_RADAR_DIR", "LP_GUARD_LOG", "LP_APPS_DIR"):   # apps
             value = os.environ.get(var)
             self.assertTrue(value, f"{var} is not set: run the tests with tests/run.py or pytest")
             self.assertNotIn(ROOT.resolve(), Path(value).resolve().parents, f"{var}={value} is inside the project")
@@ -1087,7 +1087,7 @@ class TestImportLayers(unittest.TestCase):
         "domain": ["hf_radar", "barometer", "local_models", "router", "downloads", "llama_install",
                    "chat_server", "guard", "clients", "detect_tools", "compare", "bench", "engines",
                    "ocr_engine",      # the OCR page's engine: uses engines and chat_server, used by ui_server
-                   "external_apps"],  # D-13: uses engines and chat_server, used by ui_server and guard_run
+                   "external_apps"],  # uses engines and chat_server, used by ui_server and guard_run
         "app": ["ui_server", "model_setup", "guard_run", "serve"],
     }
     # (module, imported module) -> why it is still an upward import. Each one is a large change, left for later.

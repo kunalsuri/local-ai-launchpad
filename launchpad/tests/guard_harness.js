@@ -277,7 +277,7 @@ const html = fs.readFileSync(process.argv[2], "utf8");
     await settle();
     const t = p.text("clients");
     expect(/OpenCode\D*2/.test(t), "OpenCode with its 2 requests: " + t);
-    expect(/Open WebUI\D*1/.test(t), "Open WebUI, named by its key (D-13), with its 1 request: " + t);
+    expect(/Open WebUI\D*1/.test(t), "Open WebUI, named by its key, with its 1 request: " + t);
     expect(/Other programs\D*1/.test(t), "Other programs with its 1 request: " + t);
     expect(t.includes(evil), "an unknown client name is shown literally: " + t);
     expect(!p.created.includes("B"), "no element was made from a client name: " + p.created.join(","));

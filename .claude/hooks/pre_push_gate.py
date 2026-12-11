@@ -2,7 +2,7 @@
 
 AGENTS.md says "run the tests before you push"; this makes it a gate the agent cannot talk its way past (rule 17).
 It reads the tool call from stdin, does nothing unless the Bash command contains `git push`, and then runs
-`launchpad/tests/run.py --fast --quiet` on the project's own Python (.venv, D-08). Exit 2 blocks the push and shows the reason.
+`launchpad/tests/run.py --fast --quiet` on the project's own Python (.venv). Exit 2 blocks the push and shows the reason.
 Standard library only. The full suite and the platform checks are still the pre-push skill's job.
 """
 import json

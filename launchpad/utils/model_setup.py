@@ -173,7 +173,7 @@ def upgrade_label(size_mb: int, installed_mb: int) -> str:
 # --- Catalog and recommendations ------------------------------------------------------------
 CATALOG_FIELDS = "name|repo|file|size|tags|licence|note"
 # Licences anyone may use, change and share, commercially too, with attribution (Hugging Face's ids). Any other
-# licence, or none stated, is shown with a request to read it first (B-87): some forbid commercial use or add limits.
+# licence, or none stated, is shown with a request to read it first: some forbid commercial use or add limits.
 OPEN_LICENCES = frozenset({"apache-2.0", "mit", "bsd-2-clause", "bsd-3-clause", "isc"})
 
 
