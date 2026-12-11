@@ -659,6 +659,38 @@ const scenarios = {
     if (!p.text("radar-list").includes("a/m-GGUF")) return "saved results should still be listed";
   },
 
+  async "offline with no saved scan says only that"() {
+    // The Hub is unreachable and nothing was ever saved: no date, no "saved results" claim, one clear empty state.
+    // Both a server that sends no date and one that (older) sends today's date must read the same.
+    for (const updated_at of ["", "2026-12-10T08:00:00+00:00"]) {
+      const p = makePage({ hash: "#radar", routes: idle((path) => (path.startsWith("/api/radar") ? { offline: true, models: [], updated_at } : {})) });
+      await p.start();
+      const label = `updated_at ${JSON.stringify(updated_at)}: `;
+      const notice = p.text("radar-notice"), updated = p.text("radar-updated").trim(), list = p.text("radar-list");
+      if (!/could not reach hugging face/i.test(notice)) return label + "no offline notice: " + notice;
+      if (/showing the saved results/i.test(notice)) return label + "claims saved results that do not exist: " + notice;
+      if (!/no saved results yet/i.test(notice)) return label + "should say there are no saved results yet: " + notice;
+      if (/synced/i.test(updated) || /2026/.test(updated)) return label + "shows a sync date although nothing was synced: " + JSON.stringify(updated);
+      if (/2026/.test(notice + list)) return label + "a date appears with nothing saved: " + notice + " | " + list;
+      if (!/no saved scan yet/i.test(list)) return label + "the empty state should say there is no saved scan yet: " + list;
+    }
+  },
+
+  async "offline with a saved scan shows its date once"() {
+    const p = makePage({ hash: "#radar", routes: idle((path) => (path.startsWith("/api/radar") ? { offline: true, updated_at: "2026-10-30T00:00:00Z", models: [radarModel()] } : {})) });
+    await p.start();
+    const all = p.text("radar-notice") + " | " + p.text("radar-updated") + " | " + p.text("radar-list");
+    const n = (all.match(/2026-10-30/g) || []).length;
+    if (n !== 1) return `the saved date should appear exactly once, it appears ${n} times: ${all.slice(0, 300)}`;
+    if (!/showing the saved results from 2026-10-30/i.test(p.text("radar-notice"))) return "the notice should say the results are saved: " + p.text("radar-notice");
+  },
+
+  async "an online sync shows when it ran"() {
+    const p = makePage({ hash: "#radar", routes: idle((path) => (path.startsWith("/api/radar") ? { updated_at: "2026-11-01T00:00:00Z", models: [radarModel()] } : {})) });
+    await p.start();
+    if (!/synced 2026-11-01/i.test(p.text("radar-updated"))) return "online results lost their date: " + JSON.stringify(p.text("radar-updated"));
+  },
+
   async "radar figures are labelled as estimates and never overstate the fit"() {
     const cpuOnly = [radarModel({ repo: "big/cpu-GGUF", fit_mode: "cpu", tps: 9, size_mb: 20480 })];
     const p = makePage({ hash: "#radar", routes: idle((path) => (path.startsWith("/api/radar") ? { models: cpuOnly } : {})) });

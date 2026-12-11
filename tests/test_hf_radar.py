@@ -705,6 +705,33 @@ class TestSyncOffline(unittest.TestCase):
         self.assertEqual(out["models"], [])
         self.assertFalse((self.tmp / "latest.json").exists())
 
+    def test_an_offline_sync_with_nothing_saved_has_no_date(self):
+        """Offline, nothing evaluated and nothing saved: the page printed "Synced <today>" next to "no saved scan yet"
+        because the answer was stamped with the current time. There was no sync, so there is no date."""
+        with mock.patch.object(hub, "http_json", return_value=None):
+            out = hf_radar.sync_radar(self.hw, hdir=self.tmp)
+        self.assertTrue(out["offline"])
+        self.assertEqual(out["models"], [])
+        self.assertEqual(out["updated_at"], "")
+
+    def test_an_offline_sync_hands_back_the_date_of_the_saved_scan(self):
+        saved = {"updated_at": "2026-10-30T00:00:00Z", "models": [{"repo": "a/b-GGUF"}]}
+        (self.tmp / "latest.json").write_text(json.dumps(saved), encoding="utf-8")
+        with mock.patch.object(hub, "http_json", return_value=None):
+            out = hf_radar.sync_radar(self.hw, hdir=self.tmp)
+        self.assertTrue(out["offline"])
+        self.assertEqual(out["updated_at"], "2026-10-30T00:00:00Z")
+
+    def test_an_answered_sync_with_no_matches_still_has_a_date(self):
+        with mock.patch.object(hub, "http_json", return_value=[]):
+            out = hf_radar.sync_radar(self.hw, hdir=self.tmp)
+        self.assertFalse(out["offline"])
+        self.assertTrue(out["updated_at"], "the Hub answered, so this is a real (empty) sync")
+
+    def test_the_dashboard_does_not_print_an_empty_date(self):
+        text = hf_radar.render_dashboard({"updated_at": "", "models": []})
+        self.assertIn("Last Updated: unknown", text)
+
     def test_a_search_that_matches_nothing_is_not_offline(self):
         """Review finding: an answered request with no matches used to be reported as "could not reach the Hub"."""
         with mock.patch.object(hub, "http_json", return_value=[]):            # answered: zero results
