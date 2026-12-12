@@ -39,6 +39,20 @@ async function inspect(page, phone) {
     const leaked = text.match(/\b(null|undefined|NaN|\[object Object\])\b/);
     if (leaked) problems.push(`"${leaked[0]}" is shown on the page`);
     const visible = (e) => e.offsetParent !== null && getComputedStyle(e).visibility !== "hidden";
+    // ui/DESIGN.md, held in the rendered page (the merged restyle left the Open WebUI card with a browser-blue licence
+    // link, a monospace warning list and 700-weight labels, and no test saw it):
+    // a link in the content wears a shared style (rule 1: greys build the UI, so no browser-default blue) ...
+    for (const a of document.querySelectorAll("main a[href]")) {
+      if (visible(a) && !a.matches(".btn, .nav, .link, .tab, .tile, .copy-btn, .icon-btn")) problems.push(`a link without the shared .link style: "${a.innerText.trim().slice(0, 60)}"`);
+    }
+    // ... headings and labels are weight 500-600, never the browser's 700 bold (rule 5) ...
+    for (const e of document.querySelectorAll("main h1, main h2, main h3, main h4, main b, main strong")) {
+      if (visible(e) && Number(getComputedStyle(e).fontWeight) > 600) problems.push(`<${e.tagName.toLowerCase()}> is weight ${getComputedStyle(e).fontWeight} (DESIGN.md: 500-600): "${e.innerText.trim().slice(0, 40)}"`);
+    }
+    // ... and a sentence in a notice is set in the body font: monospace is for commands, paths and logs.
+    for (const e of document.querySelectorAll("main .notice li, main .notice p")) {
+      if (visible(e) && !e.closest("pre, code, .cmd") && /mono/i.test(getComputedStyle(e).fontFamily)) problems.push(`a sentence in a notice is monospace: "${e.innerText.trim().slice(0, 40)}"`);
+    }
     for (const b of document.querySelectorAll("button, a[href], select, input")) {
       if (!visible(b)) continue;
       const name = (b.getAttribute("aria-label") || b.innerText || b.value || b.placeholder || b.title || "").trim()

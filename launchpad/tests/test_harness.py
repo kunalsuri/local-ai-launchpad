@@ -1087,6 +1087,13 @@ class TestDesignSpec(unittest.TestCase):
                     bad = re.search(prop + r":[^;}]*\b\d+(?:\.\d+)?px", body)
                     self.assertIsNone(bad, f"ui/{page}: raw {prop} in `{body.strip()[:80]}`: use --fs-* / --r-*")
 
+    def test_a_pages_own_css_keeps_headings_and_labels_at_600_or_lighter(self):
+        """DESIGN.md rule 5: weight 500-600, never 700-800. The restyle left 650 and 700 in setup and barometer."""
+        for page in self.PAGES:
+            for body in self.own_css(page):
+                bad = re.search(r"font-weight:\s*(bold(er)?|[7-9]\d\d|6[1-9]\d)\b", body)
+                self.assertIsNone(bad, f"ui/{page}: `{bad and bad.group(0)}` in `{body.strip()[:80]}`: headings and labels are 500-600")
+
 
 class TestSharedUiIsInSync(unittest.TestCase):
     """The six pages share ui/_shared/ by copy (tools/ui_sync.py); a stale copy is a failing test."""

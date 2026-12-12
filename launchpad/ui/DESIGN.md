@@ -1,6 +1,6 @@
 # Design: how the pages look
 
-The written spec of the look of the five pages (setup, barometer, guard, tasks, translation). It is short on purpose:
+The written spec of the look of the six pages (setup, barometer, guard, ocr, tasks, translation). It is short on purpose:
 every rule here is something a person or an agent has to keep true. **`_shared/design.css` is the source of the values and
 wins where this file differs**; `test_harness.TestDesignSpec` fails when the token block below drifts from it, and when a
 page's own CSS uses a raw colour, font size or radius instead of a token.
