@@ -128,7 +128,7 @@ class UiBase(tms.Base):
 
 
 class TestExternalApps(UiBase):
-    """D-13: GET /api/apps and its POST routes, backed by external_apps.Apps (here a fake recipe and a fake probe,
+    """GET /api/apps and its POST routes, backed by external_apps.Apps (here a fake recipe and a fake probe,
     so neither this machine's uv nor a real install is touched; rule 2)."""
 
     def setUp(self):
@@ -750,7 +750,7 @@ class TestApi(UiBase):
         self.assertEqual(self.get_json("/api/recommend?use=nonsense")["models"], self.get_json("/api/recommend?use=chat")["models"])
 
     def test_a_card_carries_the_licence_and_where_to_read_it(self):
-        """B-87: the licence is on the card before Get is pressed. A model with no stated licence, or one that is not
+        """The licence is on the card before Get is pressed. A model with no stated licence, or one that is not
         a common open licence, is marked so the page asks the user to read it first."""
         top = self.get_json("/api/recommend?use=chat")["models"][0]
         self.assertEqual((top["licence"], top["licence_check"]), ("apache-2.0", False))
@@ -3016,7 +3016,7 @@ class TestGuardModeAndExport(UiBase):
         self.assertIn("no guard log yet", raw.decode("utf-8"))
 
     def test_every_activity_entry_names_its_client(self):
-        # "open-webui" became a known client with D-13 (named by the key the launchpad gave it); "Open WebUI" and
+        # "open-webui" became a known client (named by the key the launchpad gave it); "Open WebUI" and
         # "made-up" are still not names the guard uses, so they are kept as "other".
         for client in ("opencode", "other", "made-up", "open-webui", "Open WebUI"):
             self.app.guard.review("/v1/chat/completions", b'{"model": "m"}', b'{"choices": []}', False, client=client)

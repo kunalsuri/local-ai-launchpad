@@ -2,8 +2,7 @@
 
 An **engine** is a small program that runs one kind of model the launchpad cannot run through `llama-server`, such as
 an OCR pipeline or a speech model. It works the way `llama-server` already does: the launchpad did not write it, keeps its
-code out of `launchpad/utils/`, and talks to it over HTTP on 127.0.0.1. The owner's decision is
-[D-10](../dev/decisions.md); the entry point for agents is [AGENTS.md](../../AGENTS.md).
+code out of `launchpad/utils/`, and talks to it over HTTP on 127.0.0.1. The entry point for agents is [AGENTS.md](../../AGENTS.md).
 
 A vision model that llama.cpp runs (a `.gguf` with its `mmproj` projector) is **not** an engine: it stays on the
 `llama-server` path, which already loads the projector.
@@ -37,7 +36,7 @@ And outside the folder:
 - **Environment:** the engine's packages go into `.engines/<name>/` (git-ignored), built from the project's own
   Python 3.14, never into `.venv`.
 - **Files it downloads** go under `models/engines/` (git-ignored), never into the repository.
-- **The ledger:** `launchpad/dev/layout.md` names the folder and its files; `launchpad/dev/changes.md` gets an entry.
+- **The ledger:** `launchpad/dev/layout.md` names the folder and its files.
 
 Serving needs no network: anything to download happens in the setup step, and `hosts` says where it goes.
 
@@ -59,7 +58,6 @@ Something you only want to try goes to [launchpad/lab/](../lab/README.md) first.
 
 ## Not built yet
 
-The launchers do not set up or start engines yet, and the Guard is not in front of them: D-10 step 2, rows B-80 and
-B-81 in [the backlog](../dev/backlog.md). Until then, set up an engine by hand, as its README says. The OCR engine is the
-exception for starting: the setup page's OCR tab starts and stops it (D-12); the measure of its quality on real scans is
-still open (B-83).
+The launchers do not set up or start engines yet, and the Guard is not in front of them. Until then, set up an engine by hand, as its README says. The OCR engine is the
+exception for starting: the setup page's OCR tab starts and stops it; the measure of its quality on real scans is
+still open.

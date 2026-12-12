@@ -1,7 +1,6 @@
 # The lab: experiments
 
-A place to try a model, a library or an idea before it becomes part of the launchpad. The owner's decision is
-[D-10](../dev/decisions.md); the entry point for agents is [AGENTS.md](../../AGENTS.md).
+A place to try a model, a library or an idea before it becomes part of the launchpad. The entry point for agents is [AGENTS.md](../../AGENTS.md).
 
 ## Rules
 
@@ -12,8 +11,8 @@ A place to try a model, a library or an idea before it becomes part of the launc
   environment (`launchpad/lab/<name>/.venv/`, git-ignored), never the project's `.venv`.
 - Still applies: Python files must compile without warnings and hold no stray control characters (the repository's own
   checks), and no model file, secret or personal data is committed.
-- What you found goes into the experiment's README; anything worth doing next is a row in
-  [the backlog](../dev/backlog.md).
+- What you found goes into the experiment's README; anything worth doing next goes under "Findings" in your report, and
+  the owner approves a row in [the backlog](../dev/backlog.md) in the ledger pass.
 
 ## From the lab to an engine
 

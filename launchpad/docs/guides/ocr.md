@@ -15,7 +15,7 @@ with LlamaIndex's. The OCR page shows this summary and a **Read the licence** li
 
 ## Set it up, once
 
-The setup page cannot build the engine's own Python yet ([backlog row B-80](../../dev/backlog.md)): you run these
+The setup page cannot build the engine's own Python yet: you run these
 commands once, from the repository root. They need `uv` (the launchers already need it) and the network, once. The
 full list of what they contact is in
 [the engine's page](../../engines/ocria/README.md#set-it-up-by-hand-until-the-launchers-do-it). The OCR page shows the
@@ -67,8 +67,7 @@ In a PDF of several pages, each page starts with a line `<!-- Page 2 -->` in Mar
 Markdown is shown as a page) or `--- Page 2 ---` in plain text.
 
 **Check the plain text when every line matters.** The step that makes the Markdown can leave out a line the model read:
-on a real run, an invoice's title was missing from the Markdown but present in the plain text
-([backlog row B-86](../../dev/backlog.md)).
+on a real run, an invoice's title was missing from the Markdown but present in the plain text.
 
 ## What stays on your computer
 
@@ -76,8 +75,7 @@ The page sends your file only to the setup page, on this computer, with the page
 the OCR engine on 127.0.0.1, which answers no other computer and refuses requests sent by any web page. The engine
 copies the file to a private temporary folder for the reader and deletes it once the file is read. The page keeps no
 history. The engine needs no network to read a file (only the setup step downloads); that it opens no connection while
-reading is not checked yet ([backlog row B-83](../../dev/backlog.md)). The Guard does not watch the OCR engine yet
-([backlog row B-81](../../dev/backlog.md)).
+reading is not checked yet. The Guard does not watch the OCR engine yet.
 
 ## When it fails
 

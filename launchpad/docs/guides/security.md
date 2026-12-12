@@ -106,8 +106,7 @@ guarded address.
   without a login any web page open in your browser could use it, including its admin features, which run Python on this
   computer. The launchpad therefore keeps its login on, turns sign-up off, makes one account at install (its password is
   in `.external-apps/open-webui/admin`, copied by **Copy password** on its card, which needs the page token), and allows
-  only its own address as a web origin. A program running as you can read that password, as it can the Guard's key
-  (D-01).
+  only its own address as a web origin. A program running as you can read that password, as it can the Guard's key.
 - **Its key is a label.** The launchpad gives the app a key of its own (`.external-apps/open-webui/key`), so the Guard log
   and the Guard page name its requests `open-webui` instead of `other`. The key is not a secret: a program running as you can
   read it. Any other key is still accepted at the guarded address, as before.
@@ -116,7 +115,7 @@ guarded address.
   page loads in your browser is not checked. The list is in the
   [recipe's README](../../external-apps/open-webui/README.md#what-it-may-still-connect-to).
 - **The Guard does not watch the app's own connections.** It watches llama-server and the traffic through the guarded
-  address. An outgoing-traffic monitor for apps is not built (B-95 in [the backlog](../../dev/backlog.md)).
+  address. An outgoing-traffic monitor for apps is not built.
 
 ## The setup page's token
 

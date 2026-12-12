@@ -600,7 +600,7 @@ const scenarios = {
       await p.advance(600);
       const t = p.text("done-next");
       if (/\b(null|undefined)\b/.test(t)) return `${os}: stray text on the done screen: ${t}`;
-      if (/double-click/.test(t)) return `${os}: a double-click tip names a launcher that no longer exists (D-09): ${t}`;
+      if (/double-click/.test(t)) return `${os}: a double-click tip names a launcher that no longer exists: ${t}`;
     }
   },
 
@@ -966,7 +966,7 @@ const scenarios = {
     if (!/about 3\.5 GB of memory to run \(worked out from the model file itself\)/.test(exact.text("top"))) return "exact memory not explained: " + exact.text("top");
   },
 
-  // --- The licence is shown before Get (B-87) --------------------------------------------------------------------
+  // --- The licence is shown before Get --------------------------------------------------------------------
   async "the recommended model shows its licence, and asks to read one that is not a common open licence"() {
     const card = (licence, check) => ({ id: "a|m.gguf", title: "M", repo: "o/M-GGUF", quant: "Q4_K_M", verdict: "smooth",
       where: "cpu", size: 1e9, size_h: "1 GB", tps: 30, have: false, note: "", commands: [],
@@ -1607,7 +1607,7 @@ Object.assign(scenarios, {
     if (p.text("chat-box").split(note).length !== 2) return "the note is not shown exactly once: " + p.text("chat-box");
   },
 
-  // --- Apps the launchpad installs and starts (D-13): one card per app on the Installed tools screen -----------------
+  // --- Apps the launchpad installs and starts: one card per app on the Installed tools screen -----------------
   async "an app that is not installed shows its licence and internet warning, in the open, before Install"() {
     const p = appsPage(app());
     await p.start(); await p.click("tools-btn");

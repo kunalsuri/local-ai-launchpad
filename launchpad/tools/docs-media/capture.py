@@ -372,7 +372,7 @@ SCENES = {
     "serve": "Terminal: launchpad serve menu (model, then Tasks), then the Tasks page: summarize, explain code, rewrite",
     "translate": "The Translation page, served by launchpad serve with UI=translation",
 }
-LAUNCHER = "."      # the launchers are in the repository root (D-09)
+LAUNCHER = "."      # the launchers are in the repository root
 
 
 def free_port() -> int:

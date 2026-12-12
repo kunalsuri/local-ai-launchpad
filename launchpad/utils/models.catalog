@@ -1,4 +1,4 @@
-# Curated models for model-setup (read by utils/model_setup.py). The owner keeps this list short (D-11).
+# Curated models for model-setup (read by utils/model_setup.py). The owner keeps this list short.
 # One model per line, fields separated by "|":
 #   name | Hugging Face repo | file | size in bytes | tags | licence | note
 # Tags: chat, translation, coding, fast. Sizes are the real file sizes, all repos are public (not gated).

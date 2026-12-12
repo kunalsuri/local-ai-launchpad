@@ -3,7 +3,7 @@ setup page, and forwards a file to it.
 
 The setup server (ui_server.py) serves the OCR page at /ocr and answers its /api/ocr* requests through this module, so
 the page talks only to its own address with the page token, and the engine keeps refusing every web page (its Host
-and Origin checks in launchpad/engines/engine_server.py are unchanged). The owner's request: D-12 (D-10 step 3).
+and Origin checks in launchpad/engines/engine_server.py are unchanged).
 
 Rules this file keeps:
   - the engine runs with its own Python, .engines/ocria/ (engines.serve_command), never the project's .venv, as an

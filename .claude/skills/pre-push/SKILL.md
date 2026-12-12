@@ -26,7 +26,7 @@ Then:
 1. Look at `git status` and `git diff`: no stray files (models, `.webui_secret_key`, `.launchpad-state`).
 2. Push, then read CI (`.github/workflows/ci.yml` runs {ubuntu, macos, windows} on 3.14, coverage, the personas and the
    real-browser check). Real macOS and Linux are only covered by CI. Say which step of a failed job failed (section 4b).
-3. Update the ledger (rule 16): every finding you did not fix is a row in `launchpad/dev/backlog.md`, every row you fixed is `done` with its PR or commit.
+3. The ledger pass (rule 16, procedure in [launchpad/dev/README.md](../../../launchpad/dev/README.md)), once, after the tests pass and CI is green. List what you propose: new backlog rows (findings you did not fix), new decisions, rows to close with their PR or commit. Ask the owner: **write**, **edit** or **skip**. Only on write, commit the `launchpad/dev/` entries alone; on skip, write nothing and say so in the report. Nothing in `launchpad/dev/` is written before this step.
 4. Report plainly, in these words: which runs passed, which failed, and which were **not run** locally (usually
    everything except the host OS and the `--as` personas; the Playwright checks are skipped without Chromium, so say
    so). Write "not run" for anything you did not run, never "passed". Do not say "done" until CI is read.

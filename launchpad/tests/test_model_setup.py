@@ -229,7 +229,7 @@ class TestFit(Base):
 
 class TestRecommend(Base):
     """The ranking, on the 13-model catalog that covers every use and size (tests/fixtures/catalog_13.catalog). The
-    shipped catalog holds two models (D-11); TestShippedCatalog checks it."""
+    shipped catalog holds two models; TestShippedCatalog checks it."""
 
     def setUp(self):
         super().setUp()
@@ -281,7 +281,7 @@ class TestRecommend(Base):
 
 
 class TestShippedCatalog(Base):
-    """D-11: the shipped catalog is the two models the owner chose, each with its licence (B-87)."""
+    """The shipped catalog is the two models the owner chose, each with its licence."""
 
     def test_it_is_qwen3_1_7b_and_4b_both_apache(self):
         rows = ms.load_catalog()
@@ -644,7 +644,7 @@ class TestWeeklyCheckUsesTheSharedEngine(Base):
             "nv12": [s] * 13,
             "mac16": [s, s, s, s, s, s, s, s, s, s, u, u, u],
         }
-        with mock.patch.dict(os.environ, {"CATALOG": str(FIX / "catalog_13.catalog")}):   # the 13 models (D-11)
+        with mock.patch.dict(os.environ, {"CATALOG": str(FIX / "catalog_13.catalog")}):   # the 13 models
             catalog = ms.load_catalog()
         self.assertEqual(len(catalog), 13)
         for key, hw in machines.items():

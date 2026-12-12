@@ -397,7 +397,7 @@ process.on("unhandledRejection", (e) => fake.results.push({ name: "the page thre
     if (p.doc.created.includes("IMG")) return "an element was made from the text";
   });
 
-  await fake.check("Plain text shows what the model read, which the Markdown can leave out (B-86)", async () => {
+  await fake.check("Plain text shows what the model read, which the Markdown can leave out", async () => {
     const p = await running(page);
     p.choose(png());
     await fake.settle();

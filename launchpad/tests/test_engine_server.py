@@ -1,4 +1,4 @@
-"""Tests for launchpad/engines/engine_server.py: what every engine server shares (D-10 rule 3).
+"""Tests for launchpad/engines/engine_server.py: what every engine server shares.
 
 The protections are the setup page's: this computer only, its own Host, no other web page, the body read before a
 refusal (rule 8), replies in small pieces (rule 9). Also checks that the template engine starts with them.

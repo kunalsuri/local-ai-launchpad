@@ -4,7 +4,7 @@ Reads the text, tables and layout of scanned pages and photos on this computer, 
 [OCRia-nano](https://huggingface.co/llamaindex/OCRia-nano) is a set of small ONNX models (a line detector, a script
 router, four text recognisers and a layout network, 32M parameters in all), run by LlamaIndex's
 [LiteParse](https://github.com/run-llama/liteparse). It is not a llama.cpp model, so it runs as an engine
-([the engines contract](../README.md), decision D-10).
+([the engines contract](../README.md)).
 
 ## Licence
 
@@ -91,5 +91,5 @@ table, except that the Markdown left out the title (the plain text has it). Over
 Whether LiteParse checks ONNX Runtime's checksum, whether it is safe across threads (the engine sends one file at a time),
 that it opens no connection while reading a file, its default DPI (its README says 250, its source 300), and how well it
 reads real scans, photos and other scripts. The tests use a fake parser. The OCR page has been checked in Chromium
-against the setup page with a stand-in engine, not yet with LiteParse and the real model (B-89). Record what you find in
-[the backlog](../../dev/backlog.md) (row B-83).
+against the setup page with a stand-in engine, not yet with LiteParse and the real model. Record what you find in
+[the backlog](../../dev/backlog.md).

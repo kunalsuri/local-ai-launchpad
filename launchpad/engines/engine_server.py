@@ -1,4 +1,4 @@
-"""The plumbing every engine's server.py shares (D-10 rule 3). Python standard library only.
+"""The plumbing every engine's server.py shares. Python standard library only.
 
 An engine server:
   - listens on 127.0.0.1 only, and never reuses an address another program holds;
@@ -24,7 +24,7 @@ DEFAULT_MAX_BODY = 32 * 1024 * 1024
 
 
 class LocalServer(ThreadingHTTPServer):
-    allow_reuse_address = False      # a port another program holds is refused, never shared (backlog B-12)
+    allow_reuse_address = False      # a port another program holds is refused, never shared
     allow_reuse_port = False
     daemon_threads = True
 

@@ -23,13 +23,13 @@ local-ai-launchpad/
 │   └── skills/pre-push/SKILL.md # The one "before you say done" checklist
 ├── .python-version            # 3.14, for uv and pyenv
 ├── data/                      # Created at run time, git-ignored: radar snapshots (hf_history/)
-├── .engines/                  # Created by hand for now, git-ignored: one environment per engine (D-10)
-├── .external-apps/            # Created at run time, git-ignored: one folder per installed external app (env/, data/, key) (D-13)
+├── .engines/                  # Created by hand for now, git-ignored: one environment per engine
+├── .external-apps/            # Created at run time, git-ignored: one folder per installed external app (env/, data/, key)
 ├── models/                    # Target directory for downloaded .gguf models (the .gguf files are git-ignored)
 │   ├── README.md              # How to add a model by hand
-│   └── engines/               # What an engine's setup step downloads; its contents are git-ignored (D-10)
+│   └── engines/               # What an engine's setup step downloads; its contents are git-ignored
 │       └── README.md          # What goes here
-└── launchpad/                 # Everything the launchers run, and everything about it (D-09)
+└── launchpad/                 # Everything the launchers run, and everything about it
     ├── pytest.ini                 # Pytest config (promotes SyntaxWarning/FutureWarning/invalid escape to errors)
     ├── requirements.txt           # Developer Python dependencies only (pytest, coverage)
     ├── package.json, package-lock.json # Developer Node dependencies only (Playwright, xterm.js for the browser tests and tools/docs-media/)
@@ -49,7 +49,7 @@ local-ai-launchpad/
     │   ├── chat_server.py         # Lifecycle manager for llama-server (start, /health polling, logs, stop, busy-port lookup)
     │   ├── guard.py               # Guard: llama-server socket watch, agent audit proxy, chat-template check, hash-chained log
     │   ├── guard_run.py           # Runs llama-server behind the guard for serve.py (private port, guarded address on PORT)
-    │   ├── serve.py               # The one serve for every OS: arrow-key menus, command, guard (D-09)
+    │   ├── serve.py               # The one serve for every OS: arrow-key menus, command, guard
     │   ├── guard_rules.json       # The guard's rules (regex + examples it must catch and must not)
     │   ├── compare.py             # Side-by-side multi-model prompt benchmark runner via chat_server
     │   ├── detect_tools.py        # Read-only detector for Ollama, llama.cpp, LM Studio, Unsloth (Probe abstraction)
@@ -57,12 +57,12 @@ local-ai-launchpad/
     │   ├── llama_install.py       # Official ggml-org/llama.cpp release installer/updater into bin/
     │   ├── local_models.py        # Safe models/ scanner, projector pairing, and constrained model deletion
     │   ├── router.py              # llama-server router mode preset INI writer (.launchpad-models.ini)
-    │   ├── engines.py             # Registry of engines (D-10): checks each engine.json, lists them, builds their command lines; reads only
-    │   ├── ocr_engine.py          # The OCR page's engine (D-12): starts/stops the OCR engine for the setup page, forwards a file to it
-    │   ├── external_apps.py       # Registry, install, start and stop of external apps (D-13): reads app.json, starts only the installer and the app's own program
+    │   ├── engines.py             # Registry of engines: checks each engine.json, lists them, builds their command lines; reads only
+    │   ├── ocr_engine.py          # The OCR page's engine: starts/stops the OCR engine for the setup page, forwards a file to it
+    │   ├── external_apps.py       # Registry, install, start and stop of external apps: reads app.json, starts only the installer and the app's own program
     │   ├── clients.py             # Config snippets for OpenAI-API clients, Open WebUI, Continue, aider and OpenCode
     │   └── models.catalog         # Curated pipe-delimited catalog of public GGUF models
-    ├── engines/                   # Programs that run a model llama.cpp does not, each in its own environment (D-10)
+    ├── engines/                   # Programs that run a model llama.cpp does not, each in its own environment
     │   ├── README.md              # The contract every engine keeps, and how to add one
     │   ├── engine_server.py       # Shared server code: 127.0.0.1 only, Host and Origin checks, size cap, JSON (standard library)
     │   ├── _template/             # Copy to add an engine: engine.json, requirements.txt, server.py, README.md
@@ -75,15 +75,16 @@ local-ai-launchpad/
     │       ├── requirements.txt   # liteparse, pinned
     │       ├── server.py          # --pull, --port (POST /v1/ocr, GET /health), --file
     │       └── README.md          # Licence, setup by hand, use, what is unchecked
-    ├── external-apps/             # Recipes of programs that use the model, installed on demand into .external-apps/ (D-13)
+    ├── external-apps/             # Recipes of programs that use the model, installed on demand into .external-apps/
     │   ├── README.md              # What an external app is, the app.json fields, how to add one
     │   └── open-webui/            # Open WebUI 0.14.0 from PyPI
     │       ├── app.json           # The recipe: package, Python, port, licence, hosts, environment
     │       └── README.md          # Licence in plain words, install and start, environment, what it may connect to, what is not checked
-    ├── lab/                       # Experiments: never shipped or started by the launchers (D-10)
+    ├── lab/                       # Experiments: never shipped or started by the launchers
     │   └── README.md              # The lab's rules, and how an experiment becomes an engine
     ├── ui/                        # Single-file vanilla HTML/CSS/JS interfaces (no build step, no external CDNs)
     │   ├── _shared/               # THE source of the common look and code: design.css, core.js, history.js (tasks, translation), header-app.html, header-solo.html. Pages hold marker-delimited copies; edit here, then run python tools/ui_sync.py
+    │   ├── DESIGN.md              # The written spec of the look: rules and the token block, checked against _shared/design.css by test_harness.TestDesignSpec
     │   ├── barometer/index.html   # Barometer page (/barometer): tabs, labels, Refresh now, download via the setup flow
     │   ├── setup/index.html       # Setup, model radar, installed tools, My models, Compare, Router, Chat launcher
     │   ├── guard/index.html       # Guard page (/guard): verdict, clients, log/block mode, connections, agent activity, runs started elsewhere (terminal), events, log export
@@ -106,12 +107,12 @@ local-ai-launchpad/
     │   └── media/                 # The documentation's pictures and videos
     │       └── manifest.json      # What each was made from (date, machine, llama-server, model)
     ├── dev/                       # The ledger that survives sessions (rule 16)
-    │   ├── README.md              # The row format
+    │   ├── README.md              # The procedure and the row format
     │   ├── backlog.md             # What was found, open or done
     │   └── decisions.md           # Owner decisions, binding
     ├── scripts/                   # The bootstrap every launcher calls, and the Windows developer setup
-    │   ├── lib/                   # The bootstrap every launcher calls (bootstrap.bat, bootstrap.sh) and venv_check.py: uv, .python/, .venv, requirements.txt (D-08)
-    │   │   └── app_install.py     # The external apps' installer: the only code besides the bootstrap that names uv (D-13)
+    │   ├── lib/                   # The bootstrap every launcher calls (bootstrap.bat, bootstrap.sh) and venv_check.py: uv, .python/, .venv, requirements.txt
+    │   │   └── app_install.py     # The external apps' installer: the only code besides the bootstrap that names uv
     │   └── dev-setup.ps1          # Windows developer setup: runs the bootstrap, then checks llama.cpp, Ollama and LM Studio
     ├── tools/                     # Developer tools, not part of the app
     │   ├── ui_sync.py             # Copies ui/_shared/ into the six pages between LP-SHARED markers (--check fails on drift)

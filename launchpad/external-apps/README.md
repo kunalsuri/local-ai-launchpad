@@ -2,7 +2,7 @@
 
 An **external app** is a program the launchpad did not write that uses your local model, such as a chat app with
 conversation history. The launchpad can install it into this project folder, start it, point it at the Guard and open it.
-The owner's decision is [D-13](../dev/decisions.md); the entry point for agents is [AGENTS.md](../../AGENTS.md). The guide
+The entry point for agents is [AGENTS.md](../../AGENTS.md). The guide
 for users is [Install and run an app](../docs/guides/external-apps.md).
 
 An external app is not an [engine](../engines/README.md). An engine runs a model llama.cpp cannot run, and the launchpad
@@ -60,10 +60,8 @@ delete its folder there.
 2. Copy `open-webui/` to `<name>/` and fill in `app.json` and the README.
 3. Add the tests in `launchpad/tests/test_external_apps.py` first (rule 1).
 4. Run `launchpad app list --check` and `python launchpad/tests/run.py -k external_apps`.
-5. Add the folder to [launchpad/dev/layout.md](../dev/layout.md), a row for its licence to the README's licence table, and
-   an entry to [launchpad/dev/changes.md](../dev/changes.md).
+5. Add the folder to [launchpad/dev/layout.md](../dev/layout.md), a row for its licence and a row for its licence to the README's licence table.
 
 ## Not built yet
 
-A Docker mode, an outgoing-traffic monitor for apps and AnythingLLM are open rows in
-[the backlog](../dev/backlog.md) (B-94, B-95).
+A Docker mode, an outgoing-traffic monitor for apps and AnythingLLM are not built.

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# local-ai-launchpad: the one launcher for macOS and Linux (D-09). Everything goes through it:
+# local-ai-launchpad: the one launcher for macOS and Linux. Everything goes through it:
 #   ./launchpad.sh               open the setup page in your browser (localhost only): llama.cpp, models, chat
 #   launchpad.sh serve           pick a model and an interface in the terminal, then serve it
 #   launchpad.sh setup           the terminal wizard (what the setup page does, in the terminal)
 #   launchpad.sh radar           Model Radar: what is new on Hugging Face, and its history
 #   launchpad.sh detect          list the local AI tools found on this computer
-#   launchpad.sh app             install, start and list external apps such as Open WebUI (D-13)
+#   launchpad.sh app             install, start and list external apps such as Open WebUI
 # It runs on the project's own Python (.venv, built from the Python uv installs under .python), never one from the
 # system: the bootstrap checks it on every start and sets up only what is missing (launchpad/scripts/lib/bootstrap.sh).
 HERE="$(cd "$(dirname "$0")" && pwd)"

@@ -311,7 +311,7 @@ class App:
             system=lambda: self.probe.system, which=lambda name: self.probe.which(name),
             run=lambda args, timeout=20: self.probe.run(args, timeout),
             gpu_usable=lambda: self.hw.gpu_usable)
-        # The OCR page's engine (D-10): started with the engine's own Python, reached only through /api/ocr/read.
+        # The OCR page's engine: started with the engine's own Python, reached only through /api/ocr/read.
         self.ocr = ocr_engine.OcrEngine(system=lambda: self.probe.system)
         # Installing llama.cpp: into the project's bin/ (Windows, Linux) or with Homebrew (macOS, if found).
         self.bin_dir = detect_tools.ROOT / "bin"
@@ -330,7 +330,7 @@ class App:
         self.follow = guard.Follow(self.guard)               # the chat server's llama-server: its audit address and pid
         self.guard_lock = threading.Lock()
         self.guard_chain = None                              # the last full check of all the log files (guard_status(full=True))
-        # External apps (D-13): Open WebUI and others, installed into the project and pointed at the guarded address.
+        # External apps: Open WebUI and others, installed into the project and pointed at the guarded address.
         self.apps = external_apps.Apps()
         self.guard.app_keys = external_apps.app_keys(self.apps.root)   # the Guard names their requests by these keys
 
@@ -755,7 +755,7 @@ class App:
             return {"error": NO_GUARD_ADDRESS}
         return {"clients": clients.snippets(c["port"], names, self.probe.system, self.probe.which, guarded=guarded)}
 
-    # --- external apps (D-13) ------------------------------------------------------------------------------------
+    # --- external apps ------------------------------------------------------------------------------------
     def _guarded_port(self) -> int:
         """The guarded address an external app talks to: the running chat's audit address, or 0 when there is none."""
         proxy = self.guard_proxy

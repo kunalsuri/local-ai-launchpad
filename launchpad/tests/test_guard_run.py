@@ -190,7 +190,7 @@ class TestArguments(unittest.TestCase):
                         f"the last poll comes before the guarded address is closed: {orders}")
 
     def test_the_terminal_guard_names_installed_external_apps_by_their_keys(self):
-        """D-13: `launchpad app start` points Open WebUI at serve's guard, so that guard knows the apps' keys too."""
+        """`launchpad app start` points Open WebUI at serve's guard, so that guard knows the apps' keys too."""
         seen = []
         real_tick = guard.Follow.tick
 
