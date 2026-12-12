@@ -15,6 +15,7 @@ import os
 import platform
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import unittest
@@ -186,6 +187,11 @@ class TestServeMenuSplitModels(unittest.TestCase):
         # arguments. The settings file is this test's own, never the developer's .launchpad-state.
         self.state = self.tmp / "state"
         self.write_server()
+        # A free port of this test's own, never the default 8080: with the guard on, serve binds PORT, so 8080 held by
+        # anything else (a llama-server the developer runs, another suite) failed this class (rule 2).
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            self.port = s.getsockname()[1]
 
     def write_server(self, extras=False):
         """The stand-in llama-server. extras: its --help also lists --spec-type (with ngram-mod) and --reasoning-budget."""
@@ -210,7 +216,8 @@ class TestServeMenuSplitModels(unittest.TestCase):
         cmd = [sys.executable, str(ROOT / "utils" / "serve.py")]     # the launchers only start this
         env = dict(os.environ, MODELS_DIR=str(self.models), LLAMA_SERVER=str(self.server), KILL_EXISTING="0",
                    OPEN_BROWSER="0", CHECK_DAYS="0", UI=ui, EXTRA_ARGS="", STATE_FILE=str(self.state), LP_ALLOW_LAN="",
-                   LP_GUARD="0", LP_GUARD_LOG=str(self.tmp / "guard.log"))   # most tests look at the plain command
+                   LP_GUARD="0", LP_GUARD_LOG=str(self.tmp / "guard.log"),   # most tests look at the plain command
+                   PORT=str(self.port))
         env.update(extra_env)
         return subprocess.run(cmd, input=f"{choice}\n{stdin_extra}", env=env, capture_output=True, text=True,
                               timeout=120, cwd=cwd)
@@ -242,7 +249,9 @@ class TestServeMenuSplitModels(unittest.TestCase):
         """Same command as the setup page (chat_server.command): --host 127.0.0.1 is always passed."""
         _, out = self.served(2)
         served = next(line for line in out.splitlines() if "SERVED" in line)
-        self.assertIn("--host 127.0.0.1 --port 8080", served)
+        self.assertIn(f"--host 127.0.0.1 --port {self.port}", served)
+        _, out = self.served(2, PORT="")     # no PORT: the documented default (the guard is off, so nothing binds it)
+        self.assertIn("--host 127.0.0.1 --port 8080", next(line for line in out.splitlines() if "SERVED" in line))
 
     def test_unsafe_extra_args_are_refused_with_the_reason(self):
         """Parity with chat_server.unsafe_extra: a network --host (unless LP_ALLOW_LAN=1) and flags that make
@@ -303,7 +312,7 @@ class TestServeMenuSplitModels(unittest.TestCase):
         self.state.write_text('chat_profiles={"b-Q4_K_M.gguf": {"preset": "short", "ctx": 6000}}\n', encoding="utf-8")
         _, out = self.served(2)
         served = next(line for line in out.splitlines() if "SERVED" in line)
-        self.assertTrue(served.rstrip().endswith("--port 8080 -c 6000"), served)
+        self.assertTrue(served.rstrip().endswith(f"--port {self.port} -c 6000"), served)
         _, out = self.served(1)
         self.assertNotIn(" -c ", next(line for line in out.splitlines() if "SERVED" in line), "only for that model")
 
@@ -314,13 +323,13 @@ class TestServeMenuSplitModels(unittest.TestCase):
                               '"think": "short"}}\n', encoding="utf-8")
         _, out = self.served(2)
         served = next(line for line in out.splitlines() if "SERVED" in line)
-        self.assertTrue(served.rstrip().endswith("--port 8080 -c 6000"), served)
+        self.assertTrue(served.rstrip().endswith(f"--port {self.port} -c 6000"), served)
         self.assertNotIn("--spec-type", served, "this stand-in's --help does not list it: not passed (rule 3)")
         self.assertNotIn("--reasoning-budget", served)
         self.write_server(extras=True)
         rc, out = self.served(2)
         served = next(line for line in out.splitlines() if "SERVED" in line)
-        self.assertTrue(served.rstrip().endswith("--port 8080 -c 6000 --spec-type ngram-mod --reasoning-budget 1024"), served)
+        self.assertTrue(served.rstrip().endswith(f"--port {self.port} -c 6000 --spec-type ngram-mod --reasoning-budget 1024"), served)
         self.assertEqual(rc, 0)
         _, out = self.served(1)
         self.assertNotIn("--spec-type", out, "only for that model")
@@ -344,11 +353,11 @@ class TestServeMenuSplitModels(unittest.TestCase):
         served = next(line for line in out.splitlines() if "SERVED" in line)
         self.assertEqual(rc, 0, out)
         self.assertIn("--host 127.0.0.1 --port ", served)
-        self.assertNotIn("--port 8080", served, "llama-server is on a private port; the guard answers on 8080")
+        self.assertNotIn(f"--port {self.port}", served, "llama-server is on a private port; the guard answers on PORT")
         self.assertIn("-m ", served)
         self.assertNotIn("guard is OFF", out)
         rc, out = self.served(2, LP_GUARD="0")
-        self.assertIn("--port 8080", next(line for line in out.splitlines() if "SERVED" in line))
+        self.assertIn(f"--port {self.port}", next(line for line in out.splitlines() if "SERVED" in line))
         self.assertEqual(len([x for x in out.splitlines() if "guard is OFF" in x]), 1, out)
         self.assertIn("LP_GUARD=0", out)
 
@@ -393,7 +402,7 @@ class TestServeMenuSplitModels(unittest.TestCase):
         self.assertIn("SERVED", out)
         served =next(line for line in out.splitlines() if "SERVED" in line)
         self.assertEqual(rc, 0, out)
-        self.assertIn("--port 8080", served, "llama-server is on the port asked for, with no private port")
+        self.assertIn(f"--port {self.port}", served, "llama-server is on the port asked for, with no private port")
         self.assertIn("--host 0.0.0.0", served)
         lines = [x for x in out.splitlines() if "guard is OFF" in x]
         self.assertEqual(len(lines), 1, out)
@@ -1086,6 +1095,13 @@ class TestDesignSpec(unittest.TestCase):
                 for prop in ("font-size", "border-radius"):
                     bad = re.search(prop + r":[^;}]*\b\d+(?:\.\d+)?px", body)
                     self.assertIsNone(bad, f"ui/{page}: raw {prop} in `{body.strip()[:80]}`: use --fs-* / --r-*")
+
+    def test_a_pages_own_css_keeps_headings_and_labels_at_600_or_lighter(self):
+        """DESIGN.md rule 5: weight 500-600, never 700-800. The restyle left 650 and 700 in setup and barometer."""
+        for page in self.PAGES:
+            for body in self.own_css(page):
+                bad = re.search(r"font-weight:\s*(bold(er)?|[7-9]\d\d|6[1-9]\d)\b", body)
+                self.assertIsNone(bad, f"ui/{page}: `{bad and bad.group(0)}` in `{body.strip()[:80]}`: headings and labels are 500-600")
 
 
 class TestSharedUiIsInSync(unittest.TestCase):

@@ -95,7 +95,9 @@ kbd { border: 1px solid var(--border-strong); border-bottom-width: 2px; border-r
 pre { margin: 6px 0 0; padding: 8px 10px; background: var(--surface-2); border-radius: var(--r-sm); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 [hidden] { display: none !important; }
-.muted { color: var(--text-3); font-size: 14px; }
+.muted { color: var(--text-3); font-size: var(--fs-sm); }
+/* Headings and labels are weight 600 (DESIGN.md rule 5), never the browser's 700 bold; a page may set 500 on its own. */
+h1, h2, h3, h4, b, strong { font-weight: 600; }
 a.btn, a.nav { text-decoration: none; }
 
 /* --- Header: brand, page links, theme. The same markup on every page. Wraps to two rows on phones. --- */
@@ -142,8 +144,9 @@ a.btn, a.nav { text-decoration: none; }
 .btn.small { min-height: var(--h-sm); padding: 0 12px; font-size: var(--fs-sm); }
 .btn.wrap { white-space: normal; max-width: 100%; height: auto; padding-top: 6px; padding-bottom: 6px; text-align: left; justify-content: flex-start; overflow-wrap: anywhere; }
 .btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); border-color: var(--accent); }
-.link { color: var(--accent-text); font-size: 14px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.link { color: var(--accent-text); font-size: var(--fs-sm); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
 .link:hover { color: var(--accent); }
+.link svg { margin-right: var(--s-1); vertical-align: -.15em; }   /* an icon before the words ("↗ Licence") keeps a gap */
 
 /* --- Card --- */
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 20px; box-shadow: var(--shadow-1); min-width: 0; }
@@ -222,15 +225,15 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
 /* LP-SHARED:design END */
 
   /* OCR page only. Everything shared (tokens, header, buttons, tabs, pills, focus ring) is in the block above. */
-  main { max-width: 820px; margin: 0 auto; padding: 32px 16px 48px; }
-  .page-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
-  h1 { font-size: var(--fs-heading); font-weight: 600; flex: 1; min-width: 0; }
+  /* The same frame as the barometer and the guard: a 1040px column of cards, the page's title in the first one. */
+  main { max-width: 1040px; margin: 0 auto; padding: var(--s-6) var(--s-4) 96px; display: grid; gap: var(--s-5); }
+  .top { display: flex; gap: var(--s-3) var(--s-4); align-items: center; flex-wrap: wrap; }
+  .top .grow { flex: 1 1 260px; min-width: 0; }
+  .top h1 { font-size: var(--fs-heading); font-weight: 600; letter-spacing: -.01em; }
   .engine-badge { max-width: 100%; min-width: 0; }
   .engine-badge span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .what { margin: 8px 0 16px; color: var(--text-2); font-size: var(--fs-sm); }
 
   /* The engine panel: the state, the one button that applies, then what is missing or went wrong. */
-  .engine-card { margin: 0 0 16px; }
   .engine-row { display: flex; align-items: center; gap: 10px 12px; flex-wrap: wrap; }
   .engine-row .pill { font-size: var(--fs-sm); padding: 5px 12px; }
   .engine-row .pill svg { width: 15px; height: 15px; }
@@ -254,7 +257,6 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
   .file-status.error { color: var(--bad); }
   .btn[disabled] { opacity: .5; cursor: default; }
 
-  .result { margin-top: 22px; }
   .result-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
   .result-head .tabs { margin: 0; }
   .result-actions { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
@@ -264,7 +266,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
   .output.error { color: var(--bad); font-family: var(--font); }
   .meta { font-size: var(--fs-caption); color: var(--text-3); margin-top: 8px; }
   .view-note { font-size: var(--fs-caption); color: var(--text-3); margin: 8px 0 0; }
-  .hint { margin: 18px 0 0; font-size: var(--fs-caption); color: var(--text-3); }
+  .hint { margin: 0; font-size: var(--fs-caption); color: var(--text-3); }
   @media (max-width: 640px) { .result-actions { margin-left: 0; } }
 </style>
 </head>
@@ -284,11 +286,13 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
 <!-- LP-SHARED:header END -->
 
 <main id="main">
-  <div class="page-top">
-    <h1>OCR</h1>
+  <section class="card top" aria-labelledby="ocr-h">
+    <div class="grow">
+      <h1 id="ocr-h">OCR</h1>
+      <p class="muted">Start the OCR model, then read the text of a scanned PDF or a picture. You get it back as Markdown and as plain text, read on this computer.</p>
+    </div>
     <div class="pill outline engine-badge" title="OCR engine"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4a2 2 0 0 0 1-1.7Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg><span id="engine">connecting...</span></div>
-  </div>
-  <p class="what">Start the OCR model, then read the text of a scanned PDF or a picture. You get it back as Markdown and as plain text, read on this computer.</p>
+  </section>
 
   <section class="card engine-card" id="engine-card" aria-labelledby="engine-h">
     <h2 id="engine-h">OCR model</h2>

@@ -40,6 +40,19 @@ async function measure(browser, page, scheme) {
       primary: Math.round(probe.getBoundingClientRect().height),
       header: clone ? clone.outerHTML.replace(/\s+/g, " ") : "",
       current: header ? [...header.querySelectorAll("[aria-current]")].map((e) => e.textContent.trim()) : [],
+      // The page's frame: how wide its content column is, and whether it opens with its title in a card.
+      mainWidth: (() => { const m = document.querySelector("main"); return m ? getComputedStyle(m).maxWidth : ""; })(),
+      heroCard: (() => { const f = document.querySelector("main > :not([hidden])"); return !!(f && f.matches(".card") && f.querySelector("h1")); })(),
+      // An icon at the start of a .link keeps a gap before the words (the licence links once read "↗Open WebUI License").
+      linkGap: (() => {
+        const a = document.createElement("a"); a.className = "link"; a.href = "#";
+        a.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 4h4"/></svg>words';
+        document.body.append(a);
+        const range = document.createRange(); range.selectNodeContents(a.lastChild);
+        const gap = range.getBoundingClientRect().left - a.querySelector("svg").getBoundingClientRect().right;
+        a.remove();
+        return Math.round(gap * 10) / 10;
+      })(),
     };
     probe.remove();
     return out;
@@ -180,6 +193,11 @@ async function fieldFocus(browser, page, scheme, forced) {
         const fields = await fieldFocus(browser, page, scheme, true);
         for (const [name, f] of Object.entries(fields)) check(`forced colours: ${page}: a focused ${name} shows an outline of at least 2px`, f.focused && f.forced && f.style !== "none" && f.width >= 2 ? "" : JSON.stringify(f));
       }
+      const SUB = ["barometer", "guard", "ocr"];            // the pages beside the setup wizard share one frame
+      const widths = new Set(SUB.map((p) => all[p].mainWidth));
+      check(`${scheme}: barometer, guard and ocr share one content width`, widths.size === 1 && !widths.has("") && !widths.has("none") ? "" : JSON.stringify(SUB.map((p) => [p, all[p].mainWidth])));
+      for (const page of SUB) check(`${scheme}: ${page} opens with its title in a card`, all[page].heroCard ? "" : "the first thing in <main> is not a .card holding the <h1>");
+      for (const page of PAGES) check(`${scheme}: ${page}: an icon in a .link keeps a gap before its words`, all[page].linkGap >= 3 ? "" : `gap ${all[page].linkGap}px`);
       for (const page of APP) check(`${scheme}: ${page} marks its own link as the current page`, all[page].current.length === 1 && all[page].current[0].toLowerCase().includes(page) ? "" : JSON.stringify(all[page].current));
     }
   } finally {
