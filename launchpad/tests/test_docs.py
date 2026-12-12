@@ -1026,7 +1026,7 @@ class TestMediaManifest(unittest.TestCase):
         self.assertEqual(problems, [])
 
     def test_pages_show_only_listed_media(self):
-        listed = {(MEDIA / c["file"]).resolve() for c in self.manifest["captures"]}
+        listed = {(MEDIA / c["file"]).resolve() for c in self.manifest["captures"]} | TestIllustrations.listed()
         for page in PAGES:
             for target in links(page):
                 dest = (page.parent / target.partition("#")[0]).resolve()
@@ -1038,6 +1038,44 @@ class TestMediaManifest(unittest.TestCase):
         for p in MEDIA.rglob("*"):
             if p.suffix.lower() in MEDIA_TYPES:
                 self.assertLessEqual(p.stat().st_size, capture.MAX_BYTES[p.suffix.lower()], f"{p.name} is too big")
+
+
+class TestIllustrations(unittest.TestCase):
+    """A drawing (the README's banner) shows no program output, so it cannot have a capture run. It may be shown only
+    from .github/assets/, only as SVG (a raster there could be a screenshot without provenance), and only when
+    illustrations.json says what it shows and how it was made. A screenshot or video still goes through the manifest."""
+    ASSETS = ROOT / ".github" / "assets"
+
+    @classmethod
+    def entries(cls):
+        return json.loads((cls.ASSETS / "illustrations.json").read_text(encoding="utf-8"))["illustrations"]
+
+    @classmethod
+    def listed(cls):
+        return {(cls.ASSETS / e["file"]).resolve() for e in cls.entries()}
+
+    def test_every_illustration_is_listed_and_every_listed_one_exists(self):
+        on_disk = {p.name for p in self.ASSETS.iterdir() if p.suffix.lower() in MEDIA_TYPES}
+        listed = {e["file"] for e in self.entries()}
+        self.assertEqual(sorted(on_disk - listed), [], "a picture in .github/assets/ that illustrations.json does not describe")
+        self.assertEqual(sorted(listed - on_disk), [], "illustrations.json lists a file that is not there")
+
+    def test_each_is_a_small_svg_that_says_what_it_shows_and_how_it_was_made(self):
+        for e in self.entries():
+            with self.subTest(file=e["file"]):
+                self.assertEqual(Path(e["file"]).suffix.lower(), ".svg", "only drawings: a raster goes through docs/media")
+                self.assertEqual(Path(e["file"]).name, e["file"], "a plain file name inside .github/assets/")
+                self.assertGreater(len(str(e.get("shows") or "").split()), 5, "say what it shows")
+                self.assertRegex(str(e.get("shows") or ""), r"(?i)shows no", "and that it is not a picture of the program")
+                self.assertGreater(len(str(e.get("made") or "").split()), 3, "say how it was made")
+                self.assertLessEqual((self.ASSETS / e["file"]).stat().st_size, capture.MAX_BYTES[".svg"])
+
+    def test_an_illustration_loads_nothing_from_outside(self):
+        """An <img> SVG cannot run scripts, but a reference to another host would still be a request from the reader."""
+        for e in self.entries():
+            text = (self.ASSETS / e["file"]).read_text(encoding="utf-8")
+            self.assertNotIn("<script", text.lower(), e["file"])
+            self.assertNotRegex(text, r"(?i)(href|src)\s*=\s*[\"']https?:|url\(\s*[\"']?https?:|@import", e["file"])
 
 
 if __name__ == "__main__":
