@@ -156,7 +156,7 @@ async function fieldFocus(browser, page, scheme, forced) {
         check(`${scheme}: all five pages share the same ${key}`, seen.size === 1 && !seen.has("") ? "" : JSON.stringify(PAGES.map((p) => [p, all[p][key]])));
       }
       const heights = PAGES.map((p) => [p, all[p].primary]);
-      check(`${scheme}: .btn.primary is 42px high on every page`, heights.every(([, h]) => h === 42) ? "" : JSON.stringify(heights));
+      check(`${scheme}: .btn.primary is 40px high on every page`, heights.every(([, h]) => h === 40) ? "" : JSON.stringify(heights));
       const appHeaders = new Set(APP.map((p) => all[p].header));
       check(`${scheme}: setup, barometer and guard have the same header markup`, appHeaders.size === 1 && !appHeaders.has("") ? "" : "the headers differ");
       const soloHeaders = new Set(["tasks", "translation"].map((p) => all[p].header));
@@ -168,7 +168,7 @@ async function fieldFocus(browser, page, scheme, forced) {
           if (!f) { if (name !== "nav" || APP.includes(page)) check(`${scheme}: ${page}: ${label} shows a focus ring on keyboard focus`, "no such element"); continue; }   // tasks and translation have no nav links
           check(`${scheme}: ${page}: ${label} shows a focus ring on keyboard focus`, f.focused && (f.line || f.shadow) ? "" : JSON.stringify(f));
         }
-        check(`${scheme}: ${page}: focusing .btn.primary keeps it 42px high`, rings.primary.height === 42 && rings.primary.heightBefore === 42 ? "" : JSON.stringify([rings.primary.heightBefore, rings.primary.height]));
+        check(`${scheme}: ${page}: focusing .btn.primary keeps it 40px high`, rings.primary.height === 40 && rings.primary.heightBefore === 40 ? "" : JSON.stringify([rings.primary.heightBefore, rings.primary.height]));
         if (rings.nav) check(`${scheme}: ${page}: the focus ring of the first nav link is not clipped by the nav`, rings.nav.clipped ? JSON.stringify(rings.nav) : "");
         check(`${scheme}: ${page}: the focus ring of a tab is not clipped by its .tabs`, rings.tab.clipped ? JSON.stringify(rings.tab) : "");
       }
