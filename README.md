@@ -1,11 +1,8 @@
 <div align="center">
 
-# local-ai-launchpad
-
 <img src=".github/assets/banner.svg" alt="A pixel llama runs along the ground and bumps a GGUF block" width="100%">
 
-### Run local AI models offline on your machine with confidence.
-**Discover and download Hugging Face models matched to your system specs.**
+<br>
 
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 ![Platforms](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-blue)
@@ -17,14 +14,21 @@
 
 </div>
 
-Run open LLMs on your own machine with [llama.cpp](https://github.com/ggml-org/llama.cpp)'s `llama-server`. It looks
-at your RAM and GPU, finds a model that fits, downloads it, speed-tests it and opens a chat in your browser. Python
-standard library only, no `pip install`. The model runs here. The launchpad's own code connects only to Hugging Face, GitHub, `127.0.0.1` and, to show a popularity list, `ollama.com`.
+<br>
 
-**New here?** [Getting started](launchpad/docs/getting-started.md) goes from nothing to a first reply. Everything else is in the
+## 🚀 About
+
+Run open LLMs on your own machine with [llama.cpp](https://github.com/ggml-org/llama.cpp)'s `llama-server`. It looks at your RAM and GPU, and helps you to find a model that fit, and downloads it. Then, open a chat in your browser or via agents.
+
+<br>
+
+> [!TIP]
+>**New here?** [Getting started](launchpad/docs/getting-started.md) goes from nothing to a first reply. Everything else is in the
 [documentation](launchpad/docs/README.md).
 
-## How a run plays out
+<br>
+
+## 🧩How a run plays out
 
 ```text
   LEVEL 1   SCAN       read your RAM, VRAM and GPU
@@ -35,9 +39,14 @@ standard library only, no `pip install`. The model runs here. The launchpad's ow
   CLEAR!    CHAT       in your browser, the model running on your machine
 ```
 
-One launcher, one page, nothing to configure first.
+<br>
 
-## Why this exists
+> [!NOTE]
+> One launcher, one page, nothing to configure first.
+
+<br>
+
+## 💡 Why this project exists?
 
 | | The goal | What the code does about it | The honest limit |
 | --- | --- | --- | --- |
@@ -45,18 +54,29 @@ One launcher, one page, nothing to configure first.
 | ⚡ | **Fresh llama.cpp** | Installs the official `ggml-org/llama.cpp` release for your OS and GPU into `bin/`, checks it before keeping it, and tells you when a newer build exists. | Windows and Linux only; macOS uses Homebrew's version. The update prompt lives on the setup page, not in the terminal flow. There is no rollback yet. |
 | 🛡️ | **Inference you can watch** | The Guard binds llama-server to this computer, refuses flags that download or open the network, watches its sockets, reads the chat template inside the model file, and checks every agent tool call that goes through its guarded address. | It **detects**; it does not contain. Nothing blocks an outbound connection, and a connection shorter than the 3-second poll can be missed. |
 
-A model file is numbers: it cannot open a socket by itself. The risks are **llama-server** (native code that parses the
+---
+
+<br>
+
+> [!NOTE]
+> A model file is numbers: it cannot open a socket by itself. The risks are **llama-server** (native code that parses the
 file) and **agents** that act on the model's text. The Guard watches those two places. It cannot see inside the weights.
+
+<br>
 
 What the Guard checks, and everything it cannot do, is in [Watch what the local AI does](launchpad/docs/guides/security.md).
 
-## Requirements
+<br>
+
+## 📚 Requirements
 
 - **[uv](https://docs.astral.sh/uv/getting-started/installation/)**, the one tool the launcher needs from outside the project (`winget install --id astral-sh.uv`, `brew install uv`). On the first start it installs the project's own Python 3.14 into `.python/`, builds `.venv` from it and installs `launchpad/requirements.txt` there, which needs the network once; later starts only check them and work offline. The project never uses a Python from your system. The program itself is standard library only. CI tests Linux, macOS and Windows on 3.14.
 - **llama.cpp's `llama-server`**: the setup page can get it for you.
 - **Disk and memory for a model**: about 1–3 GB for the small models it suggests first. It checks what fits.
 
-## Start
+<br>
+
+## 🧰 Start
 
 **Double-click `launchpad`** (or run it). It needs uv and nothing else: it sets up Python 3.14 and `.venv` inside the project by itself, and says what it is doing.
 
@@ -71,10 +91,12 @@ that fits, press **Start chatting**. The chat it starts is llama-server itself o
 llama-server lists `--api-key` in its `--help`. In that case **Open the chat** goes to the guarded address instead
 (the next port up, normally `http://127.0.0.1:8081`), and agents and other programs should use that one too.
 
+<br>
+
 **From a terminal instead**, the same steps:
 
 ```bash
-./launchpad.sh setup   # pick and download a model that fits (launchpad.bat setup on Windows)
+./launchpad.sh setup         # pick and download a model that fits (launchpad.bat setup on Windows)
 ./launchpad.sh serve         # pick a model and an interface; serves it behind the Guard (launchpad.bat serve)
 ```
 
@@ -88,7 +110,9 @@ to see what is already installed.
 
 </details>
 
-## What you can do
+<br>
+
+## What you can do in this projec?
 
 The setup page (normally `http://127.0.0.1:8765/`) does all of this; the [full reference](launchpad/docs/setup-page.md) lists
 every option.
@@ -109,6 +133,8 @@ every option.
 
 Every command the page shows is for your OS and uses only programs it found.
 
+<br>
+
 ## Interfaces
 
 <details>
@@ -121,6 +147,8 @@ Every command the page shows is for your OS and uses only programs it found.
 | **Tasks** | *Summarize*, *Explain code*, *Rewrite*: open or drop a text or code file (up to 1 MB). |
 
 </details>
+
+<br>
 
 ## Use it from other programs
 
@@ -140,6 +168,8 @@ The setup page shows the address, key and model name, and ready settings for Ope
 [Use the model from other programs](launchpad/docs/guides/other-programs.md).
 
 </details>
+
+<br>
 
 ## Privacy and safety
 
@@ -177,32 +207,34 @@ as a second, independent view.
 
 </details>
 
-## Shout-outs
+<br>
 
-This project stands on [**llama.cpp**](https://github.com/ggml-org/llama.cpp): every model the launchpad runs, it runs
-through `llama-server`. Huge fan of the ggml-org team and everyone who contributes there.
+## 🤝 Contributions
 
-Also a big fan of [**Lemonade**](https://github.com/lemonade-sdk/lemonade), sponsored by AMD, which serves local LLMs
-from your own GPUs and NPUs. The launchpad does not use or install Lemonade; it is simply a project worth knowing if
-local AI is your thing.
-
-## Develop
-
-<details>
-<summary><b>For fork authors and AI agents</b></summary>
+<b>For fork authors and AI agents</b></summary>
 
 The project is **not accepting contributions at the moment** ([CONTRIBUTING.md](CONTRIBUTING.md)); the guides are for
 working on your own fork. Security problems: [SECURITY.md](SECURITY.md).
 
 [AGENTS.md](AGENTS.md) is the entry for AI agents and fork authors: the rules (each from a real bug) and the map of the
 code. [launchpad/tests/README.md](launchpad/tests/README.md) is the test workflow (test first: red, green, refactor), and
-[launchpad/dev/backlog.md](launchpad/dev/backlog.md) lists what is open (empty at v0.1) and [launchpad/dev/decisions.md](launchpad/dev/decisions.md) what the owner decided (also empty at v0.1).
+[launchpad/dev/backlog.md](launchpad/dev/backlog.md) lists what is open and [launchpad/dev/decisions.md](launchpad/dev/decisions.md) what the owner decided.
 
 ```bash
 python launchpad/tests/run.py        # offline, no GPU or llama.cpp needed; the same command on every OS and in CI
 ```
 
-</details>
+<br>
+
+## 📣 Shout-outs
+
+🙏 This project stands on [**llama.cpp**](https://github.com/ggml-org/llama.cpp): every model the launchpad runs, it runs
+through `llama-server`. Huge fan of the ggml-org team (now part of HuggingFace + NVIDIA) and everyone who contributes there!
+
+💖 Also a big fan of the [**Lemonade**](https://github.com/lemonade-sdk/lemonade) Project, developed under the sponsorship of AMD, which serves local LLMs from your own GPUs and NPUs. The launchpad does not use or install Lemonade; it is simply a project worth knowing if
+local AI is your thing.
+
+<br>
 
 ## License
 
