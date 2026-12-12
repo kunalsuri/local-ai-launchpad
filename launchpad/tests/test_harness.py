@@ -139,11 +139,13 @@ class TestLaunchers(unittest.TestCase):
         self.assertNotIn("read ", text)
         self.assertRegex(text, r'(?m)^exec .*launchpad\.sh" "\$@"\s*$')
 
-    @unittest.skipUnless((ROOT / ".git").exists() and shutil.which("git"), "not a git checkout: modes live in the index")
+    @unittest.skipUnless((REPO / ".git").exists() and shutil.which("git"), "not a git checkout: modes live in the index")
     def test_unix_and_mac_launchers_are_executable_in_git(self):
         """Regression: a launcher committed as 100644 said "Permission denied" from the shell and refused to run
         when double-clicked on macOS. The mode is read from git's
-        index, not the file system, so this holds on Windows checkouts too (core.fileMode=false)."""
+        index, not the file system, so this holds on Windows checkouts too (core.fileMode=false).
+        Regression 2: the skip looked for .git in launchpad/ (ROOT), not the repository root (REPO), so after the move
+        this test skipped everywhere and a Windows commit dropped both modes unseen until CI's macOS and Linux jobs."""
         listing = subprocess.run(["git", "ls-files", "-s", "--", "launchpad.sh", "launchpad.command"], cwd=str(REPO),
                                  capture_output=True, text=True, timeout=30)
         self.assertEqual(listing.returncode, 0, listing.stderr)
@@ -152,6 +154,14 @@ class TestLaunchers(unittest.TestCase):
         self.assertTrue(launchers)
         for path in launchers:
             self.assertEqual(modes[path], "100755", f"{path} is not executable: git update-index --chmod=+x {path}")
+
+    def test_the_mode_check_runs_in_every_git_checkout(self):
+        """In a git checkout the mode check above must run, not skip: its skip once looked for .git in the wrong
+        folder and was taken everywhere (CI included), so the check passed by never running."""
+        if not ((REPO / ".git").exists() and shutil.which("git")):
+            return
+        check = TestLaunchers.test_unix_and_mac_launchers_are_executable_in_git
+        self.assertFalse(getattr(check, "__unittest_skip__", False), "the launcher mode check skips in a git checkout")
 
     def test_launchers_only_start_python_utils(self):
         for sh in REPO.glob("*.sh"):
