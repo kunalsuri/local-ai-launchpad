@@ -84,6 +84,7 @@ local-ai-launchpad/
     │   └── README.md              # The lab's rules, and how an experiment becomes an engine
     ├── ui/                        # Single-file vanilla HTML/CSS/JS interfaces (no build step, no external CDNs)
     │   ├── _shared/               # THE source of the common look and code: design.css, core.js, history.js (tasks, translation), header-app.html, header-solo.html. Pages hold marker-delimited copies; edit here, then run python tools/ui_sync.py
+    │   ├── DESIGN.md              # The written spec of the look: rules and the token block, checked against _shared/design.css by test_harness.TestDesignSpec
     │   ├── barometer/index.html   # Barometer page (/barometer): tabs, labels, Refresh now, download via the setup flow
     │   ├── setup/index.html       # Setup, model radar, installed tools, My models, Compare, Router, Chat launcher
     │   ├── guard/index.html       # Guard page (/guard): verdict, clients, log/block mode, connections, agent activity, runs started elsewhere (terminal), events, log export

@@ -1044,6 +1044,50 @@ class TestRepoCanBeCheckedOutByCi(unittest.TestCase):
             self.assertRegex(ref, r"@[0-9a-f]{40}$", f"{ref} is not pinned to a full commit")
 
 
+class TestDesignSpec(unittest.TestCase):
+    """ui/DESIGN.md is the written spec of the look. design.css wins where they differ, and these tests say so:
+    the tokens the spec lists must be the ones design.css defines, and a page's own CSS must use the tokens, not raw values."""
+
+    SPEC = ROOT / "ui" / "DESIGN.md"
+    PAGES = sorted(p.parent.name for p in (ROOT / "ui").glob("*/index.html"))   # every page, so a new page is held to the spec too
+
+    def test_the_spec_exists_and_lists_its_tokens(self):
+        self.assertGreaterEqual(len(self.PAGES), 5, "found no pages under ui/")
+        self.assertTrue(self.SPEC.is_file(), "write launchpad/ui/DESIGN.md")
+        block = re.search(r"```css\n(.*?)```", source(self.SPEC), re.S)
+        self.assertIsNotNone(block, "DESIGN.md needs a ```css block listing the light-theme tokens")
+        self.assertGreaterEqual(len(re.findall(r"--[\w-]+:", block.group(1))), 20)
+
+    def test_every_token_the_spec_lists_is_in_design_css_with_the_same_value(self):
+        css = source(ROOT / "ui" / "_shared" / "design.css")
+        light = css.split("@media (prefers-color-scheme: dark)")[0]
+        have = {k: " ".join(v.split()) for k, v in re.findall(r"(--[\w-]+):\s*([^;]+);", light)}
+        block = re.search(r"```css\n(.*?)```", source(self.SPEC), re.S).group(1)
+        for name, value in re.findall(r"(--[\w-]+):\s*([^;]+);", block):
+            self.assertIn(name, have, f"DESIGN.md lists {name}, which design.css does not define")
+            self.assertEqual(" ".join(value.split()), have[name], f"DESIGN.md and design.css disagree on {name}: design.css wins, so fix the spec")
+
+    @staticmethod
+    def own_css(page):
+        """The page's own CSS declarations: <style> text outside the shared design block, as the list of declaration bodies."""
+        text = source(ROOT / "ui" / page / "index.html")
+        text = re.sub(r"/\* LP-SHARED:design BEGIN \*/.*?/\* LP-SHARED:design END \*/", "", text, flags=re.S)
+        css = "\n".join(re.findall(r"<style[^>]*>(.*?)</style>", text, re.S))
+        return re.findall(r"\{([^{}]*)\}", css)
+
+    def test_a_pages_own_css_has_no_raw_colour(self):
+        for page in self.PAGES:
+            for body in self.own_css(page):
+                self.assertIsNone(re.search(r"#[0-9a-fA-F]{3,8}\b", body), f"ui/{page}: raw colour in `{body.strip()[:80]}`: use a token")
+
+    def test_a_pages_own_css_has_no_raw_font_size_or_radius(self):
+        for page in self.PAGES:
+            for body in self.own_css(page):
+                for prop in ("font-size", "border-radius"):
+                    bad = re.search(prop + r":[^;}]*\b\d+(?:\.\d+)?px", body)
+                    self.assertIsNone(bad, f"ui/{page}: raw {prop} in `{body.strip()[:80]}`: use --fs-* / --r-*")
+
+
 class TestSharedUiIsInSync(unittest.TestCase):
     """The six pages share ui/_shared/ by copy (tools/ui_sync.py); a stale copy is a failing test."""
 
