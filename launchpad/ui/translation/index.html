@@ -1,0 +1,927 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<meta name="color-scheme" content="light dark">
+<title>Translation · local-ai-launchpad</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2318181b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13 2 3 14h9l-1 8 10-12h-9l1-8z'/%3E%3C/svg%3E">
+<style>
+/* LP-SHARED:design BEGIN */
+/* ---------------------------------------------------------------------------------------------------------
+   Shared design: tokens and components used by all six pages (setup, barometer, guard, tasks, translation, ocr).
+   MASTER COPY. Never served. `python tools/ui_sync.py` copies it into every page, between the LP-SHARED:design
+   markers; edit it here, never inside a page. Page-specific CSS goes outside the markers.
+   Light is the default; dark follows the system unless the theme button pins one.
+   Fonts are each OS's own UI font (Segoe UI, SF Pro, Cantarell/Ubuntu...), so the page feels native everywhere
+   and nothing is downloaded. Symbols are inline SVG, never emoji: emoji fonts are missing on many Linux setups.
+   --------------------------------------------------------------------------------------------------------- */
+:root {
+  color-scheme: light;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Cantarell, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", "Segoe UI Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+  /* One corner scale (modelled on llama.cpp's Llama UI): controls 8, menus 10, cards 14, big surfaces 16-24; full only for pills. */
+  --r-3xl: 24px; --r-2xl: 16px; --r-lg: 14px; --r: 10px; --r-sm: 8px; --r-full: 999px;
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px;
+  /* Control heights: 36 (small) and 40 (default). Never smaller: tap targets. */
+  --h-sm: 36px; --h-md: 40px;
+  /* Type roles: use these, never a raw px size. */
+  --fs-caption: 12px; --fs-sm: 14px; --fs-body: 16px; --fs-title: 18px; --fs-heading: 24px; --fs-display: 30px;
+
+  /* Greys build the UI. One accent (teal) marks the primary action, the current page and focus; status (good, warn, bad)
+     is the only other colour. Teal, not green, so the accent never reads as "All clear". Every pair clears WCAG AA. */
+  --bg: #fafafa;
+  --surface: #ffffff;
+  --surface-2: #f4f4f5;
+  --surface-3: #e9e9ec;
+  --border: #e4e4e7;
+  --border-strong: #d1d1d6;
+  --text: #0a0a0b;
+  --text-2: #52525b;
+  --text-3: #71717a;
+
+  --accent: #0f766e;
+  --accent-hover: #115e59;
+  --accent-soft: #e6f4f2;
+  --accent-text: #0f766e;
+  --on-accent: #ffffff;
+
+  --good: #15803d; --good-soft: #eaf7ef;
+  --warn: #a16207; --warn-soft: #fbf5e4;
+  --bad: #b91c1c;  --bad-soft: #fbeeee;
+
+  --shadow-1: 0 1px 2px rgb(0 0 0 / .05);
+  --shadow-2: 0 1px 2px rgb(0 0 0 / .06), 0 8px 20px -8px rgb(0 0 0 / .12);
+  --ring: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0f0f10; --surface: #171718; --surface-2: #1f1f21; --surface-3: #29292c;
+    --border: #2a2a2d; --border-strong: #3d3d42;
+    --text: #fafafa; --text-2: #b4b4ba; --text-3: #8a8a93;
+    --accent: #2dd4bf; --accent-hover: #5eead4; --accent-soft: #0f2a28; --accent-text: #5eead4; --on-accent: #042f2e;
+    --good: #4ade80; --good-soft: #10261a; --warn: #fbbf24; --warn-soft: #2a2110; --bad: #f87171; --bad-soft: #2c1414;
+    --shadow-1: 0 1px 2px rgb(0 0 0 / .4); --shadow-2: 0 1px 3px rgb(0 0 0 / .5), 0 8px 20px -8px rgb(0 0 0 / .6);
+    --ring: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f0f10; --surface: #171718; --surface-2: #1f1f21; --surface-3: #29292c;
+  --border: #2a2a2d; --border-strong: #3d3d42;
+  --text: #fafafa; --text-2: #b4b4ba; --text-3: #8a8a93;
+  --accent: #2dd4bf; --accent-hover: #5eead4; --accent-soft: #0f2a28; --accent-text: #5eead4; --on-accent: #042f2e;
+  --good: #4ade80; --good-soft: #10261a; --warn: #fbbf24; --warn-soft: #2a2110; --bad: #f87171; --bad-soft: #2c1414;
+  --shadow-1: 0 1px 2px rgb(0 0 0 / .4); --shadow-2: 0 1px 3px rgb(0 0 0 / .5), 0 8px 20px -8px rgb(0 0 0 / .6);
+  --ring: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+/* --- Base --- */
+* { box-sizing: border-box; }
+html { scrollbar-gutter: stable; -webkit-text-size-adjust: 100%; }   /* no layout jump when Windows scrollbars appear */
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 var(--font); -webkit-font-smoothing: antialiased; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; }
+button:disabled { cursor: default; opacity: .6; }
+h1, h2, h3 { margin: 0; line-height: 1.25; letter-spacing: -.015em; }
+h1:focus { outline: none; }
+p { margin: 6px 0; }
+/* The keyboard focus ring is an outline: component box-shadows (.btn.primary, .card, selected .tab) cannot override it, and it adds no layout. */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.site-nav a:focus-visible { outline-offset: -2px; }   /* .site-nav scrolls, so it clips anything outside the link; a .tab's 2px + 2px fits the 4px padding of .tabs */
+svg { width: 1.1em; height: 1.1em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+code, kbd, pre { font-family: var(--mono); font-size: .92em; }
+kbd { border: 1px solid var(--border-strong); border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; font-size: 11px; color: var(--text-3); background: var(--surface); }
+pre { margin: 6px 0 0; padding: 8px 10px; background: var(--surface-2); border-radius: var(--r-sm); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+[hidden] { display: none !important; }
+.muted { color: var(--text-3); font-size: var(--fs-sm); }
+/* Headings and labels are weight 600 (DESIGN.md rule 5), never the browser's 700 bold; a page may set 500 on its own. */
+h1, h2, h3, h4, b, strong { font-weight: 600; }
+a.btn, a.nav { text-decoration: none; }
+
+/* --- Header: brand, page links, theme. The same markup on every page. Wraps to two rows on phones. --- */
+.site-header {
+  position: sticky; top: 0; z-index: 20;
+  display: flex; align-items: center; gap: var(--s-3) 20px; flex-wrap: wrap;
+  padding: 10px max(16px, calc((100vw - 1120px) / 2));
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: saturate(1.4) blur(12px); -webkit-backdrop-filter: saturate(1.4) blur(12px);
+  border-bottom: 1px solid var(--border);
+}
+/* Brand and header-end share the space either side equally, so the page tabs sit in the middle (Lemonade's top bar). */
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: var(--fs-sm); white-space: nowrap; flex: 1 1 0; }
+.brand-mark { width: 30px; height: 30px; border-radius: var(--r-sm); display: grid; place-items: center; color: var(--on-accent);
+  background: var(--accent); }
+.brand-mark svg { width: 17px; height: 17px; }
+/* The page tabs: one rounded bar (DESIGN.md rule 3 allows --r-full here), the current page tinted with the accent. */
+.site-nav { display: flex; gap: 2px; padding: 4px; border-radius: var(--r-full); background: var(--surface-2); border: 1px solid var(--border);
+  overflow-x: auto; scrollbar-width: none; }
+.site-nav::-webkit-scrollbar { display: none; }
+.nav { display: inline-flex; align-items: center; gap: 7px; min-height: var(--h-sm); padding: 0 14px; border-radius: var(--r-full);
+  color: var(--text-2); font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; transition: background .12s, color .12s; }
+.nav:hover { background: var(--surface-3); color: var(--text); }
+.nav[aria-current="page"] { background: var(--accent-soft); color: var(--accent-text); }   /* the current page: the one tinted state (DESIGN.md rule 2) */
+.nav svg { width: 16px; height: 16px; }
+.header-end { display: flex; align-items: center; justify-content: flex-end; gap: var(--s-2); flex: 1 1 0; }
+/* The Guard's verdict on every page the setup server serves (core.js initGuardPill): a .pill, tall enough to tap. */
+.guard-pill { min-height: var(--h-sm); padding: 0 12px; font-size: var(--fs-sm); white-space: nowrap; text-decoration: none; border-color: var(--border); }
+.guard-pill:hover { border-color: var(--border-strong); }
+.guard-pill svg { width: 15px; height: 15px; }
+.theme-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--h-sm); min-width: var(--h-sm); padding: 0 12px;
+  border-radius: var(--r-sm); border: 1px solid var(--border); color: var(--text-2); font-size: var(--fs-sm); }
+.theme-btn:hover { background: var(--surface-2); color: var(--text); }
+@media (max-width: 720px) {
+  .site-header { padding: 8px 12px; gap: var(--s-2); }
+  .site-nav { order: 3; width: 100%; justify-content: space-between; }
+  .nav { padding: 0 9px; gap: 5px; }   /* four links fit a 390px phone without the last one being cut off */
+  .theme-btn .label { display: none; }
+}
+
+/* --- Buttons: .btn (outline), .btn.primary, .btn.danger, .btn.small. 40px tall, 36px small: never smaller (tap targets). --- */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2); min-height: var(--h-md); padding: 0 16px;
+  border-radius: var(--r-sm); border: 1px solid var(--border-strong); background: var(--surface); color: var(--text);
+  font-weight: 500; font-size: var(--fs-sm); white-space: nowrap; transition: background .12s, transform .08s; }
+.btn:hover:not(:disabled) { background: var(--surface-2); }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); box-shadow: var(--shadow-1); }
+.btn.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+.btn.danger { background: var(--bad); border-color: var(--bad); color: var(--on-accent); }
+.btn.danger:hover:not(:disabled) { background: var(--bad); filter: brightness(1.1); }
+.btn.small { min-height: var(--h-sm); padding: 0 12px; font-size: var(--fs-sm); }
+.btn.wrap { white-space: normal; max-width: 100%; height: auto; padding-top: 6px; padding-bottom: 6px; text-align: left; justify-content: flex-start; overflow-wrap: anywhere; }
+.btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); border-color: var(--accent); }
+.link { color: var(--accent-text); font-size: var(--fs-sm); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.link:hover { color: var(--accent); }
+.link svg { margin-right: var(--s-1); vertical-align: -.15em; }   /* an icon before the words ("↗ Licence") keeps a gap */
+
+/* --- Card --- */
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 20px; box-shadow: var(--shadow-1); min-width: 0; }
+.card > h2:first-child { font-size: var(--fs-title); font-weight: 600; margin-bottom: 10px; }
+
+/* --- Tabs: one style for tabs and for segmented choices (aria-selected, aria-pressed or aria-current marks the chosen one) --- */
+.tabs { display: flex; gap: 4px; padding: 4px; width: fit-content; max-width: 100%; border-radius: var(--r); background: var(--surface-2);
+  border: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab { display: inline-flex; align-items: center; gap: 6px; min-height: var(--h-sm); padding: 0 14px; border-radius: var(--r-sm);
+  font-size: var(--fs-sm); font-weight: 500; color: var(--text-2); white-space: nowrap; }
+.tab svg { width: 14px; height: 14px; }
+.tab:hover { color: var(--text); }
+.tab[aria-selected="true"], .tab[aria-pressed="true"], .tab[aria-current="page"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-1); }
+.count { font-size: 11px; padding: 0 7px; border-radius: var(--r-full); background: var(--surface-3); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.tab[aria-selected="true"] .count { background: var(--surface-2); color: var(--text); }
+
+/* --- Workspace: a side panel (views, filters, labels) beside the content, as in Lemonade's rail. The panel holds
+   .rail-label overlines and .rail-list groups of .rail-item (a vertical tablist, or links); the chosen one is a grey
+   fill (DESIGN.md rule 2), with an optional .count. Below 820px the panel goes above the content and scrolls sideways. --- */
+.workspace { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: var(--s-5); align-items: start; }
+/* minmax(0, 1fr) and min-width 0: the panel never grows to its contents' width, so the sideways-scrolling row it
+   becomes on a phone scrolls inside it instead of widening the page. */
+.rail { position: sticky; top: 84px; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); min-width: 0; }
+.rail > * { min-width: 0; }
+.rail-label { margin: 0 0 var(--s-1); padding: 0 12px; font-size: var(--fs-caption); font-weight: 600; letter-spacing: .06em;
+  text-transform: uppercase; color: var(--text-3); }
+.rail-list { display: grid; gap: 2px; }
+.rail-item { display: flex; align-items: center; gap: var(--s-2); width: 100%; min-height: var(--h-md); padding: 6px 12px; border-radius: var(--r-sm);
+  color: var(--text-2); font-size: var(--fs-sm); font-weight: 500; line-height: 1.3; text-align: left; transition: background .12s, color .12s; }
+.rail-item:hover { background: var(--surface-2); color: var(--text); }
+.rail-item[aria-selected="true"], .rail-item[aria-current="page"], .rail-item[aria-pressed="true"] { background: var(--surface-3); color: var(--text); }
+.rail-item svg { width: 16px; height: 16px; flex: none; }
+.rail-item .count { margin-left: auto; flex: none; }
+.rail-item[aria-selected="true"] .count { background: var(--surface); color: var(--text); }
+.workspace-main { display: grid; gap: var(--s-5); min-width: 0; }
+@media (max-width: 820px) {
+  .workspace { grid-template-columns: minmax(0, 1fr); }
+  .rail { position: static; }
+  .rail-list { display: flex; overflow-x: auto; scrollbar-width: none; }
+  .rail-list::-webkit-scrollbar { display: none; }
+  .rail-item { width: auto; white-space: nowrap; }
+}
+
+/* --- Pill: every small label (status, verdict, badge, chip, tag). Variants: good, warn, bad, accent, outline; .dot adds a dot. --- */
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: var(--r-full); border: 1px solid transparent;
+  background: var(--surface-2); color: var(--text-2); font-size: var(--fs-caption); font-weight: 500; line-height: 1.4; }
+.pill svg { width: 13px; height: 13px; }
+.pill.good { background: var(--good-soft); color: var(--good); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+.pill.bad { background: var(--bad-soft); color: var(--bad); }
+.pill.accent { background: var(--surface-3); color: var(--text); }
+.pill.outline { background: transparent; border-color: var(--border-strong); font-weight: 500; }
+.pill.dot::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+button.pill { cursor: pointer; }
+button.pill:hover { background: var(--surface-3); color: var(--text); }
+.pill.toggle { min-height: 34px; padding: 0 12px; background: var(--surface); border-color: var(--border); font-size: 13px; font-weight: 550; }
+.pill.toggle:hover { background: var(--surface); border-color: var(--border-strong); }
+.pill.toggle[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--bg); }
+
+/* --- Notice: info, warn, bad. An icon on the left and the words next to it, never colour alone. --- */
+.notice { display: flex; gap: var(--s-3); align-items: flex-start; padding: 14px 16px; margin: 0 0 20px; border-radius: var(--r);
+  border: 1px solid var(--border); background: var(--surface); font-size: 14px; color: var(--text-2); }
+.notice > svg { margin-top: 2px; width: 18px; height: 18px; }
+.notice.warn { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 30%, transparent); }
+.notice.warn > svg { color: var(--warn); }
+.notice.bad { background: var(--bad-soft); border-color: color-mix(in srgb, var(--bad) 30%, transparent); }
+.notice.bad > svg { color: var(--bad); }
+.notice.info > svg { color: var(--accent); }
+.notice b { color: var(--text); }
+.notice-body { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+
+/* --- Form controls --- */
+input:not([type]), input[type=text], input[type=search], input[type=number], select, textarea {
+  min-height: var(--h-md); padding: 8px 12px; border: 1px solid var(--border-strong); border-radius: var(--r-sm); background: var(--surface); color: var(--text); max-width: 100%; }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; border-color: var(--accent); box-shadow: var(--ring); }   /* fields keep the soft ring: nothing overrides their box-shadow */
+textarea { resize: vertical; }
+input::placeholder, textarea::placeholder { color: var(--text-3); }
+select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b94a7' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center; background-size: 14px; }
+
+/* --- A command the user can run: monospace, selectable in one click, with a Copy button. --- */
+.cmd { display: flex; align-items: center; gap: var(--s-2); padding: 6px 6px 6px 14px; border-radius: var(--r-sm);
+  background: var(--surface-2); border: 1px solid var(--border); }
+.cmd code { flex: 1; min-width: 0; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; font-size: 13px; color: var(--text); }
+.cmd + .cmd { margin-top: 6px; }
+.copy-btn { display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 36px; padding: 0 12px; border-radius: var(--r-sm);
+  background: var(--surface); border: 1px solid var(--border); font-size: 13px; font-weight: 600; color: var(--text-2); }
+.copy-btn:hover { color: var(--text); border-color: var(--border-strong); }
+.copy-btn.ok { color: var(--good); border-color: color-mix(in srgb, var(--good) 40%, transparent); }
+.copy-btn.no { color: var(--warn); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition: none !important; scroll-behavior: auto !important; }
+}
+/* Windows High Contrast / forced colours: keep boundaries and the focus ring visible where backgrounds carry the meaning. */
+@media (forced-colors: active) {
+  .btn, .tab, .pill, .copy-btn, .theme-btn, .card, .notice, .nav[aria-current="page"], .tab[aria-selected="true"], .tab[aria-pressed="true"], .rail-item[aria-selected="true"] { border: 1px solid CanvasText; }
+  :focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
+  input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid Highlight; outline-offset: 0; }   /* box-shadow is dropped here, and the field rule above sets outline: none */
+}
+/* LP-SHARED:design END */
+  /* Translation page only. Everything shared (tokens, header, buttons, tabs, pills, inputs, focus ring) is in the block above.
+     A translator, not a chat: the text on the left, its translation on the right, the languages above both. One
+     translation at a time; older ones are in History. Below 760px the two panes stack. */
+  main { max-width: 1120px; margin: 0 auto; padding: var(--s-5) var(--s-4) 48px; }
+
+  /* The language bar: From, swap, To on the left; tone and the model on the right. */
+  .langbar { display: flex; align-items: center; gap: var(--s-2) var(--s-3); flex-wrap: wrap; margin-bottom: var(--s-3); }
+  .langs { display: flex; align-items: center; gap: var(--s-1); min-width: 0; }
+  .langs select { width: 180px; min-width: 0; }
+  .swap { flex: none; width: var(--h-md); height: var(--h-md); border-radius: var(--r-sm); display: grid; place-items: center; color: var(--text-2); }
+  .swap:hover { background: var(--surface-2); color: var(--text); }
+  .langbar .tabs { flex: none; }
+  .model-badge { margin-left: auto; min-width: 0; max-width: 260px; }
+  .model-badge span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* The two panes: one surface split down the middle, so source and translation read as one thing. */
+  .panes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--r-2xl); box-shadow: var(--shadow-1); overflow: hidden; }
+  .pane { display: flex; flex-direction: column; min-width: 0; min-height: 320px; }
+  .pane.target { background: var(--surface-2); border-left: 1px solid var(--border); }
+  .pane textarea { flex: 1; display: block; width: 100%; min-height: 240px; resize: none; border: 0; outline: 0; box-shadow: none; background: transparent;
+    border-radius: 0; padding: var(--s-4) var(--s-5); font-size: var(--fs-title); line-height: 1.55; }
+  .pane textarea:focus-visible { border: 0; box-shadow: none; outline: 0; }
+  .source:focus-within { box-shadow: inset 0 0 0 1px var(--accent); }
+  .output { flex: 1; padding: var(--s-4) var(--s-5); font-size: var(--fs-title); line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .output.error { color: var(--bad); font-size: var(--fs-body); }
+  .target.stale .output { color: var(--text-3); }
+  .empty { flex: 1; margin: 0; padding: var(--s-4) var(--s-5); font-size: var(--fs-title); color: var(--text-3); }
+  .empty .link { font-size: var(--fs-sm); display: inline-flex; min-height: var(--h-sm); align-items: center; }
+  .caret { display: inline-block; width: 8px; height: 1em; vertical-align: -2px; background: var(--text-3); border-radius: var(--r-full);
+    margin-left: 2px; animation: blink 1s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  /* Each pane's foot: quiet words on the left, its action on the right. */
+  .foot { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; min-height: 56px; padding: var(--s-2) var(--s-3) var(--s-2) var(--s-5); }
+  .foot .info { flex: 1; min-width: 0; font-size: var(--fs-caption); color: var(--text-3); font-variant-numeric: tabular-nums; }
+  .foot .btn:not(.primary) { background: transparent; border-color: transparent; color: var(--text-2); box-shadow: none; }
+  .foot .btn:not(.primary):hover:not(:disabled) { background: var(--surface-3); color: var(--text); }
+  .send { min-width: 132px; }
+  .send[disabled] { opacity: .5; cursor: default; }
+  svg.solid { fill: currentColor; }   /* the filled Stop square inside the Translate button */
+  .hint { margin: var(--s-3) 0 0; font-size: var(--fs-caption); color: var(--text-3); }
+
+  /* History (the list itself is built by the shared historyList()) */
+  .history { margin-top: var(--s-5); font-size: var(--fs-sm); }
+  .history summary { cursor: pointer; display: inline-flex; align-items: center; gap: 6px; min-height: var(--h-sm); padding: var(--s-1) var(--s-3);
+    margin-left: calc(-1 * var(--s-3)); border-radius: var(--r-sm); color: var(--text-2); font-size: var(--fs-sm); font-weight: 500; list-style: none; }
+  .history summary::-webkit-details-marker { display: none; }
+  .history summary::before { content: ""; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .15s; }
+  .history[open] summary::before { transform: rotate(45deg); }
+  .history summary:hover { background: var(--surface-2); color: var(--text); }
+  .history-body { padding: var(--s-2) 0 0; }
+  .history-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); flex-wrap: wrap; }
+  .history-note { margin: 0; font-size: var(--fs-caption); color: var(--text-3); flex: 1; min-width: 12em; }
+  .history-empty { margin: var(--s-2) 0 var(--s-1); font-size: var(--fs-sm); color: var(--text-3); }
+  .history-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); margin: 0 0 var(--s-2); font-size: var(--fs-sm); }
+  #history-list { list-style: none; margin: var(--s-2) 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--s-2); }
+  #history-list li { display: flex; align-items: stretch; gap: var(--s-1); min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); }
+  .hist-open { flex: 1; min-width: 0; text-align: left; border-radius: var(--r-lg); padding: var(--s-2) var(--s-3); }
+  .hist-open:hover { background: var(--surface-2); }
+  .hist-what { display: block; font-size: var(--fs-caption); color: var(--text-3); }
+  .hist-preview { display: block; font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hist-del { flex: none; width: var(--h-md); min-height: var(--h-md); display: grid; place-items: center; border-radius: var(--r-sm); color: var(--text-3); font-size: var(--fs-body); }
+  .hist-del:hover { background: var(--surface-2); color: var(--bad); }
+
+  @media (max-width: 760px) {
+    main { padding-top: var(--s-4); }
+    .panes { grid-template-columns: minmax(0, 1fr); }
+    .pane { min-height: 0; }
+    .pane textarea { min-height: 160px; }
+    .pane.target { border-left: 0; border-top: 1px solid var(--border); min-height: 160px; }
+    .pane textarea, .output, .empty { font-size: var(--fs-body); padding: var(--s-3) var(--s-4); }
+    .foot { padding-left: var(--s-4); }
+    .langs { flex: 1 1 100%; }
+    .langs select { flex: 1; width: auto; }
+    .model-badge { display: none; }
+  }
+</style>
+</head>
+<body>
+<!-- LP-SHARED:header BEGIN -->
+<a class="sr-only" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="brand"><span class="brand-mark"><svg viewBox="0 0 24 24"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg></span>local-ai-launchpad</div>
+  <div class="header-end"><button class="theme-btn" id="theme-btn" type="button"><svg viewBox="0 0 24 24" id="theme-icon"><path id="theme-path" d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6zm4 15h8m-4-4v4"/></svg><span class="label" id="theme-label">Auto</span></button></div>
+</header>
+<!-- LP-SHARED:header END -->
+<main id="main">
+  <h1 class="sr-only">Translate</h1>
+  <div class="langbar">
+    <div class="langs">
+      <select id="from" aria-label="Translate from"></select>
+      <button type="button" class="swap" id="swap" title="Swap languages" aria-label="Swap languages"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 3 4 4-4 4M20 7H4M8 21l-4-4 4-4M4 17h16"/></svg></button>
+      <select id="to" aria-label="Translate to"></select>
+    </div>
+    <div class="tabs" id="tone" role="group" aria-label="Tone">
+      <button type="button" class="tab" data-tone="" aria-pressed="true" title="Keep the tone of the original">As written</button>
+      <button type="button" class="tab" data-tone="formal" aria-pressed="false" title="Formal, with the polite form of address where the language has one (vous, Sie, usted)">Formal</button>
+      <button type="button" class="tab" data-tone="casual" aria-pressed="false" title="Casual, with the familiar form of address where the language has one (tu, du, tú)">Casual</button>
+    </div>
+    <div class="pill outline model-badge" title="The model translating"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4a2 2 0 0 0 1-1.7Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg><span id="model">connecting...</span></div>
+  </div>
+
+  <div class="panes">
+    <form class="pane source" id="form">
+      <textarea id="text" placeholder="Type or paste text" aria-label="Text to translate" autofocus></textarea>
+      <div class="foot">
+        <span class="info" id="chars"></span>
+        <button type="button" class="btn small" id="clear" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>Clear</button>
+        <button type="submit" class="btn primary send" id="send" aria-label="Translate" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg><span id="send-text">Translate</span></button>
+      </div>
+    </form>
+    <section class="pane target" id="result" aria-label="Translation">
+      <p class="empty" id="empty">The translation appears here.<br><button type="button" class="link" id="example">Try an example</button></p>
+      <div class="output" id="output" aria-live="polite" hidden></div>
+      <div class="foot">
+        <span class="info" id="stats"></span>
+        <button type="button" class="btn small" id="copy" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>Copy</button>
+      </div>
+    </section>
+  </div>
+  <p class="hint">Ctrl+Enter translates. Everything stays on your computer: the text goes only to the llama-server serving this page.</p>
+
+  <details class="history" id="history">
+    <summary id="history-summary">History</summary>
+    <div class="history-body">
+      <div class="history-head">
+        <p class="history-note" id="history-note"></p>
+        <button type="button" class="btn small" id="history-clear">Clear history</button>
+      </div>
+      <p class="history-confirm" id="history-confirm" role="alert" hidden><span id="history-confirm-text"></span>
+        <button type="button" class="btn small danger" id="history-clear-yes">Yes, clear</button>
+        <button type="button" class="btn small" id="history-clear-no">Cancel</button></p>
+      <p class="history-empty" id="history-empty">Nothing yet. Finished translations appear here.</p>
+      <ul id="history-list"></ul>
+    </div>
+  </details>
+</main>
+
+<script>
+"use strict";
+// LP-SHARED:core BEGIN
+// Shared helpers for all six pages. MASTER COPY: never served. `python tools/ui_sync.py` copies it into every
+// page between the LP-SHARED:core markers; edit it here, never inside a page. Text from a server or a model is only
+// ever inserted as text (createTextNode / textContent), never as HTML.
+const LP = { token: "" };                           // the page token from /api/state; api() sends it on every request
+
+// A selector, or just "#id" (the fast path). All pages use "#id" so one helper serves them all.
+const $ = (s) => {
+  const m = /^#([\w-]+)$/.exec(s);
+  return m && document.getElementById ? document.getElementById(m[1]) : document.querySelector(s);
+};
+
+// --- Icons: inline SVG, never emoji. Pages add their own with Object.assign(ICONS, {...}). ---
+const ICONS = {
+  sun: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm0-6v2m0 16v2m8.485-14.485-1.414 1.414m-14.142 14.142-1.414 1.414m17.556-8.485h-2m-16 0h-2m14.485 6.485 1.414 1.414m-14.142-14.142 1.414 1.414",
+  moon: "M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z",
+  monitor: "M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6zm4 15h8m-4-4v4",
+  copy: "M8 4v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7.242a2 2 0 0 0-.602-1.43L16.083 2.57A2 2 0 0 0 14.685 2H10a2 2 0 0 0-2 2z M16 18v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h2",
+  check: "M20 6 9 17l-5-5",
+  info: "M12 16v-4m0-4h.01M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z",
+  alert: "M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z",
+  download: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3",
+  refresh: "M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8 M3 3v5h5 M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16 M16 16h5v5",
+  checkCircle: "M22 11.08V12a10 10 0 1 1-5.93-9.14 M22 4 12 14.01l-3-3",
+  xCircle: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z M15 9l-6 6 M9 9l6 6",
+  hourglass: "M5 22h14 M5 2h14 M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22 M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2",
+  key: "m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4",
+  help: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3 M12 17h.01",
+  lock: "M19 11H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2z M7 11V7a5 5 0 0 1 10 0v4",
+  shield: "M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z",
+};
+
+const add = (parent, kid) => (parent.append ? parent.append(kid) : parent.appendChild(kid));
+const toNodes = (kids) => kids.flat().filter((k) => k != null && k !== false)
+  .map((k) => (typeof k === "object" ? k : document.createTextNode(String(k))));
+
+function icon(name, cls) {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  s.setAttribute("viewBox", "0 0 24 24");
+  s.setAttribute("aria-hidden", "true");
+  if (cls) s.setAttribute("class", cls);
+  const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  p.setAttribute("d", ICONS[name] || ICONS.info);
+  add(s, p);
+  return s;
+}
+
+// h("div", { class: "x", onclick: fn, hidden: true }, "text", childNode, [more, kids], null) builds an element.
+// null, undefined and false are skipped (so `cond && node` works); `true` makes an empty attribute (open, readonly).
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) { if (el.addEventListener) el.addEventListener(k.slice(2), v); else el[k] = v; }
+    else el.setAttribute(k, v === true ? "" : String(v));
+  }
+  for (const kid of toNodes(kids)) add(el, kid);
+  return el;
+}
+
+// Replace everything inside an element. fill("#id", ...) takes a selector or an element.
+function setKids(el, ...kids) {
+  const nodes = toNodes(kids);
+  if (el.replaceChildren) { el.replaceChildren(...nodes); return el; }
+  el.textContent = "";
+  for (const n of nodes) add(el, n);
+  return el;
+}
+const fill = (target, ...kids) => setKids(typeof target === "string" ? $(target) : target, ...kids);
+
+const plural = (n, word, many) => n + " " + (n === 1 ? word : many || word + "s");
+
+// Sizes: binary units shown as MB / GB, the way the setup page always has (1 GB here is 1024 MB).
+const fmtSize = (n) => (n >= 1073741824 ? (n / 1073741824).toFixed(1) + " GB" : Math.round(n / 1048576) + " MB");
+
+// "today", "3 days ago", "2 weeks ago", "5 months ago" from a date string; "" when it is not a date.
+function timeAgo(day) {
+  const t = Date.parse(typeof day === "string" ? day : "");
+  if (!isFinite(t)) return "";
+  const d = Math.floor((Date.now() - t) / 86400000);
+  if (d <= 0) return "today";
+  if (d < 14) return plural(d, "day") + " ago";
+  if (d < 60) return plural(Math.floor(d / 7), "week") + " ago";
+  return plural(Math.floor(d / 30), "month") + " ago";
+}
+
+// Talk to the page's own server. The token goes on every request (GETs that ask the network need it too).
+// Answers with the JSON. Throws an Error (.status, .body) on a network failure, an answer that is not JSON, or
+// an HTTP error. With soft = true an HTTP error whose body is JSON is returned instead, so the caller reads its .error.
+async function api(path, body, soft) {
+  const opts = { headers: { "X-LP-Token": LP.token || "" } };
+  if (body) { opts.method = "POST"; opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
+  const r = await fetch(path, opts);
+  let out = null;
+  try { out = await r.json(); } catch (e) { /* not JSON: reported below */ }
+  const isObj = out !== null && typeof out === "object";
+  if (r.ok === false && !(soft && isObj)) {
+    const err = new Error((isObj && typeof out.error === "string" && out.error) || "HTTP " + r.status);
+    err.status = r.status; err.body = out;
+    throw err;
+  }
+  if (!isObj) throw new Error("The server's answer was not JSON");
+  return out;
+}
+const apiSoft = (path, body) => api(path, body, true);
+
+// --- Copying: the Clipboard API, then the old execCommand path, and an honest message when both are blocked. ---
+function legacyCopy(text) {
+  try {
+    const ta = h("textarea", { readonly: true, style: "position:fixed;top:-1000px;opacity:0" });
+    ta.value = text;
+    add(document.body, ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    ta.remove();
+    return !!ok;
+  } catch (e) { return false; }
+}
+
+// Copies `text`; when given a button, shows "Copied" or how to copy by hand for two seconds. opts: { os, say }.
+async function copyText(text, btn, opts) {
+  opts = opts || {};
+  let ok = false;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(text); ok = true; }
+  } catch (e) { /* blocked: the fallback below */ }
+  if (!ok) ok = legacyCopy(text);
+  if (!btn) return ok;
+  const orig = Array.from(btn.childNodes || btn.children || []), cls = btn.className;
+  const mac = opts.os ? opts.os === "mac" : /Mac/.test(navigator.platform || "");
+  const msg = ok ? "Copied" : "Select it and press " + (mac ? "⌘C" : "Ctrl+C");
+  btn.className = cls + " " + (ok ? "ok" : "no");
+  setKids(btn, icon(ok ? "check" : "info"), msg);
+  if (opts.say) opts.say(ok ? "Copied to the clipboard" : "Copying was blocked. Select the command and press " + (mac ? "⌘C" : "Ctrl+C"));
+  setTimeout(() => { btn.className = cls; setKids(btn, ...orig); }, 2200);
+  return ok;
+}
+function copyButton(text, label = "Copy", opts) {
+  return h("button", { class: "copy-btn", type: "button", "aria-label": label + ": " + text, onclick: (e) => copyText(text, e.currentTarget, opts) }, icon("copy"), label);
+}
+
+// --- Theme: Auto (follow the system) -> Dark -> Light. The choice is kept in localStorage under lp_theme. ---
+function initTheme() {
+  const btn = $("#theme-btn");
+  if (!btn) return;
+  const names = { system: "Auto", dark: "Dark", light: "Light" }, glyph = { system: "monitor", dark: "moon", light: "sun" };
+  let cur = "system";
+  try { cur = localStorage.getItem("lp_theme") || "system"; } catch (e) { /* storage blocked: stay on Auto */ }
+  const apply = (theme) => {
+    cur = names[theme] ? theme : "system";
+    try { localStorage.setItem("lp_theme", cur); } catch (e) { /* not kept; still applied */ }
+    const root = document.documentElement;
+    if (root) { if (cur === "system") root.removeAttribute("data-theme"); else root.setAttribute("data-theme", cur); }
+    const p = $("#theme-path"), l = $("#theme-label");
+    if (p) p.setAttribute("d", ICONS[glyph[cur]]);
+    if (l) l.textContent = names[cur];
+    btn.setAttribute("aria-label", "Theme: " + names[cur] + (cur === "system" ? " (follows your system)" : "") + ". Change theme");
+  };
+  btn.onclick = () => apply({ system: "dark", dark: "light", light: "system" }[cur]);
+  apply(cur);
+}
+
+// --- The Guard's verdict: worked out here once, for the Guard page and for the pill in the top bar of every page the
+// setup server serves. "safe" (All clear) needs all three: the guard answered, a model is running, nothing was found.
+function guardVerdict(g) {
+  const c = (g && g.chat) || {}, gd = (g && g.guard) || {}, counts = gd.counts || {};
+  const running = c.state === "running" || c.state === "starting";
+  const alerts = counts.alert || 0, warns = counts.warn || 0;
+  const netBad = ((gd.network || {}).connections || []).some((x) => x.verdict !== "ok");
+  const level = alerts || netBad ? "stop" : warns ? "look" : running ? "safe" : "idle";
+  return { level, running, alerts, warns, netBad };
+}
+function guardDetail(v) {
+  return {
+    stop: [v.alerts ? plural(v.alerts, "alert") : "", v.netBad ? "a connection beyond this computer" : ""].filter(Boolean).join(" and "),
+    look: plural(v.warns, "warning") + ", no alerts",
+    safe: "A model is running and the guard has found nothing",
+    idle: "No model is running",
+  }[v.level];
+}
+
+// The pill: "checking" until the first answer, "lost" when an answer fails or is still awaited at the next poll.
+// Neither is ever green. Icon plus words in every state (never colour alone); the detail is in the tooltip.
+const GUARD_PILL = {
+  checking: ["", "shield", "Guard: checking"], idle: ["", "shield", "Guard: idle"], safe: ["good", "checkCircle", "Guard: all clear"],
+  look: ["warn", "alert", "Guard: take a look"], stop: ["bad", "xCircle", "Guard: stop"], lost: ["warn", "alert", "Guard: no answer"],
+};
+function showGuardPill(level, detail) {
+  const pill = $("#guard-pill");
+  if (!pill || !GUARD_PILL[level]) return;
+  const [tone, glyph, words] = GUARD_PILL[level];
+  pill.className = "pill guard-pill" + (tone ? " " + tone : "");
+  pill.setAttribute("data-level", level);
+  pill.setAttribute("title", detail);
+  pill.setAttribute("aria-label", words + ". " + detail + ". Open the Guard page");
+  setKids(pill, icon(glyph), words);
+}
+// Every page with the pill but the Guard page calls this; the Guard page polls on its own and calls showGuardPill.
+// Every 5 s while the tab is visible: /api/guard asks nothing of the network and its incremental log check is cheap.
+function initGuardPill() {
+  if (!$("#guard-pill")) return;
+  let waiting = false;
+  const hidden = () => typeof document.visibilityState === "string" && document.visibilityState === "hidden";
+  const check = async () => {
+    waiting = true;
+    try { const v = guardVerdict(await api("/api/guard")); showGuardPill(v.level, guardDetail(v)); }
+    catch (e) { showGuardPill("lost", "The setup page did not answer (" + e.message + "): what the guard sees is unknown"); }
+    waiting = false;
+  };
+  const guardPillTick = () => {               // named: the test harnesses keep this timer apart from the page's own
+    if (!hidden() && waiting) showGuardPill("lost", "The last check has not been answered yet: the guard may be busy or stopped");
+    else if (!hidden()) check();
+    setTimeout(guardPillTick, 5000);
+  };
+  // Back on the tab: check at once, so a verdict from before the tab was hidden is not shown as current.
+  if (document.addEventListener) document.addEventListener("visibilitychange", () => { if (!hidden() && !waiting) check(); });
+  guardPillTick();
+}
+// LP-SHARED:core END
+// LP-SHARED:history BEGIN
+// Shared by ui/tasks and ui/translation only (the two pages llama-server serves). MASTER COPY: never served.
+// `python tools/ui_sync.py` copies it into those two pages between the LP-SHARED:history markers.
+//
+// historyList(cfg) keeps the last results in this browser's localStorage (never sent anywhere) and draws them into the
+// page's #history-* elements. cfg: { key, valid(entry), label(entry), restore(entry), summary?(count), max?, inMax?, outMax? }.
+// A stored entry is kept only if it is an object with a numeric time, string input and output, and valid(entry).
+function historyList(cfg) {
+  const MAX = cfg.max || 20, IN_MAX = cfg.inMax || 2000, OUT_MAX = cfg.outMax || 20000;
+  let items = [], saving = true;                    // saving: false when the browser refuses to store (private mode, full disk)
+
+  function load() {
+    try {
+      const raw = localStorage.getItem(cfg.key), list = raw ? JSON.parse(raw) : [];
+      if (!Array.isArray(list)) return [];
+      return list.filter((e) => e && typeof e === "object" && typeof e.input === "string" && typeof e.output === "string"
+        && typeof e.time === "number" && cfg.valid(e)).slice(0, MAX);
+    } catch (e) { saving = false; return []; }
+  }
+  function save() {
+    try { localStorage.setItem(cfg.key, JSON.stringify(items)); saving = true; } catch (e) { saving = false; }
+  }
+  function render() {
+    const list = $("#history-list");
+    list.textContent = "";
+    if (cfg.summary) cfg.summary(items.length);
+    $("#history-empty").hidden = items.length > 0;
+    $("#history-clear").hidden = items.length === 0;
+    $("#history-confirm").hidden = true;            // a new list means a new question: ask again
+    $("#history-note").textContent = saving
+      ? "Saved in this browser only (the last " + MAX + "). It is never sent anywhere."
+      : "This browser is not saving history (private mode or storage is off), so these items are kept only until you close or reload this page.";
+    items.forEach((e, i) => {
+      const li = document.createElement("li");
+      const open = document.createElement("button");
+      open.type = "button"; open.className = "hist-open"; open.title = "Restore this input and result";
+      const what = document.createElement("span");
+      what.className = "hist-what";
+      what.textContent = [cfg.label(e), new Date(e.time).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })]
+        .filter(Boolean).join(" · ");
+      const prev = document.createElement("span");
+      prev.className = "hist-preview"; prev.textContent = e.input.replace(/\s+/g, " ").slice(0, 100);
+      open.appendChild(what); open.appendChild(prev);
+      open.onclick = () => cfg.restore(e, i);
+      const del = document.createElement("button");
+      del.type = "button"; del.className = "hist-del"; del.title = "Delete this item";
+      del.setAttribute("aria-label", "Delete this item from history");
+      del.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v5M14 11v5"/></svg>';
+      del.onclick = () => { items.splice(i, 1); save(); render(); };
+      li.appendChild(open); li.appendChild(del); list.appendChild(li);
+    });
+  }
+  // Newest first. `fields` are the page's own (task, option / from, to, form); long text is cut and says so.
+  function addEntry(fields, input, output) {
+    items.unshift(Object.assign({ time: Date.now() }, fields, { input: input.slice(0, IN_MAX), output: output.slice(0, OUT_MAX),
+      cut: input.length > IN_MAX || output.length > OUT_MAX }));
+    items = items.slice(0, MAX);
+    save(); render();
+  }
+  function init() {
+    // Clear asks first: nothing is removed until "Yes, clear" (there is no undo).
+    $("#history-clear").onclick = () => {
+      const n = items.length;
+      $("#history-confirm-text").textContent = "Clear all " + n + " item" + (n === 1 ? "" : "s") + "? This cannot be undone.";
+      $("#history-clear").hidden = true; $("#history-confirm").hidden = false; $("#history-clear-no").focus();
+    };
+    $("#history-clear-yes").onclick = () => { items = []; save(); render(); };
+    $("#history-clear-no").onclick = () => { render(); $("#history-clear").focus(); };
+    items = load();
+    render();
+  }
+  return { init, add: addEntry, get count() { return items.length; } };
+}
+
+// One sentence for an HTTP error from llama-server. Its error bodies are JSON like {"error":{"message","code"}}; a 503
+// whose message is empty or has the word "load", "loading" or "loaded" means the model is still loading (a word match:
+// "overloaded" and "payload" are not loading). That llama-server words it "Loading model" is from memory, unverified;
+// the fake server in tests uses it for /health. Any other JSON error shows its message. A body that is not JSON (or has
+// no message) shows its first 300 characters, and an empty body gets a sentence of its own instead of a bare colon.
+function describeChatError(status, bodyText) {
+  let msg = "";
+  try {
+    const j = JSON.parse(bodyText), e = j && j.error;
+    msg = typeof e === "string" ? e : (e && typeof e.message === "string" ? e.message : "");
+    if (status === 503 && e && (!msg || /\bload(ing|ed)?\b/i.test(msg))) return "The model is still loading. Try again in a few seconds.";
+  } catch (ignore) { /* not JSON: the raw text is shown below */ }
+  const detail = String(msg || bodyText || "").trim().slice(0, 300);
+  if (!detail) return status === 503 ? "llama-server is not ready (HTTP 503)." : "llama-server answered HTTP " + status + " with no message.";
+  return "llama-server answered " + status + ": " + detail;
+}
+
+// Streams a chat answer from the llama-server that serves this page (OpenAI-style /v1/chat/completions, server-sent
+// events). Calls onText(textSoFar) after each read. Returns { text, tokens, secs }; tokens is what the server counted,
+// else the number of pieces. Throws on an HTTP error, and an AbortError when `signal` is aborted.
+async function streamChat(messages, temperature, signal, onText) {
+  const t0 = performance.now();
+  const res = await fetch("/v1/chat/completions", {
+    method: "POST", headers: { "Content-Type": "application/json" }, signal,
+    body: JSON.stringify({ messages, stream: true, stream_options: { include_usage: true }, temperature }),
+  });
+  if (!res.ok) throw new Error(describeChatError(res.status, await res.text()));
+  const reader = res.body.getReader(), dec = new TextDecoder();
+  let buf = "", text = "", pieces = 0, usage = null;
+  while (true) {
+    const r = await reader.read();
+    if (r.done) break;
+    buf += dec.decode(r.value, { stream: true });
+    const lines = buf.split("\n");
+    buf = lines.pop();
+    for (const raw of lines) {
+      const line = raw.trim();
+      if (line.indexOf("data:") !== 0) continue;
+      const data = line.slice(5).trim();
+      if (data === "[DONE]") continue;
+      try {
+        const j = JSON.parse(data), d = j.choices && j.choices[0] && j.choices[0].delta;
+        if (j.usage) usage = j.usage;
+        if (d && d.content) { text += d.content; pieces++; }
+      } catch (e) { /* a JSON line split across reads: the next read completes it */ }
+    }
+    onText(text);
+  }
+  return { text, tokens: (usage && usage.completion_tokens) || pieces, secs: (performance.now() - t0) / 1000 };
+}
+// LP-SHARED:history END
+(function () {
+  var LANGS = ["English","Spanish","French","German","Italian","Portuguese","Dutch","Russian","Ukrainian","Polish","Turkish","Arabic","Hebrew","Hindi","Bengali","Urdu","Chinese","Japanese","Korean","Vietnamese","Thai","Indonesian","Swedish","Greek"];
+  var AUTO = "Detect language";
+  // "Try an example" puts this in the box and translates it, so there is something to see with one click.
+  var EXAMPLE = "Good morning! I hope you are doing well.\nCould you please send me the report by tomorrow?";
+  var DEFAULTS = { from: "English", to: "French", tone: "" };
+  var TEMPERATURE = 0.2;   // translation wants the literal, steady answer; a higher value only adds drift
+  var PREFS = "lp.translation.prefs.v1";
+  // One instruction per tone. The form of address is part of the tone, for every language that has one, not only French.
+  var TONES = {
+    "": { name: "", prompt: "Keep the register of the original: formal stays formal, casual stays casual." },
+    formal: { name: "Formal", prompt: "Use a formal, polite register. Where the target language has a polite form of address " +
+      "(for example French \"vous\", German \"Sie\", Spanish \"usted\"), use it." },
+    casual: { name: "Casual", prompt: "Use a natural, friendly register. Where the target language has a familiar form of address " +
+      "(for example French \"tu\", German \"du\", Spanish \"tú\"), use it." }
+  };
+  var tone = DEFAULTS.tone, last = null, controller = null, busy = false;
+  var STOP = '<svg viewBox="0 0 24 24" class="solid" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
+  var GO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+
+  // An entry saved before the tone choice existed has form "vous" or "tu" (French only): read it as Formal or Casual.
+  function toneOf(e) {
+    if (typeof e.tone === "string" && TONES[e.tone]) return e.tone;
+    if (e.to === "French") return e.form === "tu" ? "casual" : e.form === "vous" ? "formal" : "";
+    return "";
+  }
+  function pairLabel(from, to, t) {
+    return (from === AUTO ? "Detected" : from) + " → " + to + (TONES[t].name ? " · " + TONES[t].name : "");
+  }
+
+  // ---- History: the last translations, kept in this browser's localStorage (never sent anywhere) ----
+  var hist = historyList({
+    key: "lp.translation.history.v1",
+    valid: function (e) { return (e.from === AUTO || LANGS.indexOf(e.from) !== -1) && LANGS.indexOf(e.to) !== -1; },
+    label: function (e) { return pairLabel(e.from, e.to, toneOf(e)); },
+    summary: function (n) { $("#history-summary").textContent = "History" + (n ? " (" + n + ")" : ""); },
+    restore: function (e) {
+      if (busy) return;
+      $("#from").value = e.from; $("#to").value = e.to; setTone(toneOf(e));
+      $("#text").value = e.input;
+      last = { source: e.input, from: e.from, to: e.to, tone: toneOf(e), result: e.output, error: false };
+      show(e.output, false, false);
+      $("#stats").textContent = "From history" + (e.cut ? " (long text was shortened when it was saved)" : "");
+      refresh();
+    }
+  });
+
+  // ---- The languages and tone are remembered in this browser, so the page opens the way it was left ----
+  function loadPrefs() {
+    try {
+      var p = JSON.parse(localStorage.getItem(PREFS) || "null");
+      if (p && typeof p === "object") return {
+        from: p.from === AUTO || LANGS.indexOf(p.from) !== -1 ? p.from : DEFAULTS.from,
+        to: LANGS.indexOf(p.to) !== -1 ? p.to : DEFAULTS.to,
+        tone: typeof p.tone === "string" && TONES[p.tone] ? p.tone : DEFAULTS.tone };
+    } catch (e) { /* storage blocked or the value is not JSON: the defaults */ }
+    return DEFAULTS;
+  }
+  function savePrefs() {
+    try { localStorage.setItem(PREFS, JSON.stringify({ from: $("#from").value, to: $("#to").value, tone: tone })); } catch (e) { /* not saved: fine */ }
+  }
+
+  function fillSelect(el, items) { items.forEach(function (l) { var o = document.createElement("option"); o.value = l; o.textContent = l; el.appendChild(o); }); }
+  function setTone(t) {
+    tone = TONES[t] ? t : "";
+    Array.prototype.forEach.call($("#tone").querySelectorAll("button"), function (b) {
+      b.setAttribute("aria-pressed", b.getAttribute("data-tone") === tone ? "true" : "false");
+    });
+  }
+
+  function show(text, streaming, error) {
+    var out = $("#output");
+    out.className = "output" + (error ? " error" : "");
+    out.setAttribute("role", error ? "alert" : "status");
+    out.textContent = text;
+    if (streaming) { var c = document.createElement("span"); c.className = "caret"; out.appendChild(c); }
+    out.hidden = false; $("#empty").hidden = true;
+  }
+  function clearOutput() {
+    last = null;
+    $("#output").textContent = ""; $("#output").hidden = true; $("#empty").hidden = false; $("#stats").textContent = "";
+    refresh();
+  }
+
+  // Everything that follows from the state: the button, Copy, Clear, the character count, and whether the translation
+  // on the right still matches the text and settings on the left (when it does not, it is greyed and says so).
+  function refresh() {
+    var text = $("#text").value, s = $("#send");
+    s.disabled = !busy && !text.trim();
+    s.innerHTML = busy ? STOP : GO;
+    var label = document.createElement("span"); label.id = "send-text"; label.textContent = busy ? "Stop" : "Translate"; s.appendChild(label);
+    s.setAttribute("aria-label", busy ? "Stop" : "Translate");
+    $("#clear").hidden = !text && !last;
+    $("#copy").hidden = busy || !last || last.error || !last.result;
+    $("#chars").textContent = text ? text.length + (text.length === 1 ? " character" : " characters") : "";
+    var stale = !busy && !!last && !last.error &&
+      (text.trim() !== last.source || $("#from").value !== last.from || $("#to").value !== last.to || tone !== last.tone);
+    $("#result").classList.toggle("stale", stale);
+    if (stale) $("#stats").textContent = "Changed since this translation: press Translate to update it.";
+  }
+
+  function buildMessages(m) {
+    var system = "You are a professional translator. Output only the translation, with no notes, explanations or quotation marks around it. " + TONES[m.tone].prompt;
+    var src = m.from === AUTO ? "Detect the source language automatically." : "The source language is " + m.from + ".";
+    return [
+      { role: "system", content: system },
+      { role: "user", content: "Translate the text below into " + m.to + ". " + src + "\n\nText:\n" + m.source }
+    ];
+  }
+
+  async function translate() {
+    if (busy) { if (controller) controller.abort(); return; }
+    var text = $("#text").value.trim();
+    if (!text) { $("#text").focus(); return; }
+    var m = { source: text, from: $("#from").value, to: $("#to").value, tone: tone, result: "", error: false };
+    last = m; busy = true; controller = new AbortController();
+    $("#stats").textContent = ""; show("", true, false); refresh();
+    try {
+      var out = await streamChat(buildMessages(m), TEMPERATURE, controller.signal, function (soFar) { m.result = soFar; show(soFar, true, false); });
+      m.result = out.text;
+      show(m.result || "(The model returned nothing.)", false, false);
+      $("#stats").textContent = out.tokens + " tokens · " + out.secs.toFixed(1) + " s · " + (out.secs > 0 ? (out.tokens / out.secs).toFixed(1) : "0") + " tokens/s";
+      if (m.result) hist.add({ from: m.from, to: m.to, tone: m.tone }, m.source, m.result);   // only a finished translation: a stopped or failed request goes to catch
+    } catch (e) {
+      if (e.name === "AbortError") { show(m.result || "Stopped.", false, false); $("#stats").textContent = "Stopped"; }
+      else { m.error = true; show("Error: " + e.message, false, true); }
+    } finally {
+      controller = null; busy = false; refresh();
+    }
+  }
+
+  // Swap exchanges the languages, and a finished translation becomes the new text (to translate it back).
+  function swap() {
+    if (busy) return;
+    var f = $("#from"), t = $("#to"), fv = f.value, tv = t.value;
+    if (fv === AUTO) { f.value = tv; t.value = tv === "English" ? "Spanish" : "English"; }   // nothing to put in "To" from Detect
+    else { f.value = tv; t.value = fv; }
+    if (last && !last.error && last.result && $("#text").value.trim() === last.source) {
+      $("#text").value = last.result; clearOutput();
+    }
+    savePrefs(); refresh();
+  }
+
+  function init() {
+    fillSelect($("#from"), [AUTO].concat(LANGS));
+    fillSelect($("#to"), LANGS);
+    var p = loadPrefs();
+    $("#from").value = p.from; $("#to").value = p.to; setTone(p.tone);
+
+    $("#form").addEventListener("submit", function (e) { e.preventDefault(); translate(); });
+    $("#text").addEventListener("input", refresh);
+    $("#text").addEventListener("keydown", function (e) {
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.isComposing) { e.preventDefault(); translate(); }
+    });
+    $("#from").onchange = function () { savePrefs(); refresh(); };
+    $("#to").onchange = function () { savePrefs(); refresh(); };
+    Array.prototype.forEach.call($("#tone").querySelectorAll("button"), function (b) {
+      b.onclick = function () { setTone(b.getAttribute("data-tone")); savePrefs(); refresh(); };
+    });
+    $("#swap").onclick = swap;
+    $("#clear").onclick = function () {
+      if (controller) controller.abort();
+      $("#text").value = ""; clearOutput(); $("#text").focus();
+    };
+    $("#example").onclick = function () { $("#text").value = EXAMPLE; refresh(); translate(); };
+    $("#copy").onclick = function () { if (last && last.result) copyText(last.result, $("#copy")); };
+    hist.init();
+
+    fetch("/v1/models").then(function (r) { return r.json(); }).then(function (j) {
+      var m = (j.data && j.data[0] && j.data[0].id) || (j.models && j.models[0] && (j.models[0].name || j.models[0].model)) || "";
+      $("#model").textContent = m ? m.split(/[\\/]/).pop().replace(/\.gguf$/i, "") : "connected";
+    }).catch(function () { $("#model").textContent = "server not reachable"; });
+
+    initTheme();
+    refresh();
+  }
+  init();
+})();
+</script>
+</body>
+</html>

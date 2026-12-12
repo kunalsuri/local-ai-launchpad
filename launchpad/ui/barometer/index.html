@@ -1,0 +1,1110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>New models · local-ai-launchpad</title>
+<link rel="icon" href="data:,">
+<style>
+/* LP-SHARED:design BEGIN */
+/* ---------------------------------------------------------------------------------------------------------
+   Shared design: tokens and components used by all six pages (setup, barometer, guard, tasks, translation, ocr).
+   MASTER COPY. Never served. `python tools/ui_sync.py` copies it into every page, between the LP-SHARED:design
+   markers; edit it here, never inside a page. Page-specific CSS goes outside the markers.
+   Light is the default; dark follows the system unless the theme button pins one.
+   Fonts are each OS's own UI font (Segoe UI, SF Pro, Cantarell/Ubuntu...), so the page feels native everywhere
+   and nothing is downloaded. Symbols are inline SVG, never emoji: emoji fonts are missing on many Linux setups.
+   --------------------------------------------------------------------------------------------------------- */
+:root {
+  color-scheme: light;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Cantarell, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", "Segoe UI Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+  /* One corner scale (modelled on llama.cpp's Llama UI): controls 8, menus 10, cards 14, big surfaces 16-24; full only for pills. */
+  --r-3xl: 24px; --r-2xl: 16px; --r-lg: 14px; --r: 10px; --r-sm: 8px; --r-full: 999px;
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px;
+  /* Control heights: 36 (small) and 40 (default). Never smaller: tap targets. */
+  --h-sm: 36px; --h-md: 40px;
+  /* Type roles: use these, never a raw px size. */
+  --fs-caption: 12px; --fs-sm: 14px; --fs-body: 16px; --fs-title: 18px; --fs-heading: 24px; --fs-display: 30px;
+
+  /* Greys build the UI. One accent (teal) marks the primary action, the current page and focus; status (good, warn, bad)
+     is the only other colour. Teal, not green, so the accent never reads as "All clear". Every pair clears WCAG AA. */
+  --bg: #fafafa;
+  --surface: #ffffff;
+  --surface-2: #f4f4f5;
+  --surface-3: #e9e9ec;
+  --border: #e4e4e7;
+  --border-strong: #d1d1d6;
+  --text: #0a0a0b;
+  --text-2: #52525b;
+  --text-3: #71717a;
+
+  --accent: #0f766e;
+  --accent-hover: #115e59;
+  --accent-soft: #e6f4f2;
+  --accent-text: #0f766e;
+  --on-accent: #ffffff;
+
+  --good: #15803d; --good-soft: #eaf7ef;
+  --warn: #a16207; --warn-soft: #fbf5e4;
+  --bad: #b91c1c;  --bad-soft: #fbeeee;
+
+  --shadow-1: 0 1px 2px rgb(0 0 0 / .05);
+  --shadow-2: 0 1px 2px rgb(0 0 0 / .06), 0 8px 20px -8px rgb(0 0 0 / .12);
+  --ring: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0f0f10; --surface: #171718; --surface-2: #1f1f21; --surface-3: #29292c;
+    --border: #2a2a2d; --border-strong: #3d3d42;
+    --text: #fafafa; --text-2: #b4b4ba; --text-3: #8a8a93;
+    --accent: #2dd4bf; --accent-hover: #5eead4; --accent-soft: #0f2a28; --accent-text: #5eead4; --on-accent: #042f2e;
+    --good: #4ade80; --good-soft: #10261a; --warn: #fbbf24; --warn-soft: #2a2110; --bad: #f87171; --bad-soft: #2c1414;
+    --shadow-1: 0 1px 2px rgb(0 0 0 / .4); --shadow-2: 0 1px 3px rgb(0 0 0 / .5), 0 8px 20px -8px rgb(0 0 0 / .6);
+    --ring: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f0f10; --surface: #171718; --surface-2: #1f1f21; --surface-3: #29292c;
+  --border: #2a2a2d; --border-strong: #3d3d42;
+  --text: #fafafa; --text-2: #b4b4ba; --text-3: #8a8a93;
+  --accent: #2dd4bf; --accent-hover: #5eead4; --accent-soft: #0f2a28; --accent-text: #5eead4; --on-accent: #042f2e;
+  --good: #4ade80; --good-soft: #10261a; --warn: #fbbf24; --warn-soft: #2a2110; --bad: #f87171; --bad-soft: #2c1414;
+  --shadow-1: 0 1px 2px rgb(0 0 0 / .4); --shadow-2: 0 1px 3px rgb(0 0 0 / .5), 0 8px 20px -8px rgb(0 0 0 / .6);
+  --ring: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+/* --- Base --- */
+* { box-sizing: border-box; }
+html { scrollbar-gutter: stable; -webkit-text-size-adjust: 100%; }   /* no layout jump when Windows scrollbars appear */
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 var(--font); -webkit-font-smoothing: antialiased; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; }
+button:disabled { cursor: default; opacity: .6; }
+h1, h2, h3 { margin: 0; line-height: 1.25; letter-spacing: -.015em; }
+h1:focus { outline: none; }
+p { margin: 6px 0; }
+/* The keyboard focus ring is an outline: component box-shadows (.btn.primary, .card, selected .tab) cannot override it, and it adds no layout. */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.site-nav a:focus-visible { outline-offset: -2px; }   /* .site-nav scrolls, so it clips anything outside the link; a .tab's 2px + 2px fits the 4px padding of .tabs */
+svg { width: 1.1em; height: 1.1em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+code, kbd, pre { font-family: var(--mono); font-size: .92em; }
+kbd { border: 1px solid var(--border-strong); border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; font-size: 11px; color: var(--text-3); background: var(--surface); }
+pre { margin: 6px 0 0; padding: 8px 10px; background: var(--surface-2); border-radius: var(--r-sm); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+[hidden] { display: none !important; }
+.muted { color: var(--text-3); font-size: var(--fs-sm); }
+/* Headings and labels are weight 600 (DESIGN.md rule 5), never the browser's 700 bold; a page may set 500 on its own. */
+h1, h2, h3, h4, b, strong { font-weight: 600; }
+a.btn, a.nav { text-decoration: none; }
+
+/* --- Header: brand, page links, theme. The same markup on every page. Wraps to two rows on phones. --- */
+.site-header {
+  position: sticky; top: 0; z-index: 20;
+  display: flex; align-items: center; gap: var(--s-3) 20px; flex-wrap: wrap;
+  padding: 10px max(16px, calc((100vw - 1120px) / 2));
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: saturate(1.4) blur(12px); -webkit-backdrop-filter: saturate(1.4) blur(12px);
+  border-bottom: 1px solid var(--border);
+}
+/* Brand and header-end share the space either side equally, so the page tabs sit in the middle (Lemonade's top bar). */
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: var(--fs-sm); white-space: nowrap; flex: 1 1 0; }
+.brand-mark { width: 30px; height: 30px; border-radius: var(--r-sm); display: grid; place-items: center; color: var(--on-accent);
+  background: var(--accent); }
+.brand-mark svg { width: 17px; height: 17px; }
+/* The page tabs: one rounded bar (DESIGN.md rule 3 allows --r-full here), the current page tinted with the accent. */
+.site-nav { display: flex; gap: 2px; padding: 4px; border-radius: var(--r-full); background: var(--surface-2); border: 1px solid var(--border);
+  overflow-x: auto; scrollbar-width: none; }
+.site-nav::-webkit-scrollbar { display: none; }
+.nav { display: inline-flex; align-items: center; gap: 7px; min-height: var(--h-sm); padding: 0 14px; border-radius: var(--r-full);
+  color: var(--text-2); font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; transition: background .12s, color .12s; }
+.nav:hover { background: var(--surface-3); color: var(--text); }
+.nav[aria-current="page"] { background: var(--accent-soft); color: var(--accent-text); }   /* the current page: the one tinted state (DESIGN.md rule 2) */
+.nav svg { width: 16px; height: 16px; }
+.header-end { display: flex; align-items: center; justify-content: flex-end; gap: var(--s-2); flex: 1 1 0; }
+/* The Guard's verdict on every page the setup server serves (core.js initGuardPill): a .pill, tall enough to tap. */
+.guard-pill { min-height: var(--h-sm); padding: 0 12px; font-size: var(--fs-sm); white-space: nowrap; text-decoration: none; border-color: var(--border); }
+.guard-pill:hover { border-color: var(--border-strong); }
+.guard-pill svg { width: 15px; height: 15px; }
+.theme-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--h-sm); min-width: var(--h-sm); padding: 0 12px;
+  border-radius: var(--r-sm); border: 1px solid var(--border); color: var(--text-2); font-size: var(--fs-sm); }
+.theme-btn:hover { background: var(--surface-2); color: var(--text); }
+@media (max-width: 720px) {
+  .site-header { padding: 8px 12px; gap: var(--s-2); }
+  .site-nav { order: 3; width: 100%; justify-content: space-between; }
+  .nav { padding: 0 9px; gap: 5px; }   /* four links fit a 390px phone without the last one being cut off */
+  .theme-btn .label { display: none; }
+}
+
+/* --- Buttons: .btn (outline), .btn.primary, .btn.danger, .btn.small. 40px tall, 36px small: never smaller (tap targets). --- */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2); min-height: var(--h-md); padding: 0 16px;
+  border-radius: var(--r-sm); border: 1px solid var(--border-strong); background: var(--surface); color: var(--text);
+  font-weight: 500; font-size: var(--fs-sm); white-space: nowrap; transition: background .12s, transform .08s; }
+.btn:hover:not(:disabled) { background: var(--surface-2); }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); box-shadow: var(--shadow-1); }
+.btn.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+.btn.danger { background: var(--bad); border-color: var(--bad); color: var(--on-accent); }
+.btn.danger:hover:not(:disabled) { background: var(--bad); filter: brightness(1.1); }
+.btn.small { min-height: var(--h-sm); padding: 0 12px; font-size: var(--fs-sm); }
+.btn.wrap { white-space: normal; max-width: 100%; height: auto; padding-top: 6px; padding-bottom: 6px; text-align: left; justify-content: flex-start; overflow-wrap: anywhere; }
+.btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); border-color: var(--accent); }
+.link { color: var(--accent-text); font-size: var(--fs-sm); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.link:hover { color: var(--accent); }
+.link svg { margin-right: var(--s-1); vertical-align: -.15em; }   /* an icon before the words ("↗ Licence") keeps a gap */
+
+/* --- Card --- */
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 20px; box-shadow: var(--shadow-1); min-width: 0; }
+.card > h2:first-child { font-size: var(--fs-title); font-weight: 600; margin-bottom: 10px; }
+
+/* --- Tabs: one style for tabs and for segmented choices (aria-selected, aria-pressed or aria-current marks the chosen one) --- */
+.tabs { display: flex; gap: 4px; padding: 4px; width: fit-content; max-width: 100%; border-radius: var(--r); background: var(--surface-2);
+  border: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab { display: inline-flex; align-items: center; gap: 6px; min-height: var(--h-sm); padding: 0 14px; border-radius: var(--r-sm);
+  font-size: var(--fs-sm); font-weight: 500; color: var(--text-2); white-space: nowrap; }
+.tab svg { width: 14px; height: 14px; }
+.tab:hover { color: var(--text); }
+.tab[aria-selected="true"], .tab[aria-pressed="true"], .tab[aria-current="page"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-1); }
+.count { font-size: 11px; padding: 0 7px; border-radius: var(--r-full); background: var(--surface-3); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.tab[aria-selected="true"] .count { background: var(--surface-2); color: var(--text); }
+
+/* --- Workspace: a side panel (views, filters, labels) beside the content, as in Lemonade's rail. The panel holds
+   .rail-label overlines and .rail-list groups of .rail-item (a vertical tablist, or links); the chosen one is a grey
+   fill (DESIGN.md rule 2), with an optional .count. Below 820px the panel goes above the content and scrolls sideways. --- */
+.workspace { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: var(--s-5); align-items: start; }
+/* minmax(0, 1fr) and min-width 0: the panel never grows to its contents' width, so the sideways-scrolling row it
+   becomes on a phone scrolls inside it instead of widening the page. */
+.rail { position: sticky; top: 84px; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); min-width: 0; }
+.rail > * { min-width: 0; }
+.rail-label { margin: 0 0 var(--s-1); padding: 0 12px; font-size: var(--fs-caption); font-weight: 600; letter-spacing: .06em;
+  text-transform: uppercase; color: var(--text-3); }
+.rail-list { display: grid; gap: 2px; }
+.rail-item { display: flex; align-items: center; gap: var(--s-2); width: 100%; min-height: var(--h-md); padding: 6px 12px; border-radius: var(--r-sm);
+  color: var(--text-2); font-size: var(--fs-sm); font-weight: 500; line-height: 1.3; text-align: left; transition: background .12s, color .12s; }
+.rail-item:hover { background: var(--surface-2); color: var(--text); }
+.rail-item[aria-selected="true"], .rail-item[aria-current="page"], .rail-item[aria-pressed="true"] { background: var(--surface-3); color: var(--text); }
+.rail-item svg { width: 16px; height: 16px; flex: none; }
+.rail-item .count { margin-left: auto; flex: none; }
+.rail-item[aria-selected="true"] .count { background: var(--surface); color: var(--text); }
+.workspace-main { display: grid; gap: var(--s-5); min-width: 0; }
+@media (max-width: 820px) {
+  .workspace { grid-template-columns: minmax(0, 1fr); }
+  .rail { position: static; }
+  .rail-list { display: flex; overflow-x: auto; scrollbar-width: none; }
+  .rail-list::-webkit-scrollbar { display: none; }
+  .rail-item { width: auto; white-space: nowrap; }
+}
+
+/* --- Pill: every small label (status, verdict, badge, chip, tag). Variants: good, warn, bad, accent, outline; .dot adds a dot. --- */
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: var(--r-full); border: 1px solid transparent;
+  background: var(--surface-2); color: var(--text-2); font-size: var(--fs-caption); font-weight: 500; line-height: 1.4; }
+.pill svg { width: 13px; height: 13px; }
+.pill.good { background: var(--good-soft); color: var(--good); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+.pill.bad { background: var(--bad-soft); color: var(--bad); }
+.pill.accent { background: var(--surface-3); color: var(--text); }
+.pill.outline { background: transparent; border-color: var(--border-strong); font-weight: 500; }
+.pill.dot::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+button.pill { cursor: pointer; }
+button.pill:hover { background: var(--surface-3); color: var(--text); }
+.pill.toggle { min-height: 34px; padding: 0 12px; background: var(--surface); border-color: var(--border); font-size: 13px; font-weight: 550; }
+.pill.toggle:hover { background: var(--surface); border-color: var(--border-strong); }
+.pill.toggle[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--bg); }
+
+/* --- Notice: info, warn, bad. An icon on the left and the words next to it, never colour alone. --- */
+.notice { display: flex; gap: var(--s-3); align-items: flex-start; padding: 14px 16px; margin: 0 0 20px; border-radius: var(--r);
+  border: 1px solid var(--border); background: var(--surface); font-size: 14px; color: var(--text-2); }
+.notice > svg { margin-top: 2px; width: 18px; height: 18px; }
+.notice.warn { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 30%, transparent); }
+.notice.warn > svg { color: var(--warn); }
+.notice.bad { background: var(--bad-soft); border-color: color-mix(in srgb, var(--bad) 30%, transparent); }
+.notice.bad > svg { color: var(--bad); }
+.notice.info > svg { color: var(--accent); }
+.notice b { color: var(--text); }
+.notice-body { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+
+/* --- Form controls --- */
+input:not([type]), input[type=text], input[type=search], input[type=number], select, textarea {
+  min-height: var(--h-md); padding: 8px 12px; border: 1px solid var(--border-strong); border-radius: var(--r-sm); background: var(--surface); color: var(--text); max-width: 100%; }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; border-color: var(--accent); box-shadow: var(--ring); }   /* fields keep the soft ring: nothing overrides their box-shadow */
+textarea { resize: vertical; }
+input::placeholder, textarea::placeholder { color: var(--text-3); }
+select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b94a7' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center; background-size: 14px; }
+
+/* --- A command the user can run: monospace, selectable in one click, with a Copy button. --- */
+.cmd { display: flex; align-items: center; gap: var(--s-2); padding: 6px 6px 6px 14px; border-radius: var(--r-sm);
+  background: var(--surface-2); border: 1px solid var(--border); }
+.cmd code { flex: 1; min-width: 0; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; font-size: 13px; color: var(--text); }
+.cmd + .cmd { margin-top: 6px; }
+.copy-btn { display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 36px; padding: 0 12px; border-radius: var(--r-sm);
+  background: var(--surface); border: 1px solid var(--border); font-size: 13px; font-weight: 600; color: var(--text-2); }
+.copy-btn:hover { color: var(--text); border-color: var(--border-strong); }
+.copy-btn.ok { color: var(--good); border-color: color-mix(in srgb, var(--good) 40%, transparent); }
+.copy-btn.no { color: var(--warn); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition: none !important; scroll-behavior: auto !important; }
+}
+/* Windows High Contrast / forced colours: keep boundaries and the focus ring visible where backgrounds carry the meaning. */
+@media (forced-colors: active) {
+  .btn, .tab, .pill, .copy-btn, .theme-btn, .card, .notice, .nav[aria-current="page"], .tab[aria-selected="true"], .tab[aria-pressed="true"], .rail-item[aria-selected="true"] { border: 1px solid CanvasText; }
+  :focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
+  input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid Highlight; outline-offset: 0; }   /* box-shadow is dropped here, and the field rule above sets outline: none */
+}
+/* LP-SHARED:design END */
+  /* New models page only. Everything shared (tokens, header, buttons, cards, tabs, pills, fields, notice) is in the block above. */
+  .sub { color: var(--text-3); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+  main { max-width: 1040px; margin: 0 auto; padding: var(--s-6) var(--s-4) 96px; display: grid; gap: var(--s-5); }
+  .top { display: flex; gap: var(--s-3) var(--s-4); align-items: center; flex-wrap: wrap; }
+  .top .grow { flex: 1 1 260px; min-width: 0; }
+  .top h1 { font-size: var(--fs-heading); font-weight: 600; letter-spacing: -.01em; }
+  .card h2 { font-size: var(--fs-title); font-weight: 600; }
+  .when { font-weight: 600; }
+  .notice { margin: 0; }
+  .notice ul { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 4px; font-size: var(--fs-sm); overflow-wrap: anywhere; }
+  .progress { display: flex; gap: 10px; align-items: center; min-height: 1.4em; }
+  .bar { flex: 0 1 160px; height: 6px; border-radius: var(--r-full); background: var(--surface-3); overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 40%; background: var(--accent); border-radius: inherit; }
+  @media (prefers-reduced-motion: no-preference) { .bar i { animation: slide 1.2s ease-in-out infinite alternate; } }
+  @keyframes slide { from { margin-left: 0; } to { margin-left: 60%; } }
+
+  /* The labels' meaning, in the side panel under the views: one per line; a row that wraps once the panel is on top. */
+  .legend { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 0 var(--s-3); font-size: var(--fs-sm); }
+  .legend .sub { display: flex; align-items: flex-start; gap: 6px; line-height: 1.4; }
+  .legend .sub svg { width: 14px; height: 14px; flex: none; margin-top: 2px; }
+  @media (max-width: 820px) { .legend { flex-direction: row; flex-wrap: wrap; } }
+
+  /* One filter bar for the lists: search and sort on one line, then the two groups of choices. */
+  .filters { display: grid; gap: var(--s-3); }
+  .f-line { display: flex; gap: var(--s-2) var(--s-3); flex-wrap: wrap; align-items: center; }
+  .f-line input[type=search] { flex: 1 1 240px; min-width: 0; }
+  .f-line select { flex: 0 1 200px; min-width: 0; }
+  .f-name { font-size: var(--fs-sm); font-weight: 600; color: var(--text-2); min-width: 72px; }
+  .f-end { display: flex; gap: var(--s-2) var(--s-3); flex-wrap: wrap; align-items: center; justify-content: space-between; }
+  .panel { display: grid; gap: var(--s-5); }
+
+  .items { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .item { display: flex; gap: 8px 14px; flex-wrap: wrap; align-items: flex-start; padding: var(--s-3); border: 1px solid var(--border); border-radius: var(--r-sm); min-width: 0; }
+  .item.here { background: var(--surface-2); border-color: var(--border-strong); }
+  .i-main { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+  .i-here { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+  .i-act { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+  .name { font-weight: 600; }
+  .lock { display: inline-flex; vertical-align: -2px; color: var(--good); }
+  .chips { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+  .up { color: var(--good); font-weight: 600; } .down { color: var(--bad); font-weight: 600; }
+  .empty { color: var(--text-2); }
+  .add { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+  .add label { flex: 1 0 100%; font-weight: 600; font-size: var(--fs-sm); }
+  .add input { flex: 1 1 200px; min-width: 0; min-height: var(--h-md); }
+  details summary { cursor: pointer; font-weight: 600; font-size: var(--fs-sm); color: var(--text-2); min-height: var(--h-sm); display: flex; align-items: center; }
+
+  @media (forced-colors: active) {
+    .item { border: 1px solid CanvasText; }
+    .bar i { background: Highlight; }
+  }
+</style>
+</head>
+<body>
+<!-- LP-SHARED:header BEGIN -->
+<a class="sr-only" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="brand"><span class="brand-mark"><svg viewBox="0 0 24 24"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg></span>local-ai-launchpad</div>
+  <nav class="site-nav" aria-label="Pages">
+    <a class="nav" href="/" data-page="setup"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Setup</a>
+    <a class="nav" aria-current="page" href="/barometer" data-page="barometer"><svg viewBox="0 0 24 24"><path d="M12 20a8 8 0 1 0-8-8m8 4a4 4 0 1 0-4-4m4 0V4m0 8 5.5-5.5"/></svg>New models</a>
+    <a class="nav" href="/guard" data-page="guard"><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Guard</a>
+    <a class="nav" href="/ocr" data-page="ocr"><svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h4"/></svg>OCR</a>
+  </nav>
+  <div class="header-end"><a class="pill guard-pill" id="guard-pill" href="/guard" data-level="checking" title="Waiting for the guard's first answer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Guard: checking</a><button class="theme-btn" id="theme-btn" type="button"><svg viewBox="0 0 24 24" id="theme-icon"><path id="theme-path" d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6zm4 15h8m-4-4v4"/></svg><span class="label" id="theme-label">Auto</span></button></div>
+</header>
+<!-- LP-SHARED:header END -->
+
+<main id="main">
+  <section class="card top" aria-label="Refresh">
+    <div class="grow">
+      <h1>New models</h1>
+      <p class="muted">New and trending models on Hugging Face, each rated for this computer.</p>
+      <p class="muted" id="hw"></p>
+      <p class="when" id="last">Loading…</p>
+      <div class="progress" id="progress" role="status" aria-live="polite"></div>
+    </div>
+    <button class="btn primary" id="refresh-btn" type="button">Refresh now</button>
+  </section>
+  <section class="notice warn" id="banner" hidden aria-label="Problems"></section>
+
+  <div class="workspace">
+    <aside class="rail" aria-label="Views and labels">
+      <div>
+        <p class="rail-label" id="views-label">Views</p>
+        <div class="rail-list" id="tabs" role="tablist" aria-orientation="vertical" aria-labelledby="views-label">
+          <button class="rail-item" role="tab" id="tab-runs" aria-controls="panel-runs" aria-selected="true" tabindex="0" type="button">Runs here</button>
+          <button class="rail-item" role="tab" id="tab-makers" aria-controls="panel-makers" aria-selected="false" tabindex="-1" type="button">From the makers</button>
+          <button class="rail-item" role="tab" id="tab-trending" aria-controls="panel-trending" aria-selected="false" tabindex="-1" type="button">Trending</button>
+          <button class="rail-item" role="tab" id="tab-europe" aria-controls="panel-europe" aria-selected="false" tabindex="-1" type="button">Made in Europe</button>
+          <button class="rail-item" role="tab" id="tab-ollama" aria-controls="panel-ollama" aria-selected="false" tabindex="-1" type="button">Ollama</button>
+          <button class="rail-item" role="tab" id="tab-changes" aria-controls="panel-changes" aria-selected="false" tabindex="-1" type="button">What changed</button>
+        </div>
+      </div>
+      <div>
+        <p class="rail-label">Labels</p>
+        <div class="legend" id="legend" aria-label="What the labels mean">
+          <span class="pill good"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14 M22 4 12 14.01l-3-3"/></svg>Runs well here</span>
+          <span class="pill warn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg>Runs, but slowly</span>
+          <span class="pill bad"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z M15 9l-6 6 M9 9l6 6"/></svg>Too big here</span>
+          <span class="pill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 22h14 M5 2h14 M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22 M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/></svg>No GGUF yet</span>
+          <span class="sub"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 11H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2z M7 11V7a5 5 0 0 1 10 0v4"/></svg>Lock: Hugging Face publishes a SHA-256 for every file, so it can be downloaded here</span>
+          <span class="sub"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>accept the licence first</span>
+          <span class="sub"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8 M3 3v5h5 M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16 M16 16h5v5"/></svg>a kind of model this llama.cpp may not know</span>
+          <span class="sub"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3 M12 17h.01"/></svg>file size not listed</span>
+        </div>
+      </div>
+    </aside>
+    <div class="workspace-main">
+      <form class="card filters" id="filters" role="search" aria-label="Filter the list" hidden>
+        <div class="f-line">
+          <label class="sr-only" for="q">Search</label>
+          <input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="Search by name, maker or quantization">
+          <label class="sr-only" for="sort">Sort</label>
+          <select id="sort"></select>
+        </div>
+        <div class="f-line" id="family" role="group" aria-labelledby="family-name"><span class="f-name" id="family-name">Family</span></div>
+        <div class="f-line" id="kind" role="group" aria-labelledby="kind-name"><span class="f-name" id="kind-name">Good for</span></div>
+        <div class="f-end">
+          <p class="sub" id="f-note">Family, Good for and Mixture of experts are read from each model's name and type, not tested.</p>
+          <button class="btn small" id="f-clear" type="button" hidden>Clear filters</button>
+        </div>
+      </form>
+      <section class="panel" id="panel-runs" role="tabpanel" aria-labelledby="tab-runs" tabindex="-1"></section>
+      <section class="panel" id="panel-makers" role="tabpanel" aria-labelledby="tab-makers" tabindex="-1" hidden></section>
+      <section class="panel" id="panel-trending" role="tabpanel" aria-labelledby="tab-trending" tabindex="-1" hidden></section>
+      <section class="panel" id="panel-europe" role="tabpanel" aria-labelledby="tab-europe" tabindex="-1" hidden></section>
+      <section class="panel" id="panel-ollama" role="tabpanel" aria-labelledby="tab-ollama" tabindex="-1" hidden></section>
+      <section class="panel" id="panel-changes" role="tabpanel" aria-labelledby="tab-changes" tabindex="-1" hidden></section>
+    </div>
+  </div>
+</main>
+
+<script>
+"use strict";
+// The New models page (the model barometer: utils/barometer.py; the Model radar was merged into it). Opening it only
+// reads the last saved list (GET /api/barometer); Hugging Face is asked only when you press Refresh now
+// (POST /api/barometer/refresh, with the page token), and the page then polls until it is done.
+// Everything that came from the Hub (names, notes, errors) is inserted as text, never as HTML. A download is started
+// through the setup page's own flow (POST /api/install with the id the server made for that row).
+// LP-SHARED:core BEGIN
+// Shared helpers for all six pages. MASTER COPY: never served. `python tools/ui_sync.py` copies it into every
+// page between the LP-SHARED:core markers; edit it here, never inside a page. Text from a server or a model is only
+// ever inserted as text (createTextNode / textContent), never as HTML.
+const LP = { token: "" };                           // the page token from /api/state; api() sends it on every request
+
+// A selector, or just "#id" (the fast path). All pages use "#id" so one helper serves them all.
+const $ = (s) => {
+  const m = /^#([\w-]+)$/.exec(s);
+  return m && document.getElementById ? document.getElementById(m[1]) : document.querySelector(s);
+};
+
+// --- Icons: inline SVG, never emoji. Pages add their own with Object.assign(ICONS, {...}). ---
+const ICONS = {
+  sun: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm0-6v2m0 16v2m8.485-14.485-1.414 1.414m-14.142 14.142-1.414 1.414m17.556-8.485h-2m-16 0h-2m14.485 6.485 1.414 1.414m-14.142-14.142 1.414 1.414",
+  moon: "M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z",
+  monitor: "M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6zm4 15h8m-4-4v4",
+  copy: "M8 4v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7.242a2 2 0 0 0-.602-1.43L16.083 2.57A2 2 0 0 0 14.685 2H10a2 2 0 0 0-2 2z M16 18v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h2",
+  check: "M20 6 9 17l-5-5",
+  info: "M12 16v-4m0-4h.01M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z",
+  alert: "M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z",
+  download: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3",
+  refresh: "M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8 M3 3v5h5 M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16 M16 16h5v5",
+  checkCircle: "M22 11.08V12a10 10 0 1 1-5.93-9.14 M22 4 12 14.01l-3-3",
+  xCircle: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z M15 9l-6 6 M9 9l6 6",
+  hourglass: "M5 22h14 M5 2h14 M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22 M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2",
+  key: "m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4",
+  help: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3 M12 17h.01",
+  lock: "M19 11H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2z M7 11V7a5 5 0 0 1 10 0v4",
+  shield: "M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z",
+};
+
+const add = (parent, kid) => (parent.append ? parent.append(kid) : parent.appendChild(kid));
+const toNodes = (kids) => kids.flat().filter((k) => k != null && k !== false)
+  .map((k) => (typeof k === "object" ? k : document.createTextNode(String(k))));
+
+function icon(name, cls) {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  s.setAttribute("viewBox", "0 0 24 24");
+  s.setAttribute("aria-hidden", "true");
+  if (cls) s.setAttribute("class", cls);
+  const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  p.setAttribute("d", ICONS[name] || ICONS.info);
+  add(s, p);
+  return s;
+}
+
+// h("div", { class: "x", onclick: fn, hidden: true }, "text", childNode, [more, kids], null) builds an element.
+// null, undefined and false are skipped (so `cond && node` works); `true` makes an empty attribute (open, readonly).
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) { if (el.addEventListener) el.addEventListener(k.slice(2), v); else el[k] = v; }
+    else el.setAttribute(k, v === true ? "" : String(v));
+  }
+  for (const kid of toNodes(kids)) add(el, kid);
+  return el;
+}
+
+// Replace everything inside an element. fill("#id", ...) takes a selector or an element.
+function setKids(el, ...kids) {
+  const nodes = toNodes(kids);
+  if (el.replaceChildren) { el.replaceChildren(...nodes); return el; }
+  el.textContent = "";
+  for (const n of nodes) add(el, n);
+  return el;
+}
+const fill = (target, ...kids) => setKids(typeof target === "string" ? $(target) : target, ...kids);
+
+const plural = (n, word, many) => n + " " + (n === 1 ? word : many || word + "s");
+
+// Sizes: binary units shown as MB / GB, the way the setup page always has (1 GB here is 1024 MB).
+const fmtSize = (n) => (n >= 1073741824 ? (n / 1073741824).toFixed(1) + " GB" : Math.round(n / 1048576) + " MB");
+
+// "today", "3 days ago", "2 weeks ago", "5 months ago" from a date string; "" when it is not a date.
+function timeAgo(day) {
+  const t = Date.parse(typeof day === "string" ? day : "");
+  if (!isFinite(t)) return "";
+  const d = Math.floor((Date.now() - t) / 86400000);
+  if (d <= 0) return "today";
+  if (d < 14) return plural(d, "day") + " ago";
+  if (d < 60) return plural(Math.floor(d / 7), "week") + " ago";
+  return plural(Math.floor(d / 30), "month") + " ago";
+}
+
+// Talk to the page's own server. The token goes on every request (GETs that ask the network need it too).
+// Answers with the JSON. Throws an Error (.status, .body) on a network failure, an answer that is not JSON, or
+// an HTTP error. With soft = true an HTTP error whose body is JSON is returned instead, so the caller reads its .error.
+async function api(path, body, soft) {
+  const opts = { headers: { "X-LP-Token": LP.token || "" } };
+  if (body) { opts.method = "POST"; opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
+  const r = await fetch(path, opts);
+  let out = null;
+  try { out = await r.json(); } catch (e) { /* not JSON: reported below */ }
+  const isObj = out !== null && typeof out === "object";
+  if (r.ok === false && !(soft && isObj)) {
+    const err = new Error((isObj && typeof out.error === "string" && out.error) || "HTTP " + r.status);
+    err.status = r.status; err.body = out;
+    throw err;
+  }
+  if (!isObj) throw new Error("The server's answer was not JSON");
+  return out;
+}
+const apiSoft = (path, body) => api(path, body, true);
+
+// --- Copying: the Clipboard API, then the old execCommand path, and an honest message when both are blocked. ---
+function legacyCopy(text) {
+  try {
+    const ta = h("textarea", { readonly: true, style: "position:fixed;top:-1000px;opacity:0" });
+    ta.value = text;
+    add(document.body, ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    ta.remove();
+    return !!ok;
+  } catch (e) { return false; }
+}
+
+// Copies `text`; when given a button, shows "Copied" or how to copy by hand for two seconds. opts: { os, say }.
+async function copyText(text, btn, opts) {
+  opts = opts || {};
+  let ok = false;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(text); ok = true; }
+  } catch (e) { /* blocked: the fallback below */ }
+  if (!ok) ok = legacyCopy(text);
+  if (!btn) return ok;
+  const orig = Array.from(btn.childNodes || btn.children || []), cls = btn.className;
+  const mac = opts.os ? opts.os === "mac" : /Mac/.test(navigator.platform || "");
+  const msg = ok ? "Copied" : "Select it and press " + (mac ? "⌘C" : "Ctrl+C");
+  btn.className = cls + " " + (ok ? "ok" : "no");
+  setKids(btn, icon(ok ? "check" : "info"), msg);
+  if (opts.say) opts.say(ok ? "Copied to the clipboard" : "Copying was blocked. Select the command and press " + (mac ? "⌘C" : "Ctrl+C"));
+  setTimeout(() => { btn.className = cls; setKids(btn, ...orig); }, 2200);
+  return ok;
+}
+function copyButton(text, label = "Copy", opts) {
+  return h("button", { class: "copy-btn", type: "button", "aria-label": label + ": " + text, onclick: (e) => copyText(text, e.currentTarget, opts) }, icon("copy"), label);
+}
+
+// --- Theme: Auto (follow the system) -> Dark -> Light. The choice is kept in localStorage under lp_theme. ---
+function initTheme() {
+  const btn = $("#theme-btn");
+  if (!btn) return;
+  const names = { system: "Auto", dark: "Dark", light: "Light" }, glyph = { system: "monitor", dark: "moon", light: "sun" };
+  let cur = "system";
+  try { cur = localStorage.getItem("lp_theme") || "system"; } catch (e) { /* storage blocked: stay on Auto */ }
+  const apply = (theme) => {
+    cur = names[theme] ? theme : "system";
+    try { localStorage.setItem("lp_theme", cur); } catch (e) { /* not kept; still applied */ }
+    const root = document.documentElement;
+    if (root) { if (cur === "system") root.removeAttribute("data-theme"); else root.setAttribute("data-theme", cur); }
+    const p = $("#theme-path"), l = $("#theme-label");
+    if (p) p.setAttribute("d", ICONS[glyph[cur]]);
+    if (l) l.textContent = names[cur];
+    btn.setAttribute("aria-label", "Theme: " + names[cur] + (cur === "system" ? " (follows your system)" : "") + ". Change theme");
+  };
+  btn.onclick = () => apply({ system: "dark", dark: "light", light: "system" }[cur]);
+  apply(cur);
+}
+
+// --- The Guard's verdict: worked out here once, for the Guard page and for the pill in the top bar of every page the
+// setup server serves. "safe" (All clear) needs all three: the guard answered, a model is running, nothing was found.
+function guardVerdict(g) {
+  const c = (g && g.chat) || {}, gd = (g && g.guard) || {}, counts = gd.counts || {};
+  const running = c.state === "running" || c.state === "starting";
+  const alerts = counts.alert || 0, warns = counts.warn || 0;
+  const netBad = ((gd.network || {}).connections || []).some((x) => x.verdict !== "ok");
+  const level = alerts || netBad ? "stop" : warns ? "look" : running ? "safe" : "idle";
+  return { level, running, alerts, warns, netBad };
+}
+function guardDetail(v) {
+  return {
+    stop: [v.alerts ? plural(v.alerts, "alert") : "", v.netBad ? "a connection beyond this computer" : ""].filter(Boolean).join(" and "),
+    look: plural(v.warns, "warning") + ", no alerts",
+    safe: "A model is running and the guard has found nothing",
+    idle: "No model is running",
+  }[v.level];
+}
+
+// The pill: "checking" until the first answer, "lost" when an answer fails or is still awaited at the next poll.
+// Neither is ever green. Icon plus words in every state (never colour alone); the detail is in the tooltip.
+const GUARD_PILL = {
+  checking: ["", "shield", "Guard: checking"], idle: ["", "shield", "Guard: idle"], safe: ["good", "checkCircle", "Guard: all clear"],
+  look: ["warn", "alert", "Guard: take a look"], stop: ["bad", "xCircle", "Guard: stop"], lost: ["warn", "alert", "Guard: no answer"],
+};
+function showGuardPill(level, detail) {
+  const pill = $("#guard-pill");
+  if (!pill || !GUARD_PILL[level]) return;
+  const [tone, glyph, words] = GUARD_PILL[level];
+  pill.className = "pill guard-pill" + (tone ? " " + tone : "");
+  pill.setAttribute("data-level", level);
+  pill.setAttribute("title", detail);
+  pill.setAttribute("aria-label", words + ". " + detail + ". Open the Guard page");
+  setKids(pill, icon(glyph), words);
+}
+// Every page with the pill but the Guard page calls this; the Guard page polls on its own and calls showGuardPill.
+// Every 5 s while the tab is visible: /api/guard asks nothing of the network and its incremental log check is cheap.
+function initGuardPill() {
+  if (!$("#guard-pill")) return;
+  let waiting = false;
+  const hidden = () => typeof document.visibilityState === "string" && document.visibilityState === "hidden";
+  const check = async () => {
+    waiting = true;
+    try { const v = guardVerdict(await api("/api/guard")); showGuardPill(v.level, guardDetail(v)); }
+    catch (e) { showGuardPill("lost", "The setup page did not answer (" + e.message + "): what the guard sees is unknown"); }
+    waiting = false;
+  };
+  const guardPillTick = () => {               // named: the test harnesses keep this timer apart from the page's own
+    if (!hidden() && waiting) showGuardPill("lost", "The last check has not been answered yet: the guard may be busy or stopped");
+    else if (!hidden()) check();
+    setTimeout(guardPillTick, 5000);
+  };
+  // Back on the tab: check at once, so a verdict from before the tab was hidden is not shown as current.
+  if (document.addEventListener) document.addEventListener("visibilitychange", () => { if (!hidden() && !waiting) check(); });
+  guardPillTick();
+}
+// LP-SHARED:core END
+const POLL_MS = 1500;
+const TABS = ["runs", "makers", "trending", "europe", "ollama", "changes"];
+const OLD_TABS = { overview: "runs", mine: "runs", sources: "trending" };   // addresses of the page before the merge
+const LISTS = ["runs", "makers", "trending", "europe"];                       // the views the filter bar applies to
+const TAB_NAMES = Object.fromEntries(TABS.map((t) => [t, $("#tab-" + t).textContent.trim()]));   // the words in the markup
+const LABELS = {                                    // one table for the icon, the words and the colour of each label (the server sends the same code; the lock is only for "downloadable")
+  ok: ["checkCircle", "Runs well", "good"], slow: ["alert", "Slow", "warn"], big: ["xCircle", "Too big", "bad"], nogguf: ["hourglass", "No GGUF yet", ""],
+  gated: ["key", "Licence first", ""], newer: ["refresh", "Needs newer llama.cpp", ""], unknown: ["help", "Size not listed", ""],
+};
+// The quantizers whose own trending lists follow the whole Hub's (barometer.SOURCES, in the same order).
+const SOURCES = [["unsloth", "Unsloth"], ["lmstudio-community", "LM Studio community"], ["ggml-org", "ggml-org"]];
+// The filters: the same names and rules as barometer.select (utils/barometer.py), which `launchpad radar` uses.
+const FAMILIES = [["", "Any"], ["qwen", "Qwen"], ["llama", "Llama"], ["deepseek", "DeepSeek"], ["gemma", "Gemma"], ["mistral", "Mistral"], ["phi", "Phi"]];
+const KINDS = [["", "Anything"], ["coding", "Coding"], ["reasoning", "Reasoning"], ["agentic", "Agents"], ["creative", "Creative"], ["chat", "Chat"]];
+const SORTS = [["list", "Suggested order"], ["popular", "Most popular"], ["newest", "Newest"], ["fastest", "Fastest here"], ["smallest", "Smallest"], ["name", "Name"]];
+const NO_FILTER = { search: "", family: "", good_for: "", moe: false, sort: "list" };
+let filt = Object.assign({}, NO_FILTER);
+let machine = {};
+let data = null;                                    // the last GET /api/barometer answer
+let tab = "runs", focusKey = "", busy = false, makerNote = "";
+
+// Anything from the Hub is untrusted: a field of the wrong type is shown as nothing, never as "null" or "undefined".
+const str = (v) => (typeof v === "string" ? v : "");
+const num = (v) => (typeof v === "number" && isFinite(v) ? v : 0);
+const obj = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+const arr = (v) => (Array.isArray(v) ? v : []);
+const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);   // code-point order, as Python compares strings
+
+async function ensureToken() {
+  if (!LP.token) LP.token = str((await api("/api/state")).token);
+}
+
+// --- rows ---
+const snap = () => obj(obj(data).snapshot);
+const rowsOf = () => obj(snap().rows);
+const rowAt = (key) => { const r = rowsOf()[key]; return r && typeof r === "object" ? r : null; };
+const keysToRows = (keys) => arr(keys).map(rowAt).filter(Boolean);
+function labelOf(row) { return LABELS[str(row.label)] ? str(row.label) : "unknown"; }
+function pill(row) {
+  const code = labelOf(row), [glyph, words, tone] = LABELS[code];
+  return h("span", { class: ("pill " + tone).trim(), "data-label": code }, icon(glyph), words);
+}
+function metaText(row) {
+  const best = obj(row.best), params = num(best.params_b);
+  const who = str(row.europe_text) || (str(row.maker) ? "From " + str(row.maker) : "");
+  const kinds = arr(row.good_for).map((k) => (KINDS.find((x) => x[0] === k) || [])[1]).filter(Boolean).join(", ");
+  return [who, params ? params + "B" : "", row.moe === true ? "mixture of experts" : "", kinds ? "good for " + kinds.toLowerCase() : "",
+          str(row.license) ? "Licence: " + str(row.license) : "", timeAgo(row.created) ? "released " + timeAgo(row.created) : ""].filter(Boolean).join(" · ");
+}
+function fileText(row) {
+  const best = obj(row.best);
+  return [str(best.quant), num(best.size) ? fmtSize(num(best.size)) + (row.estimated === true ? " (estimated)" : "") : ""].filter(Boolean).join(" · ");
+}
+// The words under the pill: the speed alone, since the pill already says "Runs well" or "Slow" ("Runs well: about
+// 10 tokens/s" would say it twice). Other labels keep their whole text: it is the reason ("Needs about 22 GB ...").
+function hereText(row) {
+  const t = str(row.text), at = t.indexOf(": ");
+  return (labelOf(row) === "ok" || labelOf(row) === "slow") && at > 0 ? t.slice(at + 2) : t;
+}
+const eligible = (row) => row.downloadable === true && (labelOf(row) === "ok" || labelOf(row) === "slow") && !!str(row.offer);
+
+async function download(row, button) {
+  button.disabled = true;
+  try {
+    await ensureToken();
+    await api("/api/install", { id: str(row.offer) });
+    fill($("#progress"), "The download has started. Opening the setup page, which shows its progress and then lets you test it…");
+    location.href = "/";
+  } catch (e) {
+    button.disabled = false;
+    fill($("#progress"), "Could not start the download: " + (e.message || "the setup page's server did not answer") + ".");
+  }
+}
+function actionOf(row) {
+  if (eligible(row)) {
+    const b = h("button", { class: "btn small primary", type: "button" }, "Download & test");
+    b.setAttribute("aria-label", "Download and test " + (str(row.name) || "this model"));
+    b.onclick = () => download(row, b);
+    return b;
+  }
+  if (labelOf(row) === "ok" || labelOf(row) === "slow")      // the other labels already say why in their own text
+    return h("span", { class: "sub" }, "Not offered here: Hugging Face has not published a SHA-256 for every file, or only an estimate of the size is known.");
+  return null;
+}
+
+let usedIds = null, focusEl = null, curPanel = "";
+function rowItem(row, key) {
+  const first = !!key && !usedIds.has(key);
+  if (first) usedIds.add(key);
+  const sources = arr(row.sources).map((s) => str(obj(s).author) || str(obj(s).repo)).filter(Boolean);
+  const meta = metaText(row), file = fileText(row);
+  const li = h("li", { class: "item" + (key && key === focusKey ? " here" : "") },
+    h("div", { class: "i-main" },
+      h("span", { class: "name" }, str(row.name) || "(unnamed)"), row.downloadable === true ? [" ", h("span", { class: "lock", role: "img", title: "A SHA-256 is published for every file: download allowed", "aria-label": "Download allowed: a SHA-256 is published for every file" }, icon("lock"))] : null,
+      meta ? h("div", { class: "sub" }, meta) : null,
+      sources.length ? h("div", { class: "chips", "aria-label": "Get it from" }, sources.map((s) => h("span", { class: "pill outline" }, s))) : null),
+    h("div", { class: "i-here" }, pill(row), hereText(row) ? h("div", { class: "sub" }, hereText(row)) : null, file ? h("div", { class: "sub" }, file) : null),
+    h("div", { class: "i-act" }, actionOf(row)));
+  if (first && key === focusKey && curPanel === tab) focusEl = li;
+  return li;
+}
+const itemList = (entries, label) => h("ul", { class: "items", "aria-label": label }, entries.map(([k, r]) => rowItem(r, k)));
+
+function hasData() {
+  return !!obj(data).snapshot;
+}
+const NOT_YET = "Nothing to show yet. This page asks Hugging Face for nothing until you press Refresh now: one click, about 30 requests, then it keeps the answer on this computer.";
+const noData = () => h("div", { class: "card empty" }, NOT_YET);
+
+// --- the views, filters and sorts: the rules of barometer.select, rule for rule ---
+// runs: what runs well (newest first; same day, the more popular), then what runs slowly. makers: each maker's newest,
+// makers in order. trending: the whole Hub's trending list, then each quantizer's. europe: European rows, newest first.
+function viewKeys(view) {
+  const rows = rowsOf(), lists = obj(snap().lists);
+  let keys;
+  if (view === "trending") keys = [...arr(lists.trending), ...SOURCES.flatMap(([s]) => arr(lists["source:" + s]))];
+  else if (view === "makers") keys = Object.entries(lists).filter(([id]) => id.startsWith("maker:")).flatMap(([, ks]) => arr(ks));
+  else {
+    const chosen = Object.entries(rows).filter(([, r]) => r && typeof r === "object" &&
+      (view === "runs" ? r.label === "ok" || r.label === "slow" : r.europe === true));
+    chosen.sort(([, a], [, b]) => (view === "runs" ? (a.label !== "ok") - (b.label !== "ok") : 0) ||
+      cmp(str(b.created), str(a.created)) || num(b.popularity) - num(a.popularity));
+    keys = chosen.map(([k]) => k);
+  }
+  return keys.filter((k, i) => typeof k === "string" && rowAt(k) && keys.indexOf(k) === i);
+}
+function matches(row, search) {
+  const hay = [str(row.name), str(row.maker), str(obj(row.best).quant), ...arr(row.sources).map((s) => str(obj(s).repo))].join(" ").toLowerCase();
+  return search.toLowerCase().split(/\s+/).filter(Boolean).every((w) => hay.includes(w));
+}
+function select(view, f) {
+  const out = viewKeys(view).map((k) => [k, rowAt(k)]).filter(([, r]) =>
+    (!f.family || arr(r.families).includes(f.family)) && (!f.good_for || arr(r.good_for).includes(f.good_for)) &&
+    (!f.moe || r.moe === true) && matches(r, f.search));
+  const best = (r) => obj(r.best), size = (r) => num(best(r).size);
+  const sorts = {
+    popular: (a, b) => num(b.popularity) - num(a.popularity),
+    newest: (a, b) => cmp(str(b.created), str(a.created)),
+    fastest: (a, b) => (!Object.keys(best(a)).length) - (!Object.keys(best(b)).length) || num(best(b).tps) - num(best(a).tps),
+    smallest: (a, b) => (!size(a)) - (!size(b)) || size(a) - size(b),
+    name: (a, b) => cmp(str(a.name).toLowerCase(), str(b.name).toLowerCase()),
+  };
+  if (sorts[f.sort]) out.sort(([, a], [, b]) => sorts[f.sort](a, b));    // a stable sort: ties keep the view's order
+  return out;
+}
+const filtering = () => !!(filt.search.trim() || filt.family || filt.good_for || filt.moe);
+const plain = () => !filtering() && filt.sort === "list";
+
+function filteredList(view, label) {
+  const entries = select(view, filt);
+  return h("div", { class: "card" },
+    h("h2", {}, plural(entries.length, "model") + (filtering() ? " match" + (entries.length === 1 ? "es" : "") : "")),
+    entries.length ? itemList(entries, label) : h("p", { class: "empty" }, filtering()
+      ? "Nothing in this view matches. Clear the filters, or look in another view."
+      : "Nothing in this view in the last refresh."));
+}
+
+// --- the tabs ---
+function staleNotice() {
+  return obj(data).stale_hw ? h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" },
+    "This list was made for different hardware. Refresh to update it.")) : null;
+}
+function renderRuns() {
+  const p = $("#panel-runs");
+  if (!hasData()) {
+    const failed = ["offline", "error"].includes(obj(obj(data).refresh).state);   // the banner above says why; here only the heading changes
+    return fill(p, h("div", { class: "card" },
+      h("h2", {}, failed ? "No list yet" : "Not refreshed yet"),
+      h("p", {}, "This page shows what is new from the model makers and what is trending on Hugging Face, and whether this computer can run each model."),
+      h("p", {}, "Nothing is asked from Hugging Face when this page opens. Press ", h("b", {}, "Refresh now"), " to look: one click, about 30 requests, and the answer is kept on this computer."),
+      h("p", { class: "muted" }, "Downloads are offered only for files whose SHA-256 Hugging Face publishes.")));
+  }
+  const entries = select("runs", filt);
+  fill(p, staleNotice(), h("div", { class: "card" },
+    h("h2", {}, filtering() ? plural(entries.length, "model") + " that run here match" + (entries.length === 1 ? "es" : "") : "Runs on this computer"),
+    entries.length ? itemList(entries, "Runs on this computer") : h("p", { class: "empty" }, filtering()
+      ? "Nothing that runs here matches. Clear the filters, or look in another view."
+      : "Nothing in the last refresh runs on this computer. From the makers and Trending show every model, with what it would need."),
+    entries.length ? h("p", { class: "sub" }, "Speeds are estimates from the file size and your memory speed; only the speed test after a download measures.") : null));
+}
+
+function makerNames() {
+  const names = arr(obj(data).makers).map((m) => str(obj(m).name)).filter(Boolean);
+  for (const k of Object.keys(obj(snap().makers))) if (!names.includes(k)) names.push(k);
+  return names;
+}
+function makerCard(name) {
+  const mi = obj(obj(snap().makers)[name]);
+  if (!mi.name && !arr(mi.top).length)
+    return h("section", { class: "card" }, h("h2", {}, name), h("p", { class: "empty" }, "Not part of the last refresh: it is looked at the next time you press Refresh now."));
+  const keys = arr(mi.top).filter((k) => rowAt(k));
+  return h("section", { class: "card" },
+    h("h2", {}, name + ": " + (keys.length ? plural(keys.length, "newest model") + ", any size" : "nothing new")),
+    mi.stale ? h("p", { class: "sub" }, "Hugging Face did not answer for this maker last time: this is the earlier answer.") : null,
+    keys.length ? itemList(keys.map((k) => [k, rowAt(k)]), name + " models") : h("p", { class: "empty" }, str(mi.note) || "Nothing from this maker in the last refresh."),
+    arr(mi.looked).length ? h("p", { class: "sub" }, "Looked at: " + arr(mi.looked).map(str).filter(Boolean).join(", ")) : null,
+    str(mi.source) ? h("p", { class: "sub" }, "Where this maker's details come from: " + str(mi.source) + (str(mi.country) && mi.checked !== true ? " (country not independently checked)" : "")) : null,
+    str(mi.country_note) ? h("p", { class: "sub" }, str(mi.country_note)) : null);
+}
+function renderMakers() {
+  const p = $("#panel-makers");
+  if (!hasData()) return fill(p, noData(), makerForm());
+  // Unfiltered and in the suggested order: one card per maker. Otherwise one list, as barometer.select gives it.
+  fill(p, plain() ? makerNames().map(makerCard) : filteredList("makers", "Models from the makers"), makerForm());
+}
+function makerForm() {
+  const extra = arr(obj(data).extra_accounts).map(str).filter(Boolean);
+  const input = h("input", { id: "maker-add", type: "text", autocomplete: "off", spellcheck: "false", placeholder: "Hugging Face account name" });
+  const note = h("p", { class: "sub", id: "maker-note", role: "status" }, makerNote);
+  const send = async (body, ok) => {
+    makerNote = "";
+    try { await ensureToken(); await api("/api/barometer/makers", body); data = await api("/api/barometer"); makerNote = ok; }
+    catch (e) { makerNote = e.message || "That did not work."; }
+    renderAll();
+  };
+  const add = h("button", { class: "btn primary", type: "button", id: "maker-add-btn", "aria-label": "Add maker" }, "Add maker");
+  add.onclick = () => send({ add: input.value }, "Added. It is looked at the next time you press Refresh now.");
+  return h("div", { class: "card" },
+    h("details", { open: makerNote || extra.length ? "" : null }, h("summary", {}, "Follow another maker"),
+      h("div", { class: "add" }, h("label", { for: "maker-add" }, "Account on Hugging Face (not a repository)"), input, add),
+      note,
+      extra.length ? h("ul", { class: "items", "aria-label": "Makers you added" }, extra.map((a) => {
+        const rm = h("button", { class: "btn small", type: "button", "aria-label": "Remove " + a }, "Remove");
+        rm.onclick = () => send({ remove: a }, "Removed " + a + ".");
+        return h("li", { class: "item" }, h("div", { class: "i-main" }, h("span", { class: "name" }, a)), h("div", { class: "i-act" }, rm));
+      })) : null));
+}
+
+function renderTrending() {
+  const p = $("#panel-trending");
+  if (!hasData()) return fill(p, noData());
+  if (!plain()) return fill(p, filteredList("trending", "Trending models"));
+  const lists = obj(snap().lists);
+  const section = (title, sub, keys) => {
+    keys = arr(keys).filter((k) => rowAt(k));
+    return h("section", { class: "card" }, h("h2", {}, title), sub ? h("p", { class: "sub" }, sub) : null,
+      keys.length ? itemList(keys.map((k) => [k, rowAt(k)]), title) : h("p", { class: "empty" }, "Nothing in this list in the last refresh."));
+  };
+  fill(p,
+    section("Trending GGUF models on Hugging Face", "Every account on Hugging Face, in its trending order.", lists.trending),
+    SOURCES.map(([s, name]) => section(name + ": trending", "", lists["source:" + s])));
+}
+
+function renderEurope() {
+  const p = $("#panel-europe");
+  if (!hasData()) return fill(p, noData());
+  const entries = select("europe", filt);
+  fill(p, h("div", { class: "card" }, h("h2", {}, filtering() ? plural(entries.length, "European model") + " match" + (entries.length === 1 ? "es" : "") : "Models from European makers"),
+    entries.length ? itemList(entries, "European models") : h("p", { class: "empty" }, filtering()
+      ? "No European model matches. Clear the filters, or look in another view."
+      : "No European model among the newest in the last refresh."),
+    h("p", { class: "sub" }, "Hugging Face does not record a country. \"European\" comes from the list of makers kept in this project (utils/makers.json, each with its source), and a copy by Unsloth or another quantizer counts when its original is a European maker's. Country not independently checked: each maker's country is this project's own reading of its source.")));
+}
+
+function renderOllama() {
+  const p = $("#panel-ollama"), o = snap().ollama;
+  if (!hasData()) return fill(p, noData());
+  if (!o || typeof o !== "object")
+    return fill(p, h("div", { class: "card" }, h("h2", {}, "Ollama"), h("p", {}, "Ollama has not been checked yet."),
+      h("p", { class: "muted" }, "This view only compares. Nothing is ever downloaded from Ollama here.")));
+  const rows = arr(o.rows).filter((r) => r && typeof r === "object");
+  const status = str(o.status);
+  fill(p, h("div", { class: "card" },
+    h("h2", {}, "Popular on Ollama, for comparison only"),
+    status !== "ok" ? h("p", {}, str(o.note) || "Ollama could not be read this time.") : null,
+    status === "ok" && str(o.note) ? h("p", { class: "sub" }, str(o.note)) : null,
+    rows.length ? h("ul", { class: "items", "aria-label": "Ollama models" }, rows.map(ollamaItem)) : (status === "ok" ? h("p", { class: "empty" }, "No models were listed.") : null),
+    str(o.looked) ? h("p", { class: "sub" }, "Looked at: " + str(o.looked)) : null,
+    h("p", { class: "sub" }, "No downloads from Ollama here: only files from Hugging Face with a published SHA-256 are downloaded.")));
+}
+function ollamaItem(r) {
+  const key = str(r.hf_key), row = key ? rowAt(key) : null;
+  let link;
+  if (row) {
+    link = h("button", { class: "btn small wrap", type: "button", "aria-label": "Show " + (str(row.name) || key) + " in its list" }, "Same model on Hugging Face: " + (str(row.name) || key));
+    link.onclick = () => showRow(key);
+  } else link = h("span", { class: "sub" }, "Not found on Hugging Face in this snapshot, so it cannot be downloaded here.");
+  return h("li", { class: "item" },
+    h("div", { class: "i-main" }, h("span", { class: "name" }, str(r.name) || "(unnamed)"), h("div", { class: "sub" }, (str(r.pulls_text) || (num(r.pulls) ? String(num(r.pulls)) : "")) + (str(r.pulls_text) || num(r.pulls) ? " pulls" : ""))),
+    h("div", { class: "i-here" }, link));
+}
+// An in-page link to a model's own row: the maker's list if it is there, else Trending. The filters are cleared so it shows.
+function showRow(key) {
+  const owner = Object.values(obj(snap().makers)).some((m) => arr(obj(m).top).includes(key));
+  focusKey = key;
+  setFilters(NO_FILTER);
+  go(owner ? "makers" : "trending");
+}
+function afterShow() {
+  if (focusEl && focusEl.scrollIntoView) focusEl.scrollIntoView({ block: "center" });
+}
+
+function listName(id) {
+  id = str(id);
+  if (id === "trending") return "Trending on Hugging Face";
+  const src = SOURCES.find(([s]) => id === "source:" + s);
+  if (src) return src[1] + ": trending";
+  return id.startsWith("maker:") ? id.slice(6) + ": newest" : id;
+}
+function renderChanges() {
+  const p = $("#panel-changes");
+  if (!hasData()) return fill(p, noData());
+  const mv = obj(snap().movers);
+  if (!mv.available) return fill(p, h("div", { class: "card" }, h("h2", {}, "What changed"), h("p", { class: "empty" }, str(mv.reason) || "Nothing to compare with yet.")));
+  const part = (key, title, where, cls) => {
+    const items = arr(mv[key]).map(obj);
+    return items.length ? h("section", { class: "card" }, h("h2", {}, title + " (" + items.length + ")"),
+      h("ul", { class: "items", "aria-label": title }, items.map((e) => h("li", { class: "item" },
+        h("div", { class: "i-main" }, h("span", { class: "name" }, str(e.name) || str(e.key)), h("div", { class: "sub" }, listName(e.list))),
+        h("div", { class: "i-here " + cls }, where(e)))))) : null;
+  };
+  const parts = [
+    part("new", "New in a list", (e) => "new, #" + num(e.to), "up"),
+    part("up", "Moved up", (e) => "from #" + num(e.from) + " to #" + num(e.to), "up"),
+    part("down", "Moved down", (e) => "from #" + num(e.from) + " to #" + num(e.to), "down"),
+    part("gone", "Left a list", (e) => "was #" + num(e.from), "down"),
+  ].filter(Boolean);
+  fill(p, h("p", { class: "sub" }, "Compared with the refresh before this one, list by list."),
+    parts.length ? parts : h("div", { class: "card" }, h("p", { class: "empty" }, "Nothing changed in the lists since the refresh before.")));
+}
+
+// --- the filter bar ---
+const familyEls = FAMILIES.map(([id, label]) => h("button", { class: "pill toggle", type: "button", "data-value": id, "aria-pressed": "false" }, label));
+const kindEls = KINDS.map(([id, label]) => h("button", { class: "pill toggle", type: "button", "data-value": id, "aria-pressed": "false" }, label));
+const moeEl = h("button", { class: "pill toggle", type: "button", id: "f-moe", "aria-pressed": "false" }, "Mixture of experts");
+$("#family").append(...familyEls);
+$("#kind").append(...kindEls, moeEl);
+for (const [id, label] of SORTS) { const o = h("option", {}, label); o.value = id; $("#sort").appendChild(o); }
+function setFilters(f) {
+  filt = Object.assign({}, NO_FILTER, f);
+  $("#q").value = filt.search;
+  $("#sort").value = filt.sort;
+  for (const e of familyEls) e.setAttribute("aria-pressed", String(e.getAttribute("data-value") === filt.family));
+  for (const e of kindEls) e.setAttribute("aria-pressed", String(e.getAttribute("data-value") === filt.good_for));
+  moeEl.setAttribute("aria-pressed", String(filt.moe));
+  $("#f-clear").hidden = plain();
+}
+function change(f) { setFilters(Object.assign({}, filt, f)); focusKey = ""; renderAll(); }
+familyEls.forEach((e) => { e.onclick = () => change({ family: e.getAttribute("data-value") }); });
+kindEls.forEach((e) => { e.onclick = () => change({ good_for: e.getAttribute("data-value") }); });
+moeEl.onclick = () => change({ moe: !filt.moe });
+$("#q").oninput = () => change({ search: $("#q").value });
+$("#sort").onchange = () => change({ sort: SORTS.some(([id]) => id === $("#sort").value) ? $("#sort").value : "list" });
+$("#f-clear").onclick = () => { change(NO_FILTER); $("#q").focus(); };
+$("#filters").onsubmit = (e) => { if (e && e.preventDefault) e.preventDefault(); };   // Enter in the search field reloads nothing
+setFilters(NO_FILTER);
+
+// --- the page ---
+function renderBanner() {
+  const b = $("#banner"), d = obj(data), st = obj(d.refresh), s = obj(snap().status);
+  const lines = [];
+  const down = st.state === "offline" || st.state === "error";
+  if (down) lines.push(str(st.message) || "The last refresh did not work.");
+  const lists = obj(s.lists);
+  for (const [id, e] of Object.entries(lists)) {
+    if (!e || e.ok !== false) continue;
+    lines.push(listName(id).replace(/: (newest|trending)$/, "") + ": " + (str(e.why) || "no answer from Hugging Face") + (e.stale ? " (showing the earlier answer)" : ""));
+  }
+  if (num(s.details_wanted) > num(s.details_fetched))
+    lines.push("Real file sizes are known for " + num(s.details_fetched) + " of " + num(s.details_wanted) + " models; for the rest the size is estimated from the parameter count.");
+  const notes = arr(s.notes).map(str).filter(Boolean);
+  b.hidden = !lines.length && !notes.length;
+  b.className = "notice " + (down ? "bad" : "warn");
+  fill(b, icon(down ? "xCircle" : "alert"), h("div", { class: "notice-body" },
+    h("b", {}, down ? "The last refresh did not work" : "Part of this list is incomplete"),
+    h("ul", {}, lines.map((l) => h("li", {}, l))),
+    notes.length ? h("details", {}, h("summary", {}, plural(notes.length, "Hub entry") + " skipped"), h("ul", {}, notes.map((n) => h("li", {}, n)))) : null));
+}
+function renderHead() {
+  const age = str(obj(data).age_text);
+  $("#last").textContent = !hasData() || age === "never" || !age ? "Never refreshed" : age === "just now" ? "Last refresh: just now" : "Last refresh: " + age + " ago";
+  const m = machine, ram = num(m.ram_gb), gpu = str(m.gpu), vram = num(m.vram_gb);
+  $("#hw").textContent = ram || gpu ? "This computer: " + [ram ? ram + " GB memory" : "", gpu ? gpu + (vram ? " " + vram + " GB" : "") : "no usable graphics card"].filter(Boolean).join(", ") : "";
+}
+function renderAll() {
+  focusEl = null;
+  renderHead();
+  renderBanner();
+  for (const [name, render] of [["runs", renderRuns], ["makers", renderMakers], ["trending", renderTrending], ["europe", renderEurope], ["ollama", renderOllama], ["changes", renderChanges]]) {
+    usedIds = new Set();                            // a row is marked only the first time it appears in a view
+    curPanel = name;
+    render();
+  }
+  renderCounts();
+  showTab();
+  afterShow();
+}
+
+// How many each view holds, by the same rules as the views (unfiltered); none before a refresh.
+function viewCounts() {
+  if (!hasData()) return {};
+  const o = snap().ollama, mv = obj(snap().movers);
+  return {
+    runs: viewKeys("runs").length, makers: viewKeys("makers").length, trending: viewKeys("trending").length, europe: viewKeys("europe").length,
+    ollama: o && typeof o === "object" ? arr(o.rows).filter((r) => r && typeof r === "object").length : null,
+    changes: mv.available ? ["new", "up", "down", "gone"].reduce((n, k) => n + arr(mv[k]).length, 0) : null,
+  };
+}
+function renderCounts() {
+  const n = viewCounts();
+  for (const t of TABS) {
+    const c = n[t];
+    setKids($("#tab-" + t), TAB_NAMES[t], typeof c === "number" ? h("span", { class: "count" }, String(c)) : null);
+  }
+}
+
+// --- views and the address (#trending), so Back, Forward and bookmarks work ---
+function routeTab() {
+  const id = (location.hash || "").replace(/^#/, "");
+  return TABS.includes(id) ? id : Object.hasOwn(OLD_TABS, id) ? OLD_TABS[id] : "runs";
+}
+function showTab() {
+  for (const t of TABS) {
+    const sel = t === tab, b = $("#tab-" + t);
+    b.setAttribute("aria-selected", String(sel));
+    b.setAttribute("tabindex", sel ? "0" : "-1");
+    $("#panel-" + t).hidden = !sel;
+  }
+  $("#filters").hidden = !hasData() || !LISTS.includes(tab);
+}
+function go(id) {
+  if (routeTab() === id && (location.hash || "") === "#" + id) { tab = id; renderAll(); return; }
+  location.hash = "#" + id;                         // the "hashchange" event shows it
+}
+window.addEventListener("hashchange", () => { tab = routeTab(); if (data) renderAll(); else showTab(); });
+TABS.forEach((t, i) => {
+  const b = $("#tab-" + t);
+  b.onclick = () => { focusKey = ""; go(t); };
+  b.onkeydown = (e) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];   // a vertical list: up and down too
+    const next = e.key === "Home" ? 0 : e.key === "End" ? TABS.length - 1 : step ? (i + step + TABS.length) % TABS.length : -1;
+    if (next < 0) return;
+    if (e.preventDefault) e.preventDefault();
+    $("#tab-" + TABS[next]).focus();
+    focusKey = "";
+    go(TABS[next]);
+  };
+});
+
+// --- Refresh now ---
+function setBusy(on, text) {
+  busy = on;
+  $("#refresh-btn").disabled = on;
+  if (on) fill($("#progress"), h("span", { class: "bar", "aria-hidden": "true" }, h("i", {})), text || "Asking Hugging Face…");
+  else if (text !== undefined) fill($("#progress"), text);
+}
+async function refresh() {
+  if (busy) return;
+  const before = num(snap().updated_ts);
+  setBusy(true, "Asking Hugging Face… this takes a minute at most.");
+  try {
+    await ensureToken();
+    try { await api("/api/barometer/refresh", {}); } catch (e) { if (e.status !== 409) throw e; }   // 409: one is already running; follow it
+  } catch (e) {
+    return setBusy(false, "The refresh could not be started: " + (e.message || "the setup page's server did not answer") + ".");
+  }
+  setTimeout(() => poll(before, 0, false), POLL_MS);
+}
+async function poll(before, n, seen) {
+  let v;
+  try { v = await api("/api/barometer"); }
+  catch (e) { return setBusy(false, "Lost the connection to the setup page's server. Is its window still open? Reload this page to see the saved list."); }
+  const st = obj(v.refresh), ts = num(obj(v.snapshot).updated_ts);
+  if (st.state === "running") {
+    setBusy(true, str(st.message) || "Asking Hugging Face…");
+    return setTimeout(() => poll(before, n + 1, true), POLL_MS);
+  }
+  if (!seen && ts === before && n < 2) return setTimeout(() => poll(before, n + 1, false), POLL_MS);   // it may not have started yet
+  data = v;
+  renderAll();
+  const done = ts !== before;
+  // A refresh that ended offline or in error has its message in the banner (renderBanner); say it once.
+  const down = st.state === "offline" || st.state === "error";
+  setBusy(false, down ? "Refresh finished." : done ? "Updated just now. " + (str(st.message) || "") : str(st.message) || "Nothing changed.");
+}
+$("#refresh-btn").onclick = refresh;
+
+initTheme();
+initGuardPill();
+(async function init() {
+  tab = routeTab();
+  showTab();
+  try { data = await api("/api/barometer"); }
+  catch (e) { renderHead(); fill($("#progress"), "Could not reach the setup page's server. Is its window still open? Start it again, then reload this page."); renderAll(); return; }
+  try { const s = await api("/api/state"); LP.token = str(s.token); machine = obj(s); } catch (e) { /* the hardware line stays empty; the token is asked for again when needed */ }
+  renderAll();
+})();
+</script>
+</body>
+</html>

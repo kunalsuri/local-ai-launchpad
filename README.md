@@ -1,0 +1,249 @@
+<div align="center">
+
+# local-ai-launchpad
+
+<img src=".github/assets/banner.svg" alt="A pixel llama runs along the ground and bumps a GGUF block" width="100%">
+
+### Run local AI models offline on your machine with confidence.
+**Discover and download Hugging Face models matched to your system specs.**
+
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
+![Platforms](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-blue)
+![Python 3.14](https://img.shields.io/badge/python-3.14-3776AB?logo=python&logoColor=white)
+[![llama.cpp](https://img.shields.io/badge/engine-llama.cpp-orange)](https://github.com/ggml-org/llama.cpp)
+[![Models: GGUF](https://img.shields.io/badge/models-GGUF%20from%20Hugging%20Face-FFD21E?logo=huggingface&logoColor=black)](https://huggingface.co/models?library=gguf)
+![Listens on 127.0.0.1](https://img.shields.io/badge/listens%20on-127.0.0.1-2dd4bf)
+[![CI](https://github.com/kunalsuri/local-ai-launchpad/actions/workflows/ci.yml/badge.svg)](https://github.com/kunalsuri/local-ai-launchpad/actions/workflows/ci.yml)
+
+</div>
+
+Run open LLMs on your own machine with [llama.cpp](https://github.com/ggml-org/llama.cpp)'s `llama-server`. It looks
+at your RAM and GPU, finds a model that fits, downloads it, speed-tests it and opens a chat in your browser. Python
+standard library only, no `pip install`. The model runs here. The launchpad's own code connects only to Hugging Face, GitHub, `127.0.0.1` and, to show a popularity list, `ollama.com`.
+
+**New here?** [Getting started](launchpad/docs/getting-started.md) goes from nothing to a first reply. Everything else is in the
+[documentation](launchpad/docs/README.md).
+
+## How a run plays out
+
+```text
+  LEVEL 1   SCAN       read your RAM, VRAM and GPU
+  LEVEL 2   PICK       a GGUF model that fits, rated "runs well" before you download
+  LEVEL 3   FETCH      resumable download, SHA-256 checked, no checksum = no download
+  LEVEL 4   BENCH      a real speed test on your hardware
+  BOSS      GUARD      llama-server stays on 127.0.0.1, its sockets and agent calls watched
+  CLEAR!    CHAT       in your browser, the model running on your machine
+```
+
+One launcher, one page, nothing to configure first.
+
+## Why this exists
+
+| | The goal | What the code does about it | The honest limit |
+| --- | --- | --- | --- |
+| 🧠 | **Fresh models that fit *your* machine** | Asks Hugging Face when you ask (New models, the weekly check) for new GGUF models, rates each against your RAM, VRAM and context size, and hides what will not fit. | **Verified** means the bytes match the SHA-256 Hugging Face publishes, and no checksum means no download. It does not mean the publisher is trusted or the model is safe. |
+| ⚡ | **Fresh llama.cpp** | Installs the official `ggml-org/llama.cpp` release for your OS and GPU into `bin/`, checks it before keeping it, and tells you when a newer build exists. | Windows and Linux only; macOS uses Homebrew's version. The update prompt lives on the setup page, not in the terminal flow. There is no rollback yet. |
+| 🛡️ | **Inference you can watch** | The Guard binds llama-server to this computer, refuses flags that download or open the network, watches its sockets, reads the chat template inside the model file, and checks every agent tool call that goes through its guarded address. | It **detects**; it does not contain. Nothing blocks an outbound connection, and a connection shorter than the 3-second poll can be missed. |
+
+A model file is numbers: it cannot open a socket by itself. The risks are **llama-server** (native code that parses the
+file) and **agents** that act on the model's text. The Guard watches those two places. It cannot see inside the weights.
+
+What the Guard checks, and everything it cannot do, is in [Watch what the local AI does](launchpad/docs/guides/security.md).
+
+## Requirements
+
+- **[uv](https://docs.astral.sh/uv/getting-started/installation/)**, the one tool the launcher needs from outside the project (`winget install --id astral-sh.uv`, `brew install uv`). On the first start it installs the project's own Python 3.14 into `.python/`, builds `.venv` from it and installs `launchpad/requirements.txt` there, which needs the network once; later starts only check them and work offline. The project never uses a Python from your system. The program itself is standard library only. CI tests Linux, macOS and Windows on 3.14.
+- **llama.cpp's `llama-server`**: the setup page can get it for you.
+- **Disk and memory for a model**: about 1–3 GB for the small models it suggests first. It checks what fits.
+
+## Start
+
+**Double-click `launchpad`** (or run it). It needs uv and nothing else: it sets up Python 3.14 and `.venv` inside the project by itself, and says what it is doing.
+
+| OS | Double-click | Or run |
+| --- | --- | --- |
+| Windows | `launchpad.bat` | `launchpad.bat` |
+| macOS | `launchpad.command` | `./launchpad.sh` |
+| Linux | none (use a terminal) | `./launchpad.sh` |
+
+It opens the setup page at `http://127.0.0.1:8765/`: get llama.cpp if it is missing (**Install llama.cpp**), get a model
+that fits, press **Start chatting**. The chat it starts is llama-server itself on `localhost:8080`, which needs a hidden key when your
+llama-server lists `--api-key` in its `--help`. In that case **Open the chat** goes to the guarded address instead
+(the next port up, normally `http://127.0.0.1:8081`), and agents and other programs should use that one too.
+
+**From a terminal instead**, the same steps:
+
+```bash
+./launchpad.sh setup   # pick and download a model that fits (launchpad.bat setup on Windows)
+./launchpad.sh serve         # pick a model and an interface; serves it behind the Guard (launchpad.bat serve)
+```
+
+<details>
+<summary><b>Other ways to get llama.cpp or a model</b></summary>
+
+llama.cpp is also in `brew install llama.cpp` (macOS) and `winget install ggml.llamacpp` (Windows). To download a model by
+hand, put any `.gguf` in `models/` ([models/README.md](models/README.md)); files you add yourself are not
+checksum-verified. `launchpad detect` lists Ollama, llama.cpp, LM Studio and Unsloth if you want
+to see what is already installed.
+
+</details>
+
+## What you can do
+
+The setup page (normally `http://127.0.0.1:8765/`) does all of this; the [full reference](launchpad/docs/setup-page.md) lists
+every option.
+
+- **Get a model** for a stated use (chat, coding, translation…): resumable, SHA-256-checked download, then a real speed test.
+- **See the cost before you choose**: presets for short chats, long documents or fastest replies, each with the exact
+  command and the memory it needs, worked out from the model file's own header.
+- **Get and update llama.cpp** (`/#llama`): official build for your GPU (CUDA, Vulkan or CPU), verified before it is kept.
+- **New models** (`/barometer`): what is new from the makers and trending on Hugging Face, rated for your computer
+  with an icon and a word each (runs well, runs slowly, too big, no GGUF yet), with one filter bar (search, family, good
+  for, mixture of experts, sort). It asks Hugging Face only when you press **Refresh now**; `launchpad radar` prints
+  the same lists in a terminal.
+- **My models** (`/#models`): sizes, free disk, delete, compare two or three models on the same prompts, serve several
+  at one address.
+- **Tools** (`/#tools`): Ollama, llama.cpp, LM Studio and Unsloth, found or not, and how to start each; apps that use
+  the model (Open WebUI).
+- **Guard** (`/guard`): the verdict, connections, agent activity and the log. See below.
+
+Every command the page shows is for your OS and uses only programs it found.
+
+## Interfaces
+
+<details>
+<summary><b>Three chat interfaces</b>: <code>serve</code> asks which one to open (or set <code>UI=</code>)</summary>
+
+| Interface | What it is |
+| --- | --- |
+| **llama.cpp Default** | llama.cpp's own built-in web chat. |
+| **Translation** | Language pairs, formal or informal register, and a history of your last 20 translations (kept in this browser only). |
+| **Tasks** | *Summarize*, *Explain code*, *Rewrite*: open or drop a text or code file (up to 1 MB). |
+
+</details>
+
+## Use it from other programs
+
+<details>
+<summary><b>An OpenAI-compatible API on this computer only</b>: which address to use</summary>
+
+`llama-server` serves an OpenAI-compatible API on this computer only. Which address to use depends on how the model
+was started, and any API key works on the guarded one:
+
+- **Started from the setup page:** the guarded address it shows, normally `http://127.0.0.1:8081/v1`. The chat itself
+  (`8080`) needs a hidden key when your llama-server lists `--api-key`.
+- **Started with `serve`:** `http://127.0.0.1:8080/v1` (or your `PORT`). The Guard answers there, unless
+  you set `LP_GUARD=0`.
+
+The setup page shows the address, key and model name, and ready settings for Open WebUI, AnythingLLM, Continue, aider and OpenCode
+(which asks before every edit, command or web fetch). See
+[Use the model from other programs](launchpad/docs/guides/other-programs.md).
+
+</details>
+
+## Privacy and safety
+
+<details>
+<summary><b>Loopback only, watched by the Guard, logged in a hash chain</b>: what is built, and what it does not do</summary>
+
+What is built, in plain terms (details and limits: [Watch what the local AI does](launchpad/docs/guides/security.md)):
+
+- **Loopback only.** llama-server always gets `--host 127.0.0.1`. `EXTRA_ARGS` is checked against an allowlist; flags
+  that would open it to the network or make it download a model are refused, with the reason.
+- **The Guard watches** llama-server's sockets every 3 seconds (`lsof`, `ss` or `netstat`), the chat template stored in
+  the model file (hidden instructions, web addresses, invisible characters), and every reply and tool call an agent
+  gets through the guarded address. `serve` runs llama-server behind it on a private port with a fresh key, kept in a
+  file other users cannot read when your llama-server takes `--api-key-file` (otherwise the key is on its command line,
+  which other users can read; with neither flag there is no key). A program running as you can read the key and skip
+  the Guard ([details](launchpad/docs/guides/security.md#models-started-from-the-terminal)). `LP_GUARD_MODE=block` stops the worst tool calls.
+- **A hash-chained log** keeps one metadata line per POST that llama-server answers: which model, token counts, time. No prompt or reply text
+  unless you set `LP_GUARD_LOG_CONTENT=1`. The chain shows edits in the middle, not a rewrite of the whole file.
+- **The setup page** listens only on `127.0.0.1`, loads nothing from the internet, and every action that changes
+  something needs the page's own token. The token stops other web pages in your browser; it is not a barrier against
+  programs on this computer ([the setup page's token](launchpad/docs/guides/security.md#the-setup-pages-token)).
+- **Network and files.** The code connects only to the hosts
+  [listed here](launchpad/docs/guides/security.md#which-hosts-the-launchpad-contacts), over HTTPS, and a test fails if it
+  connects anywhere else. The launchpad writes inside its own folder (the Guard's key file goes in a private temp
+  folder) and needs no admin rights; `winget` and `brew` install llama.cpp system-wide.
+- **`utils/` is standard library only**, and a source audit in the tests enforces it, along with bans on `shell=True`
+  and `eval`.
+
+**What it does not do:** it does not sandbox llama-server, it cannot see inside a model's weights, and it can miss a
+very short connection. Files you put in `models/` yourself are not checksum-verified (their chat template is still
+read). The Guard is off with `LP_GUARD=0`, with `LP_ALLOW_LAN=1` and a network `--host`, and `serve` says so when it starts. Without Python 3.14
+or newer, `serve` does not start at all (not even with `LP_GUARD=0`: Python also judges your `EXTRA_ARGS`). To test a model you do not trust, use an
+isolated or offline machine and keep an outbound firewall such as Little Snitch, LuLu, OpenSnitch or Windows Firewall
+as a second, independent view.
+
+</details>
+
+## Shout-outs
+
+This project stands on [**llama.cpp**](https://github.com/ggml-org/llama.cpp): every model the launchpad runs, it runs
+through `llama-server`. Huge fan of the ggml-org team and everyone who contributes there.
+
+Also a big fan of [**Lemonade**](https://github.com/lemonade-sdk/lemonade), sponsored by AMD, which serves local LLMs
+from your own GPUs and NPUs. The launchpad does not use or install Lemonade; it is simply a project worth knowing if
+local AI is your thing.
+
+## Develop
+
+<details>
+<summary><b>For fork authors and AI agents</b></summary>
+
+The project is **not accepting contributions at the moment** ([CONTRIBUTING.md](CONTRIBUTING.md)); the guides are for
+working on your own fork. Security problems: [SECURITY.md](SECURITY.md).
+
+[AGENTS.md](AGENTS.md) is the entry for AI agents and fork authors: the rules (each from a real bug) and the map of the
+code. [launchpad/tests/README.md](launchpad/tests/README.md) is the test workflow (test first: red, green, refactor), and
+[launchpad/dev/backlog.md](launchpad/dev/backlog.md) lists what is open (empty at v0.1) and [launchpad/dev/decisions.md](launchpad/dev/decisions.md) what the owner decided (also empty at v0.1).
+
+```bash
+python launchpad/tests/run.py        # offline, no GPU or llama.cpp needed; the same command on every OS and in CI
+```
+
+</details>
+
+## License
+
+**This project's own code**, everything in this repository (the launchers, `launchpad/`, the docs and the tests), is
+licensed under the [Apache License 2.0](LICENSE), © 2026 Kunal Suri. See [NOTICE](NOTICE).
+
+<details>
+<summary><b>Licences of the models and programs it downloads, installs or finds</b>: you are responsible for checking them</summary>
+
+**That licence covers this code and nothing else.** The launchpad does not include or redistribute other projects:
+it downloads, installs or starts them when you ask, and each keeps the licence its authors chose, which they can change.
+**You are responsible for checking and following the licence of every model and program you use with it**, before you
+use it and again before any commercial use. A model's licence matters most: some forbid commercial use, set user or
+revenue limits, or add a use policy. A GGUF file made by a quantizer (ggml-org, bartowski, unsloth...) carries the
+licence of the model it was made from.
+
+The table below is a starting point, read from each project's own page on 2026-12-11. It is not legal advice, and it
+can go out of date: the licence at the link is the one that counts.
+
+| Component | How the launchpad uses it | Licence (2026-12-11) | Read it at |
+| --- | --- | --- | --- |
+| **Programs it installs or starts** | | | |
+| llama.cpp (`llama-server`, `llama-bench`) | Installs the official release into `bin/`, or uses yours; runs every GGUF model | MIT | [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp/blob/master/LICENSE) |
+| Python 3.14 (CPython) | Installed by uv into `.python/`; runs the launchpad | PSF License Version 2 (parts under Zero-Clause BSD) | [python/cpython](https://github.com/python/cpython/blob/main/LICENSE) |
+| uv | You install it; the launchers use it to set up Python | Apache-2.0 or MIT, your choice | [astral-sh/uv](https://github.com/astral-sh/uv) |
+| Open WebUI | Installed on demand into `.external-apps/open-webui/` from PyPI, started behind the Guard ([guide](launchpad/docs/guides/external-apps.md)) | **Open WebUI License** (BSD-3-Clause plus a branding clause: do not remove its name or logo above 50 users in 30 days without permission) | [LICENSE at v0.14.0](https://github.com/open-webui/open-webui/blob/v0.14.0/LICENSE) |
+| LiteParse | Runs the OCRia engine, in `.engines/ocria/` | Apache-2.0 | [run-llama/liteparse](https://github.com/run-llama/liteparse/blob/main/LICENSE) |
+| ONNX Runtime | Downloaded by the OCRia engine's setup | MIT | [microsoft/onnxruntime](https://github.com/microsoft/onnxruntime/blob/main/LICENSE) |
+| **Models it offers** | | | |
+| OCRia-nano (OCR engine) | Downloaded by the OCRia engine's setup | **OCRia-nano Model License** (based on Open RAIL-M): free below $2M revenue and $2M funding; a commercial licence is needed above that, or for a product that competes with LlamaParse | [llamaindex/OCRia-nano](https://huggingface.co/llamaindex/OCRia-nano) |
+| Qwen3 1.7B, 4B | The built-in list the setup page recommends from (two models, shown with their licence before you download) | Apache-2.0 | [1.7B](https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF), [4B](https://huggingface.co/ggml-org/Qwen3-4B-GGUF) |
+| Any other model | Found by New models or a Hugging Face search, or put in `models/` by you | Its own (Gemma, Llama, research-only and other licences are common): read its Hugging Face page, and the original model's if it is a quantized copy | The model's page |
+| **Programs it only finds or writes settings for** (it does not install them) | | | |
+| Ollama | Found by `launchpad detect` | MIT | [ollama/ollama](https://github.com/ollama/ollama) |
+| LM Studio | Found by `launchpad detect` | Its own terms of use | [lmstudio.ai/app-terms](https://lmstudio.ai/app-terms) |
+| Unsloth | Found by `launchpad detect` | Apache-2.0 | [unslothai/unsloth](https://github.com/unslothai/unsloth) |
+| Continue, aider | Settings to connect them | Apache-2.0 | [continuedev/continue](https://github.com/continuedev/continue), [Aider-AI/aider](https://github.com/Aider-AI/aider) |
+| OpenCode | Settings to connect it | MIT | [anomalyco/opencode](https://github.com/anomalyco/opencode) |
+| AnythingLLM | Settings to connect it | MIT | [Mintplex-Labs/anything-llm](https://github.com/Mintplex-Labs/anything-llm) |
+| **Developer tools** (tests only, not the program) | | | |
+| pytest, xterm.js | Test runner; terminal pictures in the docs | MIT | [pytest](https://github.com/pytest-dev/pytest), [xterm.js](https://github.com/xtermjs/xterm.js) |
+| coverage.py, Playwright | Coverage; the real-browser checks | Apache-2.0 | [coverage.py](https://github.com/coveragepy/coveragepy), [Playwright](https://github.com/microsoft/playwright) |
+
+</details>

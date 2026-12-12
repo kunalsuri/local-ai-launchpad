@@ -1,0 +1,10 @@
+# Curated models for model-setup (read by utils/model_setup.py). The owner keeps this list short.
+# One model per line, fields separated by "|":
+#   name | Hugging Face repo | file | size in bytes | tags | licence | note
+# Tags: chat, translation, coding, fast. Sizes are the real file sizes, all repos are public (not gated).
+# Licence: the Hugging Face licence id of the repository (apache-2.0, mit, gemma, other...). It is shown before a
+# download; anything but a common open licence comes with a request to read it first. Add each new model to the
+# licence table in README.md too (test_docs checks it).
+# Download URL: https://huggingface.co/<repo>/resolve/main/<file>
+Qwen3-1.7B-Q4_K_M|ggml-org/Qwen3-1.7B-GGUF|Qwen3-1.7B-Q4_K_M.gguf|1282439264|chat,translation,fast|apache-2.0|Small, multilingual, good speed
+Qwen3-4B-Q4_K_M|ggml-org/Qwen3-4B-GGUF|Qwen3-4B-Q4_K_M.gguf|2497280640|chat,translation,coding|apache-2.0|Capable and multilingual

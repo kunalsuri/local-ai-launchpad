@@ -1,0 +1,148 @@
+# Repository layout
+
+The map of every file and folder, one line each. It is read by the drift test test_docs.TestAgentGuide, which fails when
+a file or folder exists that this tree does not name, or the tree names one that does not exist. Update it in the same
+change as the file ([AGENTS.md](../../AGENTS.md) section 2 says where things are in short).
+
+## Repository layout
+
+```text
+local-ai-launchpad/
+├── AGENTS.md                  # Canonical agent guide and numbered rules (this file)
+├── launchpad.bat              # THE launcher on Windows: no word opens the setup page; serve, setup, radar, detect run the rest
+├── launchpad.sh               # The same for macOS and Linux (mode 100755)
+├── launchpad.command          # The same, double-clickable in macOS Finder (mode 100755)
+├── CLAUDE.md                  # Imports AGENTS.md (and points at section 0)
+├── README.md                  # End-user documentation (one page)
+├── LICENSE, NOTICE            # Apache License 2.0 and its copyright notice
+├── CONTRIBUTING.md, SECURITY.md # Contributions are not accepted for now; how to report a vulnerability privately
+├── .gitattributes             # Line endings per file type (the launchers need LF or CRLF)
+├── .github/workflows/ci.yml   # Matrix CI: {ubuntu, macos, windows} on 3.14, coverage, personas, real browser
+├── .github/dependabot.yml     # Weekly update PRs for the pinned GitHub Actions
+├── .github/assets/banner.svg  # The README's animated pixel-art banner (drawn by hand, not a program capture)
+├── .claude/                   # Claude Code settings (permissions, the push hook), hooks/pre_push_gate.py, rules/ per area, and the one skill: pre-push
+│   └── skills/pre-push/SKILL.md # The one "before you say done" checklist
+├── .python-version            # 3.14, for uv and pyenv
+├── data/                      # Created at run time, git-ignored: New models snapshots (hf_history/barometer/)
+├── .engines/                  # Created by hand for now, git-ignored: one environment per engine
+├── .external-apps/            # Created at run time, git-ignored: one folder per installed external app (env/, data/, key)
+├── models/                    # Target directory for downloaded .gguf models (the .gguf files are git-ignored)
+│   ├── README.md              # How to add a model by hand
+│   └── engines/               # What an engine's setup step downloads; its contents are git-ignored
+│       └── README.md          # What goes here
+└── launchpad/                 # Everything the launchers run, and everything about it
+    ├── pytest.ini                 # Pytest config (promotes SyntaxWarning/FutureWarning/invalid escape to errors)
+    ├── requirements.txt           # Developer Python dependencies only (pytest, coverage)
+    ├── package.json, package-lock.json # Developer Node dependencies only (Playwright, xterm.js for the browser tests and tools/docs-media/)
+    ├── utils/                     # Core runtime modules (Python standard library ONLY)
+    │   ├── model_setup.py         # Main CLI wizard, speed test, update checker, profile args; re-exports the hub and term names
+    │   ├── bench.py               # The speed test (llama-bench), speed estimates and hardware-change notes
+    │   ├── downloads.py           # The one place a model is downloaded (SHA-256 gate, resume, disk check); imports hub, state, gguf, term only
+    │   ├── term.py                # Terminal output at the bottom of the stack; MIN_PYTHON and require_python live here
+    │   ├── hub.py                 # The one door to Hugging Face and Ollama (https-only, capped reads, model-file download); llama_install has its own GitHub opener
+    │   ├── state.py               # The state file (STATE_FILE, key=value lines): one lock, atomic writes
+    │   ├── hardware.py            # Hardware profiling (RAM, CPU, GPU, CUDA driver version, .hardware.env)
+    │   ├── live_stats.py          # This computer now for the Guard page: memory, processor, NVIDIA card; reads only
+    │   ├── hf_discover.py         # Pure-logic Hugging Face Hub model evaluation/ranking (zero I/O)
+    │   ├── hf_radar.py            # `launchpad radar`: the New models lists in a terminal (barometer.select), and checked downloads
+    │   ├── barometer.py           # New models: what is new from the makers and trending on the Hub, rated for this machine; views, filters, sorts; refresh on click
+    │   ├── makers.json            # The makers the barometer follows: HF accounts, country, source URL for each claim
+    │   ├── ui_server.py           # Localhost HTTP setup server (127.0.0.1, X-LP-Token, Host/Origin checks, strict CSP)
+    │   ├── chat_server.py         # Lifecycle manager for llama-server (start, /health polling, logs, stop, busy-port lookup)
+    │   ├── guard.py               # Guard: llama-server socket watch, agent audit proxy, chat-template check, hash-chained log
+    │   ├── guard_run.py           # Runs llama-server behind the guard for serve.py (private port, guarded address on PORT)
+    │   ├── serve.py               # The one serve for every OS: arrow-key menus, command, guard
+    │   ├── guard_rules.json       # The guard's rules (regex + examples it must catch and must not)
+    │   ├── compare.py             # Side-by-side multi-model prompt benchmark runner via chat_server
+    │   ├── detect_tools.py        # Read-only detector for Ollama, llama.cpp, LM Studio, Unsloth (Probe abstraction)
+    │   ├── gguf.py                # Read-only GGUF binary header parser and KV cache memory estimator
+    │   ├── llama_install.py       # Official ggml-org/llama.cpp release installer/updater into bin/
+    │   ├── local_models.py        # Safe models/ scanner, projector pairing, and constrained model deletion
+    │   ├── router.py              # llama-server router mode preset INI writer (.launchpad-models.ini)
+    │   ├── engines.py             # Registry of engines: checks each engine.json, lists them, builds their command lines; reads only
+    │   ├── ocr_engine.py          # The OCR page's engine: starts/stops the OCR engine for the setup page, forwards a file to it
+    │   ├── external_apps.py       # Registry, install, start and stop of external apps: reads app.json, starts only the installer and the app's own program
+    │   ├── clients.py             # Config snippets for OpenAI-API clients, Open WebUI, AnythingLLM, Continue, aider and OpenCode
+    │   └── models.catalog         # Curated pipe-delimited catalog of public GGUF models
+    ├── engines/                   # Programs that run a model llama.cpp does not, each in its own environment
+    │   ├── README.md              # The contract every engine keeps, and how to add one
+    │   ├── engine_server.py       # Shared server code: 127.0.0.1 only, Host and Origin checks, size cap, JSON (standard library)
+    │   ├── _template/             # Copy to add an engine: engine.json, requirements.txt, server.py, README.md
+    │   │   ├── engine.json        # The template's manifest
+    │   │   ├── requirements.txt   # Pinned packages (none for the template)
+    │   │   ├── server.py          # Answers POST /v1/run with the size of the body
+    │   │   └── README.md          # What to replace, in order
+    │   └── ocria/                 # OCRia-nano through LiteParse: local OCR of PDFs and pictures to Markdown
+    │       ├── engine.json        # Manifest: licence, hosts its setup contacts, routes
+    │       ├── requirements.txt   # liteparse, pinned
+    │       ├── server.py          # --pull, --port (POST /v1/ocr, GET /health), --file
+    │       └── README.md          # Licence, setup by hand, use, what is unchecked
+    ├── external-apps/             # Recipes of programs that use the model, installed on demand into .external-apps/
+    │   ├── README.md              # What an external app is, the app.json fields, how to add one
+    │   └── open-webui/            # Open WebUI 0.14.0 from PyPI
+    │       ├── app.json           # The recipe: package, Python, port, licence, hosts, environment
+    │       └── README.md          # Licence in plain words, install and start, environment, what it may connect to, what is not checked
+    ├── lab/                       # Experiments: never shipped or started by the launchers
+    │   └── README.md              # The lab's rules, and how an experiment becomes an engine
+    ├── ui/                        # Single-file vanilla HTML/CSS/JS interfaces (no build step, no external CDNs)
+    │   ├── _shared/               # THE source of the common look and code: design.css, core.js, history.js (tasks, translation), header-app.html, header-solo.html. Pages hold marker-delimited copies; edit here, then run python tools/ui_sync.py
+    │   ├── DESIGN.md              # The written spec of the look: rules and the token block, checked against _shared/design.css by test_harness.TestDesignSpec
+    │   ├── barometer/index.html   # New models page (/barometer): views, filter bar, labels, Refresh now, download via the setup flow
+    │   ├── setup/index.html       # Setup: Get a model, My models (Compare, Router), Tools, Get llama.cpp, Chat launcher
+    │   ├── guard/index.html       # Guard page (/guard): verdict, clients, log/block mode, connections, agent activity, runs started elsewhere (terminal), events, log export
+    │   ├── tasks/index.html       # Summarize, Explain code, Rewrite UI with file drop and browser history
+    │   ├── translation/index.html # Translation UI with vous/tu switch and browser history
+    │   └── ocr/index.html         # OCR page (/ocr): start/stop the OCR engine, then a PDF or a picture in, Markdown and plain text out
+    ├── docs/                      # User documentation (start at README.md); checked by tests/test_docs.py
+    │   ├── README.md              # Documentation home, and the style rules for these pages
+    │   ├── getting-started.md     # From nothing to a first reply, on every OS
+    │   ├── setup-page.md          # What every screen of the setup page does and checks
+    │   ├── reference.md           # Commands, every setting (Configuration), fixes
+    │   ├── guides/                # One task each
+    │   │   ├── serve.md           # Run a model from the terminal
+    │   │   ├── tasks.md           # The Tasks interface
+    │   │   ├── translation.md     # The Translation interface
+    │   │   ├── ocr.md             # The OCR page: set up the engine, read a scan or a photo
+    │   │   ├── other-programs.md  # Use the model from OpenAI-API programs, Open WebUI, Continue, aider, OpenCode
+    │   │   ├── external-apps.md   # Install, start and remove Open WebUI; what it may connect to
+    │   │   └── security.md        # The Guard page, how to check it yourself, what it cannot do
+    │   └── media/                 # The documentation's pictures and videos
+    │       └── manifest.json      # What each was made from (date, machine, llama-server, model)
+    ├── dev/                       # The ledger that survives sessions (rule 16)
+    │   ├── README.md              # The procedure and the row format
+    │   ├── backlog.md             # What was found, open or done
+    │   └── decisions.md           # Owner decisions, binding
+    ├── scripts/                   # The bootstrap every launcher calls, and the Windows developer setup
+    │   ├── lib/                   # The bootstrap every launcher calls (bootstrap.bat, bootstrap.sh) and venv_check.py: uv, .python/, .venv, requirements.txt
+    │   │   └── app_install.py     # The external apps' installer: the only code besides the bootstrap that names uv
+    │   └── dev-setup.ps1          # Windows developer setup: runs the bootstrap, then checks llama.cpp, Ollama and LM Studio
+    ├── tools/                     # Developer tools, not part of the app
+    │   ├── ui_sync.py             # Copies ui/_shared/ into the six pages between LP-SHARED markers (--check fails on drift)
+    │   └── docs-media/            # Real-program screenshot/GIF/video capture & manifest validation (capture.py); README.md: how the pictures are made
+    └── tests/                     # Offline test suite, AST source audit, harness checks, fakes, and JS harnesses
+        ├── README.md              # Test runner flags, doubles, harnesses, what each test file guards
+        ├── run.py                 # Canonical test runner on every OS and CI (isolates state, models, radar, proxies; refuses Python < 3.14; --jobs runs classes in parallel; records the git tree a passing whole run tested, for the push hook)
+        ├── conftest.py            # Pytest safety net reusing run.isolate_user_state()
+        ├── fakes.py               # FakeProbe virtual machine for cross-OS testing without executing host tools
+        ├── fake_llama_server.py   # Real localhost subprocess stand-in for llama-server
+        ├── fake_ocr_engine.py     # Real localhost subprocess stand-in for the OCR engine (health, /v1/ocr, failure knobs)
+        ├── barometer_fixture.py   # Builds the barometer snapshot the barometer harness reads
+        ├── fixtures/              # Canned Hugging Face responses, llama.cpp output, GGUF headers, a /proc/meminfo
+        ├── fake_dom.js            # The fake browser the five Node harnesses share (DOM, fetch, timers, scenario runner)
+        ├── page_harness.js        # Node fake-DOM scenario harness for ui/setup/index.html
+        ├── subpages_harness.js    # Node fake-DOM scenario harness for ui/tasks/index.html & ui/translation/index.html
+        ├── guard_harness.js       # Node fake-DOM scenario harness for ui/guard/index.html
+        ├── barometer_harness.js   # Node fake-DOM scenario harness for ui/barometer/index.html (snapshot from tests/barometer_fixture.py; filters checked against barometer.select)
+        ├── ocr_harness.js         # Node fake-DOM scenario harness for ui/ocr/index.html against a stand-in for /api/state and /api/ocr*
+        ├── browser_check.js       # Playwright Chromium layout/flow check for setup page (run via test_browser.py)
+        ├── shared_check.js        # Playwright check: the six pages share accent, font, .btn.primary height and header markup
+        ├── tasks_check.js         # Playwright Chromium check for ui/tasks/index.html
+        ├── translation_check.js   # Playwright Chromium check for ui/translation/index.html
+        ├── ocr_check.js           # Playwright Chromium check for ui/ocr/index.html against a stand-in for the setup server's /api
+        ├── ocr_e2e_check.js       # Playwright: the OCR tab on the real setup server, Start (fake engine), read, Stop
+        ├── test_external_apps.py  # External apps: recipe checks, install, start, Guard key (fakes stand in for uv and the app)
+        ├── test_source_audit.py   # Static AST security and sandbox audit over utils/*.py; its rules are its docstrings
+        ├── test_harness.py        # Mechanical enforcement of repo/TDD/launcher/CI invariants
+        ├── test_docs.py           # The docs: links, named files, claims, and this layout tree
+        └── test_*.py              # Module and browser test suites (one test_<name>.py per utils/<name>.py)
+```

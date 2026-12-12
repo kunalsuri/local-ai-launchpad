@@ -1,0 +1,109 @@
+"""Tests for utils/serve.py: the keys, the menu, the model list and the llama-server arguments.
+
+The whole program (menus on stdin, the stand-in llama-server, the guard) is run end to end by
+test_harness.TestServeMenuSplitModels; these are the units, with no process and no terminal."""
+import io
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "utils"))
+import serve  # noqa: E402
+
+
+class Keys:
+    def __init__(self, *presses):
+        self.presses = list(presses)
+
+    def read(self):
+        return self.presses.pop(0)
+
+
+def feed(text):
+    """decode_key(first, more): `more` hands out the rest of `text` one character at a time, "" when it runs out."""
+    rest = iter(text[1:])
+    return serve.decode_key(text[0], lambda: next(rest, ""))
+
+
+class TestDecodeKey(unittest.TestCase):
+    def test_arrows_enter_and_quit_on_a_terminal(self):
+        self.assertEqual(feed("\x1b[A"), "up")
+        self.assertEqual(feed("\x1b[B"), "down")
+        self.assertEqual(feed("\x1bOA"), "up", "application mode")
+        self.assertEqual(feed("\r"), "enter")
+        self.assertEqual(feed("\n"), "enter")
+        self.assertEqual(feed("q"), "quit")
+        self.assertEqual(feed("\x1b"), "quit", "a bare Escape")
+
+    def test_arrows_on_a_windows_console(self):
+        self.assertEqual(feed("\xe0H"), "up")
+        self.assertEqual(feed("\x00P"), "down")
+        self.assertEqual(feed("\xe0K"), "", "left is not a key of this menu")
+
+    def test_other_keys_do_nothing(self):
+        self.assertEqual(feed("x"), "")
+        self.assertEqual(feed("\x1b[C"), "")
+
+
+class TestMenu(unittest.TestCase):
+    def run_menu(self, *presses, items=("a", "b", "c")):
+        return serve.menu_select("Pick", list(items), ["1", "2", "3"][:len(items)], Keys(*presses), out=io.StringIO())
+
+    def test_enter_takes_the_highlighted_item(self):
+        self.assertEqual(self.run_menu("enter"), 0)
+        self.assertEqual(self.run_menu("down", "down", "enter"), 2)
+
+    def test_the_selection_stops_at_both_ends(self):
+        self.assertEqual(self.run_menu("up", "enter"), 0)
+        self.assertEqual(self.run_menu("down", "down", "down", "down", "enter"), 2)
+
+    def test_quit_chooses_nothing(self):
+        self.assertIsNone(self.run_menu("down", "quit"))
+
+    def test_the_menu_collapses_and_gives_the_cursor_back(self):
+        out = io.StringIO()
+        serve.menu_select("Pick", ["a", "b"], ["", ""], Keys("enter"), out=out)
+        text = out.getvalue()
+        self.assertIn("\033[?25l", text)
+        self.assertTrue(text.endswith("\033[?25h"), repr(text[-20:]))
+
+
+class TestHost(unittest.TestCase):
+    def test_the_last_host_wins_in_both_spellings(self):
+        self.assertEqual(serve.serve_host(["-m", "x", "--host", "127.0.0.1", "--port", "8080"]), "127.0.0.1")
+        self.assertEqual(serve.serve_host(["--host", "127.0.0.1", "--host=0.0.0.0"]), "0.0.0.0")
+        self.assertEqual(serve.serve_host(["--host=0.0.0.0", "--host", "localhost"]), "localhost")
+        self.assertEqual(serve.serve_host(["-t", "4"]), "127.0.0.1")
+
+
+class TestListModels(unittest.TestCase):
+    def test_a_split_model_is_listed_once_and_projectors_and_cut_sets_are_not_models(self):
+        with tempfile.TemporaryDirectory() as d:
+            for name in ("Zed-Q4-00001-of-00002.gguf", "Zed-Q4-00002-of-00002.gguf", "alpha-Q4.gguf",
+                         "cut-Q4-00001-of-00003.gguf", "mmproj-alpha.gguf"):
+                (Path(d) / name).write_bytes(b"x" * 10)
+            names = [n for n, _ in serve.list_models(Path(d))]
+        self.assertEqual(names, ["alpha-Q4.gguf", "Zed-Q4-00001-of-00002.gguf"], "by name, ignoring case")
+
+
+class TestChoose(unittest.TestCase):
+    def test_numbers_on_stdin_when_there_is_no_terminal(self):
+        models = [("a.gguf", 5), ("b.gguf", 5)]
+        with mock.patch.object(sys, "stdin", io.StringIO("2\n3\n")), mock.patch("serve.say"):
+            self.assertEqual(serve.choose(models, "", False, Path(".")), (1, 2, None))
+        with mock.patch.object(sys, "stdin", io.StringIO("9\n")), mock.patch("serve.say") as say:
+            self.assertEqual(serve.choose(models, "", False, Path("."))[2], 1)
+            say.assert_any_call("Invalid model choice")
+
+    def test_an_empty_interface_line_is_the_default_and_ui_from_the_environment_skips_the_question(self):
+        models = [("a.gguf", 5)]
+        with mock.patch.object(sys, "stdin", io.StringIO("1\n\n")), mock.patch("serve.say"):
+            self.assertEqual(serve.choose(models, "", False, Path(".")), (0, 0, None))
+        with mock.patch.object(sys, "stdin", io.StringIO("1\n")), mock.patch("serve.say"):
+            self.assertEqual(serve.choose(models, "tasks", False, Path(".")), (0, 2, None))
+
+
+if __name__ == "__main__":
+    unittest.main()

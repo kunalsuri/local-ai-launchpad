@@ -1,0 +1,1 @@
+# One package per line, each pinned to one version (name==version); launchpad/utils/engines.py refuses anything else.
