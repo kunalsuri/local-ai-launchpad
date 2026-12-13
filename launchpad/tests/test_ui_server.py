@@ -537,6 +537,12 @@ class TestGuards(UiBase):
         self.assertEqual(self.post("/api/install", {"id": "x"}, token=False)[0], 403)
         self.assertEqual(self.post("/api/install", {"id": "x"}, headers={"X-LP-Token": "wrong"})[0], 403)
 
+    def test_a_non_ascii_token_header_is_refused_with_403_not_a_dropped_connection(self):
+        """Regression: secrets.compare_digest raised TypeError on a str holding non-ASCII text, so the request
+        thread died and the client got no answer. http.client sends the str as latin-1 (0xE9 for 'é')."""
+        status, _, raw = self.call("POST", "/api/install", {"id": "x"}, {"X-LP-Token": "café"})
+        self.assertEqual(status, 403, raw)
+
     def test_refused_post_with_a_body_is_answered_cleanly(self):
         """Regression: the server used to answer 403 without reading the body, so the client got a
         connection reset (WinError 10054) instead of the 403. Seen as a random failure of the suite."""

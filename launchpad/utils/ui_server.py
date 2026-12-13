@@ -1433,7 +1433,7 @@ def make_handler(app: App):
             return host[0] in ("127.0.0.1", "localhost") and (len(host) == 2 and host[1] == str(self.server.server_address[1]))
 
         def token_ok(self) -> bool:
-            return secrets.compare_digest(self.headers.get("X-LP-Token") or "", app.token)
+            return secrets.compare_digest((self.headers.get("X-LP-Token") or "").encode("utf-8", "surrogateescape"), app.token.encode())
 
         def send(self, code: int, body: bytes, ctype: str, csp: str = CSP, extra: dict | None = None) -> None:
             self.send_response(code)

@@ -70,3 +70,10 @@ test-results/
 .launchpad-models.ini
 .launchpad-models.ini.tmp
 
+# Secrets
+.env
+.env.*
+*.key
+*.pem
+*.p12
+
