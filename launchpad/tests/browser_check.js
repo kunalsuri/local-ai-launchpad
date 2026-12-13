@@ -112,6 +112,15 @@ async function chatFlow(browser) {
         if (title && !title.test(await popup.title())) problems.push(`clicking ${id} opened "${await popup.title()}"`);
         await popup.close();
       }
+      // Code is not a page: a real click checks for OpenCode on this machine and answers below the tiles, either way.
+      const code = page.locator('#chat-box [data-page="code"]');
+      if (!(await code.count())) problems.push("no Code tile after Start the Model");
+      else {
+        await code.click();
+        try {
+          await page.locator("#code-box").getByText(/OpenCode is installed|OpenCode was not found/).waitFor({ timeout: 15000 });
+        } catch (e) { problems.push("Code did not say whether OpenCode is installed: " + (await page.locator("#code-box").innerText())); }
+      }
       if (label === "desktop" && process.env.LP_SHOT) await page.locator("#chat-box").screenshot({ path: process.env.LP_SHOT });
       await page.locator("#chat-box").getByRole("button", { name: "Stop" }).click();
       await page.locator("#chat-box").getByText("The model is stopped.").waitFor({ timeout: 15000 });

@@ -197,6 +197,50 @@ class TestUnsloth(unittest.TestCase):
             self.assertEqual(looked == [], tool_id != "llama-cpp", tool_id)
 
 
+class TestOpenCode(unittest.TestCase):
+    """OpenCode, the coding agent the setup page's Code tile points at the model. It is not a model runtime, so it is
+    looked for only when asked (--tool opencode, the Code tile), never in the default list or the Tools screen."""
+
+    def test_not_in_the_default_list_but_on_request(self):
+        self.assertNotIn("opencode", [t["id"] for t in dt.detect(FakeProbe("Linux"))["tools"]])
+        self.assertEqual([t["id"] for t in dt.detect(FakeProbe("Linux"), ["opencode"])["tools"]], ["opencode"])
+
+    def test_on_path_is_installed_and_never_run(self):
+        """Running `opencode` could start its own update and model-list checks; finding it is enough."""
+        p = FakeProbe("Linux", path={"opencode": "/usr/bin/opencode"}, files=["/usr/bin/opencode"])
+        t = tool(dt.detect(p, ["opencode"]), "opencode")
+        self.assertEqual((t["status"], t["evidence"][0]["path"]), ("installed", "/usr/bin/opencode"))
+        self.assertEqual(p.ran, [])
+
+    def test_install_script_folder_off_path_is_found(self):
+        """The install script puts it in ~/.opencode/bin (README.md, "Installation Directory")."""
+        for system, exe in (("Linux", "/home/me/.opencode/bin/opencode"), ("Darwin", "/Users/me/.opencode/bin/opencode"),
+                            ("Windows", r"C:\Users\me\.opencode\bin\opencode.exe")):
+            with self.subTest(system):
+                t = tool(dt.detect(FakeProbe(system, files=[exe]), ["opencode"]), "opencode")
+                self.assertEqual((t["status"], t["evidence"][0]["kind"]), ("installed", "known-location"))
+
+    def test_npm_global_on_windows_is_a_cmd_shim(self):
+        shim = r"C:\Users\me\AppData\Roaming\npm\opencode.cmd"
+        p = FakeProbe("Windows", files=[shim], env={"APPDATA": r"C:\Users\me\AppData\Roaming"})
+        self.assertEqual(tool(dt.detect(p, ["opencode"]), "opencode")["status"], "installed")
+
+    def test_a_miss_records_every_place_it_looked(self):
+        """Rule 5: when OpenCode is not found, the result says where it looked."""
+        t = tool(dt.detect(FakeProbe("Linux"), ["opencode"]), "opencode")
+        self.assertEqual(t["status"], "not-found")
+        looked = {s["target"] for s in t["searched"] if not s["found"]}
+        self.assertIn("opencode", looked)
+        self.assertIn("/home/me/.opencode/bin/opencode", looked)
+        self.assertGreaterEqual(len(looked), 4)
+
+    def test_cli_accepts_it(self):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            dt.main(["--json", "--tool", "opencode"], FakeProbe("Linux"))
+        self.assertEqual([t["id"] for t in json.loads(buf.getvalue())["tools"]], ["opencode"])
+
+
 class TestEnvSitePackagesPatterns(unittest.TestCase):
     """Pins the exact folders searched (and their order: the first match supplies the version) on each system."""
 

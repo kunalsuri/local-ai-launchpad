@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """local-ai-launchpad: which local-LLM tools are installed on this computer?
 
-Checks for Ollama, llama.cpp, LM Studio and Unsloth on Windows, macOS and Linux, and says
+Checks for Ollama, llama.cpp, LM Studio and Unsloth (and, when asked, the coding agent OpenCode) on Windows, macOS
+and Linux, and says
 *why* it thinks so: every finding lists the path or package it was based on.
 
 Python standard library only. Strictly read-only: it looks at PATH, a fixed list of well-known
@@ -22,7 +23,7 @@ Usage:
   detect_tools.py                    one line per tool
   detect_tools.py --json             machine-readable result (schema 1)
   detect_tools.py --verbose          also list every location that was checked
-  detect_tools.py --tool ollama      only these tools (repeatable): ollama, llama-cpp, lmstudio, unsloth
+  detect_tools.py --tool ollama      only these tools (repeatable): ollama, llama-cpp, lmstudio, unsloth, opencode
   detect_tools.py --strict           exit 1 if any selected tool is not installed
   detect_tools.py --no-version       do not run any program (PATH and file checks only)
 """
@@ -155,7 +156,28 @@ def spec_unsloth(p: Probe) -> dict:
                 version_args=None, version_re="")       # never run: importing unsloth loads PyTorch
 
 
+def spec_opencode(p: Probe) -> dict:
+    """OpenCode, the coding agent (the setup page's Code tile). Where its installers put it: the install script in
+    ~/.opencode/bin (OpenCode's README, "Installation Directory"); npm, bun, Homebrew, pacman and mise in their own bin
+    folders. Never run: `opencode` is the agent itself, and starting it may check for updates and fetch its model list."""
+    j, h = p.join, p.home
+    if p.system == "Windows":
+        appdata = p.env.get("APPDATA") or j(h, "AppData", "Roaming")
+        exe = [j(h, ".opencode", "bin", "opencode.exe"), j(appdata, "npm", "opencode.cmd"),
+               j(h, ".bun", "bin", "opencode.exe"), j(h, "scoop", "shims", "opencode.exe")]
+    else:
+        exe = [j(h, ".opencode", "bin", "opencode"), j(h, ".bun", "bin", "opencode"), j(h, ".npm-global", "bin", "opencode"),
+               j(h, ".local", "bin", "opencode"), j(h, ".local", "share", "mise", "shims", "opencode"),
+               "/usr/local/bin/opencode"]
+        exe += ["/opt/homebrew/bin/opencode"] if p.system == "Darwin" else ["/usr/bin/opencode", "/home/linuxbrew/.linuxbrew/bin/opencode"]
+    return dict(id="opencode", label="OpenCode", path_names=["opencode"], env_file="", exe_paths=exe,
+                app_globs=[], packages=[], data_dirs=[], version_args=None, version_re="")
+
+
 SPECS = {"ollama": spec_ollama, "llama-cpp": spec_llamacpp, "lmstudio": spec_lmstudio, "unsloth": spec_unsloth}
+# Programs that use a model rather than run one: looked for only when asked (--tool, the setup page's Code tile).
+AGENTS = {"opencode": spec_opencode}
+ALL = {**SPECS, **AGENTS}
 
 
 def env_site_packages(p: Probe) -> list:
@@ -280,7 +302,7 @@ def detect(p: Probe, ids: list | None = None, want_version: bool = True) -> dict
     chosen = ids or list(SPECS)
     return {"schema": SCHEMA,
             "platform": {"system": p.system, "machine": p.machine, "python": platform.python_version()},
-            "tools": [check_tool(SPECS[i](p), p, want_version) for i in chosen]}
+            "tools": [check_tool(ALL[i](p), p, want_version) for i in chosen]}
 
 
 def render(result: dict, verbose: bool = False) -> str:
@@ -302,7 +324,7 @@ def main(argv: list | None = None, probe: Probe | None = None) -> int:
     ap = argparse.ArgumentParser(description="Check whether Ollama, llama.cpp, LM Studio and Unsloth are installed.")
     ap.add_argument("--json", action="store_true", help="print machine-readable JSON")
     ap.add_argument("--verbose", "-v", action="store_true", help="list every location that was checked")
-    ap.add_argument("--tool", action="append", choices=sorted(SPECS), help="limit to this tool (repeatable)")
+    ap.add_argument("--tool", action="append", choices=sorted(ALL), help="limit to this tool (repeatable)")
     ap.add_argument("--strict", action="store_true", help="exit 1 if any selected tool is not installed")
     ap.add_argument("--no-version", action="store_true", help="do not run any program")
     args = ap.parse_args(argv)

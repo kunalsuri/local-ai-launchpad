@@ -1134,7 +1134,8 @@ const scenarios = {
     const tiles = [];
     findEl(p.el("chat-box"), (e) => { if (e.getAttribute && e.getAttribute("data-page")) tiles.push(e.getAttribute("data-page")); return false; });
     if (tiles[0] !== "translation") return "Translate is not first after picking Translation: " + tiles.join(", ");
-    if (tiles.length !== 3) return "the other pages must stay: " + tiles.join(", ");
+    // The three pages stay, and Code (not a page: it opens below the tiles) comes last.
+    if (tiles.join(",") !== "translation,chat,tasks,code") return "the other pages must stay, then Code: " + tiles.join(", ");
   },
 
   async "a starting chat offers no pages yet, even if listed"() {
@@ -1145,6 +1146,68 @@ const scenarios = {
     p.button("done-next", "Start the Model").click(); await p.settle();
     await p.advance(3000);
     if (findEl(p.el("chat-box"), (e) => e.getAttribute && e.getAttribute("data-page"))) return "a page was offered before the model was loaded";
+  },
+
+  async "a running model offers Code next to the pages; it checks for OpenCode and, when missing, shows only the server's install commands and where it looked"() {
+    const p = await codePage(CODE_MISSING);
+    const tile = codeTile(p);
+    if (!tile) return "no Code tile next to the pages: " + p.text("chat-box");
+    if (!/Code/.test(tile.text())) return "the tile says " + tile.text();
+    if (p.state.calls.includes("/api/code")) return "OpenCode was checked before Code was chosen";
+    tile.click(); await p.settle();
+    if (!p.state.calls.includes("/api/code")) return "choosing Code did not check for OpenCode";
+    const t = p.text("code-box");
+    if (!/OpenCode was not found/.test(t)) return "it does not say OpenCode is missing: " + t;
+    for (const c of CODE_MISSING.install) if (!t.includes(c.cmd) || !t.includes(c.label)) return "install command missing: " + c.cmd + " in " + t;
+    if (/brew install/.test(t)) return "an installer the server did not offer is shown";
+    if (!/Where it looked/.test(t) || !t.includes(CODE_MISSING.opencode.looked[0])) return "where it looked is not shown (rule 5): " + t;
+    if (t.includes(CODE_MISSING.config)) return "the settings are shown before OpenCode is installed";
+    if (!/edits files and runs commands/.test(t) || !/asks you first/.test(t)) return "the plain-words explanation is missing: " + t;
+    if (!t.includes(CODE_MISSING.network)) return "what OpenCode contacts by itself is not said: " + t;
+    const again = p.button("code-box", "Check again");
+    if (!again) return "no way to check again after installing";
+    again.click(); await p.settle();
+    if (p.state.calls.filter((c) => c === "/api/code").length !== 2) return "Check again did not ask the server again";
+    if (!/OpenCode is installed/.test(p.text("code-box"))) return "the second answer (installed) is not shown: " + p.text("code-box");
+  },
+
+  async "Code with OpenCode installed shows the one command and the opencode.json, both ready to copy"() {
+    const p = await codePage(CODE_FOUND);
+    codeTile(p).click(); await p.settle();
+    const t = p.text("code-box");
+    if (!/OpenCode is installed/.test(t) || !t.includes(CODE_FOUND.opencode.path)) return "it does not say where OpenCode was found: " + t;
+    if (!t.includes(CODE_FOUND.start) || !t.includes(CODE_FOUND.config)) return "the command or the settings are missing: " + t;
+    if (/npm install/.test(t)) return "install commands are shown although OpenCode is installed";
+    if (!/opencode\.json/.test(t) || !/folder/.test(t)) return "it does not say where to save the settings: " + t;
+    const copies = [];
+    findEl(p.el("code-box"), (e) => { if (e.handlers && e.handlers.click && /Copy/.test(e.text())) copies.push(e); return false; });
+    if (copies.length < 2) return "the command and the settings each need a Copy button; found " + copies.length;
+    for (const b of copies) { b.click(); await p.settle(); }
+    if (!p.state.copied.includes(CODE_FOUND.start) || !p.state.copied.includes(CODE_FOUND.config)) return "copied " + JSON.stringify(p.state.copied);
+  },
+
+  async "Code with no installer on this computer says so instead of a command"() {
+    const p = await codePage({ ...CODE_MISSING, install: [], install_none: "None of npm, bun, brew found." });
+    codeTile(p).click(); await p.settle();
+    const t = p.text("code-box");
+    if (!/None of npm, bun, brew found/.test(t)) return "it does not say no installer was found: " + t;
+    if (findEl(p.el("code-box"), (e) => e.tagName === "CODE")) return "a command was shown with no installer found";
+  },
+
+  async "Code says the server's reason when it cannot check"() {
+    const p = await codePage({ error: "Start the model first." });
+    codeTile(p).click(); await p.settle();
+    if (!/Start the model first/.test(p.text("code-box"))) return "the reason is not shown: " + p.text("code-box");
+  },
+
+  async "a starting model offers no Code tile yet"() {
+    const EARLY = { ...STARTING, pages: [{ id: "chat", url: RUNNING.url }] };
+    const p = makePage({ routes: chatRoutes({ chats: [IDLE_CHAT, EARLY, EARLY, EARLY] }) });
+    await p.start();
+    await p.advance(1000);
+    p.button("done-next", "Start the Model").click(); await p.settle();
+    await p.advance(3000);
+    if (codeTile(p)) return "Code was offered before the model was loaded";
   },
 
   async "a running chat with no guarded address shows why instead of an Open the chat link"() {
@@ -1610,6 +1673,32 @@ function appsPage(first, { refuse = "" } = {}) {
   p.set = (over) => { cur = { ...cur, ...over }; };
   return p;
 }
+
+// The Code tile's answers (GET /api/code, ui_server.code -> clients.coding): the page shows them, it never builds one.
+const CODE_BASE = {
+  network: "OpenCode itself may contact the internet: NETWORK-NOTE.",
+  config: "{\n  \"provider\": {}\n}\n", config_note: "Save this as opencode.json in your project's folder.",
+};
+const CODE_MISSING = { ...CODE_BASE, opencode: { installed: false, path: "", looked: ["PATH: opencode", "/home/u/.opencode/bin/opencode"] },
+  install: [{ label: "With npm (found at /usr/bin/npm)", cmd: "npm install -g opencode-ai@1.2.3" },
+    { label: "With the install script (curl found)", cmd: "curl -fsSL https://opencode.ai/install | bash" }],
+  install_none: "", start: "" };
+const CODE_FOUND = { ...CODE_BASE, opencode: { installed: true, path: "/usr/local/bin/opencode", looked: [] },
+  install: [], install_none: "", start: "opencode --model launchpad/M" };
+async function codePage(first, then = CODE_FOUND) {
+  const base = RUNNING.url;
+  const WITH_PAGES = { ...RUNNING, pages: [{ id: "chat", url: base }, { id: "translation", url: base + "translation/" },
+    { id: "tasks", url: base + "tasks/" }] };
+  const chat = chatRoutes({ chats: [IDLE_CHAT, WITH_PAGES, WITH_PAGES, WITH_PAGES] });
+  let n = 0;
+  const p = makePage({ routes: (path, o, full) => (path === "/api/code" ? (n++ ? then : first) : chat(path, o, full)) });
+  await p.start();
+  await p.advance(1000);
+  p.button("done-next", "Start the Model").click(); await p.settle();
+  await p.advance(3000);
+  return p;
+}
+const codeTile = (p) => findEl(p.el("chat-box"), (e) => e.getAttribute && e.getAttribute("data-page") === "code");
 
 function findEl(root, pred) {
   if (!root) return null;

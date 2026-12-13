@@ -119,10 +119,21 @@ you choose what to do with it (below). If you picked *Translation* on the first 
 - *Running* asks **What would you like to do?** with three links, each opening in a new tab and using that model:
   **Open the chat** (llama.cpp's own chat page), **Translate** ([the Translation page](guides/translation.md)) and
   **Tasks** ([summarize, explain code, rewrite](guides/tasks.md)). All three are on the guarded address, so each goes
-  through the Guard. The banner at the top of the first screen offers the same links while the chat runs.
+  through the Guard. A fourth tile, **Code**, opens below the tiles instead (see *Code with OpenCode*). The banner at the top of the first screen offers the same links while the chat runs.
 - **Stop** on the setup page stops only the chat this page started; so does stopping the setup page itself (Ctrl+C in its terminal). Closing
   the browser tab does not.
 - If port 8080 is taken, the page says which program holds it and offers the next free port.
+- **Code with OpenCode:** the **Code** tile looks for the coding agent [OpenCode](https://github.com/sst/opencode) on
+  this computer (on your PATH and where its installers put it; it never runs it to find out). It first says, in plain
+  words, that OpenCode reads and edits files and runs commands in the folder it starts in, and that with these settings
+  it asks before each edit, command or web fetch.
+  - *Not found:* it lists where it looked, and the install commands from OpenCode's own install page for the
+    installers found on this computer only (npm, bun, pnpm, yarn, mise; Homebrew and the install script outside
+    Windows). With none of them, it says so. **Check again** looks once more after you install.
+  - *Found:* it shows where, the `opencode.json` for the running model (save it in your project's folder) and the one
+    command to start OpenCode there, both with **Copy**. The command turns off OpenCode's own update check and, in
+    OpenCode 1, its download of a list of models.
+  - It also says what OpenCode contacts on the internet by itself, which the Guard does not see.
 - **Use it from other programs:** while a chat runs, the page shows the address, key and model name for any
   OpenAI-API program, Open WebUI's connection settings, a Continue `config.yaml`, and the aider command (only when
   aider is installed).

@@ -7,7 +7,14 @@ Formats checked against each program's own documentation (November 2026):
   - OpenCode: the Config / ProviderConfig / PermissionConfig types of @opencode-ai/sdk 1.19.6 (npm, dist/v2/gen/
     types.gen.d.ts): provider.<id>.{npm, name, options.{baseURL, apiKey}, models}, model, share "disabled",
     autoupdate "notify", permission keys edit / bash / webfetch / websearch / external_directory / doom_loop with
-    "ask" | "allow" | "deny". Not in those types, so not verified here: the file name opencode.json.
+    "ask" | "allow" | "deny". The file name opencode.json (or opencode.jsonc), looked for from the folder OpenCode starts
+    in up to the git root: OpenCode 1 packages/opencode/src/config/paths.ts (branch v1, c618499); OpenCode 2
+    packages/core/src/config/discovery.ts:13, and its packages/core/src/config/normalize.ts migrates the OpenCode 1
+    keys written here (provider, permission, model, share, autoupdate) (branch dev, 29e0256), github.com/sst/opencode.
+  - The Code tile (coding): install commands from OpenCode 2's install page (services/site/src/docs/content/index.mdx,
+    branch dev, 29e0256); OPENCODE_DISABLE_AUTOUPDATE is read by OpenCode 1 (packages/opencode/src/cli/upgrade.ts:23)
+    and 2 (packages/cli/src/services/updater.ts:607); OPENCODE_DISABLE_MODELS_FETCH by OpenCode 1 only
+    (packages/core/src/models-dev.ts:222, 255).
 """
 import json
 import sys
@@ -182,3 +189,71 @@ class TestAnythingLLM(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def found(path=""):
+    """What detect_tools.check_tool says about OpenCode: found at `path`, or a miss with where it looked."""
+    if path:
+        return {"status": "installed", "evidence": [{"kind": "on-PATH", "path": path, "strength": "strong"}],
+                "searched": [{"check": "PATH", "target": "opencode", "found": True}]}
+    return {"status": "not-found", "evidence": [],
+            "searched": [{"check": "PATH", "target": "opencode", "found": False},
+                         {"check": "file", "target": "/home/me/.opencode/bin/opencode", "found": False}]}
+
+
+class TestCoding(unittest.TestCase):
+    """The setup page's Code tile: OpenCode, installed or not, on the running model."""
+
+    def code(self, which=lambda n: "", system="Linux", opencode=None, guarded=8081, models=("Qwen3-Coder",)):
+        return clients.coding(8080, list(models), system, which, opencode or found(), guarded=guarded)
+
+    def test_missing_says_where_it_looked_and_gives_no_start_command(self):
+        d = self.code()
+        self.assertFalse(d["opencode"]["installed"])
+        self.assertEqual(d["opencode"]["looked"], ["PATH: opencode", "/home/me/.opencode/bin/opencode"])
+        self.assertEqual(d["start"], "")
+
+    def test_only_installers_found_on_this_computer_are_offered(self):
+        """Rule 3. The commands are OpenCode 2's own install page's, word for word."""
+        have = {"npm": "/usr/bin/npm", "curl": "/usr/bin/curl", "bash": "/bin/bash"}
+        d = self.code(which=lambda n: have.get(n, ""))
+        self.assertEqual([(i["needs"], i["cmd"]) for i in d["install"]],
+                         [("npm", "npm install -g @opencode/cli"),
+                          ("curl", "curl -fsSL https://opencode.ai/v2/install | bash")])
+        self.assertIn("/usr/bin/npm", d["install"][0]["label"])
+        self.assertEqual(d["install_none"], "")
+
+    def test_the_install_script_needs_bash_too_and_is_not_offered_on_windows(self):
+        self.assertEqual(self.code(which=lambda n: "/usr/bin/curl" if n == "curl" else "")["install"], [])
+        anything = lambda n: "C:\\bin\\" + n + ".exe"      # noqa: E731
+        d = self.code(which=anything, system="Windows")
+        self.assertEqual([i["needs"] for i in d["install"]], ["npm", "bun", "pnpm", "yarn", "mise"],
+                         "OpenCode's page: Windows package managers are not supported; no brew, no shell script")
+
+    def test_no_installer_says_what_it_looked_for_instead_of_a_command(self):
+        d = self.code()
+        self.assertEqual(d["install"], [])
+        for name in ("npm", "bun", "brew", "curl"):
+            self.assertIn(name, d["install_none"])
+
+    def test_installed_gives_one_start_command_for_this_shell_and_the_settings(self):
+        d = self.code(opencode=found("/usr/local/bin/opencode"))
+        self.assertEqual((d["opencode"]["installed"], d["opencode"]["path"]), (True, "/usr/local/bin/opencode"))
+        self.assertEqual(d["install"], [])
+        self.assertEqual(d["start"], "OPENCODE_DISABLE_AUTOUPDATE=1 OPENCODE_DISABLE_MODELS_FETCH=1 opencode")
+        win = self.code(system="Windows", opencode=found("C:\\x\\opencode.exe"))["start"]
+        self.assertEqual(win, '$env:OPENCODE_DISABLE_AUTOUPDATE="1"; $env:OPENCODE_DISABLE_MODELS_FETCH="1"; opencode')
+        cfg = json.loads(d["config"])
+        self.assertEqual(cfg["provider"]["launchpad"]["options"]["baseURL"], "http://127.0.0.1:8081/v1")
+        self.assertEqual(cfg["model"], "launchpad/Qwen3-Coder")
+        self.assertIn("opencode.json", d["config_note"])
+
+    def test_the_settings_are_the_same_as_under_use_it_from_other_programs(self):
+        rows = by_id(clients.snippets(8080, ["m"], "Linux", lambda n: "", guarded=8081))
+        self.assertEqual(clients.coding(8080, ["m"], "Linux", lambda n: "", found(), guarded=8081)["config"],
+                         rows["opencode"]["text"])
+
+    def test_it_says_what_opencode_contacts_by_itself(self):
+        n = self.code()["network"]
+        for word in ("update", "list of models", "OPENCODE_DISABLE_AUTOUPDATE", "not checked", "Guard"):
+            self.assertIn(word, n)

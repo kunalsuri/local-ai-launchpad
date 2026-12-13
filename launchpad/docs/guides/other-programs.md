@@ -111,6 +111,10 @@ finds `aider` on your PATH, and says so when it does not.
 
 ## OpenCode (coding agent)
 
+The quickest way is the **Code** tile on the setup page, once the model runs: it checks whether OpenCode is installed,
+shows how to install it if not, and then gives the settings and the command to start it
+([Code with OpenCode](../setup-page.md)).
+
 OpenCode reads files, edits code and runs commands on what the model says, so its settings go through the guard. Copy
 **OpenCode (coding agent): opencode.json** and save it as `opencode.json` in your project's folder. While the guard runs,
 its address is the guarded one (the chat's port + 1), and OpenCode asks before every edit, command or web fetch. The

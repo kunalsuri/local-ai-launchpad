@@ -1561,6 +1561,31 @@ class TestChatApi(UiBase):
         rows = {r["id"]: r for r in self.get_json("/api/clients")["clients"]}
         self.assertIn(f"http://127.0.0.1:{self.app.guard_proxy.port}/v1", rows["opencode"]["text"])
 
+    def test_code_says_opencode_is_missing_with_where_it_looked_and_offers_only_installers_found(self):
+        """The Code tile (GET /api/code). Rule 3: no start command and no install command for a program not found;
+        rule 5: a miss says where it looked."""
+        self.assertIn("error", self.get_json("/api/code"), "nothing to point OpenCode at before the model runs")
+        self.start_and_guard()
+        d = self.get_json("/api/code")
+        self.assertFalse(d["opencode"]["installed"])
+        self.assertIn("PATH: opencode", d["opencode"]["looked"])
+        self.assertIn("/home/me/.opencode/bin/opencode", d["opencode"]["looked"])
+        self.assertEqual((d["install"], d["start"]), ([], ""), "the fake computer has no installer and no OpenCode")
+        self.assertIn("npm", d["install_none"])
+        self.assertIn(f"http://127.0.0.1:{self.app.guard_proxy.port}/v1", d["config"])
+        self.app.probe = FakeProbe("Linux", path={"npm": "/usr/bin/npm"})
+        d = self.get_json("/api/code")
+        self.assertEqual([i["needs"] for i in d["install"]], ["npm"])
+
+    def test_code_with_opencode_found_gives_the_command_and_the_settings(self):
+        self.start_and_guard()
+        self.app.probe = FakeProbe("Linux", path={"opencode": "/usr/local/bin/opencode"})
+        d = self.get_json("/api/code")
+        self.assertEqual((d["opencode"]["installed"], d["opencode"]["path"]), (True, "/usr/local/bin/opencode"))
+        self.assertTrue(d["start"].endswith(" opencode"), d["start"])
+        self.assertEqual(d["install"], [])
+        self.assertIn(f"http://127.0.0.1:{self.app.guard_proxy.port}/v1", d["config"])
+
     def test_with_a_key_and_no_guarded_port_the_chat_has_no_usable_address_and_says_why(self):
         """The direct address needs llama-server's hidden key, so it must not be offered when the guarded address
         could not be opened: no url, a reason with the way out, and no client snippet pointing at the direct port."""

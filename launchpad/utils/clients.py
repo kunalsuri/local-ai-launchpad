@@ -11,7 +11,11 @@ Each entry is checked against that program's own documentation (November 2026):
     Max Tokens (its source, frontend/src/components/LLMSelection/GenericOpenAiOptions/index.jsx, and its docs,
     setup/llm-configuration/cloud/openai-generic; read December 2026)
   - OpenCode: opencode.json with a provider using @ai-sdk/openai-compatible, options.baseURL / apiKey, a models map,
-    and "permission" (the Config types of @opencode-ai/sdk 1.19.6 on npm; the file name is from memory, not verified)
+    and "permission" (the Config types of @opencode-ai/sdk 1.19.6 on npm). The file name, read December 2026 in
+    github.com/sst/opencode: OpenCode 1 packages/opencode/src/config/paths.ts (opencode.jsonc, opencode.json, from the
+    start folder up to the git root); OpenCode 2 packages/core/src/config/discovery.ts:13, whose
+    packages/core/src/config/normalize.ts migrates these OpenCode 1 keys. The Code tile's install commands and the
+    switches that stop OpenCode's own update and model-list checks: see OPENCODE_INSTALL and OPENCODE_QUIET below
 A command is given only when its program was found (rule 3), written for this OS's shell.
 
 guarded: the port of the guard's audit address (guard.AuditProxy) in front of llama-server, or 0 when it is not
@@ -69,6 +73,71 @@ def opencode(base: str, models: list, guarded: bool) -> dict:
                     "a file, runs a command or fetches a web page, and may not work outside the project folder: "
                     "keep those prompts on, they are what stop a bad command. OpenCode itself may still contact "
                     "its own servers (updates, its list of models); that is OpenCode, not the model."}
+
+
+# The Code tile installs OpenCode 2, as OpenCode's own install page gives it (services/site/src/docs/content/index.mdx,
+# github.com/sst/opencode, branch dev, read December 2026): (program it needs, other programs it needs, command, where).
+# "Windows package managers are not supported", says that page, and the script is for bash: neither is offered on Windows.
+OPENCODE_INSTALL = (
+    ("npm", (), "npm install -g @opencode/cli", "any"),
+    ("bun", (), "bun install -g --trust @opencode/cli", "any"),
+    ("pnpm", (), "pnpm add -g --allow-build=@opencode/cli @opencode/cli", "any"),
+    ("yarn", (), "yarn global add @opencode/cli", "any"),
+    ("brew", (), "brew install anomalyco/tap/opencode-v2", "posix"),
+    ("mise", (), "mise use -g opencode", "any"),
+    ("curl", ("bash",), "curl -fsSL https://opencode.ai/v2/install | bash", "posix"),
+)
+OPENCODE_INSTALL_NOTE = {"mise": " (mise 2026.10.9 or later; an older mise installs OpenCode 1)",
+                         "curl": " (OpenCode's install script; it puts OpenCode in ~/.opencode/bin)"}
+# Both lines of OpenCode skip their update check with OPENCODE_DISABLE_AUTOUPDATE (OpenCode 1: cli/upgrade.ts:23,
+# OpenCode 2: cli/src/services/updater.ts:607); OpenCode 1 skips fetching its model list from models.opencode.ai with
+# OPENCODE_DISABLE_MODELS_FETCH (core/src/models-dev.ts:222, 255). OpenCode 2 has no such switch that was found.
+OPENCODE_QUIET = ("OPENCODE_DISABLE_AUTOUPDATE", "OPENCODE_DISABLE_MODELS_FETCH")
+
+
+def coding(port: int, models: list, system: str, which, found: dict, guarded: int = 0) -> dict:
+    """The setup page's Code tile: OpenCode on the running llama-server. `found` is detect_tools.check_tool for OpenCode
+    (OpenCode is never run to find out). Install commands only for installers found here (rule 3); when OpenCode is
+    missing, where it looked (rule 5); the start command and opencode.json only once it is found."""
+    windows = system == "Windows"
+    installed = found.get("status") == "installed"
+    looked = [(s["check"] + ": " + s["target"]) if s["check"] == "PATH" else s["target"]
+              for s in found.get("searched", []) if not s["found"]]
+    install, wanted = [], []
+    for program, more, cmd, where in OPENCODE_INSTALL:
+        if where == "posix" and windows:
+            continue
+        wanted.append(program)
+        at = which(program)
+        if installed or not at or [m for m in more if not which(m)]:
+            continue
+        install.append({"needs": program, "cmd": cmd,
+                        "label": f"With {program} (found at {at}){OPENCODE_INSTALL_NOTE.get(program, '')}:"})
+    quiet = ("; ".join(f'$env:{k}="1"' for k in OPENCODE_QUIET) + "; opencode" if windows else
+             " ".join(f"{k}=1" for k in OPENCODE_QUIET) + " opencode")
+    api = f"http://127.0.0.1:{guarded}" if guarded else f"http://127.0.0.1:{port}"
+    config = opencode(api, models, bool(guarded))
+    return {
+        "opencode": {"installed": installed, "looked": [] if installed else looked,
+                     "path": found["evidence"][0]["path"] if installed and found.get("evidence") else ""},
+        "install": install,
+        "install_none": "" if installed or install else
+            ("None of the programs OpenCode installs with was found on this computer (looked on your PATH for "
+             + ", ".join(wanted) + "). Install Node.js, which brings npm, then press Check again. OpenCode's own "
+             "install page: https://opencode.ai/docs"),
+        "start": quiet if installed else "",
+        "config": config["text"],
+        "config_note": "Save this as opencode.json in your project's folder (OpenCode reads opencode.json from the "
+                       "folder it starts in, and from the folders above it up to the top of a git repository). "
+                       + ("Every reply and tool call goes through the guard: watch them on the Guard page." if guarded
+                          else "The guard is not running, so this address is not watched."),
+        "network": "OpenCode itself contacts the internet, apart from the model, and the Guard does not see that: it "
+                   "checks for a newer version of itself when it starts, and OpenCode 1 also downloads its list of "
+                   "models (from models.opencode.ai). The start command this page gives turns both off "
+                   "(OPENCODE_DISABLE_AUTOUPDATE and OPENCODE_DISABLE_MODELS_FETCH). Without it, OpenCode 2 can "
+                   "install an update by itself; to stop that for good, put \"autoupdate\": false in "
+                   "~/.config/opencode/opencode.json. What else OpenCode 2 contacts was not checked.",
+    }
 
 
 def anythingllm(base: str, model: str, guarded: bool) -> dict:

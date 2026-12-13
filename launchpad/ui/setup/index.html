@@ -312,6 +312,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
   a.tile { color: inherit; text-decoration: none; }
   .next-steps { margin-block: 12px 16px; }
   .next-steps > p { margin-bottom: 10px; }
+  .code-box:not(:empty) { margin-top: 16px; }
   .tile b { font-size: var(--fs-body); font-weight: 600; }
   .tile span { font-size: var(--fs-sm); color: var(--text-2); }
 
@@ -1275,7 +1276,7 @@ function renderChatStart(next, pv) {
         lookedDetails(pv.busy));
     } else {
       kids.push(h("p", { class: "muted" }, "llama.cpp answers only once a model is loaded into it. ",
-          h("b", {}, "Start the Model"), " loads this model into llama-server; when it is ready, choose Open the chat, Translate or Tasks."),
+          h("b", {}, "Start the Model"), " loads this model into llama-server; when it is ready, choose Open the chat, Translate, Tasks or Code."),
         h("div", { class: "actions" }, h("button", { class: "btn primary", onclick: () => startChat() }, icon("chat"), "Start the Model")),
         h("p", { class: "cmd-label" }, "It runs:"), cmdRow((picked && picked.cmd) || pv.cmd),
         h("p", { class: "muted", style: "margin-top:10px" }, "It runs until you press Stop here, or stop the setup page (Ctrl+C in its terminal)."));
@@ -1747,7 +1748,44 @@ function nextSteps(c) {
   return h("div", { class: "next-steps", id: "next-steps" },
     h("p", {}, h("b", {}, "What would you like to do? "), "Each opens in a new tab and uses " + c.model + "."),
     h("div", { class: "tiles" }, ...pages.map((p) => h("a", { class: "tile", href: p.url, target: "_blank", rel: "noopener noreferrer", "data-page": p.id },
-      h("span", { class: "tile-icon" }, icon(NEXT[p.id][0])), h("b", {}, NEXT[p.id][1]), h("span", {}, NEXT[p.id][2])))));
+      h("span", { class: "tile-icon" }, icon(NEXT[p.id][0])), h("b", {}, NEXT[p.id][1]), h("span", {}, NEXT[p.id][2]))),
+      h("button", { class: "tile", "data-page": "code", "aria-controls": "code-box", onclick: () => loadCode() },
+        h("span", { class: "tile-icon" }, icon("coding")), h("b", {}, "Code"), h("span", {}, "Let the coding agent OpenCode work in a folder with this model"))),
+    h("div", { id: "code-box", class: "code-box", role: "region", "aria-live": "polite" }));
+}
+
+// --- Code: the coding agent OpenCode on this model (GET /api/code: ui_server.code -> clients.coding) ----------------
+// Checked only when asked. The server says whether OpenCode was found and where it looked, offers only the install
+// commands whose installer it found (rule 3), and gives the start command and opencode.json only once OpenCode is found.
+// What OpenCode does, in plain words. "Asks you first" holds for the opencode.json below (clients.OPENCODE_PERMISSION).
+const CODE_ACTS = "OpenCode is a coding agent that runs in a terminal. In the folder you start it in, it reads your files, "
+  + "edits files and runs commands, on what this model says. With the settings this page gives it, it asks you first, every time it "
+  + "wants to change a file, run a command or fetch a web page: read what it wants to do, and answer no to anything you "
+  + "did not expect. Start it in a project folder, never in your home folder, and keep a copy (or a git commit) of your work.";
+async function loadCode() {
+  const box = $("#code-box");
+  if (!box) return;
+  box.replaceChildren(h("p", { class: "muted" }, "Looking for OpenCode on this computer…"));
+  let d = null;
+  try { d = await apiSoft("/api/code"); } catch (e) { d = { error: UNREACHABLE }; }
+  if (!d || d.error || !d.opencode) {
+    box.replaceChildren(h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, (d && d.error) || "Could not check for OpenCode.")));
+    return;
+  }
+  const o = d.opencode, kids = [h("p", {}, h("b", {}, "Code with OpenCode. "), CODE_ACTS)];
+  if (o.installed) {
+    kids.push(h("p", {}, icon("checkCircle"), " OpenCode is installed: " + o.path),
+      h("p", { class: "cmd-label" }, "1. " + d.config_note), h("div", { class: "cmd" }, h("pre", { class: "snippet" }, d.config), copyBtn(d.config)),
+      h("p", { class: "cmd-label" }, "2. In a terminal, in that folder, run:"), cmdRow(d.start));
+  } else {
+    kids.push(h("p", {}, icon("xCircle"), " OpenCode was not found on this computer."));
+    if (d.install.length) kids.push(h("p", {}, "Install it with one of these, in a terminal:"), ...commandList(d.install));
+    else kids.push(h("p", { class: "note" }, d.install_none));
+    kids.push(h("div", { class: "actions" }, h("button", { class: "btn", onclick: () => loadCode() }, icon("refresh"), "Check again")),
+      lookedDetails({ looked: o.looked }));
+  }
+  kids.push(h("p", { class: "muted" }, d.network));
+  box.replaceChildren(...kids.filter(Boolean));
 }
 
 // "Open the chat" goes to the guarded address. When that could not be opened, c.url is null and the way out is said.

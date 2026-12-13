@@ -164,6 +164,7 @@ TEST_HOOKS = {
 }
 OS_VARIABLES = {
     "LOCALAPPDATA": "set by Windows, read to find an installed program (utils/detect_tools.py)",
+    "APPDATA": "set by Windows, read to find OpenCode installed by npm (utils/detect_tools.py)",
 }
 
 

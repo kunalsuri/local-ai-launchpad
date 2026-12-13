@@ -165,10 +165,12 @@ and the tests check both.
 
 ## Use OpenCode through the guard
 
-1. Start a chat on the setup page with a coding model.
-2. Open **Use it from other programs** and copy **OpenCode (coding agent): opencode.json**. While the guard runs, the
-   address in it is the guarded one.
-3. Save it as `opencode.json` in your project's folder, then start OpenCode there.
+1. Start a model on the setup page with **Start the Model**, preferably a coding model.
+2. Choose the **Code** tile. It says whether OpenCode is installed and, if not, how to install it with an installer
+   found on this computer. Once it is installed, it shows the `opencode.json` and the command to start OpenCode.
+   While the guard runs, the address in the settings is the guarded one. (The same settings are under **Use it from
+   other programs** as **OpenCode (coding agent): opencode.json**.)
+3. Save it as `opencode.json` in your project's folder, then run the command there.
 
 The generated settings:
 
@@ -183,8 +185,14 @@ The generated settings:
 | `autoupdate` | `notify` | OpenCode tells you about updates instead of installing them by itself |
 
 These keys and values come from the configuration types published with OpenCode's SDK (`@opencode-ai/sdk` 1.19.6). The
-file name `opencode.json` comes from OpenCode's documentation, which could not be fetched when this was written. If
-OpenCode does not pick the file up, check its documentation.
+file name was read in OpenCode's source (December 2026): OpenCode 1 reads `opencode.json` or `opencode.jsonc` from the
+folder it starts in and the folders above it, up to the top of the git repository; OpenCode 2 reads the same names and
+converts these OpenCode 1 keys to its own. Without these settings OpenCode does not ask: its own default allows every
+edit and command.
+
+`autoupdate` is read from the project's file by OpenCode 1 only. OpenCode 2 reads its update setting only from its own
+settings folder (`~/.config/opencode/`), and installs updates by itself unless told not to; the command the **Code** tile
+gives sets `OPENCODE_DISABLE_AUTOUPDATE=1`, which both versions read.
 
 **Keep the `ask` prompts on.** By default the guard reports what it sees; it does not edit or block replies. OpenCode's
 prompt is what stops a command before it runs. An alert on the Guard page tells you which prompt to answer **no**. The

@@ -763,8 +763,8 @@ class App:
                                       extras=self.chat_extras(flags))
         return out
 
-    def clients(self) -> tuple:
-        """What to type into other programs to use the running llama-server (clients.py)."""
+    def _client_target(self):
+        """-> (port, model names, guarded port) of the running llama-server, or an {"error"} dict saying why not."""
         c = self.chat.status()
         if c.get("state") != "running":
             return {"error": "Start a chat (or All my models) first: other programs connect to the running llama-server."}
@@ -774,7 +774,25 @@ class App:
         guarded = self.guard_proxy.port if self.guard_proxy is not None else 0
         if not guarded and self.chat.api_key:
             return {"error": NO_GUARD_ADDRESS}
-        return {"clients": clients.snippets(c["port"], names, self.probe.system, self.probe.which, guarded=guarded)}
+        return c["port"], names, guarded
+
+    def clients(self) -> dict:
+        """What to type into other programs to use the running llama-server (clients.py)."""
+        target = self._client_target()
+        if isinstance(target, dict):
+            return target
+        port, names, guarded = target
+        return {"clients": clients.snippets(port, names, self.probe.system, self.probe.which, guarded=guarded)}
+
+    def code(self) -> dict:
+        """The Code tile: is OpenCode installed (detect_tools, never run), how to install or start it, and its
+        opencode.json for the running model (clients.coding)."""
+        target = self._client_target()
+        if isinstance(target, dict):
+            return target
+        port, names, guarded = target
+        found = detect_tools.check_tool(detect_tools.spec_opencode(self.probe), self.probe, want_version=False)
+        return clients.coding(port, names, self.probe.system, self.probe.which, found, guarded=guarded)
 
     # --- external apps ------------------------------------------------------------------------------------
     def _guarded_port(self) -> int:
@@ -1388,6 +1406,7 @@ ROUTES = {
     ("GET", "/api/compare"): Route(lambda app, q, body: (200, app.compare_status()), token=False),
     ("GET", "/api/router"): Route(lambda app, q, body: (200, app.router_info()), token=False),
     ("GET", "/api/clients"): Route(lambda app, q, body: (200, app.clients()), token=False),
+    ("GET", "/api/code"): Route(lambda app, q, body: (200, app.code()), token=False),
     ("GET", "/api/vision"): Route(lambda app, q, body: app.vision((q.get("id") or [None])[0]),
                                   token=True, effects=True),
     ("GET", "/api/tools"): Route(_tools, token=False),
