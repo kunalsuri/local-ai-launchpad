@@ -332,46 +332,162 @@ def _tool(fn) -> dict:
     return {"name": str(fn.get("name") or ""), "args": args if isinstance(args, str) else json.dumps(args or "")}
 
 
+# Words that mark a tool call in any of the reply formats a client may use: OpenAI chat (tool_calls), the older OpenAI
+# function_call, Anthropic Messages (tool_use, input_json_delta) and OpenAI Responses (function_call, and the
+# response.function_call_arguments.* events). Replies without one of them are never looked at for calls.
+CALL_WORDS = ("tool_calls", "function_call", "tool_use", "input_json_delta")
+
+
+def _mentions_call(text: str) -> bool:
+    return any(w in text for w in CALL_WORDS)
+
+
+def _call(name, args) -> dict:
+    return _tool({"name": name, "arguments": args})
+
+
+def _blocks(value) -> list:
+    return [b for b in value if isinstance(b, dict)] if isinstance(value, list) else []
+
+
+def _reply_parts(data) -> tuple:
+    """One decoded JSON reply -> (texts, calls), in any of the formats above."""
+    texts, calls = [], []
+    if not isinstance(data, dict):
+        return texts, calls
+    for ch in data.get("choices") or []:                              # OpenAI chat and /completion
+        msg = ch.get("message") or {}
+        texts += [t for t in (msg.get("content"), ch.get("text")) if isinstance(t, str)]
+        calls += [_tool(tc.get("function")) for tc in msg.get("tool_calls") or []]
+        if isinstance(msg.get("function_call"), dict):
+            calls.append(_tool(msg["function_call"]))
+    if isinstance(data.get("content"), str):
+        texts.append(data["content"])
+    if isinstance(data.get("output_text"), str):
+        texts.append(data["output_text"])
+    for b in _blocks(data.get("content")):                           # Anthropic Messages
+        if b.get("type") == "tool_use":
+            calls.append(_call(b.get("name"), b.get("input")))
+        elif isinstance(b.get("text"), str):
+            texts.append(b["text"])
+    for item in _blocks(data.get("output")):                         # OpenAI Responses
+        if item.get("type") == "function_call":
+            calls.append(_call(item.get("name"), item.get("arguments")))
+        for b in _blocks(item.get("content")):
+            if isinstance(b.get("text"), str):
+                texts.append(b["text"])
+    return texts, calls
+
+
+def _slot(calls: dict, key: tuple) -> dict:
+    return calls.setdefault(key, {"name": "", "args": ""})
+
+
+def _add(slot: dict, name, args) -> None:
+    slot["name"] += name if isinstance(name, str) else ""
+    slot["args"] += args if isinstance(args, str) else ""
+
+
+def _event_parts(data, texts: list, calls: dict) -> bool:
+    """One decoded streamed event -> its text and tool-call pieces added to texts and calls. -> does it carry any."""
+    if not isinstance(data, dict):
+        return False
+    carries = False
+    for ch in data.get("choices") or []:                              # OpenAI chat: tool indexes count from 0 in each choice
+        delta = ch.get("delta") or {}
+        texts += [t for t in (delta.get("content"), ch.get("text")) if isinstance(t, str)]
+        for tc in delta.get("tool_calls") or []:
+            fn = tc.get("function") or {}
+            _add(_slot(calls, (str(ch.get("index", 0)), str(tc.get("index", 0)))), fn.get("name"), fn.get("arguments"))
+            carries = True
+        if isinstance(delta.get("function_call"), dict):              # the older form: one call per choice
+            fn = delta["function_call"]
+            _add(_slot(calls, (str(ch.get("index", 0)), "function_call")), fn.get("name"), fn.get("arguments"))
+            carries = True
+    if isinstance(data.get("content"), str):
+        texts.append(data["content"])
+    kind = data.get("type")
+    if not isinstance(kind, str):
+        return carries
+    if kind == "content_block_start" and isinstance(data.get("content_block"), dict):      # Anthropic Messages
+        b = data["content_block"]
+        if b.get("type") == "tool_use":
+            slot = _slot(calls, ("anthropic", str(data.get("index", 0))))
+            _add(slot, b.get("name"), json.dumps(b["input"]) if b.get("input") else "")
+            return True
+        if isinstance(b.get("text"), str):
+            texts.append(b["text"])
+    elif kind == "content_block_delta" and isinstance(data.get("delta"), dict):
+        d = data["delta"]
+        if d.get("type") == "input_json_delta":
+            _add(_slot(calls, ("anthropic", str(data.get("index", 0)))), "", d.get("partial_json"))
+            return True
+        if isinstance(d.get("text"), str):
+            texts.append(d["text"])
+    elif kind == "response.output_text.delta" and isinstance(data.get("delta"), str):      # OpenAI Responses
+        texts.append(data["delta"])
+    elif kind.startswith("response.function_call_arguments."):
+        slot = _slot(calls, ("responses", str(data.get("output_index", data.get("item_id", 0)))))
+        if kind.endswith(".done") and isinstance(data.get("arguments"), str):
+            slot["args"] = data["arguments"]                        # the whole text replaces the pieces
+        else:
+            _add(slot, "", data.get("delta"))
+        return True
+    elif kind in ("response.output_item.added", "response.output_item.done") and isinstance(data.get("item"), dict):
+        item = data["item"]
+        if item.get("type") == "function_call":
+            slot = _slot(calls, ("responses", str(data.get("output_index", item.get("id", 0)))))
+            slot["name"] = item.get("name") if isinstance(item.get("name"), str) else slot["name"]
+            if isinstance(item.get("arguments"), str) and item["arguments"]:
+                slot["args"] = item["arguments"]
+            return True
+    elif kind == "response.completed" and isinstance(data.get("response"), dict):
+        parts = _reply_parts(data["response"])[1]
+        if parts and not any(k[0] == "responses" for k in calls):    # the items above were missing: take them from here
+            for i, c in enumerate(parts):
+                calls[("responses", f"completed{i}")] = c
+        return bool(parts)
+    return carries
+
+
+def read_reply(body: bytes, streamed: bool) -> tuple:
+    """A reply, JSON or streamed -> (text, [tool calls], unreadable). unreadable: the reply has a tool-call word in
+    it (CALL_WORDS) that could not be read as JSON, or is in a shape that could not be walked. Block mode holds and
+    refuses such a reply: what cannot be read cannot be shown to be safe."""
+    body = body or b""
+    texts, calls, unreadable = [], {}, False
+    if not streamed:
+        try:
+            texts, found = _reply_parts(json.loads(body or b"null"))
+            calls = dict(enumerate(found))
+        except (ValueError, AttributeError, TypeError, RecursionError):
+            unreadable = _mentions_call(body.decode("utf-8", "replace"))
+            texts, calls = [], {}
+        return "\n".join(texts), list(calls.values()), unreadable
+    for line in body.decode("utf-8", "replace").splitlines():
+        payload = line[5:].strip() if line.startswith("data:") else "[DONE]"
+        if payload == "[DONE]":
+            continue
+        try:
+            _event_parts(json.loads(payload), texts, calls)
+        except (ValueError, AttributeError, TypeError, RecursionError):
+            unreadable = unreadable or _mentions_call(payload)
+    return "".join(texts), list(calls.values()), unreadable
+
+
 def parse_reply(body: bytes) -> tuple:
-    """A JSON reply (/v1/chat/completions, /v1/completions, /completion) -> (text, [tool calls])."""
-    try:
-        data = json.loads(body or b"null")
-        texts, calls = [], []
-        for ch in (data.get("choices") or []) if isinstance(data, dict) else []:
-            msg = ch.get("message") or {}
-            texts += [t for t in (msg.get("content"), ch.get("text")) if isinstance(t, str)]
-            calls += [_tool(tc.get("function")) for tc in msg.get("tool_calls") or []]
-        if isinstance(data, dict) and isinstance(data.get("content"), str):
-            texts.append(data["content"])
-        return "\n".join(texts), calls
-    except (ValueError, AttributeError, TypeError):
-        return "", []
+    """A JSON reply (/v1/chat/completions, /v1/messages, /v1/responses, /v1/completions, /completion) -> (text, [tool calls])."""
+    return read_reply(body, False)[:2]
 
 
 def parse_stream(body: bytes) -> tuple:
     """A streamed reply (server-sent events, "data: {...}" lines) put back together -> (text, [tool calls])."""
-    texts, calls = [], {}
-    for line in (body or b"").decode("utf-8", "replace").splitlines():
-        payload = line[5:].strip() if line.startswith("data:") else "[DONE]"
-        try:
-            data = json.loads(payload) if payload != "[DONE]" else None
-            for ch in (data.get("choices") or []) if isinstance(data, dict) else []:
-                delta = ch.get("delta") or {}
-                texts += [t for t in (delta.get("content"), ch.get("text")) if isinstance(t, str)]
-                for tc in delta.get("tool_calls") or []:          # tool indexes count from 0 in each choice
-                    slot = calls.setdefault((str(ch.get("index", 0)), str(tc.get("index", 0))), {"name": "", "args": ""})
-                    fn = tc.get("function") or {}
-                    slot["name"] += fn.get("name") or "" if isinstance(fn.get("name"), str) else ""
-                    slot["args"] += fn.get("arguments") if isinstance(fn.get("arguments"), str) else ""
-            if isinstance(data, dict) and isinstance(data.get("content"), str):
-                texts.append(data["content"])
-        except (ValueError, AttributeError, TypeError):
-            continue
-    return "".join(texts), list(calls.values())
+    return read_reply(body, True)[:2]
 
 
 TOO_LONG = {"id": "too-long", "tool": "", "what": "The reply is longer than the guard can check, so it cannot be shown to be safe"}
 TOO_LONG_CALL = {"id": "too-long", "tool": "", "what": "The tool call is too long to check, so it cannot be shown to be safe"}
+UNREADABLE = {"id": "unreadable", "tool": "", "what": "The reply has a tool call that cannot be read, so it cannot be shown to be safe"}
 
 
 def blocked_text(f: dict) -> str:
@@ -399,20 +515,17 @@ SSE_END = re.compile(rb"\r?\n\r?\n")        # what ends one server-sent event
 
 
 def _has_tool_call(event: bytes) -> bool:
-    """Does this server-sent event carry (a piece of) a tool call? One that mentions tool_calls but cannot be read
-    counts as yes: block mode holds what it cannot judge."""
+    """Does this server-sent event carry (a piece of) a tool call, in any format read above? One that mentions a
+    tool-call word (CALL_WORDS) but cannot be read counts as yes: block mode holds what it cannot judge."""
     for line in event.decode("utf-8", "replace").splitlines():
         payload = line[5:].strip() if line.startswith("data:") else ""
-        if "tool_calls" not in payload:
+        if not _mentions_call(payload):
             continue
         try:
-            data = json.loads(payload)
-        except ValueError:
-            return True
-        for ch in (data.get("choices") or []) if isinstance(data, dict) else []:
-            delta = ch.get("delta") if isinstance(ch, dict) else None
-            if isinstance(delta, dict) and delta.get("tool_calls"):
+            if _event_parts(json.loads(payload), [], {}):
                 return True
+        except (ValueError, AttributeError, TypeError, RecursionError):
+            return True
     return False
 
 
@@ -1397,7 +1510,8 @@ def _proxy_handler(proxy: AuditProxy):
             if len(body) > cap:
                 blocked.append(TOO_LONG)
                 return self.fail(502, blocked_text(TOO_LONG))
-            hits = proxy.guard.blocking((parse_stream if streamed else parse_reply)(bytes(body))[1])
+            _, calls, unreadable = read_reply(bytes(body), streamed)
+            hits = proxy.guard.blocking(calls) + ([UNREADABLE] if unreadable else [])
             blocked += hits
             ctype = "text/event-stream" if streamed else "application/json"
             payload = blocked_reply(hits, model, streamed) if hits else bytes(body)
@@ -1437,7 +1551,8 @@ def _proxy_handler(proxy: AuditProxy):
                     break
             if not blocked and holding:
                 held += pending
-                blocked += proxy.guard.blocking(parse_stream(bytes(held))[1])
+                _, calls, unreadable = read_reply(bytes(held), True)
+                blocked += proxy.guard.blocking(calls) + ([UNREADABLE] if unreadable else [])
                 self.write_chunked(blocked_reply(blocked, model, True) if blocked else bytes(held))
             elif blocked:
                 self.write_chunked(blocked_reply(blocked, model, True))
