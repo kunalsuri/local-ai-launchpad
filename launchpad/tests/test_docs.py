@@ -25,7 +25,8 @@ import capture  # noqa: E402
 PAGES = [ROOT / "README.md", ROOT / "models" / "README.md", APP / "tools" / "docs-media" / "README.md"] + sorted(DOCS.rglob("*.md"))
 # The guides agents and contributors read: their links are checked too, so a moved rule cannot leave a dead link.
 GUIDES = ([ROOT / "AGENTS.md", ROOT / "CLAUDE.md", HERE / "README.md", ROOT / "CONTRIBUTING.md", ROOT / "SECURITY.md",
-           ROOT / "models" / "README.md"]
+           ROOT / "models" / "README.md", ROOT / "models" / "engines" / "README.md",
+           ROOT / ".engines" / "README.md", ROOT / ".external-apps" / "README.md", ROOT / ".python" / "README.md"]
           + sorted((APP / "dev").glob("*.md")) + sorted((ROOT / ".claude" / "skills").rglob("*.md"))
           + sorted((APP / "engines").rglob("README.md")) + [APP / "lab" / "README.md"])
 LINK = re.compile(r"!?\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)|<(?:img|video|source|a)\b[^>]*?(?:src|href)=\"([^\"]+)\"")
@@ -64,13 +65,43 @@ def ignored_folders():
     return ignored
 
 
+def content_ignored_folders(gitignore_path=None):
+    """Folders where .gitignore ignores everything inside (`dir/*`) except explicitly un-ignored paths (`!dir/README.md`).
+    -> ({folder_posix: {allowed_rel_posix, ...}}, {allowed_rel_posix, ...})."""
+    path = gitignore_path or (ROOT / ".gitignore")
+    rules, unignored = {}, set()
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("!"):
+            unignored.add(line[1:].strip("/"))
+        elif line.endswith("/*") and not re.search(r"[*?\[]", line[:-2]):
+            rules[line[:-2].strip("/")] = set()
+    for allowed in unignored:
+        for folder in rules:
+            if allowed.startswith(folder + "/"):
+                rules[folder].add(allowed)
+    return rules, unignored
+
+
 def repo_tree():
     """(files, folders) of the checkout as posix paths relative to ROOT, found by walking, so it needs no git and gives
-    the same answer in an exported copy. Folders from ignored_folders() and .claude/worktrees are not entered."""
+    the same answer in an exported copy. Folders from ignored_folders() and .claude/worktrees are not entered, and
+    folders matching `dir/*` in .gitignore only keep explicitly un-ignored entries (such as README.md)."""
     ignored = ignored_folders()
+    content_ignored, _ = content_ignored_folders()
     files, folders = [], []
     for here, dirs, names in os.walk(ROOT):
         rel = Path(here).relative_to(ROOT)
+        rel_posix = "" if rel == Path(".") else rel.as_posix()
+        if rel_posix in content_ignored:
+            allowed = content_ignored[rel_posix]
+            dirs[:] = sorted(d for d in dirs if f"{rel_posix}/{d}" in allowed
+                             or any(a.startswith(f"{rel_posix}/{d}/") for a in allowed))
+            files += [f"{rel_posix}/{n}" for n in sorted(names) if f"{rel_posix}/{n}" in allowed]
+            folders += [f"{rel_posix}/{d}" for d in dirs]
+            continue
         dirs[:] = sorted(d for d in dirs if d not in ignored and (rel / d).as_posix() != ".claude/worktrees")
         folders += [(rel / d).as_posix() for d in dirs]
         files += [(rel / n).as_posix() for n in sorted(names)]
@@ -503,6 +534,7 @@ class TestClaims(unittest.TestCase):
         name, and missed `ui.bat`, a launcher that does not exist."""
         files, folders = repo_tree()
         ignored = ignored_folders()
+        content_ignored, unignored = content_ignored_folders()
         by_name = {Path(f).name for f in files}
         folder_names = {Path(f).name for f in folders}
         token = re.compile(r"`([\w.][\w./-]*(?:\.(?:py|js|json|html|sh|bat|ps1|command|yml|catalog|md)|/))(?=[\s`:,)])")
@@ -512,7 +544,8 @@ class TestClaims(unittest.TestCase):
             text = re.sub(r"(?ms)^```.*?^```", "", (ROOT / rel).read_text(encoding="utf-8"))
             for name in sorted(set(token.findall(text))):
                 bare = name.rstrip("/")
-                if name in self.NOT_IN_THE_REPOSITORY or "..." in name or bare.split("/")[0] in ignored:
+                in_content_ignored = any(bare.startswith(d + "/") for d in content_ignored) and bare not in unignored
+                if name in self.NOT_IN_THE_REPOSITORY or "..." in name or bare.split("/")[0] in ignored or in_content_ignored:
                     continue                                # a placeholder, or a folder .gitignore says is made at run time
                 if "/" in bare:
                     found = (ROOT / bare).exists()
@@ -723,6 +756,15 @@ class TestAgentGuide(unittest.TestCase):
             elif (ROOT / path).is_dir() != is_folder:
                 problems.append(f"{path} is a {'file' if is_folder else 'folder'} here, the tree says otherwise")
         self.assertFalse(problems, "\n" + "\n".join(problems))
+
+    def test_repo_tree_keeps_unignored_readmes_and_skips_ignored_contents(self):
+        """Folders with `dir/*` and `!dir/README.md` in .gitignore expose only their README.md to doc scans."""
+        files, folders = repo_tree()
+        for folder in (".python", ".engines", ".external-apps", "models/engines"):
+            self.assertIn(folder, folders)
+            self.assertIn(f"{folder}/README.md", files)
+            extra = [f for f in files if f.startswith(folder + "/") and f != f"{folder}/README.md"]
+            self.assertEqual(extra, [], f"{folder} leaked ignored files into repo_tree(): {extra[:3]}")
 
     def test_every_top_level_folder_and_module_page_and_doc_is_in_the_layout_tree(self):
         named = {path for path, _, _ in self.tree()}

@@ -24,9 +24,13 @@ local-ai-launchpad/
 ├── .claude/                   # Claude Code settings (permissions, the push hook), hooks/pre_push_gate.py, rules/ per area, and the one skill: pre-push
 │   └── skills/pre-push/SKILL.md # The one "before you say done" checklist
 ├── .python-version            # 3.14, for uv and pyenv
+├── .python/                   # Managed Python runtimes installed by uv; its contents are git-ignored
+│   └── README.md              # What goes here
 ├── data/                      # Created at run time, git-ignored: New models snapshots (hf_history/barometer/)
-├── .engines/                  # Created by hand for now, git-ignored: one environment per engine
-├── .external-apps/            # Created at run time, git-ignored: one folder per installed external app (env/, data/, key)
+├── .engines/                  # Created by hand for now: one environment per engine; its contents are git-ignored
+│   └── README.md              # What goes here
+├── .external-apps/            # Created at run time: one folder per installed external app (env/, data/, key); its contents are git-ignored
+│   └── README.md              # What goes here
 ├── models/                    # Target directory for downloaded .gguf models (the .gguf files are git-ignored)
 │   ├── README.md              # How to add a model by hand
 │   └── engines/               # What an engine's setup step downloads; its contents are git-ignored

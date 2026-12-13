@@ -609,8 +609,12 @@ class TestProjectOwnPython(OwnPythonCase):
 
     # --- the rest of the wiring ------------------------------------------------------------------------------------
     def test_the_python_folder_is_ignored_by_git_and_ci_installs_uv(self):
-        self.assertRegex(source(REPO / ".gitignore"), r"(?m)^\.python/$")
-        self.assertRegex(source(REPO / ".gitignore"), r"(?m)^\.venv/$")
+        gitignore = source(REPO / ".gitignore")
+        for folder in (".python", ".engines", ".external-apps"):
+            self.assertRegex(gitignore, rf"(?m)^{re.escape(folder)}/\*$")
+            self.assertRegex(gitignore, rf"(?m)^!{re.escape(folder)}/README\.md$")
+            self.assertTrue((REPO / folder / "README.md").is_file(), f"{folder}/README.md is missing")
+        self.assertRegex(gitignore, r"(?m)^\.venv/$")
         ci = source(REPO / ".github" / "workflows" / "ci.yml")
         self.assertGreaterEqual(ci.count("astral-sh/setup-uv@"), 3, "the jobs that run the launchers need uv")
         for line in ci.splitlines():

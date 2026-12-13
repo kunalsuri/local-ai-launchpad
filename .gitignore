@@ -50,11 +50,14 @@ __pycache__/
 # Dev environment (launchpad/scripts/dev-setup.ps1)
 .venv/
 # The project's own Python 3.14, installed by uv (launchpad/scripts/lib/bootstrap.*)
-.python/
+.python/*
+!.python/README.md
 # Engines: each engine's own environment, and the model files their setup step downloads
-.engines/
+.engines/*
+!.engines/README.md
 # External apps: what launchpad/scripts/lib/app_install.py installs (each app's env, data, key, secret and admin password)
-.external-apps/
+.external-apps/*
+!.external-apps/README.md
 models/engines/*
 !models/engines/README.md
 .system.env
@@ -77,3 +80,5 @@ test-results/
 *.pem
 *.p12
 
+.launchpad-guard.log.tip
+*.log.tip
