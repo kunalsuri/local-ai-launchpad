@@ -4,6 +4,7 @@ The browser cannot give a real path, so the user types the folder. Everything ab
 it is never put through a shell, a file is never overwritten, and nothing real is started in these tests (a fake
 Popen and a fake `which`; rule 2).
 """
+import os
 import sys
 import tempfile
 import unittest
@@ -104,9 +105,13 @@ class TestSaveConfig(Folders):
         self.assertIn("ok", self.save(self.work))
 
     def test_a_filesystem_root_is_refused(self):
-        r = cf.save_config("/", CONFIG, str(self.home), str(self.project))
+        # The host's own root ("/" on macOS and Linux, "C:\\" on Windows): on Windows "/" has no drive, so on the
+        # Python 3.14 this project needs it is not absolute (ntpath.isabs) and gets the "type it in full" refusal instead (see the next assertion).
+        root = self.tmp.anchor
+        r = cf.save_config(root, CONFIG, str(self.home), str(self.project))
         self.assertIn("top of a drive", r["error"])
-        r = cf.save_config("C:\\", CONFIG, str(self.home), str(self.project))
+        other = "C:\\" if root == "/" else "/"
+        r = cf.save_config(other, CONFIG, str(self.home), str(self.project))
         self.assertIn("error", r)
 
     def test_the_launchpad_folder_and_everything_in_it_is_refused(self):
@@ -301,7 +306,9 @@ class TestOpenTerminal(OpenTerminal):
         self.assertIn("Could not start", self.open()["error"])
 
     def test_hostile_folder_names_are_one_argument_and_are_still_data(self):
-        for name in ('x"; rm -rf ~; "', "$(id)", "it's"):
+        # A double quote cannot be in a Windows folder name, so there the shell-breaking name uses a single quote.
+        breaker = "x'; Remove-Item -Recurse ~; '" if os.name == "nt" else 'x"; rm -rf ~; "'
+        for name in (breaker, "$(id)", "it's"):
             with self.subTest(name=name):
                 d = self.home / name
                 d.mkdir()

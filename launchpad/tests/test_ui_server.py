@@ -1605,7 +1605,8 @@ class TestChatApi(UiBase):
         self.code_folder_setup()
         want = self.get_json("/api/code")["config"]
         status, out = self.post("/api/code/save", {"folder": str(self.work), "text": "evil, from the request"})
-        self.assertEqual((status, out), (200, {"ok": True, "path": str(self.work / "opencode.json")}))
+        # The server answers with the folder it resolved (on macOS the temp folder /var is a link to /private/var).
+        self.assertEqual((status, out), (200, {"ok": True, "path": str(self.work.resolve() / "opencode.json")}))
         self.assertEqual((self.work / "opencode.json").read_text(encoding="utf-8"), want)
 
     def test_code_save_never_overwrites_a_file_that_is_there(self):
@@ -1651,7 +1652,7 @@ class TestChatApi(UiBase):
             self.assertEqual(argv[:2], ["/usr/bin/xterm", "-e"])
             self.assertIn(self.get_json("/api/code")["start"], argv[4])
             self.assertNotIn("rm -rf", " ".join(argv))
-            self.assertEqual(kw["cwd"], str(self.work))
+            self.assertEqual(kw["cwd"], str(self.work.resolve()))
 
     def test_code_terminal_needs_opencode_found_and_a_terminal_found(self):
         self.code_folder_setup(opencode=False)
