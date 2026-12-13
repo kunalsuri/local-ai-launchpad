@@ -13,8 +13,10 @@ Start it with `launchpad` ([how, for each OS](getting-started.md#1-open-the-setu
   the page has none on record for a model found by a search, the card asks you to read it before you use the model,
   with a link to the model's page. `model-setup` in a terminal prints the same line. Checking the licence is up to
   you: see the README's License section.
-- Every download (page, `model-setup`, `radar --download`) is checked against the SHA-256 Hugging Face publishes for the
-  file; a file that does not match is not kept. A file with no published SHA-256 (every part of a split model needs
+- Every download (page, `model-setup`, `radar --download`) is checked, and a file that does not match is not kept. A
+  model from the built-in list is fetched from a fixed Hugging Face commit and checked against the hash in this app's
+  catalog; if Hugging Face now lists another hash for it, nothing is downloaded. Any other model (a search, New models)
+  is checked against the hash Hugging Face publishes. A file with no published SHA-256 (every part of a split model needs
   its own) is not downloaded at all, and nothing is written to `models/`; the page says why.
 
 ## New models (`/barometer`)

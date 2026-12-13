@@ -300,7 +300,7 @@ class TestDownloadCliResolvesTheRequestedFile(unittest.TestCase):
         self.speed_calls.append(Path(path))
         return 2
 
-    def fake_part(self, repo, f, size, expected, on_progress=None):
+    def fake_part(self, repo, f, size, expected, on_progress=None, revision=""):
         self.calls.append((f, size))
         return Path(f)
 

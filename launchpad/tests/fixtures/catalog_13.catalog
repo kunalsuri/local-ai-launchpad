@@ -1,16 +1,17 @@
 # The 13-model catalog shipped until 2026-12-11 (the real one was then cut to two), kept so the recommendation tests
 # exercise every use, size and quantization. Same format as launchpad/utils/models.catalog. Licences are the
 # Hugging Face `license` of each repository, read on 2026-12-11.
-gemma-3-1b-it-Q4_K_M|ggml-org/gemma-3-1b-it-GGUF|gemma-3-1b-it-Q4_K_M.gguf|806058240|chat,fast|gemma|Smallest and fastest; answers are rough
-Llama-3.2-1B-Instruct-Q4_K_M|bartowski/Llama-3.2-1B-Instruct-GGUF|Llama-3.2-1B-Instruct-Q4_K_M.gguf|807694464|chat,fast|llama3.2|Tiny and quick; fine for short tasks
-Qwen3-1.7B-Q4_K_M|ggml-org/Qwen3-1.7B-GGUF|Qwen3-1.7B-Q4_K_M.gguf|1282439264|chat,translation,fast|apache-2.0|Small, multilingual, good speed
-qwen2.5-coder-1.5b-q8_0|ggml-org/Qwen2.5-Coder-1.5B-Q8_0-GGUF|qwen2.5-coder-1.5b-q8_0.gguf|1646573056|coding,fast|apache-2.0|Small coding model
-Llama-3.2-3B-Instruct-Q4_K_M|bartowski/Llama-3.2-3B-Instruct-GGUF|Llama-3.2-3B-Instruct-Q4_K_M.gguf|2019377696|chat|llama3.2|Solid small all-rounder
-Phi-3.5-mini-instruct-Q4_K_M|bartowski/Phi-3.5-mini-instruct-GGUF|Phi-3.5-mini-instruct-Q4_K_M.gguf|2393232672|chat|mit|Strong reasoning for its size, mostly English
-gemma-3-4b-it-Q4_K_M|ggml-org/gemma-3-4b-it-GGUF|gemma-3-4b-it-Q4_K_M.gguf|2489757856|chat,translation|gemma|Best small all-rounder; keeps to vous or tu
-Qwen3-4B-Q4_K_M|ggml-org/Qwen3-4B-GGUF|Qwen3-4B-Q4_K_M.gguf|2497280640|chat,translation,coding|apache-2.0|Capable and multilingual
-qwen2.5-coder-3b-q8_0|ggml-org/Qwen2.5-Coder-3B-Q8_0-GGUF|qwen2.5-coder-3b-q8_0.gguf|3285476160|coding|qwen-research|Mid-size coding model
-Qwen2.5-Coder-7B-Instruct-Q4_K_M|bartowski/Qwen2.5-Coder-7B-Instruct-GGUF|Qwen2.5-Coder-7B-Instruct-Q4_K_M.gguf|4683074336|coding|apache-2.0|Strong coding model, needs about 8 GB of memory
-gemma-3-12b-it-Q4_K_M|ggml-org/gemma-3-12b-it-GGUF|gemma-3-12b-it-Q4_K_M.gguf|7300574976|chat,translation|gemma|High quality, needs 12 GB or more
-Qwen3-8B-Q8_0|ggml-org/Qwen3-8B-GGUF|Qwen3-8B-Q8_0.gguf|8709518656|chat,translation,coding|apache-2.0|Very capable, needs 12 GB or more
-Qwen3-14B-Q4_K_M|ggml-org/Qwen3-14B-GGUF|Qwen3-14B-Q4_K_M.gguf|9001753376|chat,translation,coding|apache-2.0|Large, needs 16 GB or more
+# The revision and sha256 are made-up (derived from the name): this file is only read, never downloaded from.
+gemma-3-1b-it-Q4_K_M|ggml-org/gemma-3-1b-it-GGUF|gemma-3-1b-it-Q4_K_M.gguf|806058240|chat,fast|gemma|Smallest and fastest; answers are rough|a72bff1cdd1c45850e995f6bc845a7de9d01b0ff|a3a4343eb79860c02ea9c2f13f0d8e30fae58e8370bd161ca0e6171567538661
+Llama-3.2-1B-Instruct-Q4_K_M|bartowski/Llama-3.2-1B-Instruct-GGUF|Llama-3.2-1B-Instruct-Q4_K_M.gguf|807694464|chat,fast|llama3.2|Tiny and quick; fine for short tasks|ed24a45e782b2e8765a13d6d561042a137702aa2|7891d5a51c619766496323538711490802f35bd5c1f4b8cf9d4c55d49056a2a3
+Qwen3-1.7B-Q4_K_M|ggml-org/Qwen3-1.7B-GGUF|Qwen3-1.7B-Q4_K_M.gguf|1282439264|chat,translation,fast|apache-2.0|Small, multilingual, good speed|85e7eb99ae4f3628db980ca0e99dcf263f7f4d72|ba1b84f41f7a413e9c916605b48925bea38a24e4a639326563d4d8c67a552bc4
+qwen2.5-coder-1.5b-q8_0|ggml-org/Qwen2.5-Coder-1.5B-Q8_0-GGUF|qwen2.5-coder-1.5b-q8_0.gguf|1646573056|coding,fast|apache-2.0|Small coding model|1218ddd31dbda9bd4fcf878e7dfa7717ac26c5af|5ac97f92439736916d1e75267ddaaf640a3df4ad27ca9449f382b5af95be9de7
+Llama-3.2-3B-Instruct-Q4_K_M|bartowski/Llama-3.2-3B-Instruct-GGUF|Llama-3.2-3B-Instruct-Q4_K_M.gguf|2019377696|chat|llama3.2|Solid small all-rounder|4d6a61ba5ab67bee6be4f456c94eef390d0f64e0|83f61cc48d535b46a6534df5a8de8bf75c1c5959e5c512edbdbd3e727ce71db0
+Phi-3.5-mini-instruct-Q4_K_M|bartowski/Phi-3.5-mini-instruct-GGUF|Phi-3.5-mini-instruct-Q4_K_M.gguf|2393232672|chat|mit|Strong reasoning for its size, mostly English|4027f608f131c094e66677675727f81838911039|7b2fd24eee18796943568d632f42fd5e699b2c365e9bb12b8e30dae94609ee7d
+gemma-3-4b-it-Q4_K_M|ggml-org/gemma-3-4b-it-GGUF|gemma-3-4b-it-Q4_K_M.gguf|2489757856|chat,translation|gemma|Best small all-rounder; keeps to vous or tu|369e820816a505dd45b2a9066731385469ba2c33|5962ad80f6ed8dbfbd429bf3e3001b47dd93a487173da45b092cbfaf4edcfd5f
+Qwen3-4B-Q4_K_M|ggml-org/Qwen3-4B-GGUF|Qwen3-4B-Q4_K_M.gguf|2497280640|chat,translation,coding|apache-2.0|Capable and multilingual|125db2a1d050f98b4f863a7c0d8e8e2995e17edd|ea8a29002477c7e712c97875a9aa3d6d0b2097a873f3a91aaa6a70167e13a3c0
+qwen2.5-coder-3b-q8_0|ggml-org/Qwen2.5-Coder-3B-Q8_0-GGUF|qwen2.5-coder-3b-q8_0.gguf|3285476160|coding|qwen-research|Mid-size coding model|6de6fa07f997808db7a2849897fd65bc1f67f371|5049e3cc71fe0890548a09702abd1a9a1a616cef66fdc047ee327e3031e31dad
+Qwen2.5-Coder-7B-Instruct-Q4_K_M|bartowski/Qwen2.5-Coder-7B-Instruct-GGUF|Qwen2.5-Coder-7B-Instruct-Q4_K_M.gguf|4683074336|coding|apache-2.0|Strong coding model, needs about 8 GB of memory|974a0539b422cef429b0f93676f6481bf6cbc970|04f2ddd8d2638aa252e48e8d18ff9a017076adfd36659672724dab84ba3522db
+gemma-3-12b-it-Q4_K_M|ggml-org/gemma-3-12b-it-GGUF|gemma-3-12b-it-Q4_K_M.gguf|7300574976|chat,translation|gemma|High quality, needs 12 GB or more|2aa0ec7276dbe3589d68c7ca649af9e588dcbf3c|80c2ed21719f35b23bcc36cac3b0f2414be9e769c2ef3bb472ee8b30271386ef
+Qwen3-8B-Q8_0|ggml-org/Qwen3-8B-GGUF|Qwen3-8B-Q8_0.gguf|8709518656|chat,translation,coding|apache-2.0|Very capable, needs 12 GB or more|4c6b84effa186a11907a8b0052ad7882c2e65c6e|819c9e7535f1b9d573f258e8332491cfffb538d5df73c04e7fed02ef20e22f9d
+Qwen3-14B-Q4_K_M|ggml-org/Qwen3-14B-GGUF|Qwen3-14B-Q4_K_M.gguf|9001753376|chat,translation,coding|apache-2.0|Large, needs 16 GB or more|97f06ce48b2f5e51d7db89b920d52cc355046822|75d6f421850c09d0d9a85faea26529715ed8346387a77abb1c5687b612797ce2

@@ -61,9 +61,9 @@ Environment variables, on every platform:
 | `EXCLUDE_RE` | the words `abliterated`, `uncensored`, `nsfw` | A regular expression (case does not matter): repos whose name matches are not suggested by the new-model check or `--discover`, unless `INCLUDE_ALL=1` (or `--all` / `--author` for `--discover`) |
 | `LP_MAX_LOOKUPS` | `20` | Most repos the new-model check (`--check-updates`) looks into, one request each (`--discover` has its own `--max-lookups`, default 30) |
 | `NO_COLOR` | unset | Set to anything (even empty) = no colour in terminal output (colour is used only when the output is a terminal) |
-| `HF_BASE` | `https://huggingface.co` | For developers and mirrors: where model files are downloaded from (`<HF_BASE>/<repo>/resolve/main/<file>`). Read once when the program starts. A redirect that leaves `https` is refused |
+| `HF_BASE` | `https://huggingface.co` | For developers and mirrors: where model files are downloaded from (`<HF_BASE>/<repo>/resolve/<revision>/<file>`; `main` for a model that is not in the built-in list). A mirror does not change what is checked: a built-in model must still match the hash in the catalog. Read once when the program starts. A redirect that leaves `https` is refused |
 | `HF_API` | `https://huggingface.co/api` | For developers and mirrors: the Hugging Face API address for setup's lookups, checksum lookups, New models (the barometer) and `radar --download`. Read once when the program starts |
-| `CATALOG` | `launchpad/utils/models.catalog` | For developers: another curated model list to recommend from, in the same line format as that file |
+| `CATALOG` | `launchpad/utils/models.catalog` | For developers: another curated model list to recommend from, in the same line format as that file (each line needs a `revision` and a `sha256`) |
 | `LP_GUARD` | `1` | `0` = `serve` starts `llama-server` without the guard (`serve` needs Python 3.14 or newer either way) |
 | `LP_GUARD_LOG` | `.launchpad-guard.log` | Where the guard keeps its log |
 | `LP_GUARD_LOG_CONTENT` | off | `1` = the log also keeps the first 2000 characters of each prompt and reply (otherwise only who, which model, how many tokens, how long) |

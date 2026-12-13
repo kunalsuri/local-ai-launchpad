@@ -171,7 +171,7 @@ def upgrade_label(size_mb: int, installed_mb: int) -> str:
 
 
 # --- Catalog and recommendations ------------------------------------------------------------
-CATALOG_FIELDS = "name|repo|file|size|tags|licence|note"
+CATALOG_FIELDS = "name|repo|file|size|tags|licence|note|revision|sha256"
 # Licences anyone may use, change and share, commercially too, with attribution (Hugging Face's ids). Any other
 # licence, or none stated, is shown with a request to read it first: some forbid commercial use or add limits.
 OPEN_LICENCES = frozenset({"apache-2.0", "mit", "bsd-2-clause", "bsd-3-clause", "isc"})
@@ -191,14 +191,28 @@ def load_catalog() -> list:
     for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         if not line.strip() or line.lstrip().startswith("#"):
             continue
-        parts = line.split("|", 6)
-        if len(parts) != 7 or not parts[5].strip():
+        parts = line.rsplit("|", 2)                     # the note may hold anything but "|": the last two fields are fixed
+        parts = parts[0].split("|", 6) + parts[1:] if len(parts) == 3 else []
+        if len(parts) != 9 or not parts[5].strip():
             raise ValueError(f"{path.name} line {n}: expected {CATALOG_FIELDS} (the licence is the Hugging Face "
                              f"licence id, such as apache-2.0): {line}")
-        name, repo, file, size, tags, licence, note = parts
-        rows.append({"name": name, "repo": repo, "file": file, "size": int(size),
-                     "tags": tags.split(","), "licence": licence.strip().lower(), "note": note})
+        name, repo, file, size, tags, licence, note, revision, sha256 = parts
+        revision, sha256 = revision.strip().lower(), sha256.strip().lower()
+        if not hub.COMMIT.fullmatch(revision) or not re.fullmatch(r"[0-9a-f]{64}", sha256):
+            raise ValueError(f"{path.name} line {n}: the revision must be a 40-digit Hugging Face commit id and the "
+                             f"sha256 a 64-digit hash (see the header of the file): {line}")
+        rows.append({"name": name, "repo": repo, "file": file, "size": int(size), "tags": tags.split(","),
+                     "licence": licence.strip().lower(), "note": note, "revision": revision, "sha256": sha256})
     return rows
+
+
+def catalog_pin(repo: str, files: list):
+    """(revision, {file: sha256}) when every file is a catalog model's file of this repo, else None: only those
+    downloads are fetched from a fixed commit and checked against this app's own hash."""
+    for m in load_catalog():
+        if m["repo"] == repo and [f for f, _ in files] == [m["file"]]:
+            return m["revision"], {m["file"]: m["sha256"]}
+    return None
 
 
 def recommend(use: str, hw: Hw, catalog: list | None = None) -> list:
@@ -493,7 +507,8 @@ def pick_and_install(rows: list, hw: Hw) -> int:
     if have:
         say(f"{Style.GREEN}✔{Style.R} {path.name} is already in {models_dir()}")
     else:
-        got = downloads.run(m["repo"], [(m["file"], m["size"])], track={"dl_title": m["name"]}, file_wording=True)
+        got = downloads.run(m["repo"], [(m["file"], m["size"])], track={"dl_title": m["name"]}, file_wording=True,
+                            pin=(m["revision"], {m["file"]: m["sha256"]}) if m.get("revision") else None)
         if got.error:
             return 1
         path = got.paths[0]
