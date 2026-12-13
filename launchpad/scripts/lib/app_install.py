@@ -7,6 +7,8 @@ Usage (run with the project's own Python; utils/external_apps.py starts it as an
         1. uv python install --no-bin <python>      the Python the app needs, under <project>/.python (as the bootstrap)
         2. uv venv --managed-python --python <python> D/<name>/env     only when env/ has no Python yet
         3. uv pip install --python D/<name>/env/... <package==version>
+           or, when the recipe has a `lock` (a requirements file with every package at one version and its hashes,
+           next to app.json): uv pip install --python D/<name>/env/... --require-hashes -r <lock>
         4. D/<name>/data/, and D/<name>/key, secret and admin (its sign-in password) when they do not exist yet
            (kept on a reinstall)
       Each step's exit status ends the install when it is not 0, and is returned (rule 7).
@@ -78,6 +80,12 @@ def recipe(name: str, recipes: Path):
             and PYTHON.fullmatch(str(data.get("python")))):
         print(f"The recipe {recipes / name / 'app.json'} is not valid (python external_apps.py list --check says why).")
         return None
+    lock = data.get("lock")
+    if lock is not None and not (isinstance(lock, str) and lock == Path(lock).name and ":" not in lock
+                                 and "\\" not in lock and lock not in (".", "..")
+                                 and (recipes / name / lock).is_file()):
+        print(f"The recipe {recipes / name / 'app.json'} names a lock file that is not in its folder: {lock!r}.")
+        return None
     return data
 
 
@@ -105,7 +113,12 @@ def install(name: str, apps: Path, recipes: Path) -> int:
     steps = [(f"Python {data['python']}", [uv, "python", "install", "--no-bin", *no_registry, data["python"]])]
     if not py.is_file():
         steps.append(("its own environment", [uv, "venv", "--managed-python", "--python", data["python"], str(env_dir)]))
-    steps.append((data["package"], [uv, "pip", "install", "--python", str(py), data["package"]]))
+    lock = data.get("lock")
+    if lock is None:
+        steps.append((data["package"], [uv, "pip", "install", "--python", str(py), data["package"]]))
+    else:
+        steps.append((f"{data['package']} and its dependencies, each checked against its hash",
+                      [uv, "pip", "install", "--python", str(py), "--require-hashes", "-r", str(recipes / name / lock)]))
     for step, argv in steps:
         if code := run(step, argv):
             return code

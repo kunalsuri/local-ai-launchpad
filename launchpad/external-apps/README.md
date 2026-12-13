@@ -43,6 +43,7 @@ delete its folder there.
 | `summary` | What it is, in a sentence or two |
 | `version` | The version installed |
 | `package` | What is installed, pinned to one version (`name==version`) |
+| `lock` | Optional. A file next to `app.json` that lists every package the app needs, each pinned to one version with its sha256 hashes. When it is set, the installer installs from it with `--require-hashes` and nothing else is fetched. It must pin `package` itself |
 | `python` | The Python the app needs. The installer puts it into `.python/` and builds `env` from it, so it can differ from the project's own (3.14) |
 | `port` | The port the app listens on, always on 127.0.0.1 |
 | `program` | The program started from `env` |
@@ -53,11 +54,25 @@ delete its folder there.
 | `licence` | `name`, an `https://` `url`, a plain-words `summary`, and `branding` (what the launchpad does about any branding rule) |
 | `env` | The environment the launchpad always sets when it starts the app |
 
+## Lock the packages
+
+`package` pins the app, but not what the app needs. A `lock` file pins those too, with a hash for every file, so the
+install fetches nothing that was not checked. Write the package in `requirements.in` and make the lock for the recipe's
+Python (from the app's folder):
+
+```bash
+uv pip compile --universal --python-version 3.12 --generate-hashes requirements.in -o requirements.lock
+```
+
+Name it in `app.json` as `"lock": "requirements.lock"`. `launchpad app list --check` fails when the file is missing, when
+a line is not pinned or has no hash, or when it does not pin `package`. Make the lock again whenever `package` changes.
+Without a `lock`, the installer still installs `package` alone, and its dependencies are not pinned.
+
 ## Add one
 
 1. Read the app's own source for what it contacts, how it stores data and which Python it needs. Write only what you
    checked; say "not checked" for the rest (rule 14).
-2. Copy `open-webui/` to `<name>/` and fill in `app.json` and the README.
+2. Copy `open-webui/` to `<name>/` and fill in `app.json` and the README. Lock the packages as above.
 3. Add the tests in `launchpad/tests/test_external_apps.py` first (rule 1).
 4. Run `launchpad app list --check` and `python launchpad/tests/run.py -k external_apps`.
 5. Add the folder to [launchpad/dev/layout.md](../dev/layout.md), a row for its licence and a row for its licence to the README's licence table.

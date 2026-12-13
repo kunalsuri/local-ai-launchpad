@@ -34,7 +34,7 @@ import time
 from pathlib import Path
 
 from chat_server import http_get, port_in_use
-from engines import HOST, SAFE_NAME
+from engines import HOST, SAFE_NAME, lock_problems
 
 ROOT = Path(__file__).resolve().parents[2]       # the repository (models, bin, state), not launchpad/
 RECIPES_DIR = Path(__file__).resolve().parent.parent / "external-apps"
@@ -74,6 +74,26 @@ def apps_dir(environ=None) -> Path:
     return Path(env.get("LP_APPS_DIR") or ROOT / ".external-apps")
 
 
+def lock_file_problems(data: dict, folder: Path) -> list:
+    """The optional `lock`: a file next to app.json holding every package the app needs (its own dependencies too),
+    each at one version with its sha256 hashes, made by `uv pip compile --universal --python-version <python>
+    --generate-hashes`. The installer then installs with --require-hashes. It must contain the recipe's `package`."""
+    lock = data["lock"]
+    if not (isinstance(lock, str) and lock and lock == Path(lock).name and "\\" not in lock and ":" not in lock
+            and lock not in (".", "..")):
+        return [f"`lock` must be a file name inside the app's folder, not {lock!r}"]
+    path = Path(folder) / lock
+    if not path.is_file():
+        return [f"`lock` file {lock} is missing from {Path(folder).name}/"]
+    text = path.read_text(encoding="utf-8")
+    found = lock_problems(text, lock)
+    package = data.get("package")
+    if isinstance(package, str) and not found and not re.search(
+            r"(?im)^" + re.escape(package) + r"(?=[ \t;\\]|$)", text):
+        found.append(f"`lock` file {lock} does not pin the app itself ({package})")
+    return found
+
+
 def problems(data, folder: Path) -> list:
     """What is wrong with one app's recipe, in words; [] when it keeps the contract."""
     if not isinstance(data, dict):
@@ -92,6 +112,8 @@ def problems(data, folder: Path) -> list:
         found.append("`package` must be pinned to one version (name==version)")
     if "python" in data and not (isinstance(data["python"], str) and PYTHON.fullmatch(data["python"])):
         found.append("`python` must be a Python version such as \"3.12\"")
+    if "lock" in data:
+        found.extend(lock_file_problems(data, folder))
     port = data.get("port")
     if "port" in data and not (isinstance(port, int) and not isinstance(port, bool) and 1024 <= port <= 65535):
         found.append("`port` must be a port number from 1024 to 65535")

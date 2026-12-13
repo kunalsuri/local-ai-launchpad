@@ -1,1 +1,2 @@
-# One package per line, each pinned to one version (name==version); launchpad/utils/engines.py refuses anything else.
+# One package per line, each pinned to one version (name==version) with its sha256 hashes; launchpad/utils/engines.py refuses anything else.
+# Write the packages you want in requirements.in, then: uv pip compile --universal --python-version 3.14 --generate-hashes requirements.in -o requirements.txt

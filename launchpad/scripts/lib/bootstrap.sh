@@ -5,7 +5,8 @@
 # <project>/.venv. Every start checks three things and fixes only what is missing:
 #   1. uv is on PATH (the one tool that must come from outside the project)
 #   2. .venv exists and was built from the project's own Python 3.14 (launchpad/scripts/lib/venv_check.py)
-#   3. requirements.txt is installed in it (uv pip install is a quick no-op when it already is)
+#   3. requirements.txt is installed in it, every package at one version and checked against its hash (--require-hashes;
+#      uv pip install is a quick no-op when it already is). requirements.txt is made from requirements.in with uv pip compile.
 
 LP_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 PY="$LP_ROOT/.venv/bin/python"
@@ -25,7 +26,7 @@ if ! { [ -x "$PY" ] && "$PY" "$LP_ROOT/launchpad/scripts/lib/venv_check.py" "$LP
     echo "Setup of the project's Python failed (see the lines above). Nothing was started."; return 1; }
 fi
 
-uv pip install --python "$PY" --quiet -r "$LP_ROOT/launchpad/requirements.txt" || {
+uv pip install --python "$PY" --quiet --require-hashes -r "$LP_ROOT/launchpad/requirements.txt" || {
   echo "Setup of the project's Python failed (see the lines above). Nothing was started."; return 1; }
 echo "  Python $("$PY" -c 'import sys; print(sys.version.split()[0])') (project .venv), requirements.txt installed"
 return 0
