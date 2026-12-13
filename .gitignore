@@ -20,6 +20,8 @@ Thumbs.db
 *.swp
 .vscode/
 .idea/
+# empty folder Norton antivirus drops in scanned folders (not in git, but tests walk the filesystem)
+_norton_/
 
 # Logs and local Claude Code state
 *.log
