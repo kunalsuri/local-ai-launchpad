@@ -107,3 +107,24 @@ class TestChoose(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestGuardOffIsRecorded(unittest.TestCase):
+    def test_a_run_with_LP_GUARD_0_leaves_a_warning_in_the_guard_log(self):
+        """The log must show the gap: a run without the guard writes one warn entry before llama-server starts."""
+        import json
+        import os
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(__import__("shutil").rmtree, tmp, True)
+        (tmp / "m-Q4_K_M.gguf").write_bytes(b"x")
+        env = {"LP_GUARD": "0", "LP_GUARD_LOG": str(tmp / "guard.log"), "MODELS_DIR": str(tmp), "PORT": "8099",
+               "OPEN_BROWSER": "0", "UI": "default", "EXTRA_ARGS": ""}
+        with mock.patch.dict(os.environ, env), mock.patch("serve.say"), mock.patch("serve.err"), \
+                mock.patch("serve.hardware.find_llama_server", return_value="/x/llama-server"), \
+                mock.patch("serve.subprocess.call", return_value=0) as call, \
+                mock.patch.object(sys, "stdin", io.StringIO("1\n1\n")):
+            self.assertEqual(serve.main([]), 0)
+        call.assert_called_once()
+        lines = (tmp / "guard.log").read_text(encoding="utf-8").splitlines()
+        self.assertEqual([(json.loads(x)["severity"], json.loads(x)["text"]) for x in lines],
+                         [("warn", "guard turned off for this run (LP_GUARD=0)")])

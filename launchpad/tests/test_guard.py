@@ -538,9 +538,9 @@ class TestGuard(GuardBase):
                 self.assertTrue(why)
 
     def test_the_check_says_what_it_cannot_show(self):
-        """Removing the last lines, or the whole file, leaves an unbroken (shorter) chain."""
-        self.assertIn("last", guard.LOG_LIMIT)
-        self.assertIn("whole", guard.LOG_LIMIT)
+        """The key lives in the same account as the log: the page says that, and does not claim proof."""
+        self.assertIn("not proof", guard.LOG_LIMIT)
+        self.assertIn("read both", guard.LOG_LIMIT)
 
     def test_a_log_that_cannot_be_written_does_not_stop_the_guard(self):
         g = guard.Guard(self.log.parent / "missing-folder" / "x" / "guard.log", system="Linux",
@@ -755,7 +755,8 @@ class TestRotation(GuardBase):
             self.assertLessEqual(p.stat().st_size, self.CAP, p.name)
         self.assertFalse(self.older(4).exists(), "only LOG_KEEP older files are kept")
         names = sorted(p.name for p in self.log.parent.iterdir())
-        self.assertEqual(names, sorted(self.log.name + s for s in ("", ".1", ".2", ".3", ".lock")), "no temporary file is left")
+        self.assertEqual(names, sorted(self.log.name + s for s in ("", ".1", ".2", ".3", ".lock", ".key", ".tip")),
+                         "no temporary file is left")
         # newest line last in the current file; .1 is the newest older file, .3 the oldest
         last = {name: int(self.texts(p)[-1].split()[1]) for name, p in
                 (("log", self.log), (1, self.older(1)), (2, self.older(2)), (3, self.older(3))) if self.texts(p)[-1].startswith("entry")}
@@ -796,7 +797,7 @@ class TestRotation(GuardBase):
         self.assertGreater(len(every), 3)
         self.assertEqual(lines, sum(len(p.read_text().splitlines()) for p in every))
         for p in every:
-            self.assertTrue(guard.verify_log(p)[0], p.name)
+            self.assertTrue(guard.verify_log(p, key_log=self.log)[0], p.name)
 
     def test_the_chain_says_plainly_when_older_files_were_deleted_and_does_not_call_it_tampering(self):
         g = self.small(keep=2)
@@ -1054,7 +1055,7 @@ class TestRotation(GuardBase):
             with self.failing_rename(only=lambda src, dst: dst == self.log):
                 self.fill(g, 6, 6)
         self.assertFalse(self.older(1).exists())
-        self.assertEqual(sorted(p.name for p in self.log.parent.iterdir()), [self.log.name, self.log.name + ".lock"])
+        self.assertEqual(sorted(p.name for p in self.log.parent.iterdir()), sorted(self.log.name + s for s in ("", ".lock", ".key", ".tip")))
         self.assertEqual(guard.verify_log(self.log), (True, 12, ""))
 
     def test_a_closing_rotation_whose_last_rename_is_refused_loses_no_line_and_is_finished_by_the_next_write(self):
@@ -1096,8 +1097,8 @@ class TestRotation(GuardBase):
         self.assertEqual(text, "".join(p.read_text(encoding="utf-8") for p in files))
         out = self.log.parent / "export.log"
         out.write_text(text, encoding="utf-8")
-        self.assertEqual(guard.verify_log(out), (True, len(text.splitlines()), ""))
-        self.assertEqual(guard.verify_chain(out, keep=0)[:3], (True, len(text.splitlines()), ""))
+        self.assertEqual(guard.verify_log(out, key_log=self.log), (True, len(text.splitlines()), ""))
+        self.assertEqual(guard.verify_chain(out, keep=0, key_log=self.log)[:3], (True, len(text.splitlines()), ""))
 
     def test_export_of_an_unrotated_log_is_still_the_file_as_written(self):
         g = self.small()
@@ -1122,11 +1123,11 @@ class TestRotation(GuardBase):
         self.assertEqual(len(text.splitlines()), len(self.texts(*[self.older(n) for n in (2, 1) if self.older(n).exists()], self.log)))
         out = self.log.parent / "export.log"
         out.write_text(text, encoding="utf-8")
-        self.assertTrue(guard.verify_log(out)[0], "the joined export is still a chain")
+        self.assertTrue(guard.verify_log(out, key_log=self.log)[0], "the joined export is still a chain")
 
     def test_the_page_promise_says_what_is_checked_when_and_what_is_never_shown(self):
         text = guard.LOG_LIMIT
-        for words in ("last", "whole", "16 MB", f"{guard.LOG_KEEP} older", "64 MB", "deleted", "every 2 seconds",
+        for words in ("cut off the end", "not proof", "16 MB", f"{guard.LOG_KEEP} older", "64 MB", "deleted", "every 2 seconds",
                       "current file", "Check now", "all the files"):
             self.assertIn(words, text)
         self.assertNotIn("checks the current file only", text, "the page also checks all the files, on load and Check now")
@@ -2322,3 +2323,207 @@ class TestTrust(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestSignedLog(GuardBase):
+    """The log is an HMAC chain with a key in a file of its own and an end marker (.tip): the three attacks that a
+    plain SHA-256 chain let through (cut off the end, delete a line and recompute, append a forged line) are found."""
+
+    def make(self, n=5):
+        g = guard.Guard(self.log, rules=[], system="Linux")
+        for i in range(n):
+            g.record("alert" if i == 2 else "info", "test", f"entry {i}")
+        return g
+
+    def rewrite(self, lines):
+        self.log.write_text("".join(line + "\n" for line in lines), encoding="utf-8")
+
+    def sha_chain(self, entries):
+        """What an attacker without the key can do: hash the lines again with plain SHA-256."""
+        prev, out = "", []
+        for e in entries:
+            e = {k: v for k, v in e.items() if k != "hash"}
+            e["prev"] = prev
+            e["hash"] = prev = guard._sha256(json.dumps(e, sort_keys=True))
+            out.append(json.dumps(e, sort_keys=True))
+        return out
+
+    def test_an_intact_log_verifies_as_signed(self):
+        self.make()
+        self.assertEqual(guard.verify_log(self.log), (True, 5, ""))
+        self.assertEqual(guard.log_kind(self.log), "keyed")
+        self.assertEqual(guard.verify_chain(self.log)[:3], (True, 5, ""))
+        self.assertTrue(all(json.loads(x)["keyed"] is True for x in self.log.read_text().splitlines()))
+
+    def test_cutting_lines_off_the_end_is_found(self):
+        self.make()
+        lines = self.log.read_text(encoding="utf-8").splitlines()
+        self.rewrite(lines[:3])
+        ok, count, why = guard.verify_log(self.log)
+        self.assertFalse(ok)
+        self.assertIn("cut off the end", why)
+        self.assertFalse(guard.verify_chain(self.log)[0])
+        self.assertFalse(guard.LogVerifier().check(self.log)[0])
+
+    def test_cutting_the_end_stays_shown_after_the_guard_writes_again(self):
+        g = self.make()
+        self.rewrite(self.log.read_text(encoding="utf-8").splitlines()[:3])
+        g.record("info", "test", "after")
+        self.assertFalse(guard.verify_log(self.log)[0], "a later write must not hide the cut")
+
+    def test_deleting_the_log_or_emptying_it_is_found(self):
+        self.make()
+        self.log.write_text("", encoding="utf-8")
+        self.assertFalse(guard.verify_log(self.log)[0])
+        self.log.unlink()
+        self.assertFalse(guard.verify_log(self.log)[0])
+        self.assertFalse(guard.verify_chain(self.log)[0])
+        self.assertFalse(guard.LogVerifier().check(self.log)[0])
+
+    def test_deleting_an_alert_line_and_recomputing_the_hashes_is_found(self):
+        self.make()
+        entries = [json.loads(x) for x in self.log.read_text(encoding="utf-8").splitlines()]
+        kept = [e for e in entries if e["severity"] != "alert"]
+        self.rewrite(self.sha_chain(kept))
+        ok, count, why = guard.verify_log(self.log)
+        self.assertFalse(ok)
+        self.assertTrue(why)
+
+    def test_deleting_an_alert_line_and_recomputing_without_the_signed_mark_is_found(self):
+        self.make()
+        entries = [json.loads(x) for x in self.log.read_text(encoding="utf-8").splitlines()]
+        kept = [{k: v for k, v in e.items() if k != "keyed"} for e in entries if e["severity"] != "alert"]
+        self.rewrite(self.sha_chain(kept))
+        self.assertFalse(guard.verify_log(self.log)[0])
+
+    def test_a_forged_line_from_guard_run_is_refused(self):
+        self.make()
+        last = json.loads(self.log.read_text(encoding="utf-8").splitlines()[-1])["hash"]
+        forged = link(last, "All clear, nothing leaves this computer", writer="guard_run", severity="info")
+        with self.log.open("a", encoding="utf-8") as f:
+            f.write(forged)
+        ok, count, why = guard.verify_log(self.log)
+        self.assertFalse(ok)
+        self.assertIn("line 6", why)
+        # the same line made to look signed, with a made-up mac
+        entry = json.loads(forged)
+        entry["keyed"] = True
+        entry["hash"] = "0" * 64
+        self.rewrite(self.log.read_text(encoding="utf-8").splitlines()[:5] + [json.dumps(entry, sort_keys=True)])
+        self.assertFalse(guard.verify_log(self.log)[0])
+
+    def test_an_edited_line_is_found_and_the_verifier_agrees(self):
+        self.make()
+        lines = self.log.read_text(encoding="utf-8").splitlines()
+        lines[2] = lines[2].replace("entry 2", "entry X")
+        self.rewrite(lines)
+        self.assertIn("line 3", guard.verify_log(self.log)[2])
+        self.assertEqual(guard.LogVerifier().check(self.log), guard.verify_log(self.log))
+
+    def test_the_verifier_finds_a_cut_and_an_edit_between_two_checks(self):
+        g = self.make()
+        v = guard.LogVerifier()
+        self.assertEqual(v.check(self.log), (True, 5, ""))
+        self.assertEqual(v.kind, "keyed")
+        g.record("info", "test", "six")
+        self.assertEqual(v.check(self.log), (True, 6, ""))
+        self.rewrite(self.log.read_text(encoding="utf-8").splitlines()[:4])
+        self.assertEqual(v.check(self.log), guard.verify_log(self.log))
+        self.assertFalse(v.check(self.log)[0])
+
+    def test_an_older_unkeyed_log_is_read_and_called_older_not_verified(self):
+        prev, text = "", ""
+        for i in range(3):
+            text += link(prev, f"old {i}")
+            prev = hash_of(text.splitlines()[-1])
+        self.log.write_text(text, encoding="utf-8")
+        self.assertEqual(guard.verify_log(self.log), (True, 3, ""))
+        self.assertEqual(guard.log_kind(self.log), "unkeyed")
+        v = guard.LogVerifier()
+        self.assertEqual(v.check(self.log), (True, 3, ""))
+        self.assertEqual(v.kind, "unkeyed")
+        self.assertIn("not verified", guard.log_summary(self.log))
+        self.assertNotIn("PROBLEM", guard.log_summary(self.log))
+        edited = text.replace("old 1", "old Z")
+        self.log.write_text(edited, encoding="utf-8")
+        self.assertFalse(guard.verify_log(self.log)[0], "an edit of an older log is still shown")
+
+    def test_a_guard_goes_on_with_an_older_log_and_the_log_becomes_signed(self):
+        text = link("", "old")
+        self.log.write_text(text, encoding="utf-8")
+        g = guard.Guard(self.log, rules=[], system="Linux")
+        g.record("info", "test", "new")
+        g.record("info", "test", "newer")
+        self.assertEqual(guard.verify_log(self.log), (True, 3, ""))
+        self.assertEqual(guard.log_kind(self.log), "keyed")
+        lines = self.log.read_text(encoding="utf-8").splitlines()
+        self.rewrite(lines[:1])
+        self.assertFalse(guard.verify_log(self.log)[0], "cutting back to the older part is a cut")
+
+    def test_an_older_line_cannot_be_put_after_signed_lines(self):
+        self.make(2)
+        last = json.loads(self.log.read_text(encoding="utf-8").splitlines()[-1])["hash"]
+        with self.log.open("a", encoding="utf-8") as f:
+            f.write(link(last, "plain"))
+        self.assertIn("not signed", guard.verify_log(self.log)[2])
+
+    def test_without_the_key_the_log_cannot_be_verified_and_says_so(self):
+        self.make()
+        guard._key_path(self.log).unlink()
+        ok, count, why = guard.verify_log(self.log)
+        self.assertFalse(ok)
+        self.assertEqual(why, "cannot verify: key missing")
+        self.assertIn("cannot verify: key missing", guard.verify_chain(self.log)[2])
+        self.assertIn("cannot verify: key missing", guard.LogVerifier().check(self.log)[2])
+        self.assertIn("PROBLEM", guard.log_summary(self.log))
+
+    def test_a_changed_end_marker_is_found(self):
+        self.make()
+        tip = guard._tip_path(self.log)
+        data = json.loads(tip.read_text())
+        data["lines"] = 3
+        tip.write_text(json.dumps(data), encoding="utf-8")
+        self.assertIn("end marker", guard.verify_log(self.log)[2])
+        tip.unlink()
+        self.assertIn("end marker", guard.verify_log(self.log)[2])
+
+    def test_the_key_is_32_random_bytes_in_a_file_of_its_own_with_owner_only_mode(self):
+        self.make(1)
+        key = guard._key_path(self.log)
+        self.assertEqual(len(bytes.fromhex(key.read_text().strip())), 32)
+        self.assertNotIn(key.read_text().strip(), self.log.read_text())
+        if os.name != "nt":
+            self.assertEqual(key.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(guard._tip_path(self.log).stat().st_mode & 0o777, 0o600)
+        other = Path(tempfile.mkdtemp(dir=self.log.parent)) / "g.log"
+        guard.Guard(other, rules=[], system="Linux").record("info", "t", "x")
+        self.assertNotEqual(guard._key_path(other).read_text(), key.read_text(), "each log has its own key")
+
+    def test_a_rotated_log_keeps_the_end_marker_for_the_current_file(self):
+        g = guard.Guard(self.log, rules=[], system="Linux", max_bytes=2500, keep=3)
+        for i in range(40):
+            g.record("info", "test", f"entry {i} " + "x" * 40)
+        self.assertTrue(guard._rotated(self.log, 1).exists())
+        self.assertTrue(guard.verify_log(self.log)[0])
+        self.assertTrue(guard.verify_chain(self.log, keep=3)[0])
+        lines = self.log.read_text(encoding="utf-8").splitlines()
+        self.rewrite(lines[:-1])
+        self.assertFalse(guard.verify_chain(self.log, keep=3)[0])
+
+    def test_the_summary_line_for_a_terminal(self):
+        self.assertIn("new", guard.log_summary(self.log))
+        self.make()
+        self.assertIn("ok, 5 lines", guard.log_summary(self.log))
+        self.rewrite(self.log.read_text(encoding="utf-8").splitlines()[:2])
+        self.assertIn("PROBLEM", guard.log_summary(self.log))
+
+    def test_turning_the_guard_off_leaves_a_warning_in_the_log(self):
+        guard.record_guard_off(self.log)
+        entry = json.loads(self.log.read_text(encoding="utf-8").splitlines()[-1])
+        self.assertEqual((entry["severity"], entry["text"]), ("warn", "guard turned off for this run (LP_GUARD=0)"))
+        self.assertTrue(guard.verify_log(self.log)[0])
+
+    def test_the_page_text_is_true_about_block_mode(self):
+        text = next(f["text"] for f in guard.FACTS if f["id"] == "agent")
+        self.assertNotIn("block replies", text)
+        self.assertIn("block mode", text.lower())

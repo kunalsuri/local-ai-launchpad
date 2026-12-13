@@ -14,9 +14,11 @@ A model file cannot act by itself: it turns text into more text. What can act is
             hidden instructions, web addresses and invisible characters.
 
 What it records goes to the page and to a log file (LP_GUARD_LOG, default .launchpad-guard.log in the project). Each
-log line carries a SHA-256 of the line before it, so a line edited, or removed from the middle, shows (verify_log).
-Lines removed from the end, or the whole file, do not, and nothing stops someone with access to the files from
-rewriting the whole log (LOG_LIMIT). A log that would pass LOG_MAX_BYTES is cut first: the file becomes `.1` (older
+log line carries an HMAC-SHA256 (key: a random file `<log>.key`, mode 0600) over the line and the mac of the line before
+it, so a line edited, added or removed shows (verify_log). `<log>.tip` keeps the line count and the last mac (signed too),
+so lines cut off the end show. Whoever can read the key can write a log that passes: this is not proof against the
+user's own account (LOG_LIMIT). A log from before the key existed (a plain SHA-256 chain) is read and called older and
+unsigned (log_kind), never verified. A log that would pass LOG_MAX_BYTES is cut first: the file becomes `.1` (older
 ones `.2`, `.3`; LOG_KEEP are kept) and the new file starts with a "rotate" entry whose "prev" is the last hash of the
 file it continues, so the chain runs across the files (verify_chain).
 
@@ -30,6 +32,7 @@ from __future__ import annotations
 
 import collections
 import hashlib
+import hmac
 import http.client
 import ipaddress
 import json
@@ -63,6 +66,7 @@ MAX_SCAN = 2_000_000              # characters of one reply that are checked
 MAX_BODY = 64 * 1024 * 1024       # agents send whole files as context; anything bigger is refused
 CHUNK = 65536                     # rule 9: write in small chunks
 TIP_BYTES = 262144                # the end of the log read to find the last line's hash (log lines are far shorter)
+KEY_BYTES = 32                    # the log key: random, in a file of its own beside the log (_key_path)
 LOG_MAX_BYTES = 16 * 1048576      # an append that would take the log past this starts a new file first
 LOG_KEEP = 3                      # older files kept (.1 newest .. .3 oldest); the one after that is deleted
 OPEN_TRIES = 20                   # times a writer reopens the log because it was rotated while it waited for the lock
@@ -552,6 +556,54 @@ def _sha256(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def _mac(key: bytes, text: str) -> str:
+    return hmac.new(key, text.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def _key_path(log) -> Path:
+    """The key of a log: a file of its own next to it, never written into the log."""
+    log = Path(log)
+    return log.with_name(log.name + ".key")
+
+
+def _tip_path(log) -> Path:
+    """The end marker of a log: how many lines it has and the mac of the last one, signed with the key."""
+    log = Path(log)
+    return log.with_name(log.name + ".tip")
+
+
+def _load_key(log):
+    """-> the log's key (32 bytes) or None when there is no usable key file. Never creates one."""
+    try:
+        raw = bytes.fromhex(_key_path(log).read_text(encoding="ascii").strip())
+    except (OSError, ValueError):
+        return None
+    return raw if len(raw) == KEY_BYTES else None
+
+
+def _make_key(log):
+    """-> the log's key; made now (mode 0600, owner only, on macOS and Linux) when there is none. Two processes starting
+    together: the one that loses the O_EXCL race reads the key the other made. Raises OSError when no key can be had."""
+    key = _load_key(log)
+    if key is not None:
+        return key
+    path = _key_path(log)
+    new = secrets.token_bytes(KEY_BYTES)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
+    try:
+        fd = os.open(path, flags, 0o600)
+    except FileExistsError:
+        for _ in range(20):             # the winner may not have written it yet
+            key = _load_key(log)
+            if key is not None:
+                return key
+            time.sleep(0.05)
+        raise OSError(f"the key file {path} exists but holds no key")
+    with os.fdopen(fd, "wb") as f:
+        f.write(new.hex().encode("ascii") + b"\n")
+    return new
+
+
 def _tip(tail: bytes) -> str:
     """The hash on the last line of the log's end, or "" (an empty log starts a new chain; so does an unreadable last
     line, but verify_log then reports that line as broken: the chain is never silently restarted)."""
@@ -563,12 +615,47 @@ def _tip(tail: bytes) -> str:
     return entry.get("hash", "") if isinstance(entry, dict) and isinstance(entry.get("hash"), str) else ""
 
 
-LOG_LIMIT = ("This shows a line that was changed, or removed from the middle. The page checks the current file every "
-             "2 seconds, and all the files against each other when it loads and on Check now. It cannot show that the "
-             "last lines, or the whole file, were deleted: what is left is still an unbroken chain. The log is cut into "
+def _tip_tag(key: bytes, lines: int, mac: str) -> str:
+    return _mac(key, f"tip {lines} {mac}")
+
+
+def _read_tip(log, key):
+    """-> (lines, mac) from the end marker, or None when it is missing, unreadable or its tag does not fit the key."""
+    try:
+        data = json.loads(_tip_path(log).read_text(encoding="utf-8"))
+        lines, mac, tag = data["lines"], data["mac"], data["tag"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    if type(lines) is not int or lines < 1 or not isinstance(mac, str) or not isinstance(tag, str) or key is None:
+        return None
+    return (lines, mac) if hmac.compare_digest(tag.encode("utf-8"), _tip_tag(key, lines, mac).encode("ascii")) else None
+
+
+def _write_tip(log, key: bytes, lines: int, mac: str) -> None:
+    """Replace the end marker in one step (a temporary file, then rename), so a reader sees the old one or the new one."""
+    path = _tip_path(log)
+    tmp = path.with_name(path.name + ".tmp")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0)
+    with os.fdopen(os.open(tmp, flags, 0o600), "w", encoding="utf-8") as f:
+        f.write(json.dumps({"lines": lines, "mac": mac, "tag": _tip_tag(key, lines, mac)}, sort_keys=True) + "\n")
+    _rename(tmp, path)
+
+
+LOG_LIMIT = ("Each line is signed with a key kept in a file beside the log (.key), and a small end marker (.tip) keeps "
+             "the number of lines and the last signature. So a line that was changed, added or removed, and lines "
+             "cut off the end, show. The page checks the current file every 2 seconds, and all the files against each "
+             "other when it loads and on Check now. The key sits in your own account like the log does: a program "
+             "running as you can read both and write a log that passes, so this stops edits by anything that can "
+             "write the log but not read the key, and makes silent cutting visible. It is not proof against you or "
+             "your account. A log written by an older version has no signatures: it is read, and marked as older and "
+             "unsigned, not as verified. The log is cut into "
              f"files of at most {LOG_MAX_BYTES // 1048576} MB: the current one and {LOG_KEEP} older files are kept "
              f"({LOG_MAX_BYTES // 1048576 * (LOG_KEEP + 1)} MB at most), and the lines in an older file that was "
-             "deleted can no longer be shown. Only a copy kept somewhere else (or its last hash) shows what was deleted.")
+             "deleted can no longer be shown. Only a copy kept somewhere else shows what was deleted.")
+
+KIND_TEXT = {"empty": "The log is empty.",
+             "keyed": "Every line is signed and the end marker fits.",
+             "unkeyed": "Older, unsigned log: it is not marked as changed, but nothing in it can be verified."}
 
 
 def _is_rotation(entry) -> bool:
@@ -578,49 +665,107 @@ def _is_rotation(entry) -> bool:
             and isinstance(entry.get("prev"), str))
 
 
-def verify_log(path) -> tuple:
-    """-> (unbroken, lines checked, where it breaks). Each line holds the hash of the line before it ("prev") and
-    its own ("hash", over the rest of the line), so editing a line, or removing one from the middle, breaks the chain
-    from there. Removing lines from the end, or the whole file, does not (LOG_LIMIT). The first line may be a
-    rotation entry whose "prev" is the last hash of an older file; this checks that file alone (verify_chain checks
-    the files against each other)."""
-    return _walk(path)[:3]
+def verify_log(path, key_log=None) -> tuple:
+    """-> (unbroken, lines checked, where it breaks). Each line holds the mac of the line before it ("prev") and its
+    own ("hash": HMAC-SHA256 over the rest of the line, with the key in the log's .key file), so editing, adding or
+    removing a line breaks the chain from there, and so does a line that is not signed after one that is. The end
+    marker (.tip) shows lines cut from the end. A log of lines from before the key existed (a SHA-256 chain with no
+    key) is read and passes as unbroken, but is not "keyed": see log_kind. The first line may be a rotation entry
+    whose "prev" is the last hash of an older file; this checks that file alone (verify_chain checks the files
+    against each other). `key_log`: the log whose key signed these lines, when `path` is a copy of it or one of its
+    older files (default: `path` itself)."""
+    return _walk(path, _load_key(key_log or path), tip=key_log is None)[:3]
 
 
-def _walk(path) -> tuple:
+def log_kind(path, key_log=None) -> str:
+    """"empty", "keyed" (has signed lines, so verify_log checked them) or "unkeyed" (an older log with none)."""
+    return _walk(path, _load_key(key_log or path), tip=False)[6]
+
+
+def _walk(path, key, tip=True) -> tuple:
     """-> (unbroken, lines checked, where it breaks, the first line's "prev", whether the first line is a rotation
-    entry, the last line's hash): verify_log's answer and what verify_chain needs to join files."""
+    entry, the last line's hash, kind): verify_log's answer and what verify_chain needs to join files. `tip`: also
+    check the end marker (only the current file has one)."""
     try:
         lines = Path(path).read_bytes().decode("utf-8").splitlines()
     except FileNotFoundError:
-        return True, 0, "", "", False, ""
+        why = _tip_problem(path, key, "empty", 0, "", None) if tip else ""
+        return not why, 0, why, "", False, "", "empty"
     except (OSError, UnicodeDecodeError) as e:
-        return False, 0, f"the log could not be read ({e.__class__.__name__})", "", False, ""
-    prev, first_prev, rotated = "", "", False
+        return False, 0, f"the log could not be read ({e.__class__.__name__})", "", False, "", "empty"
+    prev, first_prev, rotated, keyed = "", "", False, False
     for n, line in enumerate(lines, 1):
-        prev, why = _check_line(n, line, prev)
+        prev, why, is_keyed = _check_line(n, line, prev, key, keyed)
+        keyed = keyed or is_keyed
         if why:
-            return False, n - 1, why, first_prev, rotated, ""
+            return False, n - 1, why, first_prev, rotated, "", "keyed" if keyed else "unkeyed"
         if n == 1:
             entry = json.loads(line)        # parsed once already by _check_line, so this cannot fail
             rotated = _is_rotation(entry)
             first_prev = entry["prev"] if rotated else ""
-    return True, len(lines), "", first_prev, rotated, prev
+    kind = "empty" if not lines else "keyed" if keyed else "unkeyed"
+    why = _tip_problem(path, key, kind, len(lines), prev, lambda i: lines[i]) if tip else ""
+    if why:
+        return False, len(lines), why, first_prev, rotated, "", kind
+    return True, len(lines), "", first_prev, rotated, prev, kind
 
 
-def _check_line(n: int, line: str, prev: str) -> tuple:
-    """-> (this line's hash, "") if line n is a good link after `prev`, else ("", what is wrong). One place for the
-    rule, shared by verify_log and LogVerifier. Line 1 may be a rotation entry: its "prev" comes from the older file,
-    so it is not compared with `prev` (it is still hashed, and verify_chain compares it with the older file)."""
+def _tip_problem(path, key, kind: str, total: int, last: str, line_at) -> str:
+    """"" when the end marker fits the log (`total` lines, the last one's hash `last`; line_at(i) is line i, counted
+    from 0), else what is wrong. A log with signed lines needs its marker; one with none must not have one."""
+    exists = _tip_path(path).exists()
+    if not exists:
+        return ("the end marker (.tip) is missing, so lines cut off the end could not be shown"
+                if kind == "keyed" else "")
+    if key is None:
+        return "cannot verify: key missing"
+    got = _read_tip(path, key)
+    if got is None:
+        return "the end marker (.tip) was changed or cannot be read"
+    count, mac = got
+    if kind != "keyed":
+        return (f"the log has no signed lines, but its end marker says it had {count}: it was cut off or rewritten")
+    if total < count:
+        return f"lines were cut off the end of the log: it has {total}, the end marker says at least {count}"
+    if count == total:
+        seen = last
+    else:
+        try:
+            seen = json.loads(line_at(count - 1)).get("hash")
+        except (ValueError, AttributeError, IndexError, TypeError):
+            seen = None
+    if seen != mac:
+        return f"line {count} is not the one the end marker recorded: the end of the log was changed"
+    return ""
+
+
+def _check_line(n: int, line: str, prev: str, key=None, keyed_before: bool = False) -> tuple:
+    """-> (this line's hash, "", whether it is signed) if line n is a good link after `prev`, else ("", what is wrong,
+    False). One place for the rule, shared by verify_log and LogVerifier. Line 1 may be a rotation entry: its "prev"
+    comes from the older file, so it is not compared with `prev` (it is still hashed, and verify_chain compares it
+    with the older file). A signed line needs the key ("cannot verify: key missing" without it). An unsigned line
+    after a signed one is refused: a line cannot be added by hashing it with the SHA-256 of the one before."""
     try:
         entry = json.loads(line)
         given = entry.pop("hash")
     except (ValueError, KeyError, AttributeError, TypeError, RecursionError):
-        return "", f"line {n} is not a guard log entry"
+        return "", f"line {n} is not a guard log entry", False
+    if not isinstance(given, str):
+        return "", f"line {n} is not a guard log entry", False
+    signed = entry.get("keyed") is True
     before = entry.get("prev") if n == 1 and _is_rotation(entry) else prev
-    if entry.get("prev") != before or _sha256(json.dumps(entry, sort_keys=True)) != given:
-        return "", f"line {n} was changed, or a line before it was removed"
-    return given, ""
+    text = json.dumps(entry, sort_keys=True)
+    if signed:
+        if key is None:
+            return "", "cannot verify: key missing", False
+        good = hmac.compare_digest(given.encode("utf-8"), _mac(key, text).encode("ascii"))
+    elif keyed_before:
+        return "", f"line {n} is not signed, but the lines before it are: it was added or rewritten", False
+    else:
+        good = given == _sha256(text)
+    if entry.get("prev") != before or not good:
+        return "", f"line {n} was changed, or a line before it was removed", False
+    return given, "", signed
 
 
 def _rotated(path, n: int) -> Path:
@@ -635,15 +780,17 @@ def _log_files(path, keep: int) -> list:
     return [p for p in [_rotated(path, n) for n in range(keep, 0, -1)] + [path] if p.exists()]
 
 
-def verify_chain(path, keep=None) -> tuple:
+def verify_chain(path, keep=None, key_log=None) -> tuple:
     """-> (unbroken, lines checked, where it breaks, note): verify_log on each kept file, oldest first, and each
     file's rotation entry against the last hash of the file before it. `keep`: how many older files to look for
     (LOG_KEEP). When the oldest file left starts with a rotation entry, its older file was deleted after LOG_KEEP
-    rotations: that is said in `note` (a plain fact, not a break); the chain then starts there."""
+    rotations: that is said in `note` (a plain fact, not a break); the chain then starts there. The end marker is
+    checked for the current file only. `key_log`: see verify_log."""
     files = _log_files(path, LOG_KEEP if keep is None else keep)
+    key = _load_key(key_log or path)
     total, older, last, note = 0, None, "", ""
     for p in files:
-        ok, count, why, first_prev, rotated, tip = _walk(p)
+        ok, count, why, first_prev, rotated, tip, _kind = _walk(p, key, tip=key_log is None and Path(p) == Path(path))
         total += count
         if not ok:
             return False, total, f"{p.name}: {why}", ""
@@ -657,38 +804,47 @@ def verify_chain(path, keep=None) -> tuple:
             return False, total, (f"{p.name} does not continue {older.name}: lines at the end of {older.name} were "
                                   "removed or added, or one of the two files was replaced"), ""
         older, last = p, tip
+    if not files and key_log is None:       # no log at all: an end marker left behind says it was deleted
+        why = _tip_problem(path, key, "empty", 0, "", None)
+        if why:
+            return False, 0, why, ""
     return True, total, "", note
 
 
 class LogVerifier:
     """verify_log() for a page that asks every 2 s: the same answer, but only the lines added since the last good
-    check are parsed and hashed. Every call still hashes the bytes already checked (one SHA-256 over the file, far
-    cheaper than parsing each line), so an edit anywhere is found on the very next call."""
+    check are parsed and checked. Every call still hashes the bytes already checked (one SHA-256 over the file, far
+    cheaper than parsing each line), so an edit anywhere is found on the very next call. `kind` is log_kind() of the
+    file as of the last call."""
 
     def __init__(self):
         self.lock = threading.Lock()
-        self.point = None       # (path, offset, sha256 of data[:offset], lines in it, hash of the last of them)
+        self.point = None       # (path, offset, sha256 of data[:offset], lines in it, hash of the last of them, key id, signed)
         self.parsed = 0         # lines parsed by the last check (for tests)
+        self.kind = "empty"     # "empty", "keyed" or "unkeyed" (log_kind)
 
     def check(self, path) -> tuple:
         """-> exactly what verify_log(path) returns for the file as it is now."""
         with self.lock:
             self.parsed = 0
+            key = _load_key(path)
+            kid = hashlib.sha256(key).hexdigest() if key else ""
             try:
                 data = Path(path).read_bytes()
             except FileNotFoundError:
-                self.point = None
-                return True, 0, ""
+                self.point, self.kind = None, "empty"
+                why = _tip_problem(path, key, "empty", 0, "", None)
+                return not why, 0, why
             except OSError as e:
                 self.point = None
                 return False, 0, f"the log could not be read ({e.__class__.__name__})"
-            start, k0, prev = 0, 0, ""
+            start, k0, prev, keyed = 0, 0, "", False
             view, h = memoryview(data), hashlib.sha256()     # h: hash of data[:start], so the new checkpoint costs one pass
             p = self.point
-            if p and p[0] == str(path) and len(data) >= p[1]:
+            if p and p[0] == str(path) and p[5] == kid and len(data) >= p[1]:
                 h.update(view[:p[1]])
                 if h.hexdigest() == p[2]:
-                    start, k0, prev = p[1], p[3], p[4]  # data[:start] is the bytes already checked, and ends at a "\n"
+                    start, k0, prev, keyed = p[1], p[3], p[4], p[6]  # data[:start] is the bytes already checked, ends at a "\n"
                 else:
                     h = hashlib.sha256()
             try:
@@ -699,18 +855,51 @@ class LogVerifier:
                 keep = len(lines) - len(data[end:].decode("utf-8").splitlines()) if end > start else 0
             except UnicodeDecodeError as e:
                 return False, 0, f"the log could not be read ({e.__class__.__name__})"
-            kept_prev = prev
+            kept_prev, kept_keyed = prev, keyed
             for i, line in enumerate(lines):
                 self.parsed += 1
-                prev, why = _check_line(k0 + i + 1, line, prev)
+                prev, why, signed = _check_line(k0 + i + 1, line, prev, key, keyed)
+                keyed = keyed or signed
                 if why:
+                    self.point = None
                     return False, k0 + i, why
                 if i + 1 == keep:
-                    kept_prev = prev
+                    kept_prev, kept_keyed = prev, keyed
             if end > start:
                 h.update(view[start:end])
-                self.point = (str(path), end, h.hexdigest(), k0 + keep, kept_prev)
-            return True, k0 + len(lines), ""
+                self.point = (str(path), end, h.hexdigest(), k0 + keep, kept_prev, kid, kept_keyed)
+            total = k0 + len(lines)
+            self.kind = "empty" if not total else "keyed" if keyed else "unkeyed"
+            why = _tip_problem(path, key, self.kind, total, prev,
+                               lambda i: data.decode("utf-8", "replace").splitlines()[i])
+            return not why, total, why
+
+
+def log_summary(path, keep=None) -> str:
+    """One plain line about the log, for a terminal: whether it checks out, and if not, where it breaks. Reads the
+    files and writes nothing. A log with no file yet is not a problem."""
+    ok, lines, why, _note = verify_chain(path, keep)
+    if not ok:
+        return f"Guard log: PROBLEM: {why}. Someone may have changed the log: see the Guard page (docs/guides/security.md)."
+    kind = log_kind(path)
+    if not lines:
+        return "Guard log: new, nothing to check yet."
+    if kind == "unkeyed":
+        return (f"Guard log: older log, {lines} lines with no signatures: read, not verified. "
+                "New lines are signed.")
+    return f"Guard log: ok, {lines} lines checked, signed, and the end marker fits."
+
+
+GUARD_OFF_TEXT = "guard turned off for this run (LP_GUARD=0)"
+
+
+def record_guard_off(path=None) -> None:
+    """Leave a warn entry in the log that a run was started with the guard off, so the log shows the gap. Never raises:
+    a log that cannot be written is reported by Guard.log_error and must not stop the run."""
+    try:
+        Guard(path or log_path(), writer="serve").record("warn", "session", GUARD_OFF_TEXT)
+    except OSError:
+        pass
 
 
 # --- The guard ---------------------------------------------------------------------------------------------------
@@ -731,6 +920,7 @@ class Guard:
         self._system, self.which, self.run = system, which, run
         self.app_keys = {}                  # {key: app name} of installed external apps; names a client only
         self.lock = threading.Lock()
+        self.key = None                     # the log's HMAC key, loaded or made at the first write (_make_key)
         self.verifier = LogVerifier()       # the log page's check of the chain, which only reads new lines
         self.events = collections.deque(maxlen=MAX_EVENTS)
         self.activity = collections.deque(maxlen=MAX_ACTIVITY)
@@ -761,6 +951,11 @@ class Guard:
         cap goes into a new file (_rotate), whose first line chains to the old file's last."""
         self.rotate_error = ""
         try:
+            try:
+                self.key = _make_key(self.log_file)
+            except OSError as e:        # no key: the line is written unsigned, and verify_log says so from there on
+                self.key = None
+                self.rotate_error = f"The guard log key {_key_path(self.log_file)} could not be made ({e}); lines are not signed."
             f = self._open_locked()
             try:
                 f.seek(0, os.SEEK_END)
@@ -780,16 +975,50 @@ class Guard:
                         rotate = False                  # once per write: a refused rotation is tried again next time
                         f, done = self._rotate(f, event)
                         if done:
+                            self._anchor(f, "", None)
                             break
                         continue                        # the file may be another one now: read its end again
                     f.write(line)
                     f.flush()
+                    self._anchor(f, tip, line)
                     break
             finally:
                 f.close()
             self.log_error = self.rotate_error
         except OSError as e:
             self.log_error = f"The guard log {self.log_file} could not be written ({e}); events are kept on the page only."
+
+    def _anchor(self, f, prev: str, line) -> None:
+        """Write the end marker (.tip) for the log `f` (open and locked, `line` just appended after the line whose hash
+        was `prev`; line None: the file is a new one, count it). In the usual case the marker is read, found to end at
+        `prev`, and moved on by one line. When it does not (it is missing, or the log is not what it recorded), the
+        file is counted, and the marker is only replaced where that is no cover-up: the log is new or was unsigned
+        before this line, or it is longer than the marker says and still holds the line the marker recorded. A log
+        that was cut stays cut in the marker, so the next check still shows it."""
+        key = self.key
+        if key is None:
+            return
+        try:
+            got = _read_tip(self.log_file, key)
+            if line is not None and got and got[1] == prev:
+                count, mac = got[0] + 1, json.loads(line.strip().splitlines()[-1])["hash"]
+            else:
+                if line is None:        # a rotation: `f` is the full file just rotated away; the new one is read by name
+                    lines = self.log_file.read_bytes().decode("utf-8", "replace").splitlines()
+                else:
+                    f.seek(0)
+                    lines = f.read().decode("utf-8", "replace").splitlines()
+                count, mac = len(lines), json.loads(lines[-1])["hash"]
+                if line is not None:
+                    if got is None:
+                        fresh = count < 2 or json.loads(lines[-2]).get("keyed") is not True
+                    else:
+                        fresh = got[0] <= count and json.loads(lines[got[0] - 1]).get("hash") == got[1]
+                    if not fresh:
+                        return
+            _write_tip(self.log_file, key, count, mac)
+        except (OSError, ValueError, KeyError, IndexError, AttributeError) as e:
+            self.rotate_error = self.rotate_error or f"The guard log's end marker could not be written ({e})."
 
     def _end_of(self, f, event: dict) -> tuple:
         """-> (size of the open log, the hash its last line carries, the bytes that would be appended for `event`)."""
@@ -811,7 +1040,12 @@ class Guard:
     def _line(self, event: dict, prev: str) -> bytes:
         """One log line (with its newline) for `event`, chained to the line whose hash is `prev`."""
         entry = dict(event, writer_pid=os.getpid(), prev=prev, **({"writer": self.writer} if self.writer else {}))
-        entry["hash"] = _sha256(json.dumps(entry, sort_keys=True))
+        key = getattr(self, "key", None)
+        if key is not None:
+            entry["keyed"] = True               # inside the signed text: an unsigned line cannot pass for a signed one
+            entry["hash"] = _mac(key, json.dumps(entry, sort_keys=True))
+        else:
+            entry["hash"] = _sha256(json.dumps(entry, sort_keys=True))
         return (json.dumps(entry, sort_keys=True) + "\n").encode("utf-8")
 
     def _open_locked(self):
@@ -1001,7 +1235,7 @@ class Guard:
                 continue
             if (isinstance(entry, dict) and entry.get("writer") == "guard_run" and type(entry.get("writer_pid")) is int
                     and entry["writer_pid"] != os.getpid()):
-                found.append({k: v for k, v in entry.items() if k not in ("prev", "hash", "prompt_text", "reply_text")})
+                found.append({k: v for k, v in entry.items() if k not in ("prev", "hash", "keyed", "prompt_text", "reply_text")})
         return found[-limit:]
 
     def _once(self, key, severity: str, kind: str, text: str, **detail) -> None:
@@ -1522,14 +1756,17 @@ FACTS = [
     {"id": "network", "text": "While a model runs, the guard lists llama-server's own network connections every few "
                               "seconds and raises an alert for any that leaves this computer."},
     {"id": "agent", "text": "Programs that use the guarded address (the OpenCode setup does) have every reply and tool "
-                            "call checked against the rules in utils/guard_rules.json. The guard reports: it does not "
-                            "change or block replies."},
+                            "call checked against the rules in utils/guard_rules.json. The guard reports and never "
+                            "changes a reply. In block mode (LP_GUARD_MODE=block) it also stops a tool call that "
+                            "breaks an alert rule: the program gets a message saying so instead."},
     {"id": "model", "text": "The chat template inside the model file, which llama-server puts around every "
                             "conversation, is checked for hidden instructions, web addresses and invisible characters."},
-    {"id": "log", "text": "Every event is written to a log where each line carries a hash of the one before, so a "
-                          "line that was edited, or removed from the middle, shows. Lines deleted from the end, or "
-                          "the whole file, do not, and anyone with access to your files could rewrite the whole log. "
-                          "Keep a copy elsewhere if you need proof."},
+    {"id": "log", "text": "Every event is written to a log. Each line is signed with a key kept in a file beside the "
+                          "log, and a small end marker keeps the line count and the last signature, so a line that was "
+                          "edited, added or removed, and lines cut off the end, show. The key sits in your own account: "
+                          "a program running as you can read it, so this stops edits by anything that can write the "
+                          "log but not read the key. It is not proof against you. Keep a copy elsewhere if you need "
+                          "proof."},
     {"id": "limits", "text": "The guard cannot see inside the model: hidden behaviour in its weights only shows when it "
                              "acts. It checks known patterns, so a new trick can get past it. Programs that talk to "
                              "llama-server directly, not through the guarded address, are not checked. OpenCode, not "

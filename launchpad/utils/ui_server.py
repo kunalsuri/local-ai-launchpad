@@ -542,6 +542,7 @@ class App:
                 "verify": guard.verify_commands(self.probe.system, self.guard_pid) if self.guard_pid else [],
                 "elsewhere": self.guard.elsewhere(),       # models started in a terminal write to the same log
                 "facts": guard.FACTS, "log_check": {"ok": ok, "lines": lines, "why": why, "limit": guard.LOG_LIMIT,
+                              "kind": self.guard.verifier.kind, "kind_text": guard.KIND_TEXT[self.guard.verifier.kind],
                               "chain": self.guard_chain}}
 
     def now_status(self) -> dict:

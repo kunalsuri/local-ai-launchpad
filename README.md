@@ -174,7 +174,7 @@ The setup page shows the address, key and model name, and ready settings for Ope
 ## Privacy and safety
 
 <details>
-<summary><b>Loopback only, watched by the Guard, logged in a hash chain</b>: what is built, and what it does not do</summary>
+<summary><b>Loopback only, watched by the Guard, logged in a signed log</b>: what is built, and what it does not do</summary>
 
 What is built, in plain terms (details and limits: [Watch what the local AI does](launchpad/docs/guides/security.md)):
 
@@ -186,8 +186,8 @@ What is built, in plain terms (details and limits: [Watch what the local AI does
   file other users cannot read when your llama-server takes `--api-key-file` (otherwise the key is on its command line,
   which other users can read; with neither flag there is no key). A program running as you can read the key and skip
   the Guard ([details](launchpad/docs/guides/security.md#models-started-from-the-terminal)). `LP_GUARD_MODE=block` stops the worst tool calls.
-- **A hash-chained log** keeps one metadata line per POST that llama-server answers: which model, token counts, time. No prompt or reply text
-  unless you set `LP_GUARD_LOG_CONTENT=1`. The chain shows edits in the middle, not a rewrite of the whole file.
+- **A signed log** keeps one metadata line per POST that llama-server answers: which model, token counts, time. No prompt or reply text
+  unless you set `LP_GUARD_LOG_CONTENT=1`. Each line is signed with a key kept in a file beside the log, so edits, forged lines and lines cut off the end show. A program running as you can read that key, so it is not proof against your own account.
 - **The setup page** listens only on `127.0.0.1`, loads nothing from the internet, and every action that changes
   something needs the page's own token. The token stops other web pages in your browser; it is not a barrier against
   programs on this computer ([the setup page's token](launchpad/docs/guides/security.md#the-setup-pages-token)).

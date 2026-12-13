@@ -1548,7 +1548,7 @@ class TestChatApi(UiBase):
         self.assertIn("could not be read", g["guard"]["model"]["error"], "the test's model file is not a real GGUF")
         self.assertEqual(g["verify"][0]["cmd"], f'ss -tunap | grep "pid={s["pid"]},"')
         self.assertTrue(g["log_check"]["ok"])
-        self.assertIn("whole file", g["log_check"]["limit"], "what the check cannot show is said next to it")
+        self.assertIn("not proof", g["log_check"]["limit"], "what the check cannot show is said next to it")
         self.assertTrue(any("cannot see inside the model" in f["text"] for f in g["facts"]))
         self.post("/api/chat/stop", {})
         self.app.guard_tick()
