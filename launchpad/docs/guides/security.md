@@ -271,8 +271,11 @@ and the outbound rules of Windows Defender Firewall. This project does not insta
 
 ### What a download's checksum proves
 
-A model is downloaded only when Hugging Face publishes a SHA-256 for every file of it, and the file is kept only when
-its SHA-256 matches. A `llama.cpp` release from GitHub is checked against the digest GitHub lists for it, and is refused when GitHub
+A model from the built-in list is fetched from a fixed Hugging Face commit and kept only when its SHA-256 matches the
+hash written in this app's catalog (`launchpad/utils/models.catalog`). If the repository owner replaces the file later,
+the download is refused: the hash does not move with the file. Any other model (a search, New models) is downloaded only
+when Hugging Face publishes a SHA-256 for every file of it, and the file is kept only when its SHA-256 matches that
+hash. A `llama.cpp` release from GitHub is checked against the digest GitHub lists for it, and is refused when GitHub
 lists none. If the optional launchpad/utils/llama_pin.json exists, the check uses the value in that file instead, so
 a release that changed on GitHub is caught. Without that file, the
 checksum comes from the same place as the file. It shows the bytes on your disk are the bytes that source publishes:

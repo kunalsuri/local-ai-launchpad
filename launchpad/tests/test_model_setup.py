@@ -277,6 +277,8 @@ class TestRecommend(Base):
             self.assertTrue(set(m["tags"]) <= {"chat", "translation", "coding", "fast"}, m)
             self.assertRegex(m["repo"], r"^[\w.-]+/[\w.-]+$")
             self.assertRegex(m["licence"], r"^[a-z0-9][a-z0-9.-]*$", f"{m['name']}: licence is the Hub's id, lower case")
+            self.assertRegex(m["revision"], r"^[0-9a-f]{40}$", f"{m['name']}: a Hugging Face commit id")
+            self.assertRegex(m["sha256"], r"^[0-9a-f]{64}$", f"{m['name']}: the file's SHA-256")
         self.assertEqual(len({m["name"] for m in rows}), len(rows), "duplicate names")
 
 
@@ -300,6 +302,31 @@ class TestLicence(Base):
             self.assertFalse(ms.licence_needs_check(licence), licence)
         for licence in ("", "other", "gemma", "llama3.2", "qwen-research", "cc-by-nc-4.0"):
             self.assertTrue(ms.licence_needs_check(licence), licence)
+
+    def test_a_catalog_line_without_a_valid_revision_and_sha256_is_refused_in_words(self):
+        rev, digest = "b" * 40, "c" * 64
+        base = "m|o/r-GGUF|m.gguf|400000000|chat|apache-2.0|A note"
+        for tail in ("", f"|{rev}", f"|{rev[:39]}|{digest}", f"|{rev}|{digest[:63]}", f"|main|{digest}",
+                     f"|{rev}|{'g' * 64}"):
+            bad = self.tmp / "bad.catalog"
+            bad.write_text(base + tail + "\n", encoding="utf-8")
+            with mock.patch.dict(os.environ, {"CATALOG": str(bad)}):
+                with self.assertRaisesRegex(ValueError, r"bad\.catalog line 1", msg=tail):
+                    ms.load_catalog()
+        bad.write_text(f"{base}|{rev}|{digest}\n", encoding="utf-8")
+        with mock.patch.dict(os.environ, {"CATALOG": str(bad)}):
+            self.assertEqual(ms.load_catalog()[0]["sha256"], digest)
+
+    def test_the_shipped_catalog_pins_the_two_files(self):
+        got = {m["repo"]: (m["revision"], m["sha256"]) for m in ms.load_catalog()}
+        self.assertEqual(got["ggml-org/Qwen3-4B-GGUF"], ("2f3b082b1356a6123f7ed71e65aea340da25d53c",
+                         "ab27b9bfa375a178d6cba48f3ad892b94b7739659dcc7aae8058ce0ffed6b328"))
+
+    def test_catalog_pin_is_for_catalog_files_only(self):
+        m = ms.load_catalog()[0]
+        self.assertEqual(ms.catalog_pin(m["repo"], [(m["file"], m["size"])]), (m["revision"], {m["file"]: m["sha256"]}))
+        self.assertIsNone(ms.catalog_pin(m["repo"], [("other.gguf", 1)]))
+        self.assertIsNone(ms.catalog_pin("someone/else-GGUF", [(m["file"], m["size"])]))
 
     def test_a_catalog_line_without_the_licence_field_is_refused_in_words(self):
         old = self.tmp / "old.catalog"
@@ -1193,14 +1220,22 @@ class TestCli(Base):
             q.start()
             self.addCleanup(q.stop)
         self.fetches = []
-        self.publish_any_sha256()
+        # Catalog downloads are checked against the catalog's own hash, so the fake file "has" it; the Hub is out of reach.
+        q = mock.patch.object(hub, "published_hashes", lambda repo: None)
+        q.start()
+        self.addCleanup(q.stop)
+        pins = {m["file"]: m["sha256"] for m in ms.load_catalog()}
 
         def write(url, part, size):
             self.fetches.append(url)
             part.parent.mkdir(parents=True, exist_ok=True)
             with open(part, "wb") as f:
                 f.truncate(size)
-        q = mock.patch.object(hub, "fetch_file", fake_fetch(write))
+
+        def fetch(url, part, size, on_progress=None):
+            write(url, part, size)
+            return pins[url.rsplit("/", 1)[-1]]
+        q = mock.patch.object(hub, "fetch_file", fetch)
         q.start()
         self.addCleanup(q.stop)
 

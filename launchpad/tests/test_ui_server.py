@@ -40,6 +40,14 @@ REAL_PART = downloads.download_part                  # UiBase replaces it with a
 REAL_PUBLISHED = hub.published_hashes                 # likewise: UiBase stubs the Hub check the fake download skips
 
 
+class PublishesCatalogOrAny(PublishesAny):
+    """The Hub as UiBase's fake downloads see it: it lists the catalog's hash for a catalog file (a catalog download is
+    refused when the Hub disagrees) and ANY_SHA for every other."""
+
+    def get(self, key, default=None):
+        return {m["file"]: m["sha256"] for m in ms.load_catalog()}.get(key) or super().get(key, default)
+
+
 class UiBase(tms.Base):
     def setUp(self):
         super().setUp()
@@ -48,7 +56,7 @@ class UiBase(tms.Base):
         # Rule 2: whether this machine has llama.cpp must not change the answers; tests say what is "found".
         self.found_server = ""
         for module, target, value in ((ms, "detect_hw", lambda: self.hw), (downloads, "download_part", self.fake_part),
-                                      (hub, "published_hashes", lambda repo: PublishesAny()),     # the fake download skips the Hub too
+                                      (hub, "published_hashes", lambda repo: PublishesCatalogOrAny()),     # the fake download skips the Hub too
                                       (ms, "check_model_speed", self.fake_speed),
                                       (ms, "find_llama_server", lambda: self.found_server)):
             p = unittest.mock.patch.object(module, target, value)
@@ -85,12 +93,12 @@ class UiBase(tms.Base):
             on_progress(size)
         return path
 
-    def fake_part(self, repo, f, size, expected, on_progress=None):
+    def fake_part(self, repo, f, size, expected, on_progress=None, revision=""):
         """downloads.download_part's stand-in: one part, `expected` (the published SHA-256) is not looked at."""
         return self.fake_download(repo, f, size, on_progress)
 
     def failing_part(self, code="network"):
-        def part(repo, f, size, expected, on_progress=None):
+        def part(repo, f, size, expected, on_progress=None, revision=""):
             raise downloads.Failed(code)
         return part
 
@@ -895,7 +903,7 @@ class TestInstall(UiBase):
     def test_one_download_at_a_time(self):
         gate = threading.Event()
 
-        def slow(repo, f, size, expected, on_progress=None):
+        def slow(repo, f, size, expected, on_progress=None, revision=""):
             gate.wait(5)
             return self.fake_download(repo, f, size, on_progress)
         unittest.mock.patch.object(downloads, "download_part", slow).start()
@@ -918,7 +926,7 @@ class TestInstall(UiBase):
 
     def test_split_model_downloads_every_part(self):
         parts = []
-        unittest.mock.patch.object(downloads, "download_part", lambda repo, f, size, expected, on_progress=None: parts.append(f) or self.fake_download(repo, f, size, on_progress)).start()
+        unittest.mock.patch.object(downloads, "download_part", lambda repo, f, size, expected, on_progress=None, revision="": parts.append(f) or self.fake_download(repo, f, size, on_progress)).start()
         self.addCleanup(unittest.mock.patch.stopall)
         card = self.app.card({"repo": "o/Big-GGUF", "name": "Big-Q4_K_M", "size": 9, "tps": 20, "mode": "gpu",
                               "files": [("Big-Q4_K_M-00001-of-00002.gguf", 5), ("Big-Q4_K_M-00002-of-00002.gguf", 4)]})
@@ -1115,7 +1123,7 @@ class TestOsAwareHelp(UiBase):
         self.use("Linux", {"curl": "/usr/bin/curl"})
         cmd = {c["kind"]: c for c in self.app.download_commands(offer)}["manual"]["cmd"]
         self.assertIn(f'-o "{dest}"', cmd)
-        self.assertIn(f'/{offer["repo"]}/resolve/main/{f}"', cmd)
+        self.assertIn(f'/{offer["repo"]}/resolve/{offer["pin"][0]}/{f}"', cmd)     # a catalog model: its fixed commit
 
     def test_split_models_are_resumed_whole_not_by_their_first_part(self):
         self.use("Linux", {"curl": "/usr/bin/curl"})
@@ -2863,7 +2871,7 @@ class TestInstallCancel(UiBase):
 
     def slow_download(self, started):
         """A downloader that writes a .part file and reports progress until it is cancelled (the real one does too)."""
-        def slow(repo, f, size, expected, on_progress=None):
+        def slow(repo, f, size, expected, on_progress=None, revision=""):
             path, _ = downloads.local_path(repo, f, size)
             part = path.with_name(path.name + ".part")
             part.parent.mkdir(parents=True, exist_ok=True)

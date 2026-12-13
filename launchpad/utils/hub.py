@@ -24,6 +24,7 @@ import hf_discover
 
 HF_API = os.environ.get("HF_API", "https://huggingface.co/api")
 HF_BASE = os.environ.get("HF_BASE", "https://huggingface.co")
+COMMIT = re.compile(r"[0-9a-f]{40}")          # a Hugging Face commit id (the catalog's revision)
 HF_FILE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]{0,200}(/[A-Za-z0-9_][A-Za-z0-9._-]{0,200}){0,4}")
 USER_AGENT = "local-ai-launchpad/1.0 (https://github.com/kunalsuri/local-ai-launchpad)"
 
@@ -39,9 +40,13 @@ def hf_account_ok(name) -> bool:
     return isinstance(name, str) and bool(hf_discover.ACCOUNT.fullmatch(name))
 
 
-def hf_resolve_url(repo: str, file: str) -> str:
-    """Where one file of a repo is downloaded from (HF_BASE can point at a mirror). Names are checked by hf_name_ok."""
-    return f"{HF_BASE}/{repo}/resolve/main/{file}"
+def hf_resolve_url(repo: str, file: str, revision: str = "main") -> str:
+    """Where one file of a repo is downloaded from (HF_BASE can point at a mirror). Names are checked by hf_name_ok.
+    `revision` is "main" (whatever the owner has there today) or a 40-digit commit id (the catalog's pin: the file
+    as it was when the catalog was written)."""
+    if revision != "main" and not COMMIT.fullmatch(revision or ""):
+        raise ValueError(f"not a Hugging Face commit id: {revision!r}")
+    return f"{HF_BASE}/{repo}/resolve/{revision}/{file}"
 
 
 def redirect_ok(url: str) -> bool:

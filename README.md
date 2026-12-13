@@ -50,7 +50,7 @@ Run open LLMs on your own machine with [llama.cpp](https://github.com/ggml-org/l
 
 | | The goal | What the code does about it | The honest limit |
 | --- | --- | --- | --- |
-| 🧠 | **Fresh models that fit *your* machine** | Asks Hugging Face when you ask (New models, the weekly check) for new GGUF models, rates each against your RAM, VRAM and context size, and hides what will not fit. | **Verified** means the bytes match the SHA-256 Hugging Face publishes, and no checksum means no download. It does not mean the publisher is trusted or the model is safe. |
+| 🧠 | **Fresh models that fit *your* machine** | Asks Hugging Face when you ask (New models, the weekly check) for new GGUF models, rates each against your RAM, VRAM and context size, and hides what will not fit. | **Verified** means the bytes match the SHA-256 Hugging Face publishes (a built-in model: the hash in this app's catalog), and no checksum means no download. It does not mean the publisher is trusted or the model is safe. |
 | ⚡ | **Fresh llama.cpp** | Installs the official `ggml-org/llama.cpp` release for your OS and GPU into `bin/`, checks it before keeping it, and tells you when a newer build exists. | Windows and Linux only; macOS uses Homebrew's version. The update prompt lives on the setup page, not in the terminal flow. There is no rollback yet. |
 | 🛡️ | **Inference you can watch** | The Guard binds llama-server to this computer, refuses flags that download or open the network, watches its sockets, reads the chat template inside the model file, and checks every agent tool call that goes through its guarded address. | It **detects**; it does not contain. Nothing blocks an outbound connection, and a connection shorter than the 3-second poll can be missed. |
 

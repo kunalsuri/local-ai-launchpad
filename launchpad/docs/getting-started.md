@@ -54,8 +54,9 @@ card and recommends one, with its size, the memory it needs and an estimated spe
 Press **Get this model** (it reads **Use this model** when the file is already in `models/`). The download:
 
 - continues where it stopped if the connection drops (press **Try again**);
-- is checked against the SHA-256 that Hugging Face publishes for the file, and a file that does not match is not
-  kept (a model with no published checksum is not downloaded, and the page says so);
+- is checked against the hash in this app's catalog (a model found by search or in New models: the SHA-256 Hugging
+  Face publishes for the file), and a file that does not match is not kept (a model with no checksum to check against
+  is not downloaded, and the page says so);
 - ends with a speed test on this computer, so the speed on the next screen is measured, not estimated.
 
 The model is saved in the project's `models/` folder.
