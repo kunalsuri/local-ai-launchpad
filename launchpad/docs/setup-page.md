@@ -140,8 +140,11 @@ Offered when no working `llama-server` is found (looked for in `LLAMA_SERVER`, y
     `LP_VRAM_MB`. Integrated Intel graphics keep the CPU build: they rarely run models faster than the processor;
   - otherwise CPU.
 
-  No admin rights; nothing outside `bin/` changes. It checks the size, the SHA-256 when GitHub publishes one (and says
-  so when it does not), and that `llama-server --version` runs before anything is moved into `bin/`. If a GPU build
+  No admin rights; nothing outside `bin/` changes. It checks the size, the SHA-256 and that `llama-server --version`
+  runs before anything is moved into `bin/`. Without a SHA-256 there is no install: a build GitHub lists no checksum
+  for is refused, and the page says nothing was installed. The checksum is the one GitHub lists for the file, unless
+  the optional launchpad/utils/llama_pin.json exists: then that release is installed and only the checksums written
+  in that file count ([Configuration](reference.md#configuration)). If a GPU build
   does not start, it offers the CPU build.
 - *macOS:* runs `brew install llama.cpp` if Homebrew is installed; otherwise it shows the steps.
 - If another `llama-server` comes first in the lookup order (`LLAMA_SERVER` or your PATH), the page says so: the serve

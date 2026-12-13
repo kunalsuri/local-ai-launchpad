@@ -272,8 +272,9 @@ and the outbound rules of Windows Defender Firewall. This project does not insta
 ### What a download's checksum proves
 
 A model is downloaded only when Hugging Face publishes a SHA-256 for every file of it, and the file is kept only when
-its SHA-256 matches. A `llama.cpp` release from GitHub is checked against the digest GitHub lists for it, when GitHub
-lists one (the setup page says when it does not). That
+its SHA-256 matches. A `llama.cpp` release from GitHub is checked against the digest GitHub lists for it, and is refused when GitHub
+lists none. If the optional launchpad/utils/llama_pin.json exists, the check uses the value in that file instead, so
+a release that changed on GitHub is caught. Without that file, the
 checksum comes from the same place as the file. It shows the bytes on your disk are the bytes that source publishes:
 nothing was cut short, damaged or changed on the way. It does not show the source itself is trustworthy: if a Hugging
 Face account or a GitHub release were taken over, the file and its checksum would change together and still match.

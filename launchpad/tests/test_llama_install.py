@@ -392,29 +392,28 @@ class TestInstall(InstallBase):
                 self.wait("done", "failed")
                 self.assertFalse((self.bin / li.STAGING).exists(), "reported before cleaning up")
 
-    def test_without_a_published_checksum_it_says_the_size_was_checked_only(self):
+    def test_without_a_published_checksum_nothing_is_installed(self):
+        """No digest in the listing: refused before anything is downloaded, extracted or run (rule 3)."""
         self.serve("llama-b7777-bin-ubuntu-x64.tar.gz", tar_bytes("llama-b7777", {"llama-server": b"FAKE-OK"}), digest=None)
+        self.fetch_file = lambda *a, **k: self.fail("downloaded an asset that has no SHA-256")
+        self.inst = self.make(fetch_file=self.fetch_file, version=lambda *a, **k: self.fail("ran an unchecked build"))
         self.inst.start()
         s = self.wait("done", "failed")
-        self.assertEqual((s["state"], s["checksum"]), ("done", "none-published"))
+        self.assertEqual(s["state"], "failed")
+        for word in ("no published SHA-256", "Nothing was installed"):
+            self.assertIn(word, s["error"])
+        self.assertFalse((self.bin / "llama-server").exists())
+        self.assertFalse((self.bin / li.STAGING).exists())
 
-    def test_without_a_published_checksum_the_status_carries_a_loud_warning(self):
-        self.serve("llama-b7777-bin-ubuntu-x64.tar.gz", tar_bytes("llama-b7777", {"llama-server": b"FAKE-OK"}), digest=None)
-        self.inst.start()
-        s = self.wait("done", "failed")
-        self.assertEqual(s["state"], "done")
-        for word in ("WARNING", "SHA-256", "size", "same listing"):
-            self.assertIn(word, s["warning"])
-        self.assertTrue(any("WARNING" in line for line in s["log"]), s["log"])
-
-    def test_with_a_published_checksum_there_is_no_warning(self):
+    def test_with_a_published_checksum_it_installs_and_there_is_no_warning(self):
         self.serve("llama-b7777-bin-ubuntu-x64.tar.gz", tar_bytes("llama-b7777", {"llama-server": b"FAKE-OK"}))
         self.inst.start()
         s = self.wait("done", "failed")
-        self.assertEqual((s["state"], s["checksum"], s["warning"]), ("done", "verified", ""))
+        self.assertEqual((s["state"], s["checksum"]), ("done", "verified"))
+        self.assertNotIn("warning", s)
 
     def test_a_size_mismatch_installs_nothing(self):
-        a = self.serve("llama-b7777-bin-ubuntu-x64.tar.gz", tar_bytes("llama-b7777", {"llama-server": b"FAKE-OK"}), digest=None)
+        a = self.serve("llama-b7777-bin-ubuntu-x64.tar.gz", tar_bytes("llama-b7777", {"llama-server": b"FAKE-OK"}))
         a["size"] += 1
         self.inst.start()
         s = self.wait("done", "failed")
@@ -548,6 +547,81 @@ class TestInstall(InstallBase):
         s = self.wait("done", "failed")
         self.assertGreater(len(set(seen)), 2)
         self.assertEqual(s["total"], self.release["assets"][3]["size"])
+
+
+class TestPin(InstallBase):
+    """The optional utils/llama_pin.json: a pinned tag is installed, only pinned SHA-256 values count."""
+    NAME = "llama-b7777-bin-ubuntu-x64.tar.gz"
+
+    def setUp(self):
+        super().setUp()
+        self.pin_path = self.tmp / "llama_pin.json"
+        self.data = tar_bytes("llama-b7777", {"llama-server": b"FAKE-OK"})
+        self.api = {li.RELEASE_BY_TAG.format(tag="b7777"): self.release}
+        self.serve(self.NAME, self.data)
+
+    def pin(self, assets=None, tag="b7777"):
+        assets = {self.NAME: hashlib.sha256(self.data).hexdigest()} if assets is None else assets
+        self.pin_path.write_text(json.dumps({"tag": tag, "checked": "2026-12-01", "assets": assets}), encoding="utf-8")
+        self.inst = self.make(pin_file=self.pin_path)
+
+    def run_install(self):
+        self.inst.start()
+        return self.wait("done", "failed")
+
+    def test_a_pinned_tag_is_installed_without_asking_for_the_latest_release(self):
+        self.pin()
+        s = self.run_install()
+        self.assertEqual((s["state"], s["checksum"]), ("done", "pinned"))
+        self.assertEqual(self.asked, [li.RELEASE_BY_TAG.format(tag="b7777")])
+
+    def test_the_pin_wins_over_the_digest_in_the_listing(self):
+        """A listing digest that matches the bytes does not help when the pinned value is another one."""
+        self.pin({self.NAME: "0" * 64})
+        s = self.run_install()
+        self.assertEqual(s["state"], "failed")
+        self.assertIn("pinned", s["error"])
+        self.assertFalse((self.bin / "llama-server").exists())
+
+    def test_the_pin_is_enough_when_the_listing_has_no_digest(self):
+        self.serve(self.NAME, self.data, digest=None)
+        self.pin()
+        self.assertEqual(self.run_install()["state"], "done")
+
+    def test_an_asset_that_is_not_in_the_pin_is_refused_before_any_download(self):
+        self.pin({"some-other-asset.zip": "a" * 64})
+        self.inst = self.make(pin_file=self.pin_path, fetch_file=lambda *a, **k: self.fail("downloaded an unpinned asset"))
+        s = self.run_install()
+        self.assertEqual(s["state"], "failed")
+        self.assertIn("not in the pin file", s["error"])
+        self.assertFalse((self.bin / li.STAGING).exists())
+
+    def test_a_pin_for_a_release_github_does_not_have_is_refused(self):
+        self.pin(tag="b9999")
+        s = self.run_install()
+        self.assertEqual(s["state"], "failed")
+        self.assertIn("b9999", s["error"])
+
+    def test_a_damaged_pin_file_is_refused_not_ignored(self):
+        for text in ("not json", json.dumps({"tag": "b7777", "assets": {}}), json.dumps({"tag": "v1", "assets": {self.NAME: "a" * 64}}),
+                     json.dumps({"tag": "b7777", "assets": {self.NAME: "XYZ"}})):
+            with self.subTest(text=text[:30]):
+                self.pin_path.write_text(text, encoding="utf-8")
+                self.inst = self.make(pin_file=self.pin_path)
+                s = self.run_install()
+                self.assertEqual(s["state"], "failed")
+                self.assertIn("pin file", s["error"])
+
+    def test_the_pinned_tag_is_what_the_update_check_calls_installable(self):
+        self.pin()
+        got = self.inst.latest_installable.get()
+        self.assertEqual(got["tag"], "b7777")
+
+    def test_no_pin_file_means_the_newest_build_with_its_digest_required(self):
+        self.api = None
+        self.inst = self.make(pin_file=self.tmp / "missing.json")
+        self.assertEqual(li.load_pin(self.tmp / "missing.json"), (None, ""))
+        self.assertEqual(self.run_install()["checksum"], "verified")
 
 
 class TestMac(InstallBase):

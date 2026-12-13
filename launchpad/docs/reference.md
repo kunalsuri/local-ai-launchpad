@@ -71,6 +71,16 @@ Environment variables, on every platform:
 | `LITEPARSE_MODEL_DIR` | `models/engines/` | Where the OCR engine keeps its model (LiteParse's own setting; the model is the `ocria-nano` folder inside it). The setup page's OCR screen looks there to say whether the model is installed, and the engine it starts reads it too. Set it before `--pull` and before starting the engine |
 | `LP_GUARD_MODE` | `log` | `block` = the guard does not pass on a tool call that breaks an alert-level rule (also switchable on the Guard page) |
 
+### The llama.cpp pin file (optional)
+
+The file launchpad/utils/llama_pin.json is not a setting, and it is not in the repository unless you add it. When it exists, **Install llama.cpp** and **Update
+llama.cpp** install the release it names, not the newest one, and accept an archive only if its SHA-256 equals the value
+in the file; an archive the file does not list is refused. The format is
+`{"tag": "b1234", "checked": "2026-12-01", "assets": {"<archive name>": "<64 hex characters>"}}`. A file that is not
+valid stops the install. Without the file the newest build is installed, and only when GitHub lists a SHA-256 for it:
+that checksum comes from GitHub's own reply, so it shows the download is intact, not that the release is trustworthy.
+No build is ever installed on its size alone.
+
 ```bash
 PORT=9000 UI=translation ./launchpad.sh serve
 # Windows PowerShell:  $env:PORT = "9000"; launchpad.bat serve
