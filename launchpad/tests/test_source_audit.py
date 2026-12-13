@@ -24,6 +24,7 @@ ALLOWED_IMPORTS = {"__future__", "argparse", "csv", "ctypes", "datetime", "io", 
                    "struct",                         # gguf.py: decoding a model file's binary header
                    "statistics",                     # compare.py: mean speed over the prompts
                    "ipaddress",                      # guard.py: is a socket's address this computer only?
+                   "unicodedata",                    # guard.py: fold look-alike letters before reading a chat template
                    "fcntl", "msvcrt",                # guard.py: an OS lock on its log (fcntl on macOS/Linux, msvcrt on Windows)
                    "signal",                         # guard_run.py: Ctrl-C and SIGTERM stop llama-server and the guarded address
                    "tempfile",                       # chat_server.py: a private folder for llama-server's password file

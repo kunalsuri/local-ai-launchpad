@@ -230,7 +230,8 @@ def main(argv=None) -> int:
     proc = cs.proc
 
     def follow(pid) -> None:
-        watch.tick(pid, private, title, args.model, cs.api_key, listen=args.port, strict=True)   # PORT, never a neighbour
+        watch.tick(pid, private, title, args.model, cs.api_key, listen=args.port, strict=True,
+                   argv=cs.argv)   # PORT, never a neighbour
     try:
         follow(proc.pid)                                        # inside try: an error here still stops llama-server
     except BaseException:

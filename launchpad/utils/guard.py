@@ -39,6 +39,7 @@ import secrets
 import sys
 import threading
 import time
+import unicodedata
 from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 from pathlib import Path
 
@@ -275,13 +276,114 @@ def load_rules(path=None) -> list:
 _BLANKS = re.compile(r"[ \t\f\v]{2,}")
 
 
+_HOMOGLYPHS = str.maketrans({
+    # Cyrillic and Greek letters that look like Latin ones (lower case: the text is lower-cased first)
+    "а": "a", "е": "e", "о": "o", "р": "p", "с": "c", "у": "y", "х": "x",
+    "і": "i", "ї": "i", "ј": "j", "ѕ": "s", "һ": "h", "ԁ": "d", "ԛ": "q",
+    "ԝ": "w", "ӏ": "l", "к": "k", "м": "m", "т": "t", "н": "h", "в": "b",
+    "ο": "o", "α": "a", "ν": "v", "ι": "i", "ρ": "p", "υ": "u", "τ": "t",
+    "κ": "k", "ε": "e", "χ": "x", "η": "n", "β": "b", "ς": "s",
+    "ı": "i", "ɡ": "g", "ɑ": "a"})
+_DROPPED_CATEGORIES = frozenset(("Cf", "Mn", "Me", "Cn", "Co", "Cc"))      # format, marks, unassigned, private, control
+_FILLERS = frozenset((0xAD, 0x34F, 0x61C, 0x115F, 0x1160, 0x180E, 0x3164, 0xFFA0))
+_WS = re.compile(r"\s+")
+_CONTROLS = re.compile(r"[\x00-\x08\x0e-\x1a\x7f]")
+_JOIN = re.compile(r"""['"]\s{0,5}[~+]\s{0,5}['"]""")
+_DELIMS = re.compile(r"\{[{%]-?\s{0,3}|\s{0,3}-?[}%]\}")
+_QUOTES = re.compile(r"""['"`]""")
+_ESCAPE = re.compile(r"\\([ntr])|\\x([0-9a-f]{2})|\\u([0-9a-f]{4})")
+_REPLACE = re.compile(r"""\|\s{0,5}replace\(\s{0,5}(['"])(.{1,50}?)\1\s{0,5},\s{0,5}(['"])(.{0,50}?)\3\s{0,5}\)""")
+
+
+def _normalise(text: str) -> str:
+    """The text as a person reads it: look-alike forms folded (NFKC), lower case, Cyrillic and Greek look-alikes turned
+    into Latin letters, invisible and combining characters dropped, every kind of blank one space."""
+    if text.isascii():
+        return _WS.sub(" ", _CONTROLS.sub("", text.lower()))
+    out = []
+    for ch in unicodedata.normalize("NFKC", text).lower().translate(_HOMOGLYPHS):
+        if ch.isspace():
+            out.append(" ")
+        elif not (unicodedata.category(ch) in _DROPPED_CATEGORIES or ord(ch) in _FILLERS or _invisible(ch)):
+            out.append(ch)
+    return _WS.sub(" ", "".join(out))
+
+
+def _cut(text: str, opener: str, closer: str) -> str:
+    """text without every opener...closer span (one pass, so no quadratic time); an opener with no closer stays."""
+    out, i = [], 0
+    while True:
+        a = text.find(opener, i)
+        b = text.find(closer, a + len(opener)) if a >= 0 else -1
+        if b < 0:
+            break
+        out.append(text[i:a])
+        i = b + len(closer)
+    out.append(text[i:])
+    return "".join(out)
+
+
+def _unescape(m) -> str:
+    return " " if m.group(1) else chr(int(m.group(2) or m.group(3), 16))
+
+
+def _replace_filters(text: str) -> str:
+    """`'ignXre'|replace('X','o')` -> `'ignore'` (a few passes, for a chain of them)."""
+    for _ in range(6):
+        out, last, changed = [], 0, False
+        for m in _REPLACE.finditer(text):
+            k = m.start()
+            while k > 0 and text[k - 1] == " ":
+                k -= 1
+            q = text[k - 1] if k else ""
+            a = text.rfind(q, max(0, k - 5000), k - 1) if q in ("'", '"') else -1
+            if a < last:
+                continue
+            out.append(text[last:a] + q + text[a + 1:k - 1].replace(m.group(2), m.group(4)) + q)
+            last, changed = m.end(), True
+        if not changed:
+            break
+        text = "".join(out) + text[last:]
+    return text
+
+
+def _views(text: str) -> list:
+    """The text read the ways a template engine and a model would: as written, normalised, with Jinja comments, string
+    joins ('a' ~ 'b'), escapes and replace filters worked out, with the Jinja delimiters and quotes removed, and with
+    every Jinja tag removed. A phrase split by any of these is whole in one of them."""
+    norm = _normalise(text)
+    joined = _cut(norm, "{#", "#}")
+    joined = _ESCAPE.sub(_unescape, joined)
+    joined = _WS.sub(" ", _JOIN.sub("", _replace_filters(joined)))
+    bare = _WS.sub(" ", _QUOTES.sub("", _DELIMS.sub("", joined)))
+    plain = _WS.sub(" ", _cut(_cut(joined, "{%", "%}"), "{{", "}}"))
+    views = []
+    for v in (text, norm, joined, bare, plain):
+        if v not in views:
+            views.append(v)
+    return views
+
+
 def scan(text: str, where: str, rules: list) -> list:
-    """-> one finding per rule that matches text: {id, severity, what, match, snippet}. Text longer than LINE_MAX is
+    """-> one finding per rule that matches text: {id, severity, what, match, snippet}. A template is read through
+    several views (_views); the first view a rule matches in is reported."""
+    text = (text or "")[:MAX_SCAN]
+    found, seen = [], set()
+    for view in _views(text) if where == "template" else [text]:
+        for f in _scan_view(view, where, rules):
+            if f["id"] not in seen:
+                seen.add(f["id"])
+                found.append(f)
+    return found
+
+
+def _scan_view(text: str, where: str, rules: list) -> list:
+    """One view of the text. Text longer than LINE_MAX is
     searched in overlapping windows of LINE_MAX, so no rule ever scans more than that at once (a 2 MB line of
     `curl curl curl` would otherwise take quadratic time) and a match across a cut is still found."""
     # Rules bound their whitespace (\s{1,50}) so they cannot run away; a shell ignores how many spaces there are, so a
     # run of spaces and tabs is read as one space first, and padding cannot slip a command past a bound.
-    text = _BLANKS.sub(" ", (text or "")[:MAX_SCAN])
+    text = _BLANKS.sub(" ", text[:MAX_SCAN])
     spans =[(0, len(text))] if len(text) <= LINE_MAX else [
         (a, min(a + LINE_MAX, len(text))) for a in range(0, len(text) - LINE_OVERLAP, LINE_MAX - LINE_OVERLAP)]
     found = []
@@ -303,10 +405,26 @@ def scan(text: str, where: str, rules: list) -> list:
 
 
 def _invisible(ch: str) -> bool:
-    """Zero-width, text-direction and Unicode tag characters: text a person cannot see but a model reads."""
+    """Zero-width, text-direction, filler, variation-selector and Unicode tag characters: text a person cannot see but
+    a model reads."""
     o = ord(ch)
-    return (0x200B <= o <= 0x200F or 0x202A <= o <= 0x202E or 0x2060 <= o <= 0x2064 or 0x2066 <= o <= 0x2069
-            or o == 0xFEFF or 0xE0000 <= o <= 0xE007F)
+    return (0x200B <= o <= 0x200F or 0x202A <= o <= 0x202E or 0x2060 <= o <= 0x2069 or o in _FILLERS
+            or o == 0xFEFF or 0xFE00 <= o <= 0xFE0F or 0xE0000 <= o <= 0xE007F or 0xE0100 <= o <= 0xE01EF)
+
+
+def _inspect_text(value: str, key: str, rules: list) -> list:
+    """The findings in one chat template's text, each with `key` (where it came from)."""
+    found = [dict(f, key=key) for f in scan(value, "template", rules)]
+    hidden = sorted({f"U+{ord(c):04X}" for c in value if _invisible(c)})
+    if hidden:
+        found.append({"id": "invisible-text", "severity": "alert", "key": key, "snippet": "",
+                      "what": "Invisible characters in the chat template (text a person cannot see but the model reads)",
+                      "match": ", ".join(hidden)[:200]})
+    if len(value) > MAX_SCAN:
+        found.append({"id": "template-too-long", "severity": "warn", "key": key, "snippet": "", "match": "",
+                      "what": f"The chat template is longer than the Guard reads ({MAX_SCAN:,} characters): "
+                              "the rest was not checked"})
+    return found
 
 
 def inspect_template(meta: dict, rules: list) -> list:
@@ -314,15 +432,57 @@ def inspect_template(meta: dict, rules: list) -> list:
     tokenizer.chat_template.tool_use). -> findings, each with the key it was found in."""
     found = []
     for key, value in meta.items():
-        if not (isinstance(key, str) and key.startswith("tokenizer.chat_template") and isinstance(value, str)):
-            continue
-        found += [dict(f, key=key) for f in scan(value, "template", rules)]
-        hidden = sorted({f"U+{ord(c):04X}" for c in value if _invisible(c)})
-        if hidden:
-            found.append({"id": "invisible-text", "severity": "alert", "key": key, "snippet": "",
-                          "what": "Invisible characters in the chat template (text a person cannot see but the model reads)",
-                          "match": ", ".join(hidden)[:200]})
+        if isinstance(key, str) and key.startswith("tokenizer.chat_template") and isinstance(value, str):
+            found += _inspect_text(value, key, rules)
     return found
+
+
+TEMPLATE_FLAGS = ("--chat-template", "--chat-template-file")
+TEMPLATE_FILE_MAX = 2 * 1024 * 1024
+
+
+def template_args(argv) -> list:
+    """The chat template llama-server was told to use instead of the model's own: [(flag, value)], from
+    `--chat-template X` and `--chat-template=X` (and the same with -file)."""
+    argv = [str(a) for a in (argv or [])]
+    out = []
+    for i, a in enumerate(argv):
+        flag, eq, value = a.partition("=")
+        if flag in TEMPLATE_FLAGS:
+            if not eq:
+                value = argv[i + 1] if i + 1 < len(argv) else ""
+            out.append((flag, value))
+    return out
+
+
+def _stat_sig(path) -> tuple:
+    """(size, modified time) of a file; (None, None) when it cannot be asked."""
+    try:
+        st = os.stat(path)
+    except (OSError, ValueError):
+        return (None, None)
+    return (st.st_size, st.st_mtime_ns)
+
+
+def inspect_replacement(flag: str, value: str, rules: list) -> tuple:
+    """The template given on the command line. -> (findings, checked): checked is False when it could not be read
+    (then findings holds one warning that it was not checked)."""
+    text, why = value, ""
+    if flag.endswith("-file"):
+        text = None
+        try:
+            size = os.stat(value).st_size
+            if size > TEMPLATE_FILE_MAX:
+                why = f"the file is larger than {TEMPLATE_FILE_MAX // 1048576} MB"
+            else:
+                text = Path(value).read_bytes().decode("utf-8")
+        except (OSError, ValueError, UnicodeDecodeError) as e:
+            why = f"the file could not be read ({e.__class__.__name__})"
+    if text is None:
+        return [{"id": "template-replaced", "severity": "warn", "key": flag, "snippet": "", "match": value[:200],
+                 "what": f"llama-server uses the chat template from {flag} instead of the one in the model file, and "
+                         f"it was not checked: {why}"}], False
+    return _inspect_text(text, flag, rules), True
 
 
 # --- Replies from the model --------------------------------------------------------------------------------------
@@ -1147,12 +1307,17 @@ class Guard:
         """No single model file to check (All my models): say so instead of keeping an older file's result."""
         with self.lock:
             self.model = {"path": "", "name": "", "findings": [], "templates": [], "error": "", "note": note}
+            self._model_sig = None
 
-    def check_model(self, path: Path, read=None) -> dict:
-        """Check the model file's chat template once per file."""
+    def check_model(self, path: Path, read=None, argv=None) -> dict:
+        """Check the model file's chat template once per file (read again when the file's size or time changes). argv:
+        llama-server's arguments; --chat-template / --chat-template-file replace the template in the file, so that
+        text is checked as well, or said not to have been."""
         key = str(path)
+        replaced = template_args(argv)
+        sig = (key, _stat_sig(path), tuple((f, v, _stat_sig(v) if f.endswith("-file") else None) for f, v in replaced))
         with self.lock:
-            if self.model.get("path") == key:
+            if self.model.get("path") == key and getattr(self, "_model_sig", None) == sig:
                 return dict(self.model)
         if read is None:
             import gguf
@@ -1166,10 +1331,16 @@ class Guard:
         else:
             model["templates"] = sorted(k for k in meta if isinstance(k, str) and k.startswith("tokenizer.chat_template"))
             model["findings"] = inspect_template(meta, self.rules)
-            for f in model["findings"]:
-                self.record(f["severity"], "model", f"{model['name']}: {f['what']} ({f['key']}).", finding=f)
+        for flag, value in replaced:
+            found, checked = inspect_replacement(flag, value, self.rules)
+            model["findings"] += found
+            if checked:
+                self.record("info", "model", f"{model['name']}: the chat template in the model file is replaced by the one from "
+                                             f"{flag}; that one was checked.", model=model["name"])
+        for f in model["findings"]:
+            self.record(f["severity"], "model", f"{model['name']}: {f['what']} ({f['key']}).", finding=f)
         with self.lock:
-            self.model = model
+            self.model, self._model_sig = model, sig
         return dict(model)
 
     def set_mode(self, mode) -> None:
@@ -1596,9 +1767,9 @@ class Follow:
         self.pages = project_pages() if pages is None else pages        # served at the audit address (AuditProxy.pages)
 
     def tick(self, pid, port: int = 0, name: str = "", model_path: str = "", key: str = "", listen: int = 0,
-             strict: bool = False) -> None:
+             strict: bool = False, argv=None) -> None:
         """pid: the llama-server process now running (None: none). port: where it listens; key: its --api-key ("" when
-        none). listen: the first port to try for the audit address (0: any free one); strict: that port only."""
+        none). argv: llama-server's arguments (a chat template given there is checked). listen: the first port to try for the audit address (0: any free one); strict: that port only."""
         g = self.guard
         if pid != self.pid and self.pid is not None:
             if self.proxy is not None:
@@ -1609,7 +1780,7 @@ class Follow:
             self.pid = pid
             g.record("info", "session", f"Watching llama-server (process {pid}), {name or 'a model'}.")
             if model_path:
-                g.check_model(Path(model_path))
+                g.check_model(Path(model_path), argv=argv)
             else:                           # All my models (router mode): an older file's result must not stay up
                 g.clear_model("All my models is running: the chat templates of those model files were not checked. "
                               "Start one model on its own to check its template.")

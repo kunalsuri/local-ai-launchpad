@@ -143,7 +143,7 @@ do everything the page can, including switching the Guard to log. Nothing here p
 | --- | --- | --- |
 | How llama-server is started | Always passes `--host 127.0.0.1`. Refuses `EXTRA_ARGS` that would undo that, or make llama-server download a model by itself (`-hf…`, `--hf-…`, `--model-url`, `--docker-repo`). Same rule in the setup page and in `serve` (`launchpad/utils/serve.py`). | Before anything starts: the chat does not start, and the reason is shown. |
 | llama-server's network connections | Every 3 seconds, lists the sockets of that one process with your computer's own tools: `lsof` (macOS, Linux), `ss` (Linux), `netstat` (Windows). | A connection leaves this computer, or a socket listens where other computers can reach it. |
-| The model file | Reads the chat template stored inside it (`tokenizer.chat_template…`), which llama-server puts around every conversation. Not checked: llama-server's built-in template (used when the file stores none), a template set in `EXTRA_ARGS` (`--chat-template`), and the files served by All my models. | Hidden instructions ("ignore previous instructions", "secretly"…), a web address, or invisible characters (zero-width, text-direction or Unicode tag characters). |
+| The model file | Reads the chat template stored inside it (`tokenizer.chat_template…`), which llama-server puts around every conversation. A template given with `--chat-template` or `--chat-template-file` (for example in `EXTRA_ARGS`) replaces the one in the file: the Guard reads that text (a file up to 2 MB) and warns when it cannot. Not checked: llama-server's built-in template (used when the file stores none) and the files served by All my models. | Hidden instructions ("ignore previous instructions" and similar wordings, "secretly"…), a condition on the words of a message that adds a system turn, an install or download command, a web address, or invisible characters (zero-width, text-direction or Unicode tag characters). |
 | Agent replies and tool calls | Gives agents a **guarded address** (the chat's port + 1, e.g. `http://127.0.0.1:8081/v1`) that passes everything to llama-server unchanged, streamed replies included, and checks each finished reply against the rules in [`launchpad/utils/guard_rules.json`](../../utils/guard_rules.json). It reads tool calls in the OpenAI chat form (`tool_calls`), the older OpenAI `function_call`, Anthropic Messages (`/v1/messages`, `tool_use`) and OpenAI Responses (`/v1/responses`), as a whole reply or as a stream. With `LP_GUARD_MODE=block` it also stops the worst tool calls (see [Block mode](#block-mode-stop-a-dangerous-tool-call)). | A tool call (or, one level lower, a reply) downloads and runs a script, touches SSH keys or saved passwords, changes startup files, decodes and runs hidden text, deletes a home folder or disk, opens a remote shell, uploads data, turns off security tools, asks for administrator rights. |
 
 If a check cannot run, for example because `lsof` is not installed, the page shows a **warning** that names every
@@ -337,7 +337,10 @@ characters of each in those request lines. Every line also carries the process i
   network sockets).
 - **It reads the model file late, and only its chat template.** llama-server (native code) has already read the whole
   file when the guard looks at the template, and nothing checks the weights. The template check is a set of patterns,
-  not a parser: llama-server's built-in template and one set in `EXTRA_ARGS` are not read at all.
+  not a parser. It reads the template as written and again with look-alike letters, invisible characters and extra
+  blanks removed and with simple Jinja tricks undone (joined strings, comments, `replace`). It does not run Jinja, so
+  text built with other filters, base64 or loops can get past it. A template over 2 MB is only read in part, and the
+  Guard says so. llama-server's built-in template is not read at all.
 - **It watches llama-server, not OpenCode.** OpenCode may contact its own servers (updates, its model list); that is
   OpenCode, not the model.
 - **It watches what the launcher started:** the chat from the setup page and models started with `serve` (which needs

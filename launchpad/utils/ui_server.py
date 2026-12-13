@@ -482,7 +482,7 @@ class App:
             pid = c.get("pid") if c.get("state") in CHAT_BUSY else None
             port = c.get("port") or 0
             self.follow.tick(pid, port, c.get("model") or "", c.get("model_path") or "", self.chat.api_key,
-                             listen=port + 1 if 0 < port < 65535 else 0)
+                             listen=port + 1 if 0 < port < 65535 else 0, argv=self.chat.argv)
 
     @property
     def guard_proxy(self):
