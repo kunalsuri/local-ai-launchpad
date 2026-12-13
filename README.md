@@ -272,7 +272,7 @@ can go out of date: the licence at the link is the one that counts.
 | LM Studio | Found by `launchpad detect` | Its own terms of use | [lmstudio.ai/app-terms](https://lmstudio.ai/app-terms) |
 | Unsloth | Found by `launchpad detect` | Apache-2.0 | [unslothai/unsloth](https://github.com/unslothai/unsloth) |
 | Continue, aider | Settings to connect them | Apache-2.0 | [continuedev/continue](https://github.com/continuedev/continue), [Aider-AI/aider](https://github.com/Aider-AI/aider) |
-| OpenCode | Settings to connect it | MIT | [anomalyco/opencode](https://github.com/anomalyco/opencode) |
+| OpenCode | Found by the setup page's Code tile; settings to connect it, saved into your project's folder, and a terminal or its browser mode started there, each only when you click | MIT | [anomalyco/opencode](https://github.com/anomalyco/opencode) |
 | AnythingLLM | Settings to connect it | MIT | [Mintplex-Labs/anything-llm](https://github.com/Mintplex-Labs/anything-llm) |
 | **Developer tools** (tests only, not the program) | | | |
 | pytest, xterm.js | Test runner; terminal pictures in the docs | MIT | [pytest](https://github.com/pytest-dev/pytest), [xterm.js](https://github.com/xtermjs/xterm.js) |
