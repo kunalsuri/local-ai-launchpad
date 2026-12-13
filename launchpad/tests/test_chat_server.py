@@ -1,4 +1,4 @@
-"""Tests for utils/chat_server.py: "Start chatting" on the setup page runs llama-server for the chosen model.
+"""Tests for utils/chat_server.py: "Start the Model" on the setup page runs llama-server for the chosen model.
 
 The llama-server here is tests/fake_llama_server.py, a real process on a real localhost port, so starting, the
 starting -> running switch, failures with their log, and stopping are exercised for real on Windows, macOS and Linux.

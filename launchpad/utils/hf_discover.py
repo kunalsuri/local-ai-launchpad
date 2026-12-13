@@ -71,6 +71,20 @@ def quant_of(filename: str) -> str:
     return found[-1].upper() if found else ""
 
 
+# Quantizations llama.cpp learnt recently: an older llama-server cannot load them. Each note says from when, with the
+# change it rests on. Q1_0 (1-bit, PrismML's Bonsai): ggml-org/llama.cpp pull 21273 (CPU) merged 2026-04-06, Metal 21528,
+# Vulkan 21539 and CUDA 21629 by 2026-04-15. Q2_0 is in ggml.h too (GGML_TYPE_Q2_0); when it arrived was not checked.
+QUANT_NOTES = {
+    "Q1_0": "A 1-bit file: llama.cpp runs it from April 2026 on. If it does not load, update llama.cpp first.",
+    "Q2_0": "A new 2-bit format that only a recent llama.cpp runs. If it does not load, update llama.cpp first.",
+}
+
+
+def quant_note(quant: str) -> str:
+    """What to know before running a file of this quantization ("" for the usual ones)."""
+    return QUANT_NOTES.get((quant or "").upper(), "")
+
+
 _DYNAMIC = re.compile(r"(?<![A-Za-z0-9])UD-(?=IQ|TQ|Q\d)", re.I)
 
 
@@ -255,7 +269,7 @@ def _row(repo, detail, arch, best, a, ctx, train_ctx, n_quants):
         "kv_mb": a["kv_mb"], "ctx": min(ctx, train_ctx) if train_ctx else ctx, "arch": arch,
         "compat": compat(arch), "compat_note": {"ok": "", "unknown": UNKNOWN_ARCH_NOTE}.get(compat(arch), COMPAT_NOTE),
         "params_b": round(a["params_b"], 1),
-        "moe": a["moe"], "moe_ratio": a["moe_ratio"], "low_quality": quant_bits(best["quant"]) < 3,
+        "moe": a["moe"], "moe_ratio": a["moe_ratio"],
         "dynamic": bool(best.get("dynamic")), "other_quants": n_quants,
         "downloads": as_int(detail.get("downloads")), "likes": as_int(detail.get("likes")),
         "updated": (detail.get("lastModified") or "")[:10], "created": (detail.get("createdAt") or "")[:10],

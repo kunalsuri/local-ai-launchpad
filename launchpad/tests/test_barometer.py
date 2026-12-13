@@ -10,6 +10,7 @@ import unittest
 import unittest.mock as mock
 import urllib.error
 from pathlib import Path
+from urllib.parse import unquote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "utils"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -988,6 +989,102 @@ class TestRefreshDetailsTogether(Base):
             self.assertEqual(got, want, used)
             self.assertEqual((many.used, many.skipped), (seq.used, seq.skipped), used)
         self.assertEqual(b._Hub(answers.get, 99).get_many([]), [])
+
+
+BONSAI = "prism-ml/Bonsai-8B-gguf"
+BONSAI_FILE = ("Bonsai-8B-Q1_0.gguf", 1_160_000_000)
+
+
+class TestSearch(Base):
+    """Search all of Hugging Face from the New models page: a model from an account the lists do not follow (here
+    PrismML's 1-bit Bonsai) is found, rated for this computer and offered like any other row."""
+
+    def hub(self, calls, listing=None, details=None, down=False):
+        details = {BONSAI.lower(): detail([BONSAI_FILE], arch="qwen3", total=8_190_000_000)} if details is None else details
+
+        def fetch(url):
+            calls.append(url)
+            if down:
+                return None
+            if "?blobs=true" in url:
+                repo = unquote(url.split("/api/models/", 1)[1].split("?", 1)[0]).lower()
+                return details.get(repo)
+            if listing is not None:
+                return listing(url)
+            if "search=bonsai" in url.lower() or "author=prism-ml" in url:
+                return [raw(BONSAI, downloads=90_000, likes=400, tags=["gguf", "base_model:quantized:prism-ml/Bonsai-8B"],
+                            gguf={"architecture": "qwen3", "context_length": 65536, "total": 8_190_000_000}),
+                        copy_of("NoxNotreve/Bonsai-8B-gguf", "prism-ml/Bonsai-8B", downloads=50)]
+            return []
+        return fetch
+
+    def test_a_model_from_an_account_no_list_follows_is_found_and_rated(self):
+        calls = []
+        out = b.search("Bonsai", HW, fetch=self.hub(calls), tps_fn=tps)
+        self.assertEqual(out["state"], "done", out)
+        self.assertTrue(out["rows"], out)
+        row = out["rows"][0]
+        self.assertIn("Bonsai-8B", row["name"])
+        self.assertEqual(row["label"], "ok", row["text"])
+        self.assertEqual(row["best"]["repo"], BONSAI, "the official repo, with real file sizes, before a copy")
+        self.assertEqual(row["best"]["quant"], "Q1_0")
+        self.assertTrue(row["downloadable"], "a published SHA-256 for its file: offered like any row")
+        self.assertEqual(len(out["rows"]), 1, "copies of one model are one row")
+        self.assertEqual(out["message"], '1 model on Hugging Face matches "Bonsai".')
+        listing = [u for u in calls if "?blobs" not in u]
+        self.assertTrue(all("filter=gguf" in u and "pipeline_tag=" not in u for u in listing), listing)
+        self.assertIn("search=Bonsai", listing[0])
+
+    def test_a_1_bit_file_says_it_needs_a_recent_llama_cpp(self):
+        """Q1_0 is in llama.cpp since April 2026 (ggml-org/llama.cpp pull 21273, CPU; Metal, Vulkan and CUDA followed
+        that month): an older llama-server cannot load it, so the row says so (rule 3)."""
+        row = b.search("bonsai", HW, fetch=self.hub([]), tps_fn=tps)["rows"][0]
+        self.assertIn("April 2026", row["best"]["quant_note"])
+        self.assertEqual(hd.quant_note("Q4_K_M"), "")
+
+    def test_several_words_ask_the_hub_for_one_and_keep_rows_with_all(self):
+        calls = []
+        self.assertTrue(b.search("bonsai 8b", HW, fetch=self.hub(calls), tps_fn=tps)["rows"])
+        self.assertTrue(any("search=bonsai" in u for u in calls), calls)
+        self.assertEqual(b.search("bonsai 70b", HW, fetch=self.hub([]), tps_fn=tps)["rows"], [])
+
+    def test_an_account_name_also_lists_that_account(self):
+        calls = []
+        b.search("prism-ml", HW, fetch=self.hub(calls), tps_fn=tps)
+        self.assertTrue(any("author=prism-ml" in u for u in calls), calls)
+        calls = []
+        b.search("prism-ml/Bonsai-8B-gguf", HW, fetch=self.hub(calls), tps_fn=tps)
+        self.assertTrue(any("author=prism-ml" in u and "search=Bonsai-8B-gguf" in u for u in calls), calls)
+
+    def test_nothing_found_says_where_it_looked(self):                                          # rule 5
+        out = b.search("nosuchmodel", HW, fetch=self.hub([], listing=lambda u: []), tps_fn=tps)
+        self.assertEqual(out["state"], "done")
+        self.assertEqual(out["rows"], [])
+        self.assertIn("nosuchmodel", out["message"])
+        self.assertTrue(out["looked"] and all(x["found"] == 0 for x in out["looked"]), out["looked"])
+
+    def test_no_answer_from_the_hub_is_said(self):
+        out = b.search("bonsai", HW, fetch=self.hub([], down=True), tps_fn=tps)
+        self.assertEqual(out["state"], "offline")
+        self.assertEqual(out["rows"], [])
+        self.assertTrue(out["message"])
+
+    def test_a_search_stays_within_its_budget(self):
+        calls = []
+        many = lambda u: [copy_of(f"q{i}/Model{i}-8B-GGUF", f"base{i}/Model{i}-8B") for i in range(40)]
+        b.search("model", HW, fetch=self.hub(calls, listing=many, details={}), tps_fn=tps)
+        self.assertLessEqual(len(calls), b.SEARCH_BUDGET)
+
+    def test_a_bad_query_is_refused_before_any_request(self):
+        for q in ("", "   ", "x" * 101, None, 5, "a&b=c", "../etc"):
+            calls = []
+            with self.subTest(q):
+                self.assertEqual(b.search(q, HW, fetch=self.hub(calls), tps_fn=tps)["state"], "error")
+                self.assertEqual(calls, [])
+
+    def test_a_search_does_not_change_the_saved_lists(self):
+        b.search("bonsai", HW, fetch=self.hub([]), tps_fn=tps)
+        self.assertIsNone(b.load())
 
 
 class TestHardwareNote(Base):

@@ -230,9 +230,12 @@ class TestEvaluate(unittest.TestCase):
         self.assertGreater(long["need_mb"], short["need_mb"])
         self.assertEqual(self.ev("o/M-7B", d, ctx=10_000_000)[0]["ctx"], 32768)        # capped by the model's own limit
 
-    def test_low_bit_flag(self):
+    def test_a_low_bit_file_is_not_flagged_as_poor(self):
+        """The owner's decision: 1- and 2-bit models (PrismML's 1-bit Bonsai) are where local inference is going, so a
+        file is never marked low quality for its bit count alone; the bits are reported as they are."""
         r, _ = self.ev("o/M-14B", detail([("M-IQ1_S.gguf", 3 * GB)], total=14_000_000_000))
-        self.assertTrue(r["low_quality"])
+        self.assertNotIn("low_quality", r)
+        self.assertEqual(r["bits"], 1.3)
 
 
 class TestRank(unittest.TestCase):

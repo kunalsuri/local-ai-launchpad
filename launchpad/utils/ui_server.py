@@ -307,7 +307,7 @@ class App:
         self._described = {}                    # (path, mtime, size) -> gguf.describe: see _describe
         self._projectors = {}                   # repo -> (projector file, size) or (None, why): see _projector_offer
         self._router_preset = None              # router_preset's override (tests); None = the project's file
-        # "Start chatting": the one llama-server this page runs. It follows self.probe, which tests replace.
+        # "Start the Model": the one llama-server this page runs. It follows self.probe, which tests replace.
         self.chat = chat_server.ChatServer(
             find_server=lambda: [p] if (p := ms.find_llama_server()) else [],
             system=lambda: self.probe.system, which=lambda name: self.probe.which(name),
@@ -512,7 +512,18 @@ class App:
                 c["url"] = f"http://127.0.0.1:{self.guard_proxy.port}/"
             else:                                       # the direct address needs the hidden key: do not offer it
                 c["url"], c["guard_error"] = None, NO_GUARD_ADDRESS
+        c["pages"] = self._chat_pages(c)
         return c
+
+    def _chat_pages(self, c: dict) -> list:
+        """What to do with the running model, each on the guarded address: llama.cpp's own chat, then this project's
+        pages the guarded address serves (guard.AuditProxy.pages). None while nothing runs or there is no address."""
+        proxy = self.guard_proxy
+        if c.get("state") != "running" or not c.get("url") or proxy is None:
+            return []
+        base = f"http://127.0.0.1:{proxy.port}/"
+        pages = [{"id": "chat", "url": base}]
+        return pages + [{"id": name, "url": f"{base}{name}/"} for name in guard.PAGE_NAMES if name in proxy.pages]
 
     def guard_status(self, full: bool = False) -> dict:
         """The Guard page's answer. The 2 s poll checks the current log file, incrementally (cheap). full=True (page
@@ -576,7 +587,7 @@ class App:
             "chat": self.chat_view(),
         }
 
-    # --- Start chatting ------------------------------------------------------------------------------
+    # --- Start the Model ------------------------------------------------------------------------------
     def _chat_model(self, mid):
         """An offered, fully downloaded model -> (path of its first part, title), or (http status, error body)."""
         offer = self.offered.get(mid) if isinstance(mid, str) else None
@@ -1101,14 +1112,27 @@ class App:
         here, so the page starts the same download as the rest of the app (POST /api/install) and never names a repo or file."""
         import barometer
         view = barometer.view(hw=self.hw)
-        for row in ((view.get("snapshot") or {}).get("rows") or {}).values():
+        self._offer_rows(((view.get("snapshot") or {}).get("rows") or {}).values())
+        return view
+
+    def _offer_rows(self, rows) -> None:
+        """Give each New models row that may be downloaded an `offer` id (POST /api/install)."""
+        for row in rows:
             best = row.get("best") or {}
             if row.get("downloadable") and best.get("files"):
                 m = {"repo": best["repo"], "file": best["file"], "files": best["files"], "size_bytes": best["size"],
                      "name": row["name"], "title": row["name"]}
                 self._offer_hub_model(m)
                 row["offer"] = m["id"]
-        return view
+
+    def barometer_search(self, body: dict) -> tuple:
+        """Search all of Hugging Face (barometer.search: a few requests, nothing saved); rows rated for this machine."""
+        import barometer
+        out = barometer.search(body.get("q"), self.hw)
+        if out["state"] == "error":
+            return 400, {"error": out["message"]}
+        self._offer_rows(out["rows"])
+        return 200, out
 
     def barometer_refresh(self) -> tuple:
         """Start a refresh in the background; the page polls GET /api/barometer. One at a time."""
@@ -1381,6 +1405,7 @@ ROUTES = {
     ("POST", "/api/guard/mode"): Route(lambda app, q, body: app.guard_set_mode(body), token=True),
     ("POST", "/api/barometer/refresh"): Route(lambda app, q, body: app.barometer_refresh(), token=True),
     ("POST", "/api/barometer/makers"): Route(lambda app, q, body: app.barometer_makers(body), token=True),
+    ("POST", "/api/barometer/search"): Route(lambda app, q, body: app.barometer_search(body), token=True),
     ("POST", "/api/install/cancel"): Route(lambda app, q, body: (200, app.cancel_install()), token=True),
     ("POST", "/api/models/cleanup"): Route(lambda app, q, body: app.cleanup_models(), token=True),
     ("POST", "/api/llama/install"): Route(lambda app, q, body: app.llama_install(body), token=True),

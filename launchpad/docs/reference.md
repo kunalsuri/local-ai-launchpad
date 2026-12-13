@@ -17,6 +17,7 @@ There is one launcher: `launchpad.bat` on Windows, `./launchpad.sh` on Linux and
 ./launchpad.sh radar --list                  # New models in the terminal: what runs here (--view trending, makers, europe)
 ./launchpad.sh radar --refresh               # ask Hugging Face again (about 30 requests), then print
 ./launchpad.sh radar --changes               # what changed since the refresh before
+./launchpad.sh radar --hub bonsai            # search all of Hugging Face (not only the lists), rated for this computer
 ./launchpad.sh radar --download REPO         # download, resumable and checksum-verified
 
 ./launchpad.sh detect --verbose        # every location checked, found or not
@@ -84,7 +85,7 @@ PORT=9000 UI=translation ./launchpad.sh serve
 | **"Another llama-server comes first"** after installing | A copy on your PATH (or in `LLAMA_SERVER`) is found before `bin/`. Remove it from PATH, or set `LLAMA_SERVER` to the `bin/` copy the page names. |
 | **The Vulkan or CUDA build "did not start"** | Press **Install the CPU build instead**, or install your GPU driver (Linux Vulkan needs the system's Vulkan loader, e.g. `libvulkan1`). |
 | **Port in use** | The setup page names the program holding it and offers the next free port. For the scripts, set `PORT=9000`. |
-| **Start chatting failed** | The page shows llama-server's output. "failed to load model" usually means the model is too big for this computer's memory. |
+| **Start the Model failed** | The page shows llama-server's output. "failed to load model" usually means the model is too big for this computer's memory. |
 | **Browser shows `File Not Found`** | Your llama.cpp build lacks the web chat files (some Homebrew builds). Choose **Translation**, or use a release build. |
 | **No `.gguf` models found** | Run `launchpad`, or put a `.gguf` file in `models/`. |
 | **Very slow replies** | The setup page's speed test names the cause it can check. Otherwise pick a smaller model, or try `EXTRA_ARGS="-t 8"`. |

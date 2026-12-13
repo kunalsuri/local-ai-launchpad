@@ -1,4 +1,4 @@
-"""local-ai-launchpad: "Start chatting" on the setup page. Runs llama-server for one model and reports on it.
+"""local-ai-launchpad: "Start the Model" on the setup page. Runs llama-server for one model and reports on it.
 
 The command is the one the serve scripts run (utils/serve.py):
     llama-server -m MODEL --port PORT [EXTRA_ARGS split on whitespace]
@@ -12,7 +12,7 @@ Rules this file keeps:
   - no command is shown or run unless llama-server was found
   - llama-server gets a password of its own every run (--api-key, only if its --help lists it); it is never shown,
     and the guard's address (guard.AuditProxy) sends it upstream, so a web page or program that finds llama-server's
-    own port cannot skip the guard. A "Start chatting" run does not use --path, so no page needs that port without it.
+    own port cannot skip the guard. A "Start the Model" run does not use --path, so no page needs that port without it.
   - when --help lists --api-key-file the password goes there instead of on the command line (which every local user
     can read in the process list): a file only its owner can read, in a private temporary folder, removed when
     llama-server stops or could not be started
@@ -638,7 +638,7 @@ class ChatServer:
         return subprocess.list2cmdline(argv) if self.system == "Windows" else shlex.join(argv)
 
     def preview(self, model: Path, port=None, check_port: bool = True, settings=None) -> dict:
-        """What Start chatting would run, and whether its port is free. Starts nothing."""
+        """What Start the Model would run, and whether its port is free. Starts nothing."""
         masked = MASK if self.find_server() and self.key_wanted() else ""
         argv, port = self.command(model, port, settings, masked, masked if self.key_file_wanted() else "")
         if not self.find_server():

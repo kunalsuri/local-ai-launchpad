@@ -309,6 +309,9 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
   .tile:hover { border-color: var(--border-strong); background: var(--surface-2); }
   .tile-icon { grid-row: span 2; width: 44px; height: 44px; border-radius: var(--r); display: grid; place-items: center; background: var(--surface-2); color: var(--text); }
   .tile-icon svg { width: 22px; height: 22px; }
+  a.tile { color: inherit; text-decoration: none; }
+  .next-steps { margin-block: 12px 16px; }
+  .next-steps > p { margin-bottom: 10px; }
   .tile b { font-size: var(--fs-body); font-weight: 600; }
   .tile span { font-size: var(--fs-sm); color: var(--text-2); }
 
@@ -951,7 +954,9 @@ function quantText(q) {
   if (bits >= 5) return q + " is " + bits + "-bit: very close to the original, a little larger than 4-bit.";
   if (bits === 4) return q + " is 4-bit: about a quarter of the original size, with a small loss in quality. It is the usual balance of size and quality.";
   if (bits === 3) return q + " is 3-bit: smaller again, with a loss in quality you may notice.";
-  return q + " is " + (bits || "under 3") + "-bit: answers are noticeably worse. Use it only when nothing larger fits.";
+  // Very low-bit files are not called worse: a model made for 1 or 2 bits (such as PrismML's 1-bit Bonsai) is a
+  // different thing from a large model rounded down, and how well either answers is for the user to try.
+  return q + " is " + (bits || "under 3") + "-bit: among the smallest files, so a larger model fits in less memory. How well it answers depends on how the model was made for so few bits: try it and compare.";
 }
 function speedText(tps) {
   if (!tps) return "";
@@ -961,7 +966,7 @@ function speedText(tps) {
 }
 function explainCard(m) {
   const rows = [quantText(m.quant),
-    "Quantization is how much the model's numbers were rounded to make the file smaller. Fewer bits: a smaller, faster model that answers a little worse.",
+    "Quantization is how much the model's numbers were rounded to make the file smaller. Fewer bits: a smaller, faster file; how much that changes the answers depends on the model.",
     m.need_mb ? "It downloads " + m.size_h + " once and needs " + (m.memory_bound === "at_most" ? "at most " : "about ") +
       (m.need_mb / 1024).toFixed(1) + " GB of memory to run (" + (m.memory_from === "header" ? "worked out from the model file itself" : "an estimate") + ")."
       : m.size_h ? "It downloads " + m.size_h + " once, and needs a bit more than that in memory while it runs." : "",
@@ -1092,7 +1097,7 @@ async function done(j) {
   say(text);
 }
 
-// --- Start chatting: the setup page runs llama-server for this model (utils/chat_server.py) ---------------------
+// --- Start the Model: the setup page runs llama-server for this model (utils/chat_server.py) ---------------------
 let chatModel = "", chatTimer = null, chatGen = 0;
 const SERVE_TIP = {};   // the one launcher opens the setup page when double-clicked; serve is a word after it
 
@@ -1255,7 +1260,7 @@ function renderChatStart(next, pv) {
   if (pv && pv.ctx && chatCtx == null) chatCtx = pv.ctx;     // the context this model last ran with
   if (pv && typeof pv.spec === "boolean") { chatSpec = pv.spec; chatThink = pv.think; }     // what the server says is on, which may be less than was asked
   if (!pv) {                                         // not a model this page offered (e.g. a terminal download)
-    kids.push(h("p", {}, "To start chatting, run this from the project folder:"), cmdRow(S.serve_cmd),
+    kids.push(h("p", {}, "To start the model, run this from the project folder:"), cmdRow(S.serve_cmd),
       SERVE_TIP[S.os] ? h("p", { class: "muted", style: "margin-top:10px" }, SERVE_TIP[S.os]) : null);
   } else if (pv.missing) {
     kids.push(h("p", { class: "note" }, pv.missing));
@@ -1269,7 +1274,9 @@ function renderChatStart(next, pv) {
           icon("chat"), "Start on port " + pv.busy.free_port) : null),
         lookedDetails(pv.busy));
     } else {
-      kids.push(h("div", { class: "actions" }, h("button", { class: "btn primary", onclick: () => startChat() }, icon("chat"), "Start chatting")),
+      kids.push(h("p", { class: "muted" }, "llama.cpp answers only once a model is loaded into it. ",
+          h("b", {}, "Start the Model"), " loads this model into llama-server; when it is ready, choose Open the chat, Translate or Tasks."),
+        h("div", { class: "actions" }, h("button", { class: "btn primary", onclick: () => startChat() }, icon("chat"), "Start the Model")),
         h("p", { class: "cmd-label" }, "It runs:"), cmdRow((picked && picked.cmd) || pv.cmd),
         h("p", { class: "muted", style: "margin-top:10px" }, "It runs until you press Stop here, or stop the setup page (Ctrl+C in its terminal)."));
     }
@@ -1321,7 +1328,7 @@ function stopButton(after) {
 function renderChat(c) {
   const box = $("#chat-box");
   S.chat = c;                                       // the first screen offers Open / Stop from this too
-  const key = [c.state, c.port, c.cmd, c.error, c.model, c.note].join("|");
+  const key = [c.state, c.port, c.cmd, c.error, c.model, c.note, (c.pages || []).map((p) => p.url).join(",")].join("|");
   if (key === chatKey && chatPre) {                 // same state: keep the controls (focus) and the open output
     chatPre.replaceChildren(logText(c));
     return;
@@ -1332,18 +1339,19 @@ function renderChat(c) {
   const again = (label) => h("button", { class: "btn primary", onclick: () => startChat(c.port) }, icon("chat"), label);
   const stopped = (r) => { chatGen++; renderChat(r); };
   if (c.state === "starting") {
-    box.replaceChildren(h("p", {}, h("b", {}, "Starting llama-server with " + c.model + "… "), "Loading the model can take a minute."),
+    box.replaceChildren(h("p", {}, h("b", {}, "Starting llama-server and loading " + c.model + " into it… "), "This can take a minute; then choose what to do with it."),
       h("div", { class: "progress busy" }, h("i", {})), h("div", { class: "actions" }, stopButton(stopped)), ...cmd, chatLog(c, false));
   } else if (c.state === "running") {
-    box.replaceChildren(h("p", {}, h("b", {}, "The chat is running. "), c.url ? c.model + " answers at " + c.url : c.model + " is loaded."),
+    box.replaceChildren(h("p", {}, h("b", {}, "The model is running. "), c.url ? c.model + " is loaded in llama.cpp and answers at " + c.url : c.model + " is loaded."),
       ...(c.note ? [h("div", { class: "notice" }, h("div", { class: "notice-body" }, c.note))] : []),
       ...(c.url ? [] : [guardMissing(c)]),
-      h("div", { class: "actions" }, openChatLink(c, "btn primary"), stopButton(stopped)), ...cmd, clientsPanel(), chatLog(c, false));
+      ...(chatPages(c).length ? [nextSteps(c)] : []),
+      h("div", { class: "actions" }, chatPages(c).length ? null : openChatLink(c, "btn primary"), stopButton(stopped)), ...cmd, clientsPanel(), chatLog(c, false));
   } else if (c.state === "failed") {
     box.replaceChildren(h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, c.error || "llama-server stopped.")),
       h("div", { class: "actions" }, again("Try again")), ...cmd, chatLog(c, true));
   } else if (c.state === "stopped") {
-    box.replaceChildren(h("p", {}, "The chat server is stopped."), h("div", { class: "actions" }, again("Start chatting")));
+    box.replaceChildren(h("p", {}, "The model is stopped."), h("div", { class: "actions" }, again("Start the Model")));
   } else {
     box.replaceChildren();
   }
@@ -1718,6 +1726,30 @@ function clientsPanel() {
   loadClients(body);
   return h("details", { class: "explain" }, h("summary", {}, icon("layers"), "Use it from other programs"), body);
 }
+// What to do with the running model. The server lists the pages (c.pages): llama.cpp's own chat, then this project's
+// Translation and Tasks pages, all on the guarded address, so each talks to this model through the guard. Only pages the
+// server listed are shown (rule 3): none while the chat starts, or when there is no guarded address.
+const NEXT = {
+  chat: ["chat", "Open the chat", "Ask anything in llama.cpp's own chat page"],
+  translation: ["translation", "Translate", "Between languages, formal or informal"],
+  tasks: ["layers", "Tasks", "Summarize, explain code or rewrite; drop a file in"],
+};
+// The use picked on the first screen comes first (Translation -> Translate); the others stay, in the server's order.
+const FIRST_FOR_USE = { translation: "translation" };
+function chatPages(c) {
+  const pages = c.state === "running" ? (c.pages || []).filter((p) => NEXT[p.id]) : [];
+  const first = FIRST_FOR_USE[use];
+  return first ? pages.filter((p) => p.id === first).concat(pages.filter((p) => p.id !== first)) : pages;
+}
+function nextSteps(c) {
+  const pages = chatPages(c);
+  if (!pages.length) return null;
+  return h("div", { class: "next-steps", id: "next-steps" },
+    h("p", {}, h("b", {}, "What would you like to do? "), "Each opens in a new tab and uses " + c.model + "."),
+    h("div", { class: "tiles" }, ...pages.map((p) => h("a", { class: "tile", href: p.url, target: "_blank", rel: "noopener noreferrer", "data-page": p.id },
+      h("span", { class: "tile-icon" }, icon(NEXT[p.id][0])), h("b", {}, NEXT[p.id][1]), h("span", {}, NEXT[p.id][2])))));
+}
+
 // "Open the chat" goes to the guarded address. When that could not be opened, c.url is null and the way out is said.
 function openChatLink(c, cls) {
   return c.url ? h("a", { class: cls, href: c.url, target: "_blank", rel: "noopener noreferrer" }, icon("external"), "Open the chat") : null;
@@ -1832,6 +1864,8 @@ function renderWarn() {
       c.state === "running" && !c.url ? h("div", {}, c.guard_error || "") : null,
       h("div", { class: "actions" },
         c.state === "running" ? openChatLink(c, "btn small primary") : null,
+        ...(c.state === "running" ? chatPages(c).filter((p) => p.id !== "chat").map((p) =>
+          h("a", { class: "btn small", href: p.url, target: "_blank", rel: "noopener noreferrer", "data-page": p.id }, icon(NEXT[p.id][0]), NEXT[p.id][1])) : []),
         h("button", { class: "btn small", onclick: async () => {
           try { S.chat = await apiSoft("/api/chat/stop", {}); } catch (e) { return; }
           renderWarn();

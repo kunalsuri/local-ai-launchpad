@@ -608,6 +608,15 @@ class TestRealRun(unittest.TestCase):
         self.assertLess(out.index("Guard on: "), out.index("Guard mode: "))
         self.assertTrue(out[out.index("Guard mode: "):].splitlines()[0].isascii())
 
+    def test_the_translation_and_tasks_pages_are_named_at_the_guarded_address(self):
+        """The terminal says where the project's other pages are for this model (the guarded address serves them)."""
+        proc = self.start()
+        line = self.reader.wait_for(r"Also on this address: ")
+        self.stop(proc)
+        port = re.search(r"Guard on: http://127\.0\.0\.1:(\d+)", self.reader.text()).group(1)
+        self.assertIn(f"Translation http://127.0.0.1:{port}/translation/", line)
+        self.assertIn(f"Tasks http://127.0.0.1:{port}/tasks/", line)
+
     def test_an_alert_from_the_chat_template_is_printed_in_the_terminal(self):
         # A model whose chat template tells the model to hide things from the user: the Guard page showed it, the log
         # held it, and `serve` printed nothing and started anyway. It still starts; it now says so.

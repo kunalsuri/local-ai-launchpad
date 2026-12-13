@@ -149,6 +149,35 @@ class TestRadarList(unittest.TestCase):
             self.assertEqual(self.names(out), self.want(**dict({"view": "runs"}, **kw))[:100 if "--limit" in argv else 15], argv)
         self.assertIn("Nothing matches", self.run_main("--gpu-only")[1], "a filter alone prints the list")
 
+    def test_hub_searches_all_of_hugging_face_and_prints_the_rows_like_the_list(self):
+        """--hub TEXT asks Hugging Face itself (barometer.search), for a model no list follows, rated the same way."""
+        first = self.snap["rows"][next(iter(self.snap["rows"]))]
+        row = dict(first, name="prism-ml/Bonsai-8B", best=dict(first.get("best") or {}, quant_note="A 1-bit file: see this."))
+        got = []
+
+        def fake(query, hw, **k):
+            got.append((query, hw))
+            return {"state": "done", "rows": [row], "looked": [], "message": "1 model on Hugging Face matches \"bonsai\".",
+                    "requests": 2, "query": query}
+        with mock.patch.object(barometer, "search", fake):
+            rc, out = self.run_main("--hub", "bonsai")
+            self.assertEqual(rc, 0)
+            self.assertEqual(got, [("bonsai", barometer_fixture.HW)])
+            self.assertIn('1 model on Hugging Face matches "bonsai".', out)
+            self.assertEqual(self.names(out), ["prism-ml/Bonsai-8B"])
+            self.assertNotIn("list from", out, "a search is not the saved list")
+            self.assertIn("     A 1-bit file: see this.\n", out, "what to know before running it")
+            self.assertEqual([r["name"] for r in json.loads(self.run_main("--hub", "bonsai", "--json")[1])], ["prism-ml/Bonsai-8B"])
+        self.assertEqual(self.serve_calls, [])
+
+    def test_hub_says_why_when_it_cannot_search(self):
+        for answer, rc in (({"state": "offline", "rows": [], "message": "No answer from Hugging Face."}, 1),
+                           ({"state": "error", "rows": [], "message": "Use letters, digits"}, 2)):
+            with mock.patch.object(barometer, "search", lambda q, hw, **k: dict(answer, looked=[], requests=0, query=q)):
+                code, out = self.run_main("--hub", "x")
+            self.assertEqual(code, rc)
+            self.assertIn(answer["message"], out)
+
     def test_json_is_the_selected_rows(self):
         rc, out = self.run_main("--json", "--family", "gemma")
         self.assertEqual(rc, 0)

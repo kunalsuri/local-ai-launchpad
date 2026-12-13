@@ -242,6 +242,10 @@ def main(argv=None) -> int:
             "able to reach it.")
         return port_busy(cs, args.port)
     say(f"Guard on: http://127.0.0.1:{watch.proxy.port} (everything sent there is checked and logged to {watch.guard.log_file}).")
+    pages = [f"{name.capitalize()} http://127.0.0.1:{watch.proxy.port}/{name}/" for name in guard.PAGE_NAMES
+             if name in watch.proxy.pages]
+    if pages:
+        say("Also on this address: " + ", ".join(pages) + " (this project's pages, using the same model).")
     say(mode_text)
     if cs.key_file:
         say(f"llama-server runs on private port {private} with a key in a private file; a program running as you can read "

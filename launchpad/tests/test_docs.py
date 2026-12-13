@@ -128,6 +128,32 @@ def part(text, start, end):
     return section(text, start, end) if start in text else ""
 
 
+# The owner's README (written by hand, kept as it is) opens some headings with an emoji, sometimes with no space after
+# it ("## 🧩How a run plays out"). A heading is found by its words, whatever symbol comes before them.
+_HEADING = re.compile(r"(?m)^(#{1,6})[ \t]+[^\w\s(*`]*[ \t]*(.+?)[ \t]*$")
+
+
+def heading_words(line: str) -> str:
+    """'## 🧰 Start' -> 'Start'; '## Privacy and safety' -> 'Privacy and safety'; '' when the line is no heading."""
+    m = _HEADING.match(line)
+    return m.group(2) if m else ""
+
+
+def md_section(text: str, *names: str) -> str:
+    """The level-2 section whose heading words are one of `names` (without the heading line), up to the next level-2
+    heading; "" when there is none, so the test fails on what it expects in it."""
+    lines, out, inside = text.splitlines(), [], False
+    for line in lines:
+        if line.startswith("## "):
+            if inside:
+                break
+            inside = heading_words(line) in names
+            continue
+        if inside:
+            out.append(line)
+    return "\n".join(out)
+
+
 SETTING_NAME = re.compile(r"[A-Z][A-Z0-9_]+")
 # Read by utils/ but kept out of docs/reference.md on purpose. Every entry must still be read by the code (a stale entry
 # fails the test), and every other name the code reads must be a row of the reference table.
@@ -248,7 +274,7 @@ class TestClaims(unittest.TestCase):
             import chat_server
         finally:
             sys.path.pop(0)
-        start = section((ROOT / "README.md").read_text(encoding="utf-8"), "\n## Start\n", "\n## ")
+        start = md_section((ROOT / "README.md").read_text(encoding="utf-8"), "Start")
         flat = " ".join(start.split())
         self.assertIn(f":{chat_server.DEFAULT_PORT + 1}", flat, "README's Start section never names the guarded port")
         self.assertNotRegex(flat, rf"(?i)localhost:{chat_server.DEFAULT_PORT}[^.]*behind the Guard")
@@ -787,9 +813,16 @@ class TestReadmeIsTheShortEntry(unittest.TestCase):
     map of the code is AGENTS.md's, the commands and settings are docs/reference.md's."""
 
     def test_headings_are_plain_words_so_every_anchor_is_plain(self):
+        """The owner's README may open a heading with one emoji (their hand edits, kept as they are). What must stay
+        plain is the heading's words, and no page may link to a README anchor, whose slug an emoji makes fragile."""
         for line in read("README.md").splitlines():
             if line.startswith("#"):
-                self.assertTrue(line.isascii(), f"an emoji or symbol makes the anchor fragile: {line}")
+                words = heading_words(line)
+                self.assertTrue(words, f"a heading with no words: {line}")
+                self.assertTrue(words.isascii(), f"a symbol inside the heading's words: {line}")
+        for page in [ROOT / "AGENTS.md"] + sorted(DOCS.rglob("*.md")):
+            self.assertNotRegex(page.read_text(encoding="utf-8"), r"\]\((?:\.\./)*README\.md#",
+                                f"{page.name} links to an anchor of the README; link the page itself")
 
     def test_there_is_no_contents_line_github_shows_its_own_outline(self):
         self.assertNotRegex(read("README.md"), r"(?m)^#+\s*\S*\s*Contents\b")
@@ -823,7 +856,7 @@ class TestReadmeIsTheShortEntry(unittest.TestCase):
         self.assertNotIn("runtime%20dependencies", text, "stated in the first paragraph")
 
     def test_develop_links_the_map_and_the_ledger_and_has_one_test_command_and_no_folder_sketch(self):
-        develop = part(read("README.md"), "\n## Develop\n", "\n## ")
+        develop = md_section(read("README.md"), "Develop", "Contributions")
         self.assertIn("](AGENTS.md)", develop)
         self.assertIn("](launchpad/dev/backlog.md)", develop)
         self.assertIn("](launchpad/tests/README.md)", develop)
@@ -912,7 +945,7 @@ class TestUserDocsSayWhatTheProgramDoes(unittest.TestCase):
     def test_every_button_the_guides_name_is_on_a_page(self):
         pages = flat("\n".join(p.read_text(encoding="utf-8") for p in (APP / "ui").rglob("*.html")))
         for label in ("Install llama.cpp", "Install with Homebrew", "Get a build that uses it", "Install the CPU build instead",
-                      "Get llama.cpp", "Update llama.cpp", "Start chatting", "Open the chat", "Get this model", "Use this model",
+                      "Get llama.cpp", "Update llama.cpp", "Start the Model", "Open the chat", "Translate", "Tasks", "Get this model", "Use this model",
                       "Try again", "Refresh now", "Download & test", "Clear filters", "Check for an update", "Stop"):
             self.assertIn(label, pages, f"{label}: named in the guides, not on any page")
 
@@ -944,13 +977,15 @@ class TestOneSourcePerFact(unittest.TestCase):
         return [ROOT / "README.md"] + sorted(DOCS.rglob("*.md"))
 
     def test_the_hosts_the_code_contacts_are_listed_once_and_linked_from_the_entry_pages(self):
-        privacy = part(read("README.md"), "\n## Privacy and safety\n", "\n## ")
+        privacy = md_section(read("README.md"), "Privacy and safety")
         needs = part(read("docs/getting-started.md"), "\n## What you need\n", "\n## ")
         for name, text in (("README.md privacy", privacy), ("getting-started.md what you need", needs)):
             with self.subTest(where=name):
                 self.assertIn(self.HOSTS, text)
                 self.assertNotIn("ollama.com", text, "the list of hosts is the security guide's")
-        self.assertIn("ollama.com", read("README.md").split("\n## ", 1)[0], "the one-sentence intro keeps the hosts")
+        intro = md_section(read("README.md"), "About")
+        self.assertTrue(intro, "README.md has an About section")
+        self.assertNotIn("ollama.com", intro, "the list of hosts is the security guide's, not the intro's")
 
     def test_the_environment_variables_are_a_table_only_in_the_reference(self):
         holders = [p.relative_to(ROOT).as_posix() for p in self.pages()

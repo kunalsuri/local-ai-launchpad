@@ -24,6 +24,15 @@ whether **this computer** can run each one. Opening it asks Hugging Face for not
 on this computer, and how old it is. **Refresh now** is the only thing that asks (about 30 requests per click, one at a
 time) and it never runs by itself. `launchpad radar` prints the same lists in a terminal.
 
+The lists only hold what the makers in `launchpad/utils/makers.json`, the three quantizers and the Hub's trending list
+published, so a model from any other account (PrismML's Bonsai, for one) is not in them. **Search Hugging Face** asks
+the whole Hub for GGUF repos whose name has your words (most downloaded first, about 12 requests, nothing saved) and
+rates each one for this computer like a list row, with the same **Download** for a row whose files have a published
+SHA-256. A word that is an account name also lists that account; `account/name` looks for that repository. When nothing
+matches, it says where it looked. `launchpad radar --hub TEXT` does the same in a terminal. A row whose file is in a
+format only a recent llama.cpp reads (the 1-bit `Q1_0`, from April 2026) says so: update llama.cpp first if it does not
+load.
+
 | View | Shows |
 | --- | --- |
 | Runs here (the first view) | Every model that runs here: those that run well, newest first (same day: the more downloaded), then those that run slowly |
@@ -97,13 +106,20 @@ still used.
 - **Image support:** for a vision model whose Hugging Face repository has a projector file (`mmproj`), the done screen
   offers *Add image support*; the chat then starts with `--mmproj` (also from the serve scripts).
 
-## Start chatting
+## Start the Model
+
+llama.cpp answers only once a model is loaded into it, so this comes before any chat, translation or task:
+**Start the Model** loads the model into `llama-server`, and the page says so above the button. Once the model runs,
+you choose what to do with it (below). If you picked *Translation* on the first screen, **Translate** is offered first.
 
 - The done screen starts `llama-server` with that model and shows the exact command first
   (`llama-server -m MODEL --port PORT`, plus `EXTRA_ARGS`, as the serve scripts do; `PORT` and `EXTRA_ARGS` come from
   the environment the page was started in).
-- It shows *starting*, *running* (with an **Open the chat** link), *stopped*, or *failed* with llama-server's own
-  output.
+- It shows *starting*, *running*, *stopped*, or *failed* with llama-server's own output.
+- *Running* asks **What would you like to do?** with three links, each opening in a new tab and using that model:
+  **Open the chat** (llama.cpp's own chat page), **Translate** ([the Translation page](guides/translation.md)) and
+  **Tasks** ([summarize, explain code, rewrite](guides/tasks.md)). All three are on the guarded address, so each goes
+  through the Guard. The banner at the top of the first screen offers the same links while the chat runs.
 - **Stop** on the setup page stops only the chat this page started; so does stopping the setup page itself (Ctrl+C in its terminal). Closing
   the browser tab does not.
 - If port 8080 is taken, the page says which program holds it and offers the next free port.

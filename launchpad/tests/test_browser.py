@@ -85,7 +85,7 @@ class TestBrowser(tui.UiBase):
         self.assertEqual(done.returncode, 0, done.stderr)
 
     def test_start_chatting_in_a_real_browser(self):
-        """With llama-server found (the fake one, on a free port): Start chatting, open the chat link, Stop."""
+        """With llama-server found (the fake one, on a free port): Start the Model, open the chat link, Stop."""
         import test_chat_server as tcs
         env = unittest.mock.patch.dict(os.environ, {"PORT": str(tcs.free_port()), "EXTRA_ARGS": ""})
         found = unittest.mock.patch.object(ms, "find_llama_server", return_value=tcs.FAKE)
