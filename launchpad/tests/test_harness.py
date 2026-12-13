@@ -1007,7 +1007,9 @@ class TestRunnerAndWorkflow(unittest.TestCase):
             self.assertIn(path, readme, f"README never tells users about {path}")
         self.assertIn("python launchpad/tests/run.py", readme)
         self.assertIn("**Tools** (`/#tools`)", readme, "the setup page's tools view is documented")
-        self.assertRegex(readme, r"(?s)## Start.*launchpad.*launchpad\.sh setup.*launchpad\.sh serve", "quick start leads with the one launcher")
+        # The owner's README may put an emoji before a heading's words ("## 🧰 Start"): the section is found by its words.
+        self.assertRegex(readme, r"(?sm)^## [^\w\n]*Start$.*launchpad.*launchpad\.sh setup.*launchpad\.sh serve",
+                         "quick start leads with the one launcher")
 
     def test_workflow_is_documented(self):
         text = source(HERE / "README.md").lower()

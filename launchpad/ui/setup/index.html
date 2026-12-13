@@ -954,7 +954,9 @@ function quantText(q) {
   if (bits >= 5) return q + " is " + bits + "-bit: very close to the original, a little larger than 4-bit.";
   if (bits === 4) return q + " is 4-bit: about a quarter of the original size, with a small loss in quality. It is the usual balance of size and quality.";
   if (bits === 3) return q + " is 3-bit: smaller again, with a loss in quality you may notice.";
-  return q + " is " + (bits || "under 3") + "-bit: answers are noticeably worse. Use it only when nothing larger fits.";
+  // Very low-bit files are not called worse: a model made for 1 or 2 bits (such as PrismML's 1-bit Bonsai) is a
+  // different thing from a large model rounded down, and how well either answers is for the user to try.
+  return q + " is " + (bits || "under 3") + "-bit: among the smallest files, so a larger model fits in less memory. How well it answers depends on how the model was made for so few bits: try it and compare.";
 }
 function speedText(tps) {
   if (!tps) return "";
@@ -964,7 +966,7 @@ function speedText(tps) {
 }
 function explainCard(m) {
   const rows = [quantText(m.quant),
-    "Quantization is how much the model's numbers were rounded to make the file smaller. Fewer bits: a smaller, faster model that answers a little worse.",
+    "Quantization is how much the model's numbers were rounded to make the file smaller. Fewer bits: a smaller, faster file; how much that changes the answers depends on the model.",
     m.need_mb ? "It downloads " + m.size_h + " once and needs " + (m.memory_bound === "at_most" ? "at most " : "about ") +
       (m.need_mb / 1024).toFixed(1) + " GB of memory to run (" + (m.memory_from === "header" ? "worked out from the model file itself" : "an estimate") + ")."
       : m.size_h ? "It downloads " + m.size_h + " once, and needs a bit more than that in memory while it runs." : "",

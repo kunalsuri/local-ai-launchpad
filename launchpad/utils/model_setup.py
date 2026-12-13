@@ -679,8 +679,6 @@ def print_discovered(rows: list) -> None:
         say(f"       {Style.D}{' · '.join(bits)}{Style.R}")
         if r["compat"] != "ok":
             say(f"       {Style.YELLOW}▲ {r['compat_note']}{Style.R}")
-        if r["low_quality"]:
-            say(f"       {Style.YELLOW}▲ very low-bit quantization: expect poor answers{Style.R}")
 
 
 def install_discovered(rows: list, hw: Hw) -> int:

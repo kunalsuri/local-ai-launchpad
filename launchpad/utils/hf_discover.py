@@ -269,7 +269,7 @@ def _row(repo, detail, arch, best, a, ctx, train_ctx, n_quants):
         "kv_mb": a["kv_mb"], "ctx": min(ctx, train_ctx) if train_ctx else ctx, "arch": arch,
         "compat": compat(arch), "compat_note": {"ok": "", "unknown": UNKNOWN_ARCH_NOTE}.get(compat(arch), COMPAT_NOTE),
         "params_b": round(a["params_b"], 1),
-        "moe": a["moe"], "moe_ratio": a["moe_ratio"], "low_quality": quant_bits(best["quant"]) < 3,
+        "moe": a["moe"], "moe_ratio": a["moe_ratio"],
         "dynamic": bool(best.get("dynamic")), "other_quants": n_quants,
         "downloads": as_int(detail.get("downloads")), "likes": as_int(detail.get("likes")),
         "updated": (detail.get("lastModified") or "")[:10], "created": (detail.get("createdAt") or "")[:10],

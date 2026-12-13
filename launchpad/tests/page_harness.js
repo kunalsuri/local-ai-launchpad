@@ -765,7 +765,7 @@ const scenarios = {
     const rec = (quant, tps) => ({ models: [{ id: "a|m.gguf", title: "Qwen3-4B", repo: "a/Qwen3-4B-GGUF", quant, verdict: "smooth",
       where: "gpu", size: 2.4e9, size_h: "2.4 GB", tps, have: false, note: "", commands: [] }] });
     const texts = {};
-    for (const [quant, tps] of [["Q4_K_M", 40], ["Q8_0", 20], ["IQ2_XS", 60], ["", 3]]) {
+    for (const [quant, tps] of [["Q4_K_M", 40], ["Q8_0", 20], ["IQ2_XS", 60], ["Q1_0", 60], ["", 3]]) {
       const p = makePage({ routes: idle((path) => (path === "/api/recommend" ? rec(quant, tps) : {})) });
       await p.start();
       p.button("tiles", "General chat").click(); await p.settle();
@@ -775,7 +775,11 @@ const scenarios = {
     }
     if (!/4-bit/.test(texts.Q4_K_M) || !/balance/.test(texts.Q4_K_M)) return "Q4_K_M is not explained: " + texts.Q4_K_M;
     if (!/8-bit/.test(texts.Q8_0) || !/twice/.test(texts.Q8_0)) return "Q8_0 is not explained: " + texts.Q8_0;
-    if (!/noticeably worse/.test(texts.IQ2_XS)) return "a 2-bit model does not warn about quality: " + texts.IQ2_XS;
+    // The owner's decision: very low-bit models (1-bit Bonsai, 2-bit) are where local inference is going; the card
+    // explains the file and does not call it worse. How well one answers depends on how it was made.
+    if (!/2-bit/.test(texts.IQ2_XS) || !/smallest/.test(texts.IQ2_XS)) return "a 2-bit model is not explained: " + texts.IQ2_XS;
+    if (!/1-bit/.test(texts.Q1_0)) return "a 1-bit model is not explained: " + texts.Q1_0;
+    for (const q of ["IQ2_XS", "Q1_0"]) if (/worse|poor|low quality|only when nothing/i.test(texts[q])) return q + " is called worse: " + texts[q];
     if (!/about 30 words a second/.test(texts.Q4_K_M)) return "40 tokens/s is not put in words: " + texts.Q4_K_M;
     if (!/slower than you read/.test(texts[""])) return "3 tokens/s is not compared with reading: " + texts[""];
     if (!/faster than most people read/.test(texts.Q8_0)) return "20 tokens/s is not compared with reading: " + texts.Q8_0;

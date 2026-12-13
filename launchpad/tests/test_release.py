@@ -74,7 +74,10 @@ class TestName(unittest.TestCase):
     def test_the_new_name_is_where_people_look(self):
         pkg = json.loads((ROOT / "launchpad" / "package.json").read_text(encoding="utf-8"))
         self.assertEqual(pkg["name"], NAME + "-dev")
-        self.assertIn(NAME, (REPO / "README.md").read_text(encoding="utf-8").splitlines()[2])      # the title
+        # The README opens with the banner and badges (the owner's layout, no text title): the name must be in that top
+        # block, before the first section, which the CI badge's repository link is.
+        top = (REPO / "README.md").read_text(encoding="utf-8").split("\n## ", 1)[0]
+        self.assertIn(f"github.com/kunalsuri/{NAME}", top)
         for page in ("launchpad/ui/setup/index.html", "launchpad/ui/guard/index.html"):
             self.assertIn(NAME, (ROOT / page).read_text(encoding="utf-8").split("</title>")[0], page)
 
