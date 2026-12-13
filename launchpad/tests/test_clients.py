@@ -255,5 +255,6 @@ class TestCoding(unittest.TestCase):
 
     def test_it_says_what_opencode_contacts_by_itself(self):
         n = self.code()["network"]
-        for word in ("update", "list of models", "OPENCODE_DISABLE_AUTOUPDATE", "not checked", "Guard"):
+        for word in ("update", "list of models", "models.opencode.ai", "OPENCODE_DISABLE_AUTOUPDATE", "not checked",
+                     "Guard", "no switch for the list was found"):
             self.assertIn(word, n)

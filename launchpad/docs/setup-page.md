@@ -132,7 +132,8 @@ you choose what to do with it (below). If you picked *Translation* on the first 
     Windows). With none of them, it says so. **Check again** looks once more after you install.
   - *Found:* it shows where, the `opencode.json` for the running model (save it in your project's folder) and the one
     command to start OpenCode there, both with **Copy**. The command turns off OpenCode's own update check and, in
-    OpenCode 1, its download of a list of models.
+    OpenCode 1, its download of a list of models (OpenCode 2 fetches that list from models.opencode.ai, and no switch
+    for it was found).
   - It also says what OpenCode contacts on the internet by itself, which the Guard does not see.
 - **Use it from other programs:** while a chat runs, the page shows the address, key and model name for any
   OpenAI-API program, Open WebUI's connection settings, a Continue `config.yaml`, and the aider command (only when

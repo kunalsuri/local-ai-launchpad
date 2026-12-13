@@ -91,7 +91,8 @@ OPENCODE_INSTALL_NOTE = {"mise": " (mise 2026.10.9 or later; an older mise insta
                          "curl": " (OpenCode's install script; it puts OpenCode in ~/.opencode/bin)"}
 # Both lines of OpenCode skip their update check with OPENCODE_DISABLE_AUTOUPDATE (OpenCode 1: cli/upgrade.ts:23,
 # OpenCode 2: cli/src/services/updater.ts:607); OpenCode 1 skips fetching its model list from models.opencode.ai with
-# OPENCODE_DISABLE_MODELS_FETCH (core/src/models-dev.ts:222, 255). OpenCode 2 has no such switch that was found.
+# OPENCODE_DISABLE_MODELS_FETCH (core/src/models-dev.ts:222, 255). OpenCode 2 refreshes that list in the background
+# (packages/core/src/models-dev.ts:867, 1232, branch dev) and no switch for it was found there.
 OPENCODE_QUIET = ("OPENCODE_DISABLE_AUTOUPDATE", "OPENCODE_DISABLE_MODELS_FETCH")
 
 
@@ -131,12 +132,14 @@ def coding(port: int, models: list, system: str, which, found: dict, guarded: in
                        "folder it starts in, and from the folders above it up to the top of a git repository). "
                        + ("Every reply and tool call goes through the guard: watch them on the Guard page." if guarded
                           else "The guard is not running, so this address is not watched."),
-        "network": "OpenCode itself contacts the internet, apart from the model, and the Guard does not see that: it "
-                   "checks for a newer version of itself when it starts, and OpenCode 1 also downloads its list of "
-                   "models (from models.opencode.ai). The start command this page gives turns both off "
-                   "(OPENCODE_DISABLE_AUTOUPDATE and OPENCODE_DISABLE_MODELS_FETCH). Without it, OpenCode 2 can "
-                   "install an update by itself; to stop that for good, put \"autoupdate\": false in "
-                   "~/.config/opencode/opencode.json. What else OpenCode 2 contacts was not checked.",
+        "network": "OpenCode itself contacts the internet, apart from the model, and the Guard does not see that: when "
+                   "it starts it checks for a newer version of itself, and it downloads its list of models from "
+                   "models.opencode.ai (OpenCode 2 keeps refreshing that list while it runs). The start command this "
+                   "page gives turns off the update check (OPENCODE_DISABLE_AUTOUPDATE), and in OpenCode 1 the list "
+                   "too (OPENCODE_DISABLE_MODELS_FETCH); for OpenCode 2 no switch for the list was found. Without "
+                   "that command it only tells you about an update, unless your own OpenCode settings say otherwise; "
+                   "OpenCode 2 reads that setting only from ~/.config/opencode/opencode.json, where "
+                   "\"autoupdate\": false stops the check for good. What else OpenCode 2 contacts was not checked.",
     }
 
 

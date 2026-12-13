@@ -191,8 +191,8 @@ converts these OpenCode 1 keys to its own. Without these settings OpenCode does 
 edit and command.
 
 `autoupdate` is read from the project's file by OpenCode 1 only. OpenCode 2 reads its update setting only from its own
-settings folder (`~/.config/opencode/`), and installs updates by itself unless told not to; the command the **Code** tile
-gives sets `OPENCODE_DISABLE_AUTOUPDATE=1`, which both versions read.
+settings folder (`~/.config/opencode/`); with none there it checks and tells you about an update, without installing it.
+The command the **Code** tile gives sets `OPENCODE_DISABLE_AUTOUPDATE=1`, which both versions read, so neither checks.
 
 **Keep the `ask` prompts on.** By default the guard reports what it sees; it does not edit or block replies. OpenCode's
 prompt is what stops a command before it runs. An alert on the Guard page tells you which prompt to answer **no**. The
