@@ -60,7 +60,7 @@ to Hugging Face for the *setup* scene, which downloads the model the setup page 
 
 | Scene | What it records |
 | --- | --- |
-| `setup` | The setup page from the first screen to a first reply: use, recommended model, download, speed test, **Start chatting**, llama.cpp's chat |
+| `setup` | The setup page from the first screen to a first reply: use, recommended model, download, speed test, **Start the Model**, llama.cpp's chat |
 | `views` | Tools, Get llama.cpp, My models |
 | `detect` | `launchpad detect` in a terminal |
 | `serve` | `launchpad serve` in a terminal (choose the model, then *Tasks*), then the Tasks page: summarize, explain code, rewrite |

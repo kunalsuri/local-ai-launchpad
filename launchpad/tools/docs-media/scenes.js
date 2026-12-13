@@ -82,8 +82,8 @@ async function setupPage(browser) {
     await rec.wait(downloading ? "Downloading, checking and speed-testing the model" : "Speed-testing the model",
       page.waitForSelector("#v-done:not([hidden])", { timeout: LONG }));
     await pause(3000);
-    await shot(page, "setup-4-done.png", "Ready: the measured speed, the presets with the memory each needs, Start chatting", true);
-    await page.getByRole("button", { name: "Start chatting" }).click();
+    await shot(page, "setup-4-done.png", "Ready: the measured speed, the presets with the memory each needs, Start the Model", true);
+    await page.getByRole("button", { name: "Start the Model" }).click();
     const link = page.getByRole("link", { name: "Open the chat" });
     await rec.wait("Loading the model into memory", link.waitFor({ timeout: 900000 }));
     await pause(2500);

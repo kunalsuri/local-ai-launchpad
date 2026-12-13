@@ -106,7 +106,11 @@ still used.
 - **Image support:** for a vision model whose Hugging Face repository has a projector file (`mmproj`), the done screen
   offers *Add image support*; the chat then starts with `--mmproj` (also from the serve scripts).
 
-## Start chatting
+## Start the Model
+
+llama.cpp answers only once a model is loaded into it, so this comes before any chat, translation or task:
+**Start the Model** loads the model into `llama-server`, and the page says so above the button. Once the model runs,
+you choose what to do with it (below). If you picked *Translation* on the first screen, **Translate** is offered first.
 
 - The done screen starts `llama-server` with that model and shows the exact command first
   (`llama-server -m MODEL --port PORT`, plus `EXTRA_ARGS`, as the serve scripts do; `PORT` and `EXTRA_ARGS` come from

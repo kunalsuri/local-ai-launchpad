@@ -5,7 +5,7 @@ A translator answered by the model running on your computer. It is one HTML file
 
 ## Open it
 
-On the setup page, start a model with **Start chatting**; once it runs, click **Translate**. The page opens in a new tab
+On the setup page, start a model with **Start the Model**; once it runs, click **Translate**. The page opens in a new tab
 and uses that model. The address is the chat's own followed by `/translation/` (`http://127.0.0.1:8080/translation/`
 when the chat is on port 8080).
 

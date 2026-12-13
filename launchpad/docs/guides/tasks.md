@@ -6,7 +6,7 @@ A page for three everyday jobs, answered by the model running on your computer: 
 
 ## Open it
 
-On the setup page, start a model with **Start chatting**; once it runs, click **Tasks**. The page opens in a new tab and
+On the setup page, start a model with **Start the Model**; once it runs, click **Tasks**. The page opens in a new tab and
 uses that model, at the chat's own address followed by `/tasks/`.
 
 From a terminal, start `serve` and choose *Tasks* in the interface menu, or skip the menu:

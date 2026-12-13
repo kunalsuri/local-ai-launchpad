@@ -77,7 +77,7 @@ async function openView(page, hash) {
   await page.waitForLoadState("networkidle");
 }
 
-// Start chatting, end to end against the real server and a fake llama-server: done -> Start -> running -> Stop.
+// Start the Model, end to end against the real server and a fake llama-server: done -> Start -> running -> Stop.
 async function chatFlow(browser) {
   for (const [width, height, label] of [WIDTHS[0], WIDTHS[2]]) {
     const name = `${label} ${width}px: start chatting, open the chat, stop it`;
@@ -92,7 +92,7 @@ async function chatFlow(browser) {
       await page.waitForSelector("#v-pick:not([hidden]) .pick");
       await page.getByRole("button", { name: /Get this model|Use this model/ }).click();
       await page.waitForSelector("#v-done:not([hidden])", { timeout: 15000 });
-      await page.getByRole("button", { name: "Start chatting" }).click();
+      await page.getByRole("button", { name: "Start the Model" }).click();
       const link = page.getByRole("link", { name: "Open the chat" });
       await link.waitFor({ timeout: 30000 });
       problems = problems.concat(await inspect(page, label === "phone"));
@@ -103,7 +103,7 @@ async function chatFlow(browser) {
       // the guard once answered 403 (page.request above sends no such header, so it never saw that).
       for (const [id, title] of [["chat", null], ["translation", /Translation/], ["tasks", /Tasks|Summarize/]]) {
         const tile = page.locator(`#chat-box [data-page="${id}"]`);
-        if (!(await tile.count())) { problems.push(`no ${id} link after Start chatting`); continue; }
+        if (!(await tile.count())) { problems.push(`no ${id} link after Start the Model`); continue; }
         const [popup] = await Promise.all([page.waitForEvent("popup"), tile.click()]);
         await popup.waitForLoadState("domcontentloaded");
         const status = await popup.evaluate(() => (performance.getEntriesByType("navigation")[0] || {}).responseStatus);
@@ -114,7 +114,7 @@ async function chatFlow(browser) {
       }
       if (label === "desktop" && process.env.LP_SHOT) await page.locator("#chat-box").screenshot({ path: process.env.LP_SHOT });
       await page.locator("#chat-box").getByRole("button", { name: "Stop" }).click();
-      await page.locator("#chat-box").getByText("The chat server is stopped.").waitFor({ timeout: 15000 });
+      await page.locator("#chat-box").getByText("The model is stopped.").waitFor({ timeout: 15000 });
       problems = problems.concat(await inspect(page, label === "phone"));
     } catch (e) {
       // Say what the page showed when it broke: the chat panel's state and llama-server's output are in there.

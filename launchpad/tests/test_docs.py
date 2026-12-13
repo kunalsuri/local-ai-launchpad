@@ -945,7 +945,7 @@ class TestUserDocsSayWhatTheProgramDoes(unittest.TestCase):
     def test_every_button_the_guides_name_is_on_a_page(self):
         pages = flat("\n".join(p.read_text(encoding="utf-8") for p in (APP / "ui").rglob("*.html")))
         for label in ("Install llama.cpp", "Install with Homebrew", "Get a build that uses it", "Install the CPU build instead",
-                      "Get llama.cpp", "Update llama.cpp", "Start chatting", "Open the chat", "Get this model", "Use this model",
+                      "Get llama.cpp", "Update llama.cpp", "Start the Model", "Open the chat", "Translate", "Tasks", "Get this model", "Use this model",
                       "Try again", "Refresh now", "Download & test", "Clear filters", "Check for an update", "Stop"):
             self.assertIn(label, pages, f"{label}: named in the guides, not on any page")
 

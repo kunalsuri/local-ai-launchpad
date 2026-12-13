@@ -1160,7 +1160,7 @@ FAKE_SERVER = [sys.executable, str(HERE / "fake_llama_server.py")]
 
 
 class TestChatApi(UiBase):
-    """Start chatting: /api/chat (status and what it would run), /api/chat/start and /api/chat/stop.
+    """Start the Model: /api/chat (status and what it would run), /api/chat/start and /api/chat/stop.
     llama-server is tests/fake_llama_server.py, a real process on a free localhost port."""
 
     def setUp(self):
@@ -1515,7 +1515,7 @@ class TestChatApi(UiBase):
         self.assertNotIn(self.app.chat.api_key, json.dumps(self.get_json("/api/state")))
 
     def test_the_running_chat_offers_the_chat_translation_and_tasks_pages_on_the_guarded_address(self):
-        """After "Start chatting" the page offers what to do with the model: llama.cpp's chat, Translation, Tasks.
+        """After "Start the Model" the page offers what to do with the model: llama.cpp's chat, Translation, Tasks.
         Each is on the guarded address, so it talks to this model through the guard; each link answers a page."""
         self.start_and_guard()
         port = self.app.guard_proxy.port

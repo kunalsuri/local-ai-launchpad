@@ -111,7 +111,7 @@ function routes(job) {
   };
 }
 
-// Start chatting: a finished download of model "o/M-GGUF|m.gguf", and the chat's states as the server reports them.
+// Start the Model: a finished download of model "o/M-GGUF|m.gguf", and the chat's states as the server reports them.
 const PREVIEW = { cmd: "llama-server -m /p/models/m.gguf --port 8080", port: 8080, busy: null };
 const IDLE_CHAT = { state: "idle", log: [] };
 const mem = (need, where, extra) => Object.assign({ need_mb: need, kv_mb: 512, ctx: 4096, bound: "exact", where, note: "" }, extra);
@@ -554,7 +554,7 @@ const scenarios = {
     const p = makePage({ routes: (path, opts, full) => (path === "/api/clients" ? clients : base(path, opts, full)) });
     await p.start();
     await p.advance(1000);
-    p.button("done-next", "Start chatting").click(); await p.settle();
+    p.button("done-next", "Start the Model").click(); await p.settle();
     await p.advance(1100);
     const t = p.text("chat-box");
     if (!t.includes("Use it from other programs")) return "no panel for other programs: " + t;
@@ -853,7 +853,7 @@ const scenarios = {
     if (!p.text("done-next").includes("CMD-LONG")) return "picking a preset did not show its command: " + p.text("done-next");
     if (long.getAttribute("aria-pressed") !== "true" && !findEl(p.el("done-next"), (e) => e.attrs && e.attrs["aria-pressed"] === "true" && e.text().includes("Long documents")))
       return "the picked preset is not marked as pressed";
-    p.button("done-next", "Start chatting").click(); await p.settle();
+    p.button("done-next", "Start the Model").click(); await p.settle();
     const start = posts.find((x) => x.path === "/api/chat/start");
     if (!start || start.body.preset !== "long") return "Start did not send the picked preset: " + JSON.stringify(posts);
   },
@@ -868,18 +868,18 @@ const scenarios = {
   },
 
   // The done screen is for starting: the button and the command come first, the settings are below (WP-C1).
-  async "the done screen puts Start chatting before the settings"() {
+  async "the done screen puts Start the Model before the settings"() {
     const orderOf = (p) => {
       const kids = p.el("done-next").children;
-      return { start: kids.findIndex((k) => findEl(k, (e) => e.handlers && e.handlers.click && e.text().includes("Start chatting"))),
+      return { start: kids.findIndex((k) => findEl(k, (e) => e.handlers && e.handlers.click && e.text().includes("Start the Model"))),
         settings: kids.findIndex((k) => findEl(k, (e) => /\bsettings\b/.test(e.className || ""))) };
     };
     const p = makePage({ routes: chatRoutes({ chats: [IDLE_CHAT], preview: PRESET_PREVIEW }) });
     await p.start();
     await p.advance(1000);
     let o = orderOf(p);
-    if (o.start < 0 || o.settings < 0) return "no Start chatting button or no settings block: " + JSON.stringify(o);
-    if (o.start >= o.settings) return "Start chatting comes after the settings: " + JSON.stringify(o);
+    if (o.start < 0 || o.settings < 0) return "no Start the Model button or no settings block: " + JSON.stringify(o);
+    if (o.start >= o.settings) return "Start the Model comes after the settings: " + JSON.stringify(o);
     const t = p.text("done-next");
     if (t.indexOf("It runs:") < 0 || t.indexOf("It runs:") > t.indexOf("Short chats")) return "the command comes after the presets: " + t;
     if (!t.includes("Settings (change before you start)")) return "the settings block has no heading that says they are for before the start: " + t;
@@ -889,7 +889,7 @@ const scenarios = {
     p.button("done-next", "Long documents").click(); await p.settle();
     if (!p.text("done-next").includes("CMD-LONG")) return "picking a preset did not show its command: " + p.text("done-next");
     o = orderOf(p);
-    if (o.start < 0 || o.start >= o.settings) return "after picking a preset Start chatting is not first: " + JSON.stringify(o);
+    if (o.start < 0 || o.start >= o.settings) return "after picking a preset Start the Model is not first: " + JSON.stringify(o);
     // A busy port keeps its Start on port button first too.
     const busy = { ...PRESET_PREVIEW, busy: { port: 8080, used_by: "ollama (process 7)", free_port: 8081, looked: [] } };
     const q = makePage({ routes: chatRoutes({ chats: [IDLE_CHAT], preview: busy }) });
@@ -952,7 +952,7 @@ const scenarios = {
     if (!/[?&]think=off\b/.test(last) || !/[?&]spec=1\b/.test(last) || !/[?&]preset=long\b/.test(last))
       return "a second extra forgot the first or the preset: " + last;
     if (!p.text("done-next").includes("CMD-LONG+SPEC+THINK-OFF")) return "not shown: " + p.text("done-next");
-    p.button("done-next", "Start chatting").click(); await p.settle();
+    p.button("done-next", "Start the Model").click(); await p.settle();
     const start = posts.find((x) => x.path === "/api/chat/start");
     if (!start || start.body.preset !== "long" || start.body.spec !== true || start.body.think !== "off")
       return "Start did not send the extras: " + JSON.stringify(posts);
@@ -993,7 +993,7 @@ const scenarios = {
     if (!t.includes("--reasoning-budget")) return "no reason for the thinking limit: " + t;
     if (p.button("done-next", "Faster replies when the answer repeats the input")) return "an unavailable toggle can be clicked";
     if (p.button("done-next", "Skip thinking") || p.button("done-next", "Think briefly")) return "an unavailable thinking choice can be clicked";
-    p.button("done-next", "Start chatting").click(); await p.settle();
+    p.button("done-next", "Start the Model").click(); await p.settle();
   },
 
   async "extras the server remembers are shown as on and sent again by Start"() {
@@ -1005,7 +1005,7 @@ const scenarios = {
     if (p.button("done-next", "Faster replies when the answer repeats the input").getAttribute("aria-pressed") !== "true")
       return "the remembered toggle is not shown as on";
     if (p.button("done-next", "Think briefly").getAttribute("aria-pressed") !== "true") return "the remembered limit is not shown";
-    p.button("done-next", "Start chatting").click(); await p.settle();
+    p.button("done-next", "Start the Model").click(); await p.settle();
     const start = posts.find((x) => x.path === "/api/chat/start");
     if (!start || start.body.spec !== true || start.body.think !== "short") return "Start lost them: " + JSON.stringify(posts);
   },
@@ -1030,34 +1030,34 @@ const scenarios = {
     if (/[?&](spec|think)=/.test(fresh[0])) return "extras from before were sent for what may be another model: " + fresh[0];
   },
 
-  // --- Start chatting ------------------------------------------------------------------------------------------
-  async "the done screen offers Start chatting and shows the exact command it will run"() {
+  // --- Start the Model ------------------------------------------------------------------------------------------
+  async "the done screen offers Start the Model and shows the exact command it will run"() {
     const p = makePage({ routes: chatRoutes({ chats: [IDLE_CHAT] }) });
     await p.start();
     await p.advance(1000);
     if (p.visible() !== "v-done") return "expected the done screen, got " + p.visible();
-    if (!p.button("done-next", "Start chatting")) return "no Start chatting button: " + p.text("done-next");
+    if (!p.button("done-next", "Start the Model")) return "no Start the Model button: " + p.text("done-next");
     if (!p.text("done-next").includes(PREVIEW.cmd)) return "the command it runs is not shown: " + p.text("done-next");
     if (/\b(null|undefined)\b/.test(p.text("done-next"))) return "null or undefined on screen (Linux has no double-click tip): " + p.text("done-next");
     if (!p.state.calls.includes("/api/chat?id=" + encodeURIComponent("o/M-GGUF|m.gguf"))) return "did not ask about this model: " + p.state.calls.join(" ");
   },
 
-  async "without llama-server there is no Start chatting button, only what is missing"() {
+  async "without llama-server there is no Start the Model button, only what is missing"() {
     const st = { ...STATE, llama_server: false };
     const p = makePage({ routes: chatRoutes({ state: st, chats: [IDLE_CHAT] }) });
     await p.start();
     await p.advance(1000);
-    if (p.button("done-next", "Start chatting")) return "a Start chatting button was shown without llama-server";
+    if (p.button("done-next", "Start the Model")) return "a Start the Model button was shown without llama-server";
     if (!/llama\.cpp is not installed/.test(p.text("done-next"))) return "missing piece not named: " + p.text("done-next");
   },
 
-  async "Start chatting goes starting -> running, links to the chat, and Stop stops it"() {
+  async "Start the Model goes starting -> running, links to the chat, and Stop stops it"() {
     const posts = [];
     const p = makePage({ routes: chatRoutes({ posts, chats: [IDLE_CHAT, STARTING, STARTING, RUNNING, RUNNING, STOPPED],
       start: STARTING, stop: STOPPED }) });
     await p.start();
     await p.advance(1000);
-    p.button("done-next", "Start chatting").click(); await p.settle();
+    p.button("done-next", "Start the Model").click(); await p.settle();
     if (posts[0].path !== "/api/chat/start" || posts[0].body.id !== "o/M-GGUF|m.gguf") return "start request: " + JSON.stringify(posts);
     if (!/Starting/.test(p.text("chat-box"))) return "no starting state: " + p.text("chat-box");
     if (!p.button("chat-box", "Stop")) return "no Stop while starting";
@@ -1070,7 +1070,7 @@ const scenarios = {
     p.button("chat-box", "Stop").click(); await p.settle();
     if (posts[posts.length - 1].path !== "/api/chat/stop") return "Stop did not ask the server: " + JSON.stringify(posts);
     if (!/stopped/i.test(p.text("chat-box"))) return "not shown as stopped: " + p.text("chat-box");
-    if (!p.button("chat-box", "Start chatting")) return "cannot start again after stopping";
+    if (!p.button("chat-box", "Start the Model")) return "cannot start again after stopping";
   },
 
   async "a running chat says what to do next: the chat, Translate and Tasks, each on the guarded address"() {
@@ -1080,7 +1080,7 @@ const scenarios = {
     const p = makePage({ routes: chatRoutes({ chats: [IDLE_CHAT, WITH_PAGES, WITH_PAGES, WITH_PAGES] }) });
     await p.start();
     await p.advance(1000);
-    p.button("done-next", "Start chatting").click(); await p.settle();
+    p.button("done-next", "Start the Model").click(); await p.settle();
     await p.advance(3000);
     const box = p.el("chat-box");
     if (!/What would you like to do/.test(p.text("chat-box"))) return "no next steps: " + p.text("chat-box");
@@ -1095,12 +1095,54 @@ const scenarios = {
     if (!p.button("chat-box", "Stop")) return "no Stop";
   },
 
+  async "the start button says it loads the model into llama.cpp, before any chat, translation or task"() {
+    const p = makePage({ routes: chatRoutes({ chats: [IDLE_CHAT] }) });
+    await p.start();
+    await p.advance(1000);
+    if (!p.button("done-next", "Start the Model")) return "no Start the Model button: " + p.text("done-next");
+    if (p.button("done-next", "Start " + "chatting")) return "the old label is still there";
+    const t = p.text("done-next");
+    if (!/llama\.cpp/.test(t) || !/load/i.test(t)) return "it does not say the model is loaded into llama.cpp first: " + t;
+    if (!/Translate/.test(t) || !/Tasks/.test(t)) return "it does not say what comes after loading: " + t;
+  },
+
+  async "after picking Translation, Translate is the first thing offered once the model runs"() {
+    const base = RUNNING.url;
+    const WITH_PAGES = { ...RUNNING, pages: [{ id: "chat", url: base }, { id: "translation", url: base + "translation/" },
+      { id: "tasks", url: base + "tasks/" }] };
+    const chat = chatRoutes({ progress: { state: "done", id: "o/M-GGUF|m.gguf", title: "M", bench: "ok", tps: 20 },
+      chats: [IDLE_CHAT, WITH_PAGES, WITH_PAGES, WITH_PAGES] });
+    let installed = false;
+    const rec = { models: [{ id: "o/M-GGUF|m.gguf", title: "M", repo: "o/M-GGUF", quant: "Q4_K_M", verdict: "smooth", where: "cpu",
+      size: 1e9, size_h: "1 GB", tps: 20, have: false, note: "", commands: [] }] };
+    const p = makePage({ routes: (path, o, full) => {
+      if (path === "/api/progress") return installed ? chat(path, o, full) : { state: "idle" };
+      if (path === "/api/recommend") return rec;
+      if (path === "/api/install") { installed = true; return { ok: true }; }
+      return chat(path, o, full);
+    } });
+    await p.start();
+    p.button("tiles", "Translation").click(); await p.settle();
+    const get = p.button("top", "Get this model") || p.button("top", "Use this model");
+    if (!get) return "no way to get the model after picking Translation: " + p.text("top");
+    get.click(); await p.settle();
+    await p.advance(1000);
+    const start = p.button("done-next", "Start the Model");
+    if (!start) return "no Start the Model: " + p.text("done-next");
+    start.click(); await p.settle();
+    await p.advance(3000);
+    const tiles = [];
+    findEl(p.el("chat-box"), (e) => { if (e.getAttribute && e.getAttribute("data-page")) tiles.push(e.getAttribute("data-page")); return false; });
+    if (tiles[0] !== "translation") return "Translate is not first after picking Translation: " + tiles.join(", ");
+    if (tiles.length !== 3) return "the other pages must stay: " + tiles.join(", ");
+  },
+
   async "a starting chat offers no pages yet, even if listed"() {
     const EARLY = { ...STARTING, pages: [{ id: "translation", url: RUNNING.url + "translation/" }] };
     const p = makePage({ routes: chatRoutes({ chats: [IDLE_CHAT, EARLY, EARLY, EARLY] }) });
     await p.start();
     await p.advance(1000);
-    p.button("done-next", "Start chatting").click(); await p.settle();
+    p.button("done-next", "Start the Model").click(); await p.settle();
     await p.advance(3000);
     if (findEl(p.el("chat-box"), (e) => e.getAttribute && e.getAttribute("data-page"))) return "a page was offered before the model was loaded";
   },
@@ -1111,7 +1153,7 @@ const scenarios = {
     const p = makePage({ routes: chatRoutes({ chats: [IDLE_CHAT, NOGUARD, NOGUARD, NOGUARD] }) });
     await p.start();
     await p.advance(1000);
-    p.button("done-next", "Start chatting").click(); await p.settle();
+    p.button("done-next", "Start the Model").click(); await p.settle();
     await p.advance(3000);
     const box = p.el("chat-box");
     if (!/running|loaded/i.test(p.text("chat-box"))) return "never showed running: " + p.text("chat-box");
@@ -1127,7 +1169,7 @@ const scenarios = {
     const p = makePage({ routes: chatRoutes({ chats: [IDLE_CHAT, STARTING, failed], start: STARTING }) });
     await p.start();
     await p.advance(1000);
-    p.button("done-next", "Start chatting").click(); await p.settle();
+    p.button("done-next", "Start the Model").click(); await p.settle();
     await p.advance(3000);
     const t = p.text("chat-box");
     if (!t.includes("exit code 1")) return "no reason: " + t;
@@ -1144,7 +1186,7 @@ const scenarios = {
     await p.advance(1000);
     const t = p.text("done-next");
     if (!t.includes("Port 8080 is in use by Docker Desktop.exe (process 5150)")) return "does not say who uses the port: " + t;
-    if (p.button("done-next", "Start chatting")) return "offered to start on the busy port";
+    if (p.button("done-next", "Start the Model")) return "offered to start on the busy port";
     const alt = p.button("done-next", "Start on port 8081");
     if (!alt) return "next free port not offered: " + t;
     alt.click(); await p.settle();
@@ -1157,7 +1199,7 @@ const scenarios = {
     const p = makePage({ routes: chatRoutes({ chats: [IDLE_CHAT], start: refused }) });
     await p.start();
     await p.advance(1000);
-    p.button("done-next", "Start chatting").click(); await p.settle();
+    p.button("done-next", "Start the Model").click(); await p.settle();
     const t = p.text("chat-box");
     if (!t.includes("already in use by ollama")) return "refusal not shown: " + t;
     if (!p.button("chat-box", "Start on port 8081")) return "next free port not offered after refusal: " + t;
@@ -1167,7 +1209,7 @@ const scenarios = {
     const p = makePage({ routes: chatRoutes({ chats: [IDLE_CHAT, STARTING, RUNNING], start: STARTING }) });
     await p.start();
     await p.advance(1000);
-    p.button("done-next", "Start chatting").click(); await p.settle();
+    p.button("done-next", "Start the Model").click(); await p.settle();
     await p.advance(2000);
     await p.click("tools-btn");
     const before = p.state.calls.filter((c) => c.startsWith("/api/chat")).length;
@@ -1181,7 +1223,7 @@ const scenarios = {
     const p = makePage({ routes: chatRoutes({ chats: [IDLE_CHAT, STARTING, RUNNING], start: STARTING }) });
     await p.start();
     await p.advance(1000);
-    p.button("done-next", "Start chatting").click(); await p.settle();
+    p.button("done-next", "Start the Model").click(); await p.settle();
     await p.advance(3000);
     if (!/running/i.test(p.text("chat-box"))) return "chat never ran: " + p.text("chat-box");
     await p.click("again");
@@ -1199,7 +1241,7 @@ const scenarios = {
     const p = makePage({ routes: chatRoutes({ chats: [IDLE_CHAT, STARTING, running, later, later, later], start: STARTING }) });
     await p.start();
     await p.advance(1000);
-    p.button("done-next", "Start chatting").click(); await p.settle();
+    p.button("done-next", "Start the Model").click(); await p.settle();
     await p.advance(2000);
     const stop = p.button("chat-box", "Stop");
     const details = findEl(p.el("chat-box"), (e) => e.tagName === "DETAILS" && /output/.test(e.text()) && e.children.some((c) => c.className === "log"));
@@ -1421,7 +1463,7 @@ Object.assign(scenarios, {
     const p = makePage({ routes: chatRoutes({ chats: [IDLE_CHAT, STARTING, { ...RUNNING, note }], start: STARTING }) });
     await p.start();
     await p.advance(1000);
-    p.button("done-next", "Start chatting").click(); await p.settle();
+    p.button("done-next", "Start the Model").click(); await p.settle();
     await p.advance(3000);
     if (!/running/i.test(p.text("chat-box"))) return "never showed running: " + p.text("chat-box");
     if (p.text("chat-box").split(note).length !== 2) return "the note is not shown exactly once: " + p.text("chat-box");

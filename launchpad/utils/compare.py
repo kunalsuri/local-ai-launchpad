@@ -1,6 +1,6 @@
 """local-ai-launchpad: compare two or three downloaded models on the same prompts, one after another.
 
-Each model is started with llama-server (chat_server.ChatServer, the same command Start chatting runs), asked every
+Each model is started with llama-server (chat_server.ChatServer, the same command Start the Model runs), asked every
 prompt through its /v1/chat/completions, and stopped before the next one starts, so only one model is in memory at
 a time. What is recorded is what llama-server itself reports: its answer, generation speed (timings.
 predicted_per_second) and time to the first token (timings.prompt_ms), plus how long the model took to load.

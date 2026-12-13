@@ -307,7 +307,7 @@ class App:
         self._described = {}                    # (path, mtime, size) -> gguf.describe: see _describe
         self._projectors = {}                   # repo -> (projector file, size) or (None, why): see _projector_offer
         self._router_preset = None              # router_preset's override (tests); None = the project's file
-        # "Start chatting": the one llama-server this page runs. It follows self.probe, which tests replace.
+        # "Start the Model": the one llama-server this page runs. It follows self.probe, which tests replace.
         self.chat = chat_server.ChatServer(
             find_server=lambda: [p] if (p := ms.find_llama_server()) else [],
             system=lambda: self.probe.system, which=lambda name: self.probe.which(name),
@@ -587,7 +587,7 @@ class App:
             "chat": self.chat_view(),
         }
 
-    # --- Start chatting ------------------------------------------------------------------------------
+    # --- Start the Model ------------------------------------------------------------------------------
     def _chat_model(self, mid):
         """An offered, fully downloaded model -> (path of its first part, title), or (http status, error body)."""
         offer = self.offered.get(mid) if isinstance(mid, str) else None

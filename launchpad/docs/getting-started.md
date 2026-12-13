@@ -68,7 +68,7 @@ documents*, *Fastest replies* or *Let llama.cpp decide*), each with the exact co
 [presets](setup-page.md#how-will-you-use-it-presets) are explained on the setup page reference. The settings you start
 with are remembered for this model and used later by the `serve` scripts as well.
 
-Press **Start chatting**. The page starts `llama-server`, shows the command it ran, and shows **Open the chat** when
+Press **Start the Model**. The page starts `llama-server`, shows the command it ran, and shows **Open the chat** when
 the model is loaded. If it fails, the page shows llama-server's own output; "failed to load model" usually means the
 model is too big for this computer's memory.
 

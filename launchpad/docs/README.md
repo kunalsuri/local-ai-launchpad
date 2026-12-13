@@ -42,7 +42,7 @@ Pictures here are made by a script from the real program, never mocked up:
 - **Say only what the program does.** Check each claim against the code or by running it, and name the file when a
   reader may want to check too. When behaviour differs by operating system, say which.
 - **One task per guide**, in the order a person does it. Start with what is needed; end with what to do when it fails.
-- **Name things as the screen names them**: **Start chatting**, **Open the chat**, *General chat*. Buttons in bold,
+- **Name things as the screen names them**: **Start the Model**, **Open the chat**, *General chat*. Buttons in bold,
   menu items and options in italics, commands and files in `code`.
 - **Commands for every OS** the step applies to: `launchpad.bat …` for Windows, `./launchpad.sh …` for Linux and macOS.
 - **Pictures come from `launchpad/tools/docs-media/capture.py`** only ([rules](../tools/docs-media/README.md)), and only files

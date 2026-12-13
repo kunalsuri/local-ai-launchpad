@@ -1097,7 +1097,7 @@ async function done(j) {
   say(text);
 }
 
-// --- Start chatting: the setup page runs llama-server for this model (utils/chat_server.py) ---------------------
+// --- Start the Model: the setup page runs llama-server for this model (utils/chat_server.py) ---------------------
 let chatModel = "", chatTimer = null, chatGen = 0;
 const SERVE_TIP = {};   // the one launcher opens the setup page when double-clicked; serve is a word after it
 
@@ -1260,7 +1260,7 @@ function renderChatStart(next, pv) {
   if (pv && pv.ctx && chatCtx == null) chatCtx = pv.ctx;     // the context this model last ran with
   if (pv && typeof pv.spec === "boolean") { chatSpec = pv.spec; chatThink = pv.think; }     // what the server says is on, which may be less than was asked
   if (!pv) {                                         // not a model this page offered (e.g. a terminal download)
-    kids.push(h("p", {}, "To start chatting, run this from the project folder:"), cmdRow(S.serve_cmd),
+    kids.push(h("p", {}, "To start the model, run this from the project folder:"), cmdRow(S.serve_cmd),
       SERVE_TIP[S.os] ? h("p", { class: "muted", style: "margin-top:10px" }, SERVE_TIP[S.os]) : null);
   } else if (pv.missing) {
     kids.push(h("p", { class: "note" }, pv.missing));
@@ -1274,7 +1274,9 @@ function renderChatStart(next, pv) {
           icon("chat"), "Start on port " + pv.busy.free_port) : null),
         lookedDetails(pv.busy));
     } else {
-      kids.push(h("div", { class: "actions" }, h("button", { class: "btn primary", onclick: () => startChat() }, icon("chat"), "Start chatting")),
+      kids.push(h("p", { class: "muted" }, "llama.cpp answers only once a model is loaded into it. ",
+          h("b", {}, "Start the Model"), " loads this model into llama-server; when it is ready, choose Open the chat, Translate or Tasks."),
+        h("div", { class: "actions" }, h("button", { class: "btn primary", onclick: () => startChat() }, icon("chat"), "Start the Model")),
         h("p", { class: "cmd-label" }, "It runs:"), cmdRow((picked && picked.cmd) || pv.cmd),
         h("p", { class: "muted", style: "margin-top:10px" }, "It runs until you press Stop here, or stop the setup page (Ctrl+C in its terminal)."));
     }
@@ -1337,10 +1339,10 @@ function renderChat(c) {
   const again = (label) => h("button", { class: "btn primary", onclick: () => startChat(c.port) }, icon("chat"), label);
   const stopped = (r) => { chatGen++; renderChat(r); };
   if (c.state === "starting") {
-    box.replaceChildren(h("p", {}, h("b", {}, "Starting llama-server with " + c.model + "… "), "Loading the model can take a minute."),
+    box.replaceChildren(h("p", {}, h("b", {}, "Starting llama-server and loading " + c.model + " into it… "), "This can take a minute; then choose what to do with it."),
       h("div", { class: "progress busy" }, h("i", {})), h("div", { class: "actions" }, stopButton(stopped)), ...cmd, chatLog(c, false));
   } else if (c.state === "running") {
-    box.replaceChildren(h("p", {}, h("b", {}, "The chat is running. "), c.url ? c.model + " answers at " + c.url : c.model + " is loaded."),
+    box.replaceChildren(h("p", {}, h("b", {}, "The model is running. "), c.url ? c.model + " is loaded in llama.cpp and answers at " + c.url : c.model + " is loaded."),
       ...(c.note ? [h("div", { class: "notice" }, h("div", { class: "notice-body" }, c.note))] : []),
       ...(c.url ? [] : [guardMissing(c)]),
       ...(chatPages(c).length ? [nextSteps(c)] : []),
@@ -1349,7 +1351,7 @@ function renderChat(c) {
     box.replaceChildren(h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, c.error || "llama-server stopped.")),
       h("div", { class: "actions" }, again("Try again")), ...cmd, chatLog(c, true));
   } else if (c.state === "stopped") {
-    box.replaceChildren(h("p", {}, "The chat server is stopped."), h("div", { class: "actions" }, again("Start chatting")));
+    box.replaceChildren(h("p", {}, "The model is stopped."), h("div", { class: "actions" }, again("Start the Model")));
   } else {
     box.replaceChildren();
   }
@@ -1732,7 +1734,13 @@ const NEXT = {
   translation: ["translation", "Translate", "Between languages, formal or informal"],
   tasks: ["layers", "Tasks", "Summarize, explain code or rewrite; drop a file in"],
 };
-function chatPages(c) { return c.state === "running" ? (c.pages || []).filter((p) => NEXT[p.id]) : []; }
+// The use picked on the first screen comes first (Translation -> Translate); the others stay, in the server's order.
+const FIRST_FOR_USE = { translation: "translation" };
+function chatPages(c) {
+  const pages = c.state === "running" ? (c.pages || []).filter((p) => NEXT[p.id]) : [];
+  const first = FIRST_FOR_USE[use];
+  return first ? pages.filter((p) => p.id === first).concat(pages.filter((p) => p.id !== first)) : pages;
+}
 function nextSteps(c) {
   const pages = chatPages(c);
   if (!pages.length) return null;
