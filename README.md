@@ -87,7 +87,7 @@ What the Guard checks, and everything it cannot do, is in [Watch what the local 
 | Linux | none (use a terminal) | `./launchpad.sh` |
 
 It opens the setup page at `http://127.0.0.1:8765/`: get llama.cpp if it is missing (**Install llama.cpp**), get a model
-that fits, press **Start chatting**. The chat it starts is llama-server itself on `localhost:8080`, which needs a hidden key when your
+that fits, press **Start the Model**. That loads the model into llama-server on `localhost:8080`, which needs a hidden key when your
 llama-server lists `--api-key` in its `--help`. In that case **Open the chat** goes to the guarded address instead
 (the next port up, normally `http://127.0.0.1:8081`), and agents and other programs should use that one too.
 
