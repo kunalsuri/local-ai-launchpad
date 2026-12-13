@@ -151,7 +151,14 @@ place it looked. It never treats "could not check" as "nothing found": a tool th
 llama-server (which always has its own listening one) counts as a failed check, and the next tool is tried. A reply
 longer than the guard keeps (8 MB) still reaches the program whole, with a warning that only its start was checked.
 The guarded address refuses web pages from other sites (`Origin`, `Sec-Fetch-Site`); programs such as OpenCode send
-neither header and are not affected.
+neither header and are not affected. One request from another port of this computer is let through: opening a page
+there (a `GET` a browser sends as `Sec-Fetch-Mode: navigate`, `Sec-Fetch-Dest: document`), which is what the setup
+page's **Open the chat**, **Translate** and **Tasks** links send (Chromium marks them `same-site`: same computer, other
+port). A request a page makes from there, or a form it posts, is still refused.
+
+The guarded address also serves this project's Translation and Tasks pages itself, at `/translation/` and `/tasks/`, from
+`launchpad/ui/`. They are sent with a policy that runs only their own scripts and lets them talk only to that address,
+so everything they send to the model passes the Guard. Every other path goes to `llama-server` unchanged.
 
 The rules file is plain JSON, so you can read it. Each rule lists examples it must catch and near-misses it must not,
 and the tests check both.

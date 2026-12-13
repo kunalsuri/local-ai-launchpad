@@ -1069,6 +1069,38 @@ const scenarios = {
     if (!p.button("chat-box", "Start chatting")) return "cannot start again after stopping";
   },
 
+  async "a running chat says what to do next: the chat, Translate and Tasks, each on the guarded address"() {
+    const base = RUNNING.url;
+    const WITH_PAGES = { ...RUNNING, pages: [{ id: "chat", url: base }, { id: "translation", url: base + "translation/" },
+      { id: "tasks", url: base + "tasks/" }] };
+    const p = makePage({ routes: chatRoutes({ chats: [IDLE_CHAT, WITH_PAGES, WITH_PAGES, WITH_PAGES] }) });
+    await p.start();
+    await p.advance(1000);
+    p.button("done-next", "Start chatting").click(); await p.settle();
+    await p.advance(3000);
+    const box = p.el("chat-box");
+    if (!/What would you like to do/.test(p.text("chat-box"))) return "no next steps: " + p.text("chat-box");
+    const want = [["chat", base, /Open the chat/], ["translation", base + "translation/", /Translate/], ["tasks", base + "tasks/", /Tasks/]];
+    for (const [id, href, label] of want) {
+      const a = findEl(box, (e) => e.getAttribute && e.getAttribute("data-page") === id);
+      if (!a) return "no " + id + " tile";
+      if (a.getAttribute("href") !== href) return id + " goes to " + a.getAttribute("href") + ", not " + href;
+      if (!label.test(a.text())) return id + " tile says " + a.text();
+      if (a.getAttribute("rel") !== "noopener noreferrer" || a.getAttribute("target") !== "_blank") return id + " must open a new tab without access to this page";
+    }
+    if (!p.button("chat-box", "Stop")) return "no Stop";
+  },
+
+  async "a starting chat offers no pages yet, even if listed"() {
+    const EARLY = { ...STARTING, pages: [{ id: "translation", url: RUNNING.url + "translation/" }] };
+    const p = makePage({ routes: chatRoutes({ chats: [IDLE_CHAT, EARLY, EARLY, EARLY] }) });
+    await p.start();
+    await p.advance(1000);
+    p.button("done-next", "Start chatting").click(); await p.settle();
+    await p.advance(3000);
+    if (findEl(p.el("chat-box"), (e) => e.getAttribute && e.getAttribute("data-page"))) return "a page was offered before the model was loaded";
+  },
+
   async "a running chat with no guarded address shows why instead of an Open the chat link"() {
     const why = "The guarded address could not be opened. Stop other programs that use ports near it, then start the chat again.";
     const NOGUARD = { ...RUNNING, url: null, guard_error: why };

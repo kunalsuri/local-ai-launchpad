@@ -1514,6 +1514,26 @@ class TestChatApi(UiBase):
         self.assertEqual(self.get_json("/api/chat")["chat"]["url"], f"http://127.0.0.1:{port}/")
         self.assertNotIn(self.app.chat.api_key, json.dumps(self.get_json("/api/state")))
 
+    def test_the_running_chat_offers_the_chat_translation_and_tasks_pages_on_the_guarded_address(self):
+        """After "Start chatting" the page offers what to do with the model: llama.cpp's chat, Translation, Tasks.
+        Each is on the guarded address, so it talks to this model through the guard; each link answers a page."""
+        self.start_and_guard()
+        port = self.app.guard_proxy.port
+        c = self.get_json("/api/chat")["chat"]
+        self.assertEqual([(p["id"], p["url"]) for p in c["pages"]],
+                         [("chat", f"http://127.0.0.1:{port}/"), ("translation", f"http://127.0.0.1:{port}/translation/"),
+                          ("tasks", f"http://127.0.0.1:{port}/tasks/")])
+        for p in c["pages"][1:]:
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+            conn.request("GET", p["url"].split(str(port), 1)[1], headers={"Host": f"127.0.0.1:{port}"})
+            r = conn.getresponse()
+            self.assertEqual(r.status, 200, p)
+            self.assertIn(b"<html", r.read().lower(), p)
+            conn.close()
+
+    def test_a_stopped_chat_offers_no_pages(self):
+        self.assertEqual(self.get_json("/api/chat")["chat"].get("pages") or [], [])
+
     def test_the_guard_watches_the_running_chat_and_closes_when_it_stops(self):
         s = self.start_and_guard()
         g = self.get_json("/api/guard")
@@ -2471,6 +2491,37 @@ class TestBarometerApi(UiBase):
                 time.sleep(0.05)
             self.assertEqual(started, [(self.app.hw,)], "the refresh runs for this machine")
             self.assertEqual(self.post("/api/barometer/refresh", [1])[0], 400)
+
+    def test_a_search_needs_the_page_token_and_offers_rows_like_the_lists(self):
+        """Search all of Hugging Face from the page: a POST with the token (it asks the network), for this machine; a row
+        that may be downloaded gets an offer id the page sends to POST /api/install, like a row of the lists."""
+        row = {"key": "prism-ml/bonsai-8b", "name": "prism-ml/Bonsai-8B", "label": "ok", "downloadable": True,
+               "best": {"repo": "prism-ml/Bonsai-8B-gguf", "file": "Bonsai-8B-Q1_0.gguf",
+                        "files": [["Bonsai-8B-Q1_0.gguf", 1160000000]], "size": 1160000000}}
+        calls = []
+
+        def fake(query, hw, **k):
+            calls.append((query, hw))
+            return {"state": "done", "query": query, "rows": [dict(row), dict(row, key="b", downloadable=False)],
+                    "looked": [], "message": "", "requests": 2}
+        with unittest.mock.patch.object(self.barometer, "search", fake):
+            self.assertEqual(self.post("/api/barometer/search", {"q": "bonsai"}, token=False)[0], 403)
+            self.assertEqual(self.post("/api/barometer/search", {"q": "bonsai"}, host="evil.example:80")[0], 403)
+            self.assertEqual(self.call("GET", "/api/barometer/search")[0], 404, "a search is a POST")
+            self.assertEqual(calls, [], "nothing was asked")
+            status, out = self.post("/api/barometer/search", {"q": "bonsai"})
+        self.assertEqual(status, 200)
+        self.assertEqual(calls, [("bonsai", self.app.hw)])
+        offer = out["rows"][0]["offer"]
+        self.assertEqual(offer, "prism-ml/Bonsai-8B-gguf|Bonsai-8B-Q1_0.gguf")
+        self.assertIn(offer, self.app.offered, "POST /api/install accepts it")
+        self.assertNotIn("offer", out["rows"][1], "no offer for a row that may not be downloaded")
+
+    def test_a_search_with_a_bad_query_is_a_400(self):
+        status, out = self.post("/api/barometer/search", {"q": "a&b"})
+        self.assertEqual(status, 400)
+        self.assertIn("letters", out["error"])
+        self.assertEqual(self.post("/api/barometer/search", {"q": 5})[0], 400)
 
     def test_a_second_refresh_click_while_one_runs_is_refused(self):
         with unittest.mock.patch.object(self.barometer, "status", return_value={"state": "running", "message": ""}), \

@@ -35,6 +35,7 @@ import ipaddress
 import json
 import os
 import re
+import secrets
 import sys
 import threading
 import time
@@ -1173,13 +1174,35 @@ class _Server(ThreadingHTTPServer):
         self.server_name, self.server_port = "127.0.0.1", self.server_address[1]
 
 
+# This project's pages the guarded address serves itself (pages = {name: index.html}), at /<name>/: they talk to the
+# model through the guard, on the same address as llama.cpp's own chat. The same policy as the setup page's
+# (ui_server.CSP_TEMPLATE): only the page's own scripts (a fresh nonce), no other site, not in a frame.
+PAGE_NAMES = ("translation", "tasks")
+PAGE_CSP = ("default-src 'none'; script-src 'nonce-{nonce}'; style-src 'unsafe-inline'; img-src data:; "
+            "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+
+
+def page_name(path: str) -> str:
+    """'/translation/' or '/translation' (a query allowed) -> 'translation'; anything else -> ''."""
+    name = path.split("?", 1)[0].rstrip("/").lstrip("/")
+    return name if name in PAGE_NAMES and path.split("?", 1)[0] in (f"/{name}", f"/{name}/") else ""
+
+
+def project_pages(ui_dir: Path | None = None) -> dict:
+    """{name: ui/<name>/index.html} for each of PAGE_NAMES whose file is there (a missing one is left out)."""
+    ui_dir = Path(__file__).resolve().parent.parent / "ui" if ui_dir is None else ui_dir
+    return {n: ui_dir / n / "index.html" for n in PAGE_NAMES if (ui_dir / n / "index.html").is_file()}
+
+
 class AuditProxy:
     """127.0.0.1:port -> llama-server on 127.0.0.1:upstream. Requests and replies pass unchanged (streamed replies
-    as they come); each finished exchange is handed to Guard.review."""
+    as they come); each finished exchange is handed to Guard.review. pages: {name in PAGE_NAMES: path of its
+    index.html} served here at /<name>/ (empty: every path is llama-server's)."""
 
     def __init__(self, guard: Guard, upstream: int):
         self.guard, self.upstream = guard, upstream
         self.server, self.port = None, 0
+        self.pages = {}
 
     def start(self, port: int = 0, strict: bool = False) -> int:
         """Listen on the first free port from `port` (0: any). -> the port, or 0 if none was free. strict: only
@@ -1212,7 +1235,34 @@ def _proxy_handler(proxy: AuditProxy):
             pass
 
         def do_GET(self):
+            name = page_name(self.path)
+            if name and name in proxy.pages:
+                return self.serve_page(proxy.pages[name])
             self.forward()
+
+        def serve_page(self, path) -> None:
+            """One of this project's pages, with the checks every request gets (rule 8: a GET has no body to read)."""
+            self.close_connection = True
+            if not self.host_ok():
+                return self.fail(403, "The guard only answers requests addressed to 127.0.0.1 or localhost.")
+            if not self.browser_ok():
+                return self.fail(403, "The guard does not answer web pages from other sites.")
+            try:
+                html = Path(path).read_bytes()
+            except OSError:
+                return self.fail(404, "This page is not in the project folder.")
+            nonce = secrets.token_urlsafe(18)
+            body = re.sub(rb"<script(?=[\s>])", f'<script nonce="{nonce}"'.encode(), html)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Security-Policy", PAGE_CSP.format(nonce=nonce))
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Connection", "close")
+            self.end_headers()
+            for i in range(0, len(body), CHUNK):                 # rule 9: small writes
+                self.wfile.write(body[i:i + CHUNK])
 
         def do_POST(self):
             self.forward()
@@ -1227,8 +1277,14 @@ def _proxy_handler(proxy: AuditProxy):
         def browser_ok(self) -> bool:
             """A web page in a browser sends Origin and Sec-Fetch-Site; a page on another site must not reach the
             model through the guard (the guard does not pass these headers on, so llama-server cannot refuse it).
-            Programs such as OpenCode send neither and pass."""
-            if (self.headers.get("Sec-Fetch-Site") or "same-origin").lower() not in ("same-origin", "none"):
+            Programs such as OpenCode send neither and pass. One exception: opening a page (a GET that navigates to a
+            document) from another port of this computer, such as the setup page's "Open the chat" link, which
+            Chromium sends as same-site (measured); a fetch or a form from there is still refused."""
+            site = (self.headers.get("Sec-Fetch-Site") or "same-origin").lower()
+            opened = (self.command == "GET" and site == "same-site"
+                      and (self.headers.get("Sec-Fetch-Mode") or "").lower() == "navigate"
+                      and (self.headers.get("Sec-Fetch-Dest") or "").lower() == "document")
+            if site not in ("same-origin", "none") and not opened:
                 return False
             origin = self.headers.get("Origin")
             if origin is None:
@@ -1420,8 +1476,9 @@ class Follow:
     has its network connections checked. The setup page (every EVERY seconds) and guard_run.py (the serve scripts) both
     run exactly this, so a model is guarded the same way however it was started."""
 
-    def __init__(self, guard: Guard):
+    def __init__(self, guard: Guard, pages: dict | None = None):
         self.guard, self.proxy, self.pid = guard, None, None
+        self.pages = project_pages() if pages is None else pages        # served at the audit address (AuditProxy.pages)
 
     def tick(self, pid, port: int = 0, name: str = "", model_path: str = "", key: str = "", listen: int = 0,
              strict: bool = False) -> None:
@@ -1443,6 +1500,7 @@ class Follow:
                               "Start one model on its own to check its template.")
             proxy = AuditProxy(g, port)
             proxy.upstream_key = key        # llama-server's per-run --api-key ("" when none)
+            proxy.pages = dict(self.pages)
             if proxy.start(listen, strict):
                 self.proxy = proxy
                 g.record("info", "session", f"Guarded address for agents: http://127.0.0.1:{proxy.port}/v1")

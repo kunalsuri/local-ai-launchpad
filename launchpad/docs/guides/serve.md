@@ -79,6 +79,8 @@ key and its limits.
 In the terminal you see these lines before the model has loaded:
 
 - `Guard on: http://127.0.0.1:PORT (...)`, the guarded address and the log file.
+- `Also on this address: Translation http://127.0.0.1:PORT/translation/, Tasks http://127.0.0.1:PORT/tasks/`: this
+  project's two pages, served by the Guard and using the same model, whichever interface you chose.
 - `Guard mode: log` (or `block`), and where that setting came from.
 - `llama-server runs on private port N ...`, with where the key is kept.
 - `Guard alert: ...` or `Guard warning: ...`, each text printed once, when the Guard finds something (for example in

@@ -757,6 +757,143 @@ function setFilter(p, f) {
   });
 
 
+  // --- Search all of Hugging Face: POST /api/barometer/search {q}; the rows are shown by the lists' own renderer. ---
+  const searchRow = (name, extra = {}) => Object.assign({ key: "x/" + name, name, maker: "X", label: "ok", icon: "ok", text: "Runs well: about 12 tokens/s (estimate)",
+    best: { repo: "x/" + name + "-GGUF", file: name + "-Q1_0.gguf", quant: "Q1_0", size: 1073741824, tps: 12, mode: "gpu", need_mb: 1500,
+      quant_note: "A 1-bit file: llama.cpp runs it from April 2026 on. If it does not load, update llama.cpp first." },
+    downloadable: true, offer: "offer-search-" + name, sources: [{ repo: "x/" + name + "-GGUF", author: "x", downloads: 5 }], downloads: 5, likes: 1,
+    license: "apache-2.0", families: [], good_for: [], moe: false, popularity: 1, created: "2026-12-01", europe: false }, extra);
+  const searchOk = (rows, message = "Looked at 3 places.") => ({ state: "done", query: "q", rows, looked: [{ what: "models matching q", found: rows.length, answered: true }], message, requests: 3 });
+  const submit = (p) => p.el("hf-form").onsubmit({ preventDefault() {} });
+  const search = (p, q) => { p.el("hf-q").value = q; submit(p); };
+
+  await check("S1 a search posts {q} with the token, shows its rows in their own section, and the Download button works", async () => {
+    const row = searchRow("Bonsai-8B");
+    const installs = [];
+    const p = load(html, routes(view(), { "/api/barometer/search": () => searchOk([row], "Found 1 model. Looked at 3 places."),
+      "/api/install": (o) => { installs.push(o); return { ok: true }; } }));
+    await settle();
+    expect(p.el("hf-results").hidden && !p.el("hf-form").hidden, "the form is there, no results yet");
+    expect(p.text("hf-form").includes("Search all of Hugging Face") && p.text("hf-btn") === "Search Hugging Face" && p.el("hf-q").placeholder !== undefined, "form wording: " + p.text("hf-form"));
+    search(p, "  Bonsai  ");
+    expect(p.el("hf-btn").disabled && p.text("hf-busy").includes("Searching Hugging Face…"), "busy while it runs: " + p.text("hf-busy"));
+    submit(p);                                          // a second submit while one runs does nothing
+    await settle();
+    const posts = p.calls.filter((c) => c.path === "/api/barometer/search");
+    expect(posts.length === 1 && posts[0].opts.method === "POST", "one POST: " + posts.length);
+    expect(JSON.parse(posts[0].opts.body).q === "Bonsai" && posts[0].opts.headers["X-LP-Token"] === "tok-1", posts[0].opts.body + " " + JSON.stringify(posts[0].opts.headers));
+    expect(!p.el("hf-btn").disabled && p.text("hf-busy") === "", "enabled again, busy line gone: " + p.text("hf-busy"));
+    expect(!p.el("hf-results").hidden && p.text("hf-results").includes("Search results for “Bonsai”") && p.text("hf-results").includes("Found 1 model. Looked at 3 places."), p.text("hf-results"));
+    const lis = p.items("hf-results");
+    expect(lis.length === 1 && nameOf(lis[0]) === "Bonsai-8B" && lis[0].textContent.includes("Runs well") && lis[0].textContent.includes("Q1_0") && lis[0].textContent.includes("x"), "the row: " + p.text("hf-results"));
+    expect(lis[0].textContent.includes("A 1-bit file: llama.cpp runs it from April 2026 on."), "the quant note is shown: " + lis[0].textContent);
+    expect(!FORBIDDEN.test(p.text("hf-results")), p.text("hf-results"));
+    const btn = lis[0].all().find((e) => e.tagName === "BUTTON");
+    expect(btn && btn.textContent === "Download & test", "the Download button, from the offer");
+    btn.click();
+    await settle();
+    expect(installs.length === 1 && JSON.parse(installs[0].body).id === "offer-search-Bonsai-8B" && p.location.href === "/", JSON.stringify(installs) + " " + p.location.href);
+  });
+
+  await check("S2 the quant note shows on a row in a saved list too, and only when there is one", async () => {
+    const v = view((x) => { const [, r] = first(x, "ok"); r.best.quant_note = "NOTE-TEXT-ONE"; });
+    const p = load(html, routes(v));
+    await settle();
+    expect(p.text("panel-runs").includes("NOTE-TEXT-ONE") && p.text("panel-runs").split("NOTE-TEXT-ONE").length === 2, "once, on its row");
+    const plain = load(html, routes(view((x) => { for (const r of Object.values(x.snapshot.rows)) if (r.best) r.best.quant_note = ""; })));
+    await settle();
+    expect(plain.items("panel-runs").every((li) => !li.all().some((e) => e.hasClass("qnote"))), "no note line when it is empty");
+  });
+
+  await check("S3 offline: the message is shown as a warning, with no rows", async () => {
+    const p = load(html, routes(view(), { "/api/barometer/search": () => ({ state: "offline", rows: [], message: "Hugging Face did not answer." }) }));
+    await settle();
+    search(p, "Qwen3");
+    await settle();
+    const warn = p.el("hf-results").all().find((e) => e.hasClass("notice") && e.hasClass("warn"));
+    expect(warn && warn.textContent.includes("Hugging Face did not answer.") && p.items("hf-results").length === 0, p.text("hf-results"));
+    expect(!p.el("hf-btn").disabled, "the button is back");
+  });
+
+  await check("S4 a refused query (400) shows the server's error text", async () => {
+    const p = load(html, routes(view(), { "/api/barometer/search": () => ({ __status: 400, error: "Type a model name to look for." }) }));
+    await settle();
+    search(p, "a<b");
+    await settle();
+    const bad = p.el("hf-results").all().find((e) => e.hasClass("notice") && e.hasClass("bad"));
+    expect(bad && bad.textContent.includes("Type a model name to look for."), p.text("hf-results"));
+    expect(!p.el("hf-btn").disabled, "the button is back");
+    const none = load(html, routes(view()));
+    await settle();
+    search(none, "   ");
+    await settle();
+    expect(none.calls.every((c) => c.path !== "/api/barometer/search") && none.el("hf-results").hidden && none.text("hf-busy").includes("Type a model name"), "an empty box asks nothing: " + none.text("hf-busy"));
+  });
+
+  await check("S5 no rows: the server's message, which says where it looked, is shown", async () => {
+    const msg = "Nothing found for nothingmodel. Looked at: models matching nothingmodel (no answer).";
+    const p = load(html, routes(view(), { "/api/barometer/search": () => searchOk([], msg) }));
+    await settle();
+    search(p, "nothingmodel");
+    await settle();
+    expect(p.text("hf-results").includes(msg) && p.items("hf-results").length === 0, p.text("hf-results"));
+  });
+
+  await check("S6 Clear search removes the section and the lists are as before", async () => {
+    const p = load(html, routes(view(), { "/api/barometer/search": () => searchOk([searchRow("Bonsai-8B")]) }));
+    await settle();
+    const before = p.text("panel-runs");
+    search(p, "Bonsai");
+    await settle();
+    expect(!p.el("hf-results").hidden, "shown");
+    p.button("hf-results", "Clear search").click();
+    expect(p.el("hf-results").hidden && p.text("hf-results") === "", "the section is gone: " + p.text("hf-results"));
+    expect(p.text("panel-runs") === before && !p.el("hf-btn").disabled, "the lists were never touched");
+    expect(!p.everything().includes("Bonsai-8B"), "the searched row is not left in a list");
+  });
+
+  await check("S7 a stale answer is dropped: Clear search then a new search shows only the latest answer", async () => {
+    const waits = [];
+    const p = load(html, routes(view(), { "/api/barometer/search": (o) => new Promise((resolve) => waits.push([JSON.parse(o.body).q, resolve])) }));
+    await settle();
+    search(p, "first");
+    await settle();
+    expect(waits.length === 1 && p.el("hf-btn").disabled, "the first search is waiting");
+    p.button("hf-results", "Clear search").click();      // while it waits
+    expect(!p.el("hf-btn").disabled && p.el("hf-results").hidden, "cleared: a new search may start");
+    search(p, "second");
+    await settle();
+    expect(waits.length === 2, "the second search was sent");
+    waits[1][1](searchOk([searchRow("Second-Model")], "second answer"));
+    await settle();
+    waits[0][1](searchOk([searchRow("First-Model")], "first answer"));     // the old one arrives last
+    await settle();
+    const t = p.text("hf-results");
+    expect(t.includes("“second”") && t.includes("Second-Model") && !t.includes("First-Model") && !t.includes("first answer"), "only the latest: " + t);
+    expect(!p.el("hf-btn").disabled, "button enabled");
+    // The old answer arriving while the new one is still waiting changes nothing either.
+    const w2 = [];
+    const q = load(html, routes(view(), { "/api/barometer/search": (o) => new Promise((resolve) => w2.push(resolve)) }));
+    await settle();
+    search(q, "one"); await settle();
+    q.button("hf-results", "Clear search").click();
+    search(q, "two"); await settle();
+    w2[0](searchOk([searchRow("Old-One")]));
+    await settle();
+    expect(q.el("hf-btn").disabled && q.items("hf-results").length === 0 && q.text("hf-busy").includes("Searching Hugging Face"), "still waiting for the latest: " + q.text("hf-results") + "|" + q.text("hf-busy"));
+  });
+
+  await check("S8 Hub text in a search answer is shown as text, never as markup", async () => {
+    const evil = '<img src=x onerror="alert(1)">';
+    const p = load(html, routes(view(), { "/api/barometer/search": () => searchOk([searchRow(evil, { maker: evil, license: evil })], evil) }));
+    await settle();
+    search(p, evil);
+    await settle();
+    expect(p.text("hf-results").includes(evil), p.text("hf-results"));
+    const bad = p.created.filter((t) => !["DIV", "SPAN", "UL", "LI", "B", "H2", "H3", "P", "BUTTON", "INPUT", "LABEL", "DETAILS", "SUMMARY", "I", "SECTION", "SVG", "PATH", "OPTION"].includes(t));
+    expect(bad.length === 0, "elements made from Hub text: " + bad.join(","));
+  });
+
   // --- The Guard pill in the top bar (ui/_shared/core.js initGuardPill). It is on every page the setup server
   // serves; these scenarios run it on this one. A false "All clear" is the one answer it must never give. ---
   const GUARD_IDLE = { chat: { state: "idle" }, guard: { counts: { alert: 0, warn: 0 }, network: {} } };

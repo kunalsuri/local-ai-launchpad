@@ -71,6 +71,20 @@ def quant_of(filename: str) -> str:
     return found[-1].upper() if found else ""
 
 
+# Quantizations llama.cpp learnt recently: an older llama-server cannot load them. Each note says from when, with the
+# change it rests on. Q1_0 (1-bit, PrismML's Bonsai): ggml-org/llama.cpp pull 21273 (CPU) merged 2026-04-06, Metal 21528,
+# Vulkan 21539 and CUDA 21629 by 2026-04-15. Q2_0 is in ggml.h too (GGML_TYPE_Q2_0); when it arrived was not checked.
+QUANT_NOTES = {
+    "Q1_0": "A 1-bit file: llama.cpp runs it from April 2026 on. If it does not load, update llama.cpp first.",
+    "Q2_0": "A new 2-bit format that only a recent llama.cpp runs. If it does not load, update llama.cpp first.",
+}
+
+
+def quant_note(quant: str) -> str:
+    """What to know before running a file of this quantization ("" for the usual ones)."""
+    return QUANT_NOTES.get((quant or "").upper(), "")
+
+
 _DYNAMIC = re.compile(r"(?<![A-Za-z0-9])UD-(?=IQ|TQ|Q\d)", re.I)
 
 

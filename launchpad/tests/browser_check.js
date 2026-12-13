@@ -99,6 +99,20 @@ async function chatFlow(browser) {
       const href = await link.getAttribute("href");
       const health = await page.request.get(href + "health");
       if (health.status() !== 200) problems.push(`the chat link ${href} does not answer: ${health.status()}`);
+      // A real click, as a user makes it: Chromium sends Sec-Fetch-Site: same-site from this port to the chat's, which
+      // the guard once answered 403 (page.request above sends no such header, so it never saw that).
+      for (const [id, title] of [["chat", null], ["translation", /Translation/], ["tasks", /Tasks|Summarize/]]) {
+        const tile = page.locator(`#chat-box [data-page="${id}"]`);
+        if (!(await tile.count())) { problems.push(`no ${id} link after Start chatting`); continue; }
+        const [popup] = await Promise.all([page.waitForEvent("popup"), tile.click()]);
+        await popup.waitForLoadState("domcontentloaded");
+        const status = await popup.evaluate(() => (performance.getEntriesByType("navigation")[0] || {}).responseStatus);
+        // The stand-in llama-server has no web page of its own at / (404): for the chat link, only the guard's refusal counts.
+        if (id === "chat" ? status === 403 : status !== 200) problems.push(`clicking ${id} opened ${popup.url()} with HTTP ${status}`);
+        if (title && !title.test(await popup.title())) problems.push(`clicking ${id} opened "${await popup.title()}"`);
+        await popup.close();
+      }
+      if (label === "desktop" && process.env.LP_SHOT) await page.locator("#chat-box").screenshot({ path: process.env.LP_SHOT });
       await page.locator("#chat-box").getByRole("button", { name: "Stop" }).click();
       await page.locator("#chat-box").getByText("The chat server is stopped.").waitFor({ timeout: 15000 });
       problems = problems.concat(await inspect(page, label === "phone"));

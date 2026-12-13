@@ -447,7 +447,8 @@ def _best(entry) -> dict | None:
     item, res, _, guessed = entry
     return {"repo": item["id"], "file": "" if guessed else res["file"], "files": [] if guessed else [list(f) for f in res["files"]],
             "quant": res["quant"], "size": res["size"], "tps": res["tps"], "mode": res["mode"], "need_mb": res["need_mb"],
-            "dynamic": res["dynamic"], "arch": res["arch"], "moe": res["moe"], "params_b": res["params_b"]}
+            "dynamic": res["dynamic"], "arch": res["arch"], "moe": res["moe"], "params_b": res["params_b"],
+            "quant_note": hf_discover.quant_note(res["quant"])}
 
 
 def _europe_text(o: dict) -> str:
@@ -635,21 +636,8 @@ def select(snap: dict, view: str = "runs", search: str = "", family: str = "", g
     return out
 
 
-def _keys_in_order(items: list, key_of: dict) -> list:
-    out = []
-    for it in items:
-        k = key_of.get(it["id"].lower())
-        if k and k not in out:
-            out.append(k)
-    return out
-
-
-def assemble(listings: dict, makers: list, hw, tps_fn, details: dict | None = None) -> dict:
-    """Parsed listings -> {rows, lists, makers, overview}.
-    listings: {'maker:<name>': items, 'source:<author>': items}. details: {lower-case repo: ?blobs=true answer}.
-    A row is one model; its copies (unsloth, lmstudio-community, ...) are its sources. `lists` hold row keys:
-    a maker's newest TOP_N (whatever the size), and each source's trending order."""
-    details = details or {}
+def _group_rows(listings: dict, makers: list, hw, tps_fn, details: dict) -> tuple:
+    """Every listed repo -> ({row key: row}, {lower-case repo: its row key}): copies of one model share a row."""
     by_account = makers_by_account(makers)
     index = {}
     for items in listings.values():
@@ -672,6 +660,24 @@ def assemble(listings: dict, makers: list, hw, tps_fn, details: dict | None = No
         row = _row(key, names.get(key, key), g["original"], g["copies"], index, by_account, details, hw, tps_fn)
         if row:
             all_rows[key] = row
+    return all_rows, key_of
+
+
+def _keys_in_order(items: list, key_of: dict) -> list:
+    out = []
+    for it in items:
+        k = key_of.get(it["id"].lower())
+        if k and k not in out:
+            out.append(k)
+    return out
+
+
+def assemble(listings: dict, makers: list, hw, tps_fn, details: dict | None = None) -> dict:
+    """Parsed listings -> {rows, lists, makers, overview}.
+    listings: {'maker:<name>': items, 'source:<author>': items}. details: {lower-case repo: ?blobs=true answer}.
+    A row is one model; its copies (unsloth, lmstudio-community, ...) are its sources. `lists` hold row keys:
+    a maker's newest TOP_N (whatever the size), and each source's trending order."""
+    all_rows, key_of = _group_rows(listings, makers, hw, tps_fn, details or {})
     lists, info = {}, {}
     for m in makers:
         lid = f"maker:{m['name']}"
@@ -709,6 +715,102 @@ def _overview(rows: list) -> dict:
     for r in rows:
         ov[r["label"]] += 1
     return dict(ov, new=len(rows), by_label={k: v for k, v in ov.items() if v}, europe=sum(1 for r in rows if r["europe"]))
+
+
+# --- Search all of Hugging Face (on a click; the saved lists are not touched) ----------------------------------------
+SEARCH_LIMIT = 40                    # GGUF repos asked per search listing (most downloaded first)
+SEARCH_BUDGET = 12                   # Hub requests per search: the listings, then real file sizes with what is left
+SEARCH_ROWS = 20                     # rows answered
+SEARCH_MAX = 100                     # characters in a query
+_SEARCH_WORD = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,95}(?:/[A-Za-z0-9][A-Za-z0-9._-]{0,95})?")
+_LABEL_ORDER = {"ok": 0, "slow": 1, "newer": 2, "big": 3, "gated": 4, "unknown": 5, "nogguf": 6}
+
+
+def search_plan(query) -> tuple:
+    """A query -> (its words, [(what was asked, Hub URL)]). Raises ValueError, in words, for a query that is not one.
+    The Hub matches one piece of a repo name, so the longest word is asked and every word is checked on the answers.
+    A word that is an account name also lists that account; owner/name lists the owner's repos with that name."""
+    if not isinstance(query, str) or not query.strip():
+        raise ValueError("Type part of a model's name, such as Bonsai or Qwen3.")
+    if len(query) > SEARCH_MAX:
+        raise ValueError(f"The search is longer than {SEARCH_MAX} characters.")
+    words = query.split()
+    if not all(_SEARCH_WORD.fullmatch(w) and ".." not in w for w in words):
+        raise ValueError("Use letters, digits, - _ . and one / (account/name).")
+    expand = "".join(f"&expand[]={f}" for f in EXPAND)
+    tail = f"filter=gguf&sort=downloads&direction=-1&limit={SEARCH_LIMIT}{expand}"
+    plan = []
+    if len(words) == 1 and "/" in words[0]:
+        owner, name = words[0].split("/", 1)
+        plan.append((f"{owner}'s repos named {name}", f"{hub.HF_API}/models?author={quote(owner)}&search={quote(name)}&{tail}"))
+    else:
+        term = max(words, key=len)
+        plan.append((f"GGUF repos named {term}", f"{hub.HF_API}/models?search={quote(term)}&{tail}"))
+        if len(words) == 1 and valid_account(term):
+            plan.append((f"GGUF repos of the account {term}", f"{hub.HF_API}/models?author={quote(term)}&{tail}"))
+    return [w.lower() for w in words if "/" not in w] or [words[0].split("/", 1)[1].lower()], plan
+
+
+def search(query, hw, fetch=None, budget: int = SEARCH_BUDGET, tps_fn=None) -> dict:
+    """Search all of Hugging Face for GGUF repos and rate each model for `hw`, like the lists' rows (copies of one
+    model are one row; real file sizes are asked for the first rows). Asks at most `budget` requests and saves nothing.
+    -> {state: done | offline | error, query, rows, looked: [{what, found}], message, requests}."""
+    out = {"state": "error", "query": query if isinstance(query, str) else "", "rows": [], "looked": [], "message": "",
+           "requests": 0}
+    try:
+        words, plan = search_plan(query)
+    except ValueError as e:
+        return dict(out, message=str(e))
+    budgeted = _Hub(_fetch_or_hub(fetch), budget)
+    listings, answered = {}, False
+    for i, (what, url) in enumerate(plan):
+        data, _ = budgeted.get(url)
+        items, _notes = parse_listing(data) if data is not None else ([], [])
+        answered = answered or data is not None
+        listings[f"search:{i}"] = items
+        out["looked"].append({"what": what, "found": len(items), "answered": data is not None})
+    if not answered:
+        return dict(out, state="offline", requests=budgeted.used,
+                    message=budgeted.failure or "No answer from Hugging Face. Check the connection and search again.")
+    tps_fn = tps_fn or bench.tps_fn(hw)
+    makers = all_makers()
+
+    def ranked(details: dict) -> list:
+        rows, _ = _group_rows(listings, makers, hw, tps_fn, details)
+        found = [r for r in rows.values() if all(w in _search_hay(r) for w in words)]
+        found.sort(key=lambda r: r["popularity"], reverse=True)
+        found.sort(key=lambda r: _LABEL_ORDER.get(r["label"], 9))
+        return found[:SEARCH_ROWS]
+
+    rows = ranked({})
+    wanted = []
+    for r in rows:                                   # the official repo's real sizes first: it is the most downloaded
+        repo = next((src["repo"] for src in r["sources"] if hub.hf_name_ok(src["repo"], "m.gguf")), "")
+        if repo and r["label"] != "gated" and repo not in wanted:
+            wanted.append(repo)
+    details = {}
+    for repo, (data, _) in zip(wanted, budgeted.get_many([detail_url(x) for x in wanted])):
+        if isinstance(data, dict):
+            details[repo.lower()] = data
+    if details:
+        rows = ranked(details)
+    text = " ".join(query.split())
+    if rows:
+        message = (f"{len(rows)} models on Hugging Face match \"{text}\"." if len(rows) != 1
+                   else f"1 model on Hugging Face matches \"{text}\".")
+    else:
+        message = (f"No GGUF model on Hugging Face matches \"{text}\". Looked at: "
+                   + "; ".join(f"{x['what']} ({x['found']} found)" for x in out["looked"]) + ".")
+    return dict(out, state="done", rows=rows, requests=budgeted.used, message=message)
+
+
+def _fetch_or_hub(fetch):
+    """The caller's fetch, else the Hub's own (hub.http_json): the one default, for refresh and search alike."""
+    return fetch or hub.http_json
+
+
+def _search_hay(row: dict) -> str:
+    return " ".join([str(row.get("name") or "")] + [str(s.get("repo") or "") for s in row.get("sources") or []]).lower()
 
 
 # --- What changed since last time ----------------------------------------------------------------------------
@@ -1039,7 +1141,7 @@ def refresh(hw, fetch=None, budget: int = REQUEST_BUDGET, now: float | None = No
     try:
         _set("running", "Asking Hugging Face...")
         try:
-            out = _refresh(hw, fetch or hub.http_json, budget, time.time() if now is None else now,
+            out = _refresh(hw, _fetch_or_hub(fetch), budget, time.time() if now is None else now,
                            fetch_text or hub.http_text, hw_note)
         except Exception as e:                      # noqa: BLE001 - a failed refresh must not take the page down
             out = {"state": "error", "message": f"The refresh failed: {type(e).__name__}: {e}"}

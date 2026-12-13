@@ -17,6 +17,7 @@ There is one launcher: `launchpad.bat` on Windows, `./launchpad.sh` on Linux and
 ./launchpad.sh radar --list                  # New models in the terminal: what runs here (--view trending, makers, europe)
 ./launchpad.sh radar --refresh               # ask Hugging Face again (about 30 requests), then print
 ./launchpad.sh radar --changes               # what changed since the refresh before
+./launchpad.sh radar --hub bonsai            # search all of Hugging Face (not only the lists), rated for this computer
 ./launchpad.sh radar --download REPO         # download, resumable and checksum-verified
 
 ./launchpad.sh detect --verbose        # every location checked, found or not

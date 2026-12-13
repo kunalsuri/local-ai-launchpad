@@ -51,7 +51,8 @@ def _list_name(lid: str) -> str:
 
 def render_rows(rows: list, title: str, age_s, limit: int) -> str:
     """One model in two lines: its name and verdict, then its file, maker, date and what it is for."""
-    lines = [f"{title} (list from {barometer.ago(age_s)}, {len(rows)} model{'' if len(rows) == 1 else 's'})", ""]
+    count = f"{len(rows)} model{'' if len(rows) == 1 else 's'}"
+    lines = [f"{title} ({count})" if age_s is None else f"{title} (list from {barometer.ago(age_s)}, {count})", ""]
     if not rows:
         lines.append("  Nothing matches. Remove a filter, or choose another view (--view).")
     for i, r in enumerate(rows[:limit], 1):
@@ -72,6 +73,8 @@ def render_rows(rows: list, title: str, age_s, limit: int) -> str:
             bits.append("mixture of experts")
         if bits:
             lines.append("     " + " · ".join(bits))
+        if best.get("quant_note"):
+            lines.append("     " + best["quant_note"])
     if len(rows) > limit:
         lines.append(f"  ... and {len(rows) - limit} more (--limit {len(rows)} shows all)")
     return "\n".join(lines)
@@ -225,6 +228,21 @@ def download_model_cli(repo_or_url: str, custom_file: str | None = None) -> int:
     return 0
 
 
+def hub_search_cli(text: str, as_json: bool, limit: int) -> int:
+    """`launchpad radar --hub TEXT`: barometer.search, printed like the list. 0 found or not, 1 no answer, 2 a bad query."""
+    found = barometer.search(text, hardware.detect_hw())
+    if found["state"] != "done":
+        print(found["message"])
+        return 1 if found["state"] == "offline" else 2
+    if as_json:
+        print(json.dumps(found["rows"][:limit], indent=2))
+        return 0
+    print(found["message"] + "\n")
+    if found["rows"]:
+        print(render_rows(found["rows"], f"Hugging Face search for \"{' '.join(text.split())}\"", None, limit))
+    return 0
+
+
 # --- Command line -------------------------------------------------------------------------------------------------
 def main(argv: list | None = None) -> int:
     p = argparse.ArgumentParser(
@@ -241,6 +259,8 @@ def main(argv: list | None = None) -> int:
                    help="runs: runs on this computer (default); makers: newest from the makers; "
                         "trending: trending GGUF models; europe: made in Europe")
     p.add_argument("--search", default="", help="words that must all be in the name, maker, quantization or source")
+    p.add_argument("--hub", metavar="TEXT", help="search all of Hugging Face (not only the lists) and rate what it "
+                                                 "finds for this computer; nothing is saved")
     p.add_argument("--family", choices=sorted(FAMILY_NAMES), help="only one model family (read from the name)")
     p.add_argument("--good-for", "--cluster", dest="good_for", choices=list(barometer.GOOD_FOR) + ["all"],
                    help="only models whose name says what they are for")
@@ -259,6 +279,8 @@ def main(argv: list | None = None) -> int:
 
     if args.download:
         return download_model_cli(args.download, custom_file=args.file)
+    if args.hub is not None:
+        return hub_search_cli(args.hub, args.json, args.limit)
     filtered = bool(args.search or args.family or (args.good_for and args.good_for != "all") or args.moe
                     or args.gpu_only or args.sort != "list" or args.view != "runs")
     printing = args.list or args.json or args.refresh or args.changes or filtered

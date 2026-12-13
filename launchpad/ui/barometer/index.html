@@ -303,6 +303,17 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
   .add { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
   .add label { flex: 1 0 100%; font-weight: 600; font-size: var(--fs-sm); }
   .add input { flex: 1 1 200px; min-width: 0; min-height: var(--h-md); }
+  /* Search all of Hugging Face: a form that asks the Hub, and its own results section above the lists. */
+  .hf-search { display: grid; gap: var(--s-2); }
+  #hf-busy:empty { display: none; }
+  .hf-line { display: flex; gap: var(--s-2); flex-wrap: wrap; align-items: center; }
+  .hf-line label { flex: 1 0 100%; font-weight: 600; font-size: var(--fs-sm); }
+  .hf-line input { flex: 1 1 260px; min-width: 0; }
+  .hf-head { display: flex; gap: var(--s-2) var(--s-3); flex-wrap: wrap; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .hf-head h2 { margin: 0; overflow-wrap: anywhere; min-width: 0; }
+  .hf-results .items { margin-top: var(--s-3); }
+  .qnote { display: flex; gap: 6px; align-items: flex-start; margin-top: var(--s-1); color: var(--text-2); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+  .qnote svg { width: 14px; height: 14px; margin-top: 2px; color: var(--warn); }
   details summary { cursor: pointer; font-weight: 600; font-size: var(--fs-sm); color: var(--text-2); min-height: var(--h-sm); display: flex; align-items: center; }
 
   @media (forced-colors: active) {
@@ -367,10 +378,20 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
       </div>
     </aside>
     <div class="workspace-main">
-      <form class="card filters" id="filters" role="search" aria-label="Filter the list" hidden>
+      <form class="card hf-search" id="hf-form" role="search" aria-label="Search all of Hugging Face">
+        <div class="hf-line">
+          <label for="hf-q">Search all of Hugging Face</label>
+          <input id="hf-q" type="search" autocomplete="off" spellcheck="false" maxlength="100" placeholder="Model name, e.g. Bonsai or Qwen3">
+          <button class="btn primary" id="hf-btn" type="submit">Search Hugging Face</button>
+        </div>
+        <p class="sub">This asks Hugging Face, one search of a few requests. The box under it only filters the lists already saved here.</p>
+        <div class="progress" id="hf-busy" role="status" aria-live="polite"></div>
+      </form>
+      <section class="card hf-results" id="hf-results" aria-label="Search results" hidden></section>
+      <form class="card filters" id="filters" role="search" aria-label="Filter the saved lists" hidden>
         <div class="f-line">
-          <label class="sr-only" for="q">Search</label>
-          <input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="Search by name, maker or quantization">
+          <label class="sr-only" for="q">Filter the saved lists</label>
+          <input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="Filter the lists below by name, maker or quantization">
           <label class="sr-only" for="sort">Sort</label>
           <select id="sort"></select>
         </div>
@@ -714,7 +735,8 @@ function rowItem(row, key) {
       h("span", { class: "name" }, str(row.name) || "(unnamed)"), row.downloadable === true ? [" ", h("span", { class: "lock", role: "img", title: "A SHA-256 is published for every file: download allowed", "aria-label": "Download allowed: a SHA-256 is published for every file" }, icon("lock"))] : null,
       meta ? h("div", { class: "sub" }, meta) : null,
       sources.length ? h("div", { class: "chips", "aria-label": "Get it from" }, sources.map((s) => h("span", { class: "pill outline" }, s))) : null),
-    h("div", { class: "i-here" }, pill(row), hereText(row) ? h("div", { class: "sub" }, hereText(row)) : null, file ? h("div", { class: "sub" }, file) : null),
+    h("div", { class: "i-here" }, pill(row), hereText(row) ? h("div", { class: "sub" }, hereText(row)) : null, file ? h("div", { class: "sub" }, file) : null,
+      str(obj(row.best).quant_note) ? h("div", { class: "qnote" }, icon("info"), h("span", {}, str(obj(row.best).quant_note))) : null),
     h("div", { class: "i-act" }, actionOf(row)));
   if (first && key === focusKey && curPanel === tab) focusEl = li;
   return li;
@@ -1094,6 +1116,59 @@ async function poll(before, n, seen) {
   setBusy(false, down ? "Refresh finished." : done ? "Updated just now. " + (str(st.message) || "") : str(st.message) || "Nothing changed.");
 }
 $("#refresh-btn").onclick = refresh;
+
+// --- Search all of Hugging Face (POST /api/barometer/search, with the page token) ---
+// One search at a time. The answer is shown in its own section by the same row renderer as the lists. A generation
+// counter drops an answer that arrives after Clear search or a newer search.
+let hf = null, hfGen = 0, hfBusy = false;           // hf: { q, wait, kind: "done" | "offline" | "error", message, rows }
+function renderSearch() {
+  const box = $("#hf-results");
+  box.hidden = !hf;
+  if (!hf) return fill(box);
+  usedIds = new Set(); curPanel = "search"; focusEl = null;
+  const clear = h("button", { class: "btn small", type: "button", id: "hf-clear" }, "Clear search");
+  clear.onclick = clearSearch;
+  let body = null;
+  if (hf.wait) body = null;
+  else if (hf.kind === "error") body = h("div", { class: "notice bad", role: "status" }, icon("xCircle"), h("div", { class: "notice-body" }, hf.message));
+  else if (hf.kind === "offline") body = h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, hf.message));
+  else body = [hf.message ? h("p", { class: hf.rows.length ? "sub" : "empty" }, hf.message) : null,
+    hf.rows.length ? itemList(hf.rows.map((r) => ["", r]), "Search results") : (hf.message ? null : h("p", { class: "empty" }, "Nothing found."))];
+  fill(box, h("div", { class: "hf-head" }, h("h2", {}, "Search results for “" + hf.q + "”"), clear), body);
+}
+function clearSearch() {
+  hfGen++;                                          // an answer still on its way is dropped
+  hf = null;
+  hfBusy = false;
+  $("#hf-btn").disabled = false;
+  fill($("#hf-busy"));
+  renderSearch();
+  $("#hf-q").focus();
+}
+async function searchHf() {
+  if (hfBusy) return;
+  const q = $("#hf-q").value.trim();
+  if (!q) { fill($("#hf-busy"), "Type a model name to search for."); $("#hf-q").focus(); return; }
+  const gen = ++hfGen;
+  hfBusy = true;
+  $("#hf-btn").disabled = true;
+  fill($("#hf-busy"), h("span", { class: "bar", "aria-hidden": "true" }, h("i", {})), "Searching Hugging Face…");
+  hf = { q, wait: true, kind: "done", message: "", rows: [] };
+  renderSearch();
+  let out;
+  try { await ensureToken(); out = await apiSoft("/api/barometer/search", { q }); }
+  catch (e) { out = { error: e.message || "The setup page's server did not answer." }; }
+  if (gen !== hfGen) return;                        // cleared or replaced meanwhile
+  hfBusy = false;
+  $("#hf-btn").disabled = false;
+  fill($("#hf-busy"));
+  const o = obj(out);
+  if (str(o.error)) hf = { q, wait: false, kind: "error", message: str(o.error), rows: [] };
+  else if (o.state === "offline") hf = { q, wait: false, kind: "offline", message: str(o.message) || "Hugging Face did not answer.", rows: [] };
+  else hf = { q, wait: false, kind: "done", message: str(o.message), rows: arr(o.rows).filter((r) => r && typeof r === "object") };
+  renderSearch();
+}
+$("#hf-form").onsubmit = (e) => { if (e && e.preventDefault) e.preventDefault(); searchHf(); };   // Enter in the box, or the button
 
 initTheme();
 initGuardPill();
