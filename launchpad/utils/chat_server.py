@@ -578,6 +578,7 @@ class ChatServer:
         self._flags = {}                                    # llama-server argv -> its flags (asked once per program)
         self.lock = threading.Lock()
         self.proc = None
+        self.argv = []                                      # what the running llama-server was started with (key hidden)
         self.reader = None                                  # the thread that reads llama-server's output
         self.job = {"state": "idle"}
         self.log = collections.deque(maxlen=LOG_LINES)
@@ -723,6 +724,7 @@ class ChatServer:
             return 500, {"error": error}
         with self.lock:
             self.proc = proc
+            self.argv = hide_key(argv)
             self.log.clear()
             self.api_key = key
             self.key_file = key_file
