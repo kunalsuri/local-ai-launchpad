@@ -170,7 +170,9 @@ and the tests check both.
    found on this computer. Once it is installed, it shows the `opencode.json` and the command to start OpenCode.
    While the guard runs, the address in the settings is the guarded one. (The same settings are under **Use it from
    other programs** as **OpenCode (coding agent): opencode.json**.)
-3. Save it as `opencode.json` in your project's folder, then run the command there.
+3. Save it as `opencode.json` in your project's folder, then run the command there. Or type the folder into the
+   **Code** tile and choose **Save opencode.json there** (it never replaces an existing `opencode.json` or
+   `opencode.jsonc`), then **Open a terminal there with OpenCode** when the tile offers it.
 
 The generated settings:
 
@@ -182,7 +184,7 @@ The generated settings:
 | `permission.websearch` | `deny` | a local model has no need to search the web |
 | `permission.doom_loop` | `ask` | stop a model that repeats the same action |
 | `share` | `disabled` | OpenCode does not upload conversations to share them |
-| `autoupdate` | `notify` | OpenCode tells you about updates instead of installing them by itself |
+| `autoupdate` | `false` | OpenCode 1 neither checks for a newer version nor installs one (it would otherwise contact its own servers) |
 
 These keys and values come from the configuration types published with OpenCode's SDK (`@opencode-ai/sdk` 1.19.6). The
 file name was read in OpenCode's source (December 2026): OpenCode 1 reads `opencode.json` or `opencode.jsonc` from the
@@ -190,14 +192,34 @@ folder it starts in and the folders above it, up to the top of the git repositor
 converts these OpenCode 1 keys to its own. Without these settings OpenCode does not ask: its own default allows every
 edit and command.
 
-`autoupdate` is read from the project's file by OpenCode 1 only. OpenCode 2 reads its update setting only from its own
-settings folder (`~/.config/opencode/`); with none there it checks and tells you about an update, without installing it.
-The command the **Code** tile gives sets `OPENCODE_DISABLE_AUTOUPDATE=1`, which both versions read, so neither checks.
+`autoupdate` is read from the project's file by OpenCode 1 only, which then skips its update check. OpenCode 2 ignores
+the project file's value and reads its update setting only from its own settings folder (`~/.config/opencode/`); with
+none there it checks and tells you about an update, without installing it. The command the **Code** tile gives sets
+`OPENCODE_DISABLE_AUTOUPDATE=1`, which both versions read, so neither checks.
 
 **Keep the `ask` prompts on.** By default the guard reports what it sees; it does not edit or block replies. OpenCode's
 prompt is what stops a command before it runs. An alert on the Guard page tells you which prompt to answer **no**. The
 optional [block mode](#block-mode-stop-a-dangerous-tool-call) adds a second stop, but it is not a replacement for the
 prompts.
+
+### OpenCode in the browser
+
+With OpenCode 2 the **Code** tile can open OpenCode in your browser (**Open OpenCode in the browser**). What the Guard
+does and does not see then:
+
+- The model traffic still goes to the guarded address in the `opencode.json`, so the Guard page sees it as before.
+- The browser does not talk to the Guard. It talks to OpenCode's own background service on `127.0.0.1:49374`, which the
+  Guard does not see. The service has a password; the page gets a one-time sign-in link from `opencode pair`, and the
+  link works once and expires after 5 minutes. The link is given to this page only in the answer to its own request
+  (never in a page you can load without the page's token) and is not written to any log. This browser then stays signed
+  in until the cookie expires (about 400 days) or you stop the service.
+- OpenCode keeps running in the background after you close the tab. **Stop OpenCode's background service** (or
+  `opencode service stop`) stops it.
+- In the browser OpenCode can open any folder on this computer, not only your project's. The local model appears only
+  in a folder that holds the `opencode.json` from the **Code** tile, and the `ask` prompts apply there.
+- OpenCode 1 is not offered this way: its `web` and `serve` commands have no password unless you set
+  `OPENCODE_SERVER_PASSWORD` yourself (it prints "server is unsecured"), so any program on this computer could use it.
+  This was observed by running OpenCode 1.19.6 and 2.5.1 in December 2026.
 
 ## Block mode: stop a dangerous tool call
 

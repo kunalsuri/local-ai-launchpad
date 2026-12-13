@@ -30,6 +30,8 @@ ALLOWED_IMPORTS = {"__future__", "argparse", "csv", "ctypes", "datetime", "io", 
                    "hardware", "bench", "hf_discover", "ui_server", "detect_tools", "hf_radar", "model_setup", "state", "hub", "downloads", "term",
                    "chat_server", "llama_install", "gguf", "local_models", "compare", "router",
                    "clients", "guard", "guard_run",
+                   "code_folder",                    # ui_server.py: the Code tile's folder (see its audit test)
+                   "opencode_web",                   # ui_server.py: the Code tile's browser mode (see its audit test)
                    "live_stats",                     # ui_server.py: the Guard page's "This computer now" card (reads only)
                    "engines", "ocr_engine",          # the OCR page: ocr_engine.py reads the
                                                      # engines registry; ui_server.py runs the OCR engine through ocr_engine
@@ -350,15 +352,19 @@ class TestSourceAudit(unittest.TestCase):
         test_ocr_engine_runs_only_the_engine_with_its_own_python_and_talks_only_to_it); and from external_apps.py (approved by the owner)
         the external apps' installer (scripts/lib/app_install.py, which alone names uv) and each
         app's own program from its own environment (see
-        test_external_apps_starts_only_its_installer_and_the_apps_own_program)."""
+        test_external_apps_starts_only_its_installer_and_the_apps_own_program); and from code_folder.py (the owner asked
+        for "open a terminal from the setup server") one terminal program, found on this computer, chosen from a fixed list
+        (see test_code_folder_starts_only_a_found_terminal_and_writes_only_opencode_json_exclusively); and from
+        opencode_web.py (the owner asked for OpenCode in the browser) only the OpenCode the caller found, with three fixed
+        argument lists (see test_opencode_web_starts_only_the_opencode_it_is_given_with_three_fixed_argument_lists)."""
         for path in SOURCES:
             text = path.read_text(encoding="utf-8")
             self.assertNotRegex(text, r"""["'](uv|docker|py|python3\.\d+)["']""", f"{path.name} names a program it may not start")
         started = {p.name: len(re.findall(r"subprocess\.(?:Popen|run|call|check_output)\(", p.read_text(encoding="utf-8")))
                    for p in SOURCES}
         self.assertEqual({k: v for k, v in started.items() if v},
-                         {"bench.py": 1, "chat_server.py": 1, "external_apps.py": 2, "hardware.py": 1,
-                          "llama_install.py": 2, "ocr_engine.py": 1, "serve.py": 1},
+                         {"bench.py": 1, "chat_server.py": 1, "code_folder.py": 1, "external_apps.py": 2, "hardware.py": 1,
+                          "llama_install.py": 2, "ocr_engine.py": 1, "opencode_web.py": 1, "serve.py": 1},
                          "a module that starts a program must be listed here, on purpose")
         self.assertNotRegex(text, r"(getpass|gethostname|getlogin|node\(\)|platform\.(node|uname)|os\.environ\.copy|getnode)")
 
@@ -414,6 +420,50 @@ class TestSourceAudit(unittest.TestCase):
         self.assertNotRegex(text, r"https?://(?!127\.0\.0\.1)", "talks only to the engine on this computer")
         self.assertNotRegex(text, r"(?m)^\s*(import|from)\s+(liteparse|onnxruntime|socket)")
         self.assertNotRegex(text, r"(urllib|run_cmd|os\.system|unlink|rmtree|os\.remove)")
+
+    def test_code_folder_starts_only_a_found_terminal_and_writes_only_opencode_json_exclusively(self):
+        """code_folder.py (the Code tile: a folder the user typed) starts one thing, a terminal program picked from the
+        fixed lists in the module and found by which(), as an argument list with no shell; it writes one file, opencode.json,
+        created exclusively so nothing is overwritten; it deletes nothing and opens no connection."""
+        text = (UTILS / "code_folder.py").read_text(encoding="utf-8")
+        self.assertEqual(text.count("subprocess.Popen("), 1, "one place starts a program: the terminal")
+        self.assertEqual(re.findall(r"subprocess\.Popen\((\w+)", text), ["argv"])
+        self.assertIn("argv, looked = terminal_argv(", text)
+        self.assertEqual(re.findall(r"\bopen\(([^)]*)\)", text),
+                         ['target, "x", encoding="utf-8", newline=""'], "the only file written is created exclusively")
+        self.assertEqual(re.findall(r"NAMES = (\(.*\))", text), ['("opencode.json", "opencode.jsonc")'])
+        self.assertIn("target = p / NAMES[0]", text, "and it is opencode.json")
+        tree = ast.parse(text)
+        names = {n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)}
+        self.assertLessEqual({"x-terminal-emulator", "gnome-terminal", "konsole", "xfce4-terminal", "xterm",
+                              "powershell", "pwsh", "osascript"} & names,
+                             {"x-terminal-emulator", "gnome-terminal", "konsole", "xfce4-terminal", "xterm",
+                              "powershell", "pwsh", "osascript"})
+        self.assertNotRegex(text, r"(shell=|os\.system|os\.popen|urllib|http\.client|socket|run_cmd|unlink|rmtree|"
+                                  r"shutil|write_text|write_bytes|os\.remove|os\.replace|os\.rename)")
+        self.assertNotRegex(text, r"https?://", "talks to nothing")
+        for call in (n for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+                     and n.func.attr == "Popen"):
+            self.assertNotIn("shell", [k.arg for k in call.keywords])
+
+    def test_opencode_web_starts_only_the_opencode_it_is_given_with_three_fixed_argument_lists(self):
+        """opencode_web.py (the Code tile's browser mode) starts one thing: the OpenCode program the caller found, as an
+        argument list with no shell, with exactly ["--version"], ["pair"] or ["service", "stop"]; it opens no connection
+        (the one-time link it receives is only handed back), writes and deletes nothing, and never prints or logs."""
+        text = (UTILS / "opencode_web.py").read_text(encoding="utf-8")
+        self.assertEqual(text.count("subprocess.run("), 1, "one place starts a program")
+        self.assertEqual(re.findall(r"subprocess\.run\((\w+)", text), ["argv"])
+        self.assertEqual(re.findall(r"_call\(opencode_path, (\[[^\]]*\])", text),
+                         ['["--version"]', '["pair"]', '["service", "stop"]'])
+        self.assertIn("run([opencode_path, *args], timeout, env)", text, "the program is the one it was given")
+        self.assertNotRegex(text, r"(shell=|os\.system|os\.popen|os\.environ|urllib|http\.client|socket|run_cmd|"
+                                  r"unlink|rmtree|shutil|write_text|write_bytes|open\(|os\.remove|print\(|logging)")
+        tree = ast.parse(text)
+        for call in (n for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+                     and n.func.attr == "run"):
+            keys = [k.arg for k in call.keywords]
+            self.assertNotIn("shell", keys)
+            self.assertIn("timeout", keys)
 
     def test_compare_starts_servers_only_through_chat_server_and_talks_only_to_them(self):
         text = (UTILS / "compare.py").read_text(encoding="utf-8")

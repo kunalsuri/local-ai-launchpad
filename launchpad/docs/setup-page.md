@@ -126,7 +126,9 @@ you choose what to do with it (below). If you picked *Translation* on the first 
 - **Code with OpenCode:** the **Code** tile looks for the coding agent [OpenCode](https://github.com/sst/opencode) on
   this computer (on your PATH and where its installers put it; it never runs it to find out). It first says, in plain
   words, that OpenCode reads and edits files and runs commands in the folder it starts in, and that with these settings
-  it asks before each edit, command or web fetch.
+  it asks before each edit, command or web fetch. If you did not pick **Writing code** on the first screen, it adds a
+  short note: OpenCode works by asking the model to call tools (read, edit, run), a small or general chat model often
+  gets that wrong, and a coding model works better.
   - *Not found:* it lists where it looked, and the install commands from OpenCode's own install page for the
     installers found on this computer only (npm, bun, pnpm, yarn, mise; Homebrew and the install script outside
     Windows). With none of them, it says so. **Check again** looks once more after you install.
@@ -134,6 +136,22 @@ you choose what to do with it (below). If you picked *Translation* on the first 
     command to start OpenCode there, both with **Copy**. The command turns off OpenCode's own update check and, in
     OpenCode 1, its download of a list of models (OpenCode 2 fetches that list from models.opencode.ai, and no switch
     for it was found).
+  - *Found, folder:* below the settings, type your project's folder in full in the field **Your project's folder**
+    (the browser cannot hand the page a real path). **Save opencode.json there** writes the file for you and shows the
+    path it wrote, or the reason it did not. It never replaces a file: if `opencode.json` or `opencode.jsonc` is
+    already in that folder, nothing is written and you can merge the settings shown by hand. It refuses your home
+    folder, the top of a drive, a folder that does not exist and the folder of local-ai-launchpad itself.
+    **Open a terminal there with OpenCode** (shown only when a terminal program was found on this computer: Terminal on
+    macOS, PowerShell on Windows, or the first of x-terminal-emulator, gnome-terminal, konsole, xfce4-terminal and
+    xterm on Linux; otherwise the page lists the ones it looked for) opens a terminal in that folder and runs the start
+    command, once `opencode.json` is there.
+  - *Found, browser:* **Open OpenCode in the browser** asks OpenCode 2 to start its background service and shows a link,
+    **Open OpenCode (this link works once, for 5 minutes)**. Click it: the browser opens OpenCode and is signed in.
+    In the browser OpenCode can open any folder on this computer, so open your project's folder (the one with
+    `opencode.json`; the local model appears only there). With these settings it asks before edits and commands.
+    OpenCode keeps running in the background after you close the tab, and this browser stays signed in to it, until
+    you press **Stop OpenCode's background service** (or run `opencode service stop`). OpenCode 1 is refused with the
+    reason: its browser mode has no password. More: [security guide](guides/security.md#opencode-in-the-browser).
   - It also says what OpenCode contacts on the internet by itself, which the Guard does not see.
 - **Use it from other programs:** while a chat runs, the page shows the address, key and model name for any
   OpenAI-API program, Open WebUI's connection settings, a Continue `config.yaml`, and the aider command (only when

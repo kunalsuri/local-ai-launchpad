@@ -6,7 +6,7 @@ Formats checked against each program's own documentation (November 2026):
   - llama-server: "model" is required in router mode and ignored with a single model (tools/server/README.md)
   - OpenCode: the Config / ProviderConfig / PermissionConfig types of @opencode-ai/sdk 1.19.6 (npm, dist/v2/gen/
     types.gen.d.ts): provider.<id>.{npm, name, options.{baseURL, apiKey}, models}, model, share "disabled",
-    autoupdate "notify", permission keys edit / bash / webfetch / websearch / external_directory / doom_loop with
+    autoupdate (false | true | "notify"), permission keys edit / bash / webfetch / websearch / external_directory / doom_loop with
     "ask" | "allow" | "deny". The file name opencode.json (or opencode.jsonc), looked for from the folder OpenCode starts
     in up to the git root: OpenCode 1 packages/opencode/src/config/paths.ts (branch v1, c618499); OpenCode 2
     packages/core/src/config/discovery.ts:13, and its packages/core/src/config/normalize.ts migrates the OpenCode 1
@@ -114,7 +114,7 @@ class TestOpenCode(unittest.TestCase):
         self.assertEqual(perm["external_directory"], "deny")
         self.assertEqual(perm["websearch"], "deny")
         self.assertEqual(cfg["share"], "disabled")
-        self.assertEqual(cfg["autoupdate"], "notify")
+        self.assertIs(cfg["autoupdate"], False, "OpenCode 1 reads this from the project file and then skips its check")
 
     def test_without_the_guard_it_says_the_address_is_not_watched(self):
         r, cfg = self.config(guarded=0)

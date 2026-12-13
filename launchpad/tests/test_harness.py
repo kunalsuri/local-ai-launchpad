@@ -1166,7 +1166,7 @@ class TestImportLayers(unittest.TestCase):
     LAYERS = {
         "foundation": ["hardware", "gguf", "state", "hub", "hf_discover", "term"],
         "domain": ["hf_radar", "barometer", "local_models", "router", "downloads", "llama_install",
-                   "chat_server", "guard", "clients", "detect_tools", "compare", "bench", "engines",
+                   "chat_server", "guard", "clients", "code_folder", "opencode_web", "detect_tools", "compare", "bench", "engines",
                    "ocr_engine",      # the OCR page's engine: uses engines and chat_server, used by ui_server
                    "external_apps",   # uses engines and chat_server, used by ui_server and guard_run
                    "live_stats"],     # the Guard page's "This computer now" card: uses hardware, used by ui_server

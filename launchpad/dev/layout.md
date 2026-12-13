@@ -19,6 +19,7 @@ local-ai-launchpad/
 ├── .gitattributes             # Line endings per file type (the launchers need LF or CRLF)
 ├── .github/workflows/ci.yml   # Matrix CI: {ubuntu, macos, windows} on 3.14, coverage, personas, real browser
 ├── .github/dependabot.yml     # Weekly update PRs for the pinned GitHub Actions
+├── .github/pull_request_template.md # The PR sections: what, how, tests (and what was not run), verified and where, findings
 ├── .github/assets/banner.svg  # The README's animated pixel-art banner (drawn by hand, not a program capture)
 ├── .github/assets/illustrations.json # What each drawing there shows and how it was made (test_docs.TestIllustrations)
 ├── .claude/                   # Claude Code settings (permissions, the push hook), hooks/pre_push_gate.py, rules/ per area, and the one skill: pre-push
@@ -55,7 +56,7 @@ local-ai-launchpad/
     │   ├── serve.py               # The one serve for every OS: arrow-key menus, command, guard
     │   ├── guard_rules.json       # The guard's rules (regex + examples it must catch and must not)
     │   ├── compare.py             # Side-by-side multi-model prompt benchmark runner via chat_server
-    │   ├── detect_tools.py        # Read-only detector for Ollama, llama.cpp, LM Studio, Unsloth (Probe abstraction)
+    │   ├── detect_tools.py        # Read-only detector for Ollama, llama.cpp, LM Studio, Unsloth and, on request, OpenCode (Probe abstraction)
     │   ├── gguf.py                # Read-only GGUF binary header parser and KV cache memory estimator
     │   ├── llama_install.py       # Official ggml-org/llama.cpp release installer/updater into bin/
     │   ├── local_models.py        # Safe models/ scanner, projector pairing, and constrained model deletion
@@ -64,6 +65,8 @@ local-ai-launchpad/
     │   ├── ocr_engine.py          # The OCR page's engine: starts/stops the OCR engine for the setup page, forwards a file to it
     │   ├── external_apps.py       # Registry, install, start and stop of external apps: reads app.json, starts only the installer and the app's own program
     │   ├── clients.py             # Config snippets for OpenAI-API clients, Open WebUI, AnythingLLM, Continue, aider and OpenCode
+    │   ├── code_folder.py         # The Code tile's folder: save opencode.json into a typed folder (never overwrites) and open a terminal there with OpenCode
+    │   ├── opencode_web.py        # OpenCode 2 in the browser for the Code tile: opencode --version, opencode pair (one-time local link), opencode service stop
     │   └── models.catalog         # Curated pipe-delimited catalog of public GGUF models
     ├── engines/                   # Programs that run a model llama.cpp does not, each in its own environment
     │   ├── README.md              # The contract every engine keeps, and how to add one

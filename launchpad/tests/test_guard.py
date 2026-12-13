@@ -1705,7 +1705,11 @@ class TestClientAttribution(GuardBase):
     def test_client_of_reads_the_bearer_and_the_user_agent(self):
         cases = (("", "opencode/1.2.3", "opencode"), ("Bearer sk-local", "OpenCode/0.9 (linux)", "opencode"),
                  ("Bearer sk-local", "curl/8", "other"), ("", "", "other"), (None, None, "other"),
-                 ("Bearer sk-open-webui", "python-requests/2", "other"))   # no key names a client: only the User-Agent does
+                 ("Bearer sk-open-webui", "python-requests/2", "other"),   # no key names a client: only the User-Agent does
+                 # What OpenCode 1.19.6 and 2.5.1 really sent to a stand-in server (observed December 2026, with the
+                 # opencode.json the setup page gives): both are named OpenCode on the Guard page.
+                 ("Bearer sk-local", "opencode/1.19.6 ai-sdk/provider-utils/4.0.23 runtime/bun/1.4.4", "opencode"),
+                 ("Bearer sk-local", "opencode/latest/2.5.1/cli", "opencode"))
         for auth, agent, want in cases:
             with self.subTest(auth=auth, agent=agent):
                 self.assertEqual(guard.client_of(auth, agent), want)

@@ -64,7 +64,7 @@ def opencode(base: str, models: list, guarded: bool) -> dict:
             f"      \"name\": {_js('llama.cpp on this computer' + (' (guarded)' if guarded else ''))},\n"
             f"      \"options\": {{ \"baseURL\": {_js(base + '/v1')}, \"apiKey\": {_js(KEY)} }},\n"
             f"      \"models\": {{\n{entries}\n      }}\n    }}\n  }},\n"
-            f"  \"model\": {_js('launchpad/' + first)},\n  \"share\": \"disabled\",\n  \"autoupdate\": \"notify\",\n"
+            f"  \"model\": {_js('launchpad/' + first)},\n  \"share\": \"disabled\",\n  \"autoupdate\": false,\n"
             f"  \"permission\": {{\n{perms}\n  }}\n}}\n")
     watched = ("Every reply and tool call goes through the guard: watch them on the Guard page." if guarded else
                "The guard is not running, so this address is not watched: start the chat from the setup page.")
@@ -137,7 +137,7 @@ def coding(port: int, models: list, system: str, which, found: dict, guarded: in
                    "models.opencode.ai (OpenCode 2 keeps refreshing that list while it runs). The start command this "
                    "page gives turns off the update check (OPENCODE_DISABLE_AUTOUPDATE), and in OpenCode 1 the list "
                    "too (OPENCODE_DISABLE_MODELS_FETCH); for OpenCode 2 no switch for the list was found. Without "
-                   "that command it only tells you about an update, unless your own OpenCode settings say otherwise; "
+                   "that command OpenCode 1 skips it because of the opencode.json this page gives; "
                    "OpenCode 2 reads that setting only from ~/.config/opencode/opencode.json, where "
                    "\"autoupdate\": false stops the check for good. What else OpenCode 2 contacts was not checked.",
     }

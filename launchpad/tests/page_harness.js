@@ -1186,6 +1186,132 @@ const scenarios = {
     if (!p.state.copied.includes(CODE_FOUND.start) || !p.state.copied.includes(CODE_FOUND.config)) return "copied " + JSON.stringify(p.state.copied);
   },
 
+  async "Code tells a use that is not coding that a coding model works better, and says nothing to someone who picked coding"() {
+    const NOTE = /asking the model to call tools/;
+    for (const [pick, shows] of [[undefined, true], ["Translation", true], ["Writing code", false]]) {
+      const p = await codePage(CODE_FOUND, CODE_FOUND, { pick });
+      codeTile(p).click(); await p.settle();
+      const t = p.text("code-box");
+      if (NOTE.test(t) !== shows) return (shows ? "no model-fit note" : "a model-fit note for a coding model") + " after picking " + pick + ": " + t;
+      if (shows && (!/small or general chat model/.test(t) || !/Writing code/.test(t))) return "the note does not say what to do: " + t;
+    }
+  },
+
+  async "Code with OpenCode installed asks for the project's folder and saves opencode.json there, showing the path or the server's reason"() {
+    const posts = [];
+    let answer = { ok: true, path: "/home/me/proj/opencode.json" };
+    const extra = (path, o) => { if (path === "/api/code/save") { posts.push({ body: JSON.parse(o.body), token: o.headers["X-LP-Token"] }); return answer; } };
+    const p = await codePage(CODE_FOLDER, CODE_FOLDER, { extra });
+    codeTile(p).click(); await p.settle();
+    const field = findEl(p.el("code-box"), (e) => e.attrs && e.attrs["aria-label"] === FOLDER_LABEL);
+    if (!field) return "no folder field: " + p.text("code-box");
+    if (field.attrs.placeholder !== CODE_FOLDER.example_folder) return "the hint is not the server's example: " + field.attrs.placeholder;
+    if (!p.text("code-box").includes(FOLDER_LABEL)) return "the field has no visible label";
+    const save = p.button("code-box", "Save opencode.json there");
+    if (!save) return "no save button: " + p.text("code-box");
+    save.click(); await p.settle();
+    if (posts.length) return "it asked the server to save with no folder typed";
+    if (!/Type the folder/.test(p.text("code-box"))) return "an empty folder is not explained: " + p.text("code-box");
+    field.value = "/home/me/proj";
+    p.button("code-box", "Save opencode.json there").click(); await p.settle();
+    if (posts.length !== 1 || posts[0].body.folder !== "/home/me/proj" || Object.keys(posts[0].body).join() !== "folder") return "wrong request: " + JSON.stringify(posts);
+    if (!posts[0].token) return "the save was sent without the token";
+    if (!p.text("code-box").includes("/home/me/proj/opencode.json")) return "the path written is not shown: " + p.text("code-box");
+    if (!p.text("code-box").includes(CODE_FOLDER.config.trim().split("\n")[0])) return "the copyable settings are gone";
+    answer = { __status: 400, error: "opencode.json is already in /home/me/proj, so nothing was written and it was not changed." };
+    p.button("code-box", "Save opencode.json there").click(); await p.settle();
+    const t = p.text("code-box");
+    if (!/was not changed/.test(t)) return "the server's reason is not shown: " + t;
+    if (/Saved opencode\.json/.test(t)) return "the success notice is still shown beside the refusal: " + t;
+  },
+
+  async "Code offers to open a terminal there only when the server found a terminal program, otherwise says which it looked for"() {
+    const posts = [];
+    const extra = (path, o) => { if (path === "/api/code/terminal") { posts.push(JSON.parse(o.body)); return { ok: true, program: "xterm", cmd: "cd /home/me/proj && opencode" }; } };
+    const p = await codePage(CODE_FOLDER, CODE_FOLDER, { extra });
+    codeTile(p).click(); await p.settle();
+    const open = p.button("code-box", "Open a terminal there with OpenCode");
+    if (!open) return "no terminal button although xterm was found: " + p.text("code-box");
+    open.click(); await p.settle();
+    if (posts.length) return "a terminal was opened with no folder typed";
+    findEl(p.el("code-box"), (e) => e.attrs && e.attrs["aria-label"] === FOLDER_LABEL).value = "/home/me/proj";
+    p.button("code-box", "Open a terminal there with OpenCode").click(); await p.settle();
+    if (posts.length !== 1 || posts[0].folder !== "/home/me/proj" || Object.keys(posts[0]).join() !== "folder") return "wrong request: " + JSON.stringify(posts);
+    if (!/xterm/.test(p.text("code-box")) || !/cd \/home\/me\/proj && opencode/.test(p.text("code-box"))) return "it does not say what it opened: " + p.text("code-box");
+    const none = { ...CODE_FOLDER, terminal: { program: "", looked: ["x-terminal-emulator", "gnome-terminal", "xterm"] } };
+    const q = await codePage(none, none);
+    codeTile(q).click(); await q.settle();
+    if (q.button("code-box", "Open a terminal there with OpenCode")) return "a terminal button although none was found";
+    if (!/gnome-terminal/.test(q.text("code-box")) || !/xterm/.test(q.text("code-box"))) return "it does not say which terminals it looked for: " + q.text("code-box");
+    if (!q.button("code-box", "Save opencode.json there")) return "saving needs no terminal";
+  },
+
+  async "Code shows no folder field before OpenCode is installed"() {
+    const p = await codePage(CODE_MISSING);
+    codeTile(p).click(); await p.settle();
+    if (findEl(p.el("code-box"), (e) => e.attrs && e.attrs["aria-label"] === FOLDER_LABEL)) return "a folder field is offered with no OpenCode";
+    if (p.button("code-box", "Save opencode.json there")) return "a save button is offered with no OpenCode";
+  },
+
+  async "Code with OpenCode installed opens it in the browser: a real link that opens in a new tab, and the plain-words notes"() {
+    const posts = [];
+    const url = "http://127.0.0.1:49374/auth/connect/AbCdEfGhIjKlMnOpQrStUv";
+    const notes = ["The link works once and expires in 5 minutes.", "OpenCode can open any folder: open your project's folder.",
+      "It asks before edits.", "It keeps running until you stop it."];
+    const extra = (path, o) => { if (path === "/api/code/web") { posts.push({ body: JSON.parse(o.body), token: o.headers["X-LP-Token"] }); return { url, notes }; } };
+    const p = await codePage(CODE_FOLDER, CODE_FOLDER, { extra });
+    codeTile(p).click(); await p.settle();
+    if (findEl(p.el("code-box"), (e) => e.tagName === "A" && e.attrs && /auth\/connect/.test(e.attrs.href || ""))) return "a link is shown before it was asked for";
+    const open = p.button("code-box", "Open OpenCode in the browser");
+    if (!open) return "no browser button: " + p.text("code-box");
+    open.click(); await p.settle();
+    if (posts.length !== 1 || !posts[0].token || Object.keys(posts[0].body).length) return "wrong request: " + JSON.stringify(posts);
+    const a = findEl(p.el("code-box"), (e) => e.tagName === "A" && e.attrs && e.attrs.href === url);
+    if (!a) return "the link is not shown: " + p.text("code-box");
+    if (a.attrs.target !== "_blank" || a.attrs.rel !== "noopener noreferrer") return "the link is not a safe new-tab link: " + JSON.stringify(a.attrs);
+    if (!/Open OpenCode \(this link works once, for 5 minutes\)/.test(a.text())) return "the link says " + a.text();
+    const t = p.text("code-box");
+    for (const n of notes) if (!t.includes(n)) return "a note is missing: " + n;
+    if (t.includes(url)) return "the link's text is printed where it can be copied by mistake: " + t;
+    if (!p.button("code-box", "Stop OpenCode's background service")) return "no stop button after opening";
+  },
+
+  async "Code says the server's reason when OpenCode's browser mode is refused (OpenCode 1)"() {
+    const why = "This is OpenCode 1 (1.19.6). Its browser mode has no password.";
+    const extra = (path) => { if (path === "/api/code/web") return { __status: 409, error: why }; };
+    const p = await codePage(CODE_FOLDER, CODE_FOLDER, { extra });
+    codeTile(p).click(); await p.settle();
+    p.button("code-box", "Open OpenCode in the browser").click(); await p.settle();
+    if (!p.text("code-box").includes(why)) return "the reason is not shown: " + p.text("code-box");
+    if (findEl(p.el("code-box"), (e) => e.tagName === "A" && /auth\/connect/.test((e.attrs && e.attrs.href) || ""))) return "a link is shown beside the refusal";
+  },
+
+  async "Code's stop button asks the server to stop OpenCode's background service and shows the result"() {
+    const posts = [];
+    let answer = { ok: true };
+    const extra = (path, o) => {
+      if (path === "/api/code/web") return { url: "http://127.0.0.1:49374/auth/connect/AbCdEfGhIjKlMnOpQrStUv", notes: ["n1"] };
+      if (path === "/api/code/web/stop") { posts.push(o.headers["X-LP-Token"]); return answer; }
+    };
+    const p = await codePage(CODE_FOLDER, CODE_FOLDER, { extra });
+    codeTile(p).click(); await p.settle();
+    p.button("code-box", "Open OpenCode in the browser").click(); await p.settle();
+    p.button("code-box", "Stop OpenCode's background service").click(); await p.settle();
+    if (posts.length !== 1 || !posts[0]) return "stop was not posted with the token: " + JSON.stringify(posts);
+    if (!/stopped/.test(p.text("code-box"))) return "the result is not shown: " + p.text("code-box");
+    if (findEl(p.el("code-box"), (e) => e.tagName === "A" && /auth\/connect/.test((e.attrs && e.attrs.href) || ""))) return "the old link is still shown after stopping";
+    answer = { __status: 502, error: "`opencode service stop` failed (exit 1): not running" };
+    p.button("code-box", "Open OpenCode in the browser").click(); await p.settle();
+    p.button("code-box", "Stop OpenCode's background service").click(); await p.settle();
+    if (!/not running/.test(p.text("code-box"))) return "the server's reason is not shown: " + p.text("code-box");
+  },
+
+  async "Code shows no browser button before OpenCode is installed"() {
+    const p = await codePage(CODE_MISSING);
+    codeTile(p).click(); await p.settle();
+    if (p.button("code-box", "Open OpenCode in the browser")) return "a browser button is offered with no OpenCode";
+  },
+
   async "Code with no installer on this computer says so instead of a command"() {
     const p = await codePage({ ...CODE_MISSING, install: [], install_none: "None of npm, bun, brew found." });
     codeTile(p).click(); await p.settle();
@@ -1685,14 +1811,33 @@ const CODE_MISSING = { ...CODE_BASE, opencode: { installed: false, path: "", loo
   install_none: "", start: "" };
 const CODE_FOUND = { ...CODE_BASE, opencode: { installed: true, path: "/usr/local/bin/opencode", looked: [] },
   install: [], install_none: "", start: "opencode --model launchpad/M" };
-async function codePage(first, then = CODE_FOUND) {
+const CODE_FOLDER = { ...CODE_FOUND, terminal: { program: "xterm", looked: ["x-terminal-emulator"] }, example_folder: "/home/you/my-project" };
+const FOLDER_LABEL = "Your project's folder";
+// `pick`: the label of the first-screen tile to choose before the model runs (the use the page remembers);
+// `extra(path, opts)`: answers for the routes a scenario cares about (the folder actions), or undefined.
+async function codePage(first, then = CODE_FOUND, { pick, extra } = {}) {
   const base = RUNNING.url;
   const WITH_PAGES = { ...RUNNING, pages: [{ id: "chat", url: base }, { id: "translation", url: base + "translation/" },
     { id: "tasks", url: base + "tasks/" }] };
-  const chat = chatRoutes({ chats: [IDLE_CHAT, WITH_PAGES, WITH_PAGES, WITH_PAGES] });
-  let n = 0;
-  const p = makePage({ routes: (path, o, full) => (path === "/api/code" ? (n++ ? then : first) : chat(path, o, full)) });
+  const chat = chatRoutes({ chats: [IDLE_CHAT, WITH_PAGES, WITH_PAGES, WITH_PAGES],
+    progress: pick ? { state: "done", id: "o/M-GGUF|m.gguf", title: "M", bench: "ok", tps: 20 } : undefined });
+  const rec = { models: [{ id: "o/M-GGUF|m.gguf", title: "M", repo: "o/M-GGUF", quant: "Q4_K_M", verdict: "smooth", where: "cpu",
+    size: 1e9, size_h: "1 GB", tps: 20, have: false, note: "", commands: [] }] };
+  let n = 0, installed = !pick;
+  const p = makePage({ routes: (path, o, full) => {
+    if (path === "/api/code") return n++ ? then : first;
+    const mine = extra && extra(path, o);
+    if (mine !== undefined) return mine;
+    if (pick && path === "/api/recommend") return rec;                      // picking a use, as the Translation scenario does
+    if (pick && path === "/api/install") { installed = true; return { ok: true }; }
+    if (pick && path === "/api/progress" && !installed) return { state: "idle" };
+    return chat(path, o, full);
+  } });
   await p.start();
+  if (pick) {
+    p.button("tiles", pick).click(); await p.settle();
+    (p.button("top", "Get this model") || p.button("top", "Use this model")).click(); await p.settle();
+  }
   await p.advance(1000);
   p.button("done-next", "Start the Model").click(); await p.settle();
   await p.advance(3000);

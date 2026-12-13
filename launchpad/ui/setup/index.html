@@ -313,6 +313,9 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
   .next-steps { margin-block: 12px 16px; }
   .next-steps > p { margin-bottom: 10px; }
   .code-box:not(:empty) { margin-top: 16px; }
+  .code-folder { margin-top: 16px; }
+  .code-folder input { display: block; width: 100%; margin: 4px 0 12px; }
+  .code-folder .actions { margin-bottom: 8px; }
   .tile b { font-size: var(--fs-body); font-weight: 600; }
   .tile span { font-size: var(--fs-sm); color: var(--text-2); }
 
@@ -1762,6 +1765,64 @@ const CODE_ACTS = "OpenCode is a coding agent that runs in a terminal. In the fo
   + "edits files and runs commands, on what this model says. With the settings this page gives it, it asks you first, every time it "
   + "wants to change a file, run a command or fetch a web page: read what it wants to do, and answer no to anything you "
   + "did not expect. Start it in a project folder, never in your home folder, and keep a copy (or a git commit) of your work.";
+// What OpenCode needs of a model: it asks it to call tools. Said to anyone who did not pick "Writing code" on the first screen.
+const CODE_FIT = "OpenCode works by asking the model to call tools (read a file, edit it, run a command). A small or general chat "
+  + "model often gets that wrong, so a coding model works better: choose \"Writing code\" on the first screen to get one.";
+// Save opencode.json into a folder the user types (the browser cannot give a real path) and open a terminal there
+// (POST /api/code/save, /api/code/terminal: ui_server.code_save / code_terminal). The server never overwrites a file.
+function codeFolderBlock(d) {
+  const id = "code-folder", result = h("div", { id: "code-result", role: "status", "aria-live": "polite" });
+  const field = h("input", { type: "text", id, "aria-label": "Your project's folder", placeholder: d.example_folder || "", autocomplete: "off", spellcheck: "false" });
+  const show = (kind, ...kids) => result.replaceChildren(h("div", { class: "notice " + kind, role: "status" },
+    icon(kind === "info" ? "check" : "alert"), h("div", { class: "notice-body" }, ...kids)));
+  const run = async (path, ok) => {
+    const folder = field.value.trim();
+    if (!folder) { show("warn", "Type the folder of your project first, in full (for example " + (d.example_folder || "/home/you/my-project") + ")."); return; }
+    let r = null;
+    try { r = await apiSoft(path, { folder }); } catch (e) { r = { error: UNREACHABLE }; }
+    if (r && r.ok) show("info", ...ok(r)); else show("warn", (r && r.error) || "That did not work.");
+  };
+  const term = d.terminal || { program: "", looked: [] };
+  return h("div", { class: "code-folder" },
+    h("p", { class: "cmd-label" }, "Or let this page do it. Type the folder of your project, in full:"),
+    h("label", { for: id, class: "cmd-label" }, "Your project's folder"),
+    field,
+    h("div", { class: "actions" },
+      h("button", { class: "btn", onclick: () => run("/api/code/save", (r) => ["Saved opencode.json: " + r.path]) }, icon("download"), "Save opencode.json there"),
+      term.program ? h("button", { class: "btn", onclick: () => run("/api/code/terminal", (r) => ["Opened " + r.program + " in that folder and started OpenCode: " + r.cmd]) },
+        icon("terminal"), "Open a terminal there with OpenCode") : null),
+    h("p", { class: "muted" }, "Saving never replaces a file: if opencode.json or opencode.jsonc is already there, nothing is written."),
+    term.program ? null : h("p", { class: "muted" }, "No terminal program was found to open for you (looked for: " + (term.looked || []).join(", ")
+      + "). Open a terminal yourself, go to that folder and run the command above."),
+    result);
+}
+// OpenCode 2 in the browser (POST /api/code/web, /api/code/web/stop: ui_server.code_web / code_web_stop). The one-time
+// link is a credential: it comes only from that token POST and is shown only as a real link, so the browser's own
+// click carries the sign-in; it is never printed as text, copied or stored.
+function codeWebBlock() {
+  const result = h("div", { id: "code-web-result", role: "status", "aria-live": "polite" });
+  const notice = (kind, ...kids) => h("div", { class: "notice " + kind, role: "status" },
+    icon(kind === "info" ? "check" : "alert"), h("div", { class: "notice-body" }, ...kids));
+  const stopBtn = () => h("button", { class: "btn", onclick: async () => {
+    let r = null;
+    try { r = await apiSoft("/api/code/web/stop", {}); } catch (e) { r = { error: UNREACHABLE }; }
+    result.replaceChildren(r && r.ok ? notice("info", "OpenCode's background service was stopped. The link is gone; ask for a new one to use it again.")
+      : notice("warn", (r && r.error) || "That did not work."));
+  } }, icon("xCircle"), "Stop OpenCode's background service");
+  const open = async () => {
+    let r = null;
+    try { r = await apiSoft("/api/code/web", {}); } catch (e) { r = { error: UNREACHABLE }; }
+    if (!r || !r.url) { result.replaceChildren(notice("warn", (r && r.error) || "That did not work.")); return; }
+    result.replaceChildren(notice("info",
+      h("p", {}, h("a", { href: r.url, target: "_blank", rel: "noopener noreferrer" }, "Open OpenCode (this link works once, for 5 minutes)")),
+      h("ul", {}, ...(r.notes || []).map((n) => h("li", {}, n)))),
+      h("div", { class: "actions" }, stopBtn()));
+  };
+  return h("div", { class: "code-folder" },
+    h("p", { class: "cmd-label" }, "Or use OpenCode in this browser (OpenCode 2 only, protected by a password):"),
+    h("div", { class: "actions" }, h("button", { class: "btn", onclick: open }, icon("external"), "Open OpenCode in the browser")),
+    result);
+}
 async function loadCode() {
   const box = $("#code-box");
   if (!box) return;
@@ -1772,11 +1833,12 @@ async function loadCode() {
     box.replaceChildren(h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, (d && d.error) || "Could not check for OpenCode.")));
     return;
   }
-  const o = d.opencode, kids = [h("p", {}, h("b", {}, "Code with OpenCode. "), CODE_ACTS)];
+  const o = d.opencode, kids = [h("p", {}, h("b", {}, "Code with OpenCode. "), CODE_ACTS), use === "coding" ? null : h("p", { class: "note" }, CODE_FIT)];
   if (o.installed) {
     kids.push(h("p", {}, icon("checkCircle"), " OpenCode is installed: " + o.path),
       h("p", { class: "cmd-label" }, "1. " + d.config_note), h("div", { class: "cmd" }, h("pre", { class: "snippet" }, d.config), copyBtn(d.config)),
-      h("p", { class: "cmd-label" }, "2. In a terminal, in that folder, run:"), cmdRow(d.start));
+      h("p", { class: "cmd-label" }, "2. In a terminal, in that folder, run:"), cmdRow(d.start),
+      codeFolderBlock(d), codeWebBlock());
   } else {
     kids.push(h("p", {}, icon("xCircle"), " OpenCode was not found on this computer."));
     if (d.install.length) kids.push(h("p", {}, "Install it with one of these, in a terminal:"), ...commandList(d.install));

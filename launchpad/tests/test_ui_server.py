@@ -1586,6 +1586,190 @@ class TestChatApi(UiBase):
         self.assertEqual(d["install"], [])
         self.assertIn(f"http://127.0.0.1:{self.app.guard_proxy.port}/v1", d["config"])
 
+    def code_folder_setup(self, opencode=True, terminal="xterm"):
+        """A running chat, a fake computer, and a home and a launchpad folder inside the test's temp dir (never the real ones)."""
+        self.start_and_guard()
+        path = {}
+        if opencode:
+            path["opencode"] = "/usr/local/bin/opencode"
+        if terminal:
+            path[terminal] = "/usr/bin/" + terminal
+        self.app.probe = FakeProbe("Linux", path=path)
+        self.app.code_home = self.tmp / "home"
+        self.app.code_root = self.tmp / "checkout"
+        self.work = self.app.code_home / "proj"
+        for d in (self.work, self.app.code_root):
+            d.mkdir(parents=True)
+
+    def test_code_save_writes_opencode_json_with_the_servers_own_text(self):
+        self.code_folder_setup()
+        want = self.get_json("/api/code")["config"]
+        status, out = self.post("/api/code/save", {"folder": str(self.work), "text": "evil, from the request"})
+        self.assertEqual((status, out), (200, {"ok": True, "path": str(self.work / "opencode.json")}))
+        self.assertEqual((self.work / "opencode.json").read_text(encoding="utf-8"), want)
+
+    def test_code_save_never_overwrites_a_file_that_is_there(self):
+        self.code_folder_setup()
+        (self.work / "opencode.json").write_text("mine", encoding="utf-8")
+        status, out = self.post("/api/code/save", {"folder": str(self.work)})
+        self.assertEqual(status, 400)
+        self.assertIn("was not changed", out["error"])
+        self.assertEqual((self.work / "opencode.json").read_text(encoding="utf-8"), "mine")
+
+    def test_code_save_refuses_a_relative_path_the_home_folder_and_a_missing_model(self):
+        self.code_folder_setup()
+        for folder in ("proj", "", None, 5, str(self.app.code_home), str(self.app.code_root)):
+            with self.subTest(folder=folder):
+                status, out = self.post("/api/code/save", {"folder": folder})
+                self.assertEqual(status, 400)
+                self.assertIn("error", out)
+        self.assertEqual(list(self.work.iterdir()), [])
+        self.post("/api/chat/stop", {})
+        self.app.guard_tick()
+        status, out = self.post("/api/code/save", {"folder": str(self.work)})
+        self.assertEqual(status, 409)
+        self.assertIn("Start a chat", out["error"])
+        self.assertFalse((self.work / "opencode.json").exists())
+
+    def test_code_save_without_the_token_is_refused_and_writes_nothing(self):
+        self.code_folder_setup()
+        status, _ = self.post("/api/code/save", {"folder": str(self.work)}, token=False)[0], None
+        self.assertEqual(status, 403)
+        self.assertFalse((self.work / "opencode.json").exists())
+
+    def test_code_terminal_opens_one_there_only_after_the_file_is_saved(self):
+        self.code_folder_setup()
+        with unittest.mock.patch("code_folder.subprocess.Popen") as popen:
+            status, out = self.post("/api/code/terminal", {"folder": str(self.work)})
+            self.assertEqual(status, 400)
+            self.assertIn("Save opencode.json there first", out["error"])
+            popen.assert_not_called()
+            self.post("/api/code/save", {"folder": str(self.work)})
+            status, out = self.post("/api/code/terminal", {"folder": str(self.work), "cmd": "rm -rf ~"})
+            self.assertEqual((status, out["ok"], out["program"]), (200, True, "xterm"))
+            (argv,), kw = popen.call_args
+            self.assertEqual(argv[:2], ["/usr/bin/xterm", "-e"])
+            self.assertIn(self.get_json("/api/code")["start"], argv[4])
+            self.assertNotIn("rm -rf", " ".join(argv))
+            self.assertEqual(kw["cwd"], str(self.work))
+
+    def test_code_terminal_needs_opencode_found_and_a_terminal_found(self):
+        self.code_folder_setup(opencode=False)
+        (self.work / "opencode.json").write_text("{}", encoding="utf-8")
+        with unittest.mock.patch("code_folder.subprocess.Popen") as popen:
+            status, out = self.post("/api/code/terminal", {"folder": str(self.work)})
+            self.assertEqual(status, 409)
+            self.assertIn("OpenCode was not found", out["error"])
+            self.app.probe = FakeProbe("Linux", path={"opencode": "/usr/local/bin/opencode"})
+            status, out = self.post("/api/code/terminal", {"folder": str(self.work)})
+            self.assertEqual(status, 409)
+            self.assertIn("xterm", out["error"])
+            popen.assert_not_called()
+
+    def test_code_terminal_without_the_token_starts_nothing(self):
+        self.code_folder_setup()
+        with unittest.mock.patch("code_folder.subprocess.Popen") as popen:
+            self.assertEqual(self.post("/api/code/terminal", {"folder": str(self.work)}, token=False)[0], 403)
+            popen.assert_not_called()
+
+    def test_code_says_which_terminal_it_found_or_looked_for_and_gives_an_example_folder(self):
+        self.code_folder_setup(terminal="konsole")
+        d = self.get_json("/api/code")
+        self.assertEqual(d["terminal"], {"program": "konsole", "looked": ["x-terminal-emulator", "gnome-terminal"]})
+        self.assertEqual(d["example_folder"], "/home/you/my-project")
+        self.app.probe = FakeProbe("Linux", path={"opencode": "/usr/local/bin/opencode"})
+        d = self.get_json("/api/code")
+        self.assertEqual(d["terminal"]["program"], "")
+        self.assertIn("xterm", d["terminal"]["looked"])
+
+    LINK = "http://127.0.0.1:49374/auth/connect/AbCdEfGhIjKlMnOpQrStUv"
+
+    def fake_opencode(self, version="opencode v2.5.1", pair_out=None, stop_code=0):
+        """Patches the one function that starts OpenCode; returns the list of argument lists it was asked to run."""
+        calls = []
+        pair_out = pair_out if pair_out is not None else "Open a link to connect.\n" + self.LINK + "\n"
+
+        def run(argv, timeout, env):
+            calls.append(argv[1:])
+            if argv[1:] == ["--version"]:
+                return 0, version + "\n"
+            if argv[1:] == ["pair"]:
+                return 0, pair_out
+            return stop_code, "stopped\n" if stop_code == 0 else "not running\n"
+        patcher = unittest.mock.patch("opencode_web.run_program", run)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return calls
+
+    def test_code_web_returns_the_one_time_link_for_opencode_2_from_a_token_post_only(self):
+        self.code_folder_setup()
+        calls = self.fake_opencode()
+        status, out = self.post("/api/code/web", {})
+        self.assertEqual(status, 200)
+        self.assertEqual(out["url"], self.LINK)
+        self.assertIn("notes", out)
+        self.assertEqual(calls, [["--version"], ["pair"]])
+        # the link is a credential: no GET gives it out
+        self.assertNotIn("AbCdEfGh", json.dumps(self.get_json("/api/code")))
+        status, _, raw = self.call("GET", "/api/code/web", None, {})
+        self.assertNotIn(b"AbCdEfGh", raw)
+
+    def test_code_web_and_stop_without_the_token_start_nothing(self):
+        self.code_folder_setup()
+        calls = self.fake_opencode()
+        self.assertEqual(self.post("/api/code/web", {}, token=False)[0], 403)
+        self.assertEqual(self.post("/api/code/web/stop", {}, token=False)[0], 403)
+        self.assertEqual(calls, [])
+
+    def test_code_web_needs_a_running_model_and_opencode_found(self):
+        self.code_folder_setup(opencode=False)
+        calls = self.fake_opencode()
+        status, out = self.post("/api/code/web", {})
+        self.assertEqual(status, 409)
+        self.assertIn("OpenCode was not found", out["error"])
+        self.post("/api/chat/stop", {})
+        self.app.guard_tick()
+        status, out = self.post("/api/code/web", {})
+        self.assertEqual(status, 409)
+        self.assertIn("Start a chat", out["error"])
+        self.assertEqual(calls, [])
+
+    def test_code_web_refuses_opencode_1_and_an_unknown_version_with_the_reason_and_never_pairs(self):
+        self.code_folder_setup()
+        for version, word in (("1.19.6", "no password"), ("what is this", "version")):
+            with self.subTest(version=version):
+                calls = self.fake_opencode(version=version)
+                status, out = self.post("/api/code/web", {})
+                self.assertEqual(status, 409)
+                self.assertIn(word, out["error"])
+                self.assertNotIn("url", out)
+                self.assertEqual(calls, [["--version"]])
+
+    def test_code_web_says_when_pair_gave_no_usable_link(self):
+        self.code_folder_setup()
+        self.fake_opencode(pair_out="http://evil.example/auth/connect/AbCdEfGhIjKlMnOpQrStUv\n")
+        status, out = self.post("/api/code/web", {})
+        self.assertEqual(status, 502)
+        self.assertNotIn("url", out)
+        self.assertNotIn("AbCdEfGh", out["error"])
+
+    def test_code_web_stop_stops_the_service(self):
+        self.code_folder_setup()
+        calls = self.fake_opencode()
+        self.assertEqual(self.post("/api/code/web/stop", {}), (200, {"ok": True}))
+        self.assertEqual(calls, [["service", "stop"]])
+        calls = self.fake_opencode(stop_code=1)
+        status, out = self.post("/api/code/web/stop", {})
+        self.assertEqual(status, 502)
+        self.assertIn("not running", out["error"])
+
+    def test_code_web_stop_needs_opencode_found(self):
+        self.code_folder_setup(opencode=False)
+        calls = self.fake_opencode()
+        status, out = self.post("/api/code/web/stop", {})
+        self.assertEqual(status, 409)
+        self.assertEqual(calls, [])
+
     def test_with_a_key_and_no_guarded_port_the_chat_has_no_usable_address_and_says_why(self):
         """The direct address needs llama-server's hidden key, so it must not be offered when the guarded address
         could not be opened: no url, a reason with the way out, and no client snippet pointing at the direct port."""

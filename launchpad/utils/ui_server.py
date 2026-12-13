@@ -31,6 +31,7 @@ from urllib.parse import parse_qs, urlparse
 
 import chat_server
 import clients
+import code_folder
 import compare
 import detect_tools
 import downloads
@@ -44,6 +45,7 @@ import live_stats
 import llama_install
 import local_models
 import ocr_engine
+import opencode_web
 import router
 import state
 
@@ -285,6 +287,16 @@ NO_GUARD_ADDRESS = ("The guarded address could not be opened (no free port), and
                     "password that is not shown, so nothing can connect yet. Stop other programs that use ports "
                     "near it, then start the chat again.")
 
+# What the page says next to OpenCode's browser link (plain words, in this order).
+CODE_WEB_NOTES = [
+    "The link works once and expires in 5 minutes. Open it in this browser: that is what signs this browser in.",
+    "In the browser OpenCode can open any folder on this computer. Open your project's folder, the one with "
+    "opencode.json: the local model appears only there.",
+    "With the settings this page gives it, OpenCode asks before it edits a file or runs a command.",
+    "OpenCode keeps running in the background after you close the tab, and this browser stays signed in to it, until "
+    "you press \"Stop OpenCode's background service\" or run `opencode service stop`.",
+]
+
 
 class App:
     """Everything the page can ask for. `ms` is the model_setup module (passed in, so there is one copy of it)."""
@@ -292,6 +304,8 @@ class App:
     def __init__(self, ms, probe=None):
         self.ms = ms
         self.probe = probe or detect_tools.Probe()          # tests pass a fake computer
+        self.code_home = Path.home()                        # the Code tile's folder rules (code_folder.py); tests move them
+        self.code_root = detect_tools.ROOT
         self.now = live_stats.Sampler()                     # the Guard page's "This computer now" card
         self.token = secrets.token_urlsafe(24)
         self.hw = ms.detect_hw()
@@ -792,7 +806,82 @@ class App:
             return target
         port, names, guarded = target
         found = detect_tools.check_tool(detect_tools.spec_opencode(self.probe), self.probe, want_version=False)
-        return clients.coding(port, names, self.probe.system, self.probe.which, found, guarded=guarded)
+        out = clients.coding(port, names, self.probe.system, self.probe.which, found, guarded=guarded)
+        program, looked = code_folder.terminal_program(self.probe.system, self.probe.which)
+        out["terminal"] = {"program": program, "looked": looked}
+        out["example_folder"] = code_folder.example_folder(self.probe.system)
+        return out
+
+    def _code_plan(self):
+        """-> (the code() answer, "") or (None, a refusal (status, body)): what the two folder actions start from. The
+        file text and the start command are rebuilt here, never taken from the request."""
+        out = self.code()
+        if "error" in out:
+            return None, (409, out)
+        return out, ""
+
+    def code_save(self, body: dict) -> tuple:
+        """Save opencode.json into the folder the user typed (code_folder.save_config: never overwrites)."""
+        out, refusal = self._code_plan()
+        if out is None:
+            return refusal
+        r = code_folder.save_config(body.get("folder"), out["config"], str(self.code_home), str(self.code_root))
+        return (200, r) if r.get("ok") else (400, r)
+
+    def code_terminal(self, body: dict) -> tuple:
+        """Open a terminal in that folder and start OpenCode there (code_folder.open_terminal)."""
+        out, refusal = self._code_plan()
+        if out is None:
+            return refusal
+        if not out["opencode"]["installed"]:
+            return 409, {"error": "OpenCode was not found on this computer, so there is nothing to start. Install it "
+                                  "first, then press Check again."}
+        if not out["terminal"]["program"]:
+            return 409, {"error": "No terminal program was found to open (looked for: "
+                                  + ", ".join(out["terminal"]["looked"]) + "). Open a terminal yourself, go to your "
+                                  "project's folder and run the command shown on this page."}
+        r = code_folder.open_terminal(self.probe.system, body.get("folder"), out["start"], self.probe.which,
+                                      str(self.code_home), str(self.code_root))
+        return (200, r) if r.get("ok") else (400, r)
+
+    def _opencode_path(self) -> tuple:
+        """-> (path of the OpenCode that was found, "") or ("", a refusal (status, body)). Needs a running model."""
+        out, refusal = self._code_plan()
+        if out is None:
+            return "", refusal
+        if not out["opencode"]["installed"] or not out["opencode"]["path"]:
+            return "", (409, {"error": "OpenCode was not found on this computer, so there is nothing to start. Install "
+                                       "it first, then press Check again."})
+        return out["opencode"]["path"], ""
+
+    def code_web(self) -> tuple:
+        """Open OpenCode 2 in the browser: its one-time sign-in link (opencode_web.pair). The link is a credential: it
+        is answered to this token POST only, never by a GET, and never logged. OpenCode 1's web mode has no password,
+        so it is refused."""
+        path, refusal = self._opencode_path()
+        if refusal:
+            return refusal
+        major, text = opencode_web.major_version(path, opencode_web.run_program)
+        if major != 2:
+            if major == 1:
+                return 409, {"error": f"This is OpenCode 1 ({text}). Its browser mode has no password unless you set "
+                                      "one yourself, so anyone on this computer could use it. OpenCode 2 has a "
+                                      "password-protected browser mode: install OpenCode 2 to use it. In the terminal "
+                                      "OpenCode 1 works as shown above."}
+            return 409, {"error": "The version of OpenCode could not be read, so its browser mode was not started"
+                                  + (f" (it said: {text})." if text else ".")}
+        r = opencode_web.pair(path, opencode_web.run_program, opencode_web.environment(os.environ))
+        if "url" not in r:
+            return 502, r
+        return 200, {"url": r["url"], "notes": CODE_WEB_NOTES}
+
+    def code_web_stop(self) -> tuple:
+        """Stop OpenCode's background service (opencode_web.stop)."""
+        path, refusal = self._opencode_path()
+        if refusal:
+            return refusal
+        r = opencode_web.stop(path, opencode_web.run_program, opencode_web.environment(os.environ))
+        return (200, r) if r.get("ok") else (502, r)
 
     # --- external apps ------------------------------------------------------------------------------------
     def _guarded_port(self) -> int:
@@ -1407,6 +1496,10 @@ ROUTES = {
     ("GET", "/api/router"): Route(lambda app, q, body: (200, app.router_info()), token=False),
     ("GET", "/api/clients"): Route(lambda app, q, body: (200, app.clients()), token=False),
     ("GET", "/api/code"): Route(lambda app, q, body: (200, app.code()), token=False),
+    ("POST", "/api/code/save"): Route(lambda app, q, body: app.code_save(body), token=True),
+    ("POST", "/api/code/terminal"): Route(lambda app, q, body: app.code_terminal(body), token=True),
+    ("POST", "/api/code/web"): Route(lambda app, q, body: app.code_web(), token=True),
+    ("POST", "/api/code/web/stop"): Route(lambda app, q, body: app.code_web_stop(), token=True),
     ("GET", "/api/vision"): Route(lambda app, q, body: app.vision((q.get("id") or [None])[0]),
                                   token=True, effects=True),
     ("GET", "/api/tools"): Route(_tools, token=False),
