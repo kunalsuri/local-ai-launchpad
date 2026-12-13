@@ -8,8 +8,11 @@ found cannot use this computer's GPU.
   macOS           run `brew install llama.cpp`, only if Homebrew was found. Otherwise the page keeps its instructions.
 
 Checks: the release listing must point at github.com/ggml-org/llama.cpp/releases/download/...; redirects may only go
-to GitHub's own download hosts over HTTPS; the size must match the listing; the SHA-256 must match when GitHub
-publishes one for the asset (its "digest" field), and the page says so when none is published; the unpacked
+to GitHub's own download hosts over HTTPS; the size must match the listing; the SHA-256 must match. There is no
+install without a SHA-256: with no utils/llama_pin.json the value is the "digest" GitHub lists for the asset (it comes
+from the same reply as the file, so it proves the download is intact, not that the release is trustworthy), and an
+asset with no digest is refused. With the optional pin file ({"tag", "checked", "assets": {name: sha256}}) that tag
+is installed and only the pinned values count; an asset the pin does not list is refused. The unpacked
 llama-server must answer `--version` before anything is moved into bin/. Archives that would write outside bin/ are
 refused. Work happens in bin/.launchpad-install, which is removed afterwards.
 
@@ -46,9 +49,7 @@ REDIRECT_SUFFIX = ".githubusercontent.com"
 STAGING = ".launchpad-install"
 USER_AGENT = "local-ai-launchpad"
 BREW_CMD = ["install", "llama.cpp"]
-NO_CHECKSUM_WARNING = ("WARNING: this llama.cpp build could not be verified against a published SHA-256 checksum. "
-                       "Only its size was checked, and that size comes from the same listing as the download, "
-                       "so it does not prove the file is genuine.")
+PIN_FILE = Path(__file__).with_name("llama_pin.json")      # optional: see load_pin
 KIND_LABEL = {"cuda": "CUDA build for your NVIDIA graphics card", "vulkan": "Vulkan build for your graphics card",
               "cpu": "CPU build"}
 
@@ -138,6 +139,41 @@ def plan(release: dict, system: str, machine: str, gpu_kind: str, variant: str =
     return {"error": f"The latest llama.cpp release ({tag or 'unknown'}) has no build for {system} {arch}. " + " ".join(notes)}
 
 
+# --- The optional pin -----------------------------------------------------------------------------------
+def load_pin(path=None):
+    """The optional pin file -> (pin or None, error). A missing file is (None, ""): the newest build is used and GitHub's
+    digest is required. A file that exists but is not {"tag": "bNNNN", "assets": {name: 64 hex}} is an error, never
+    ignored: an install must not fall back to less checking because the pin was damaged."""
+    path = Path(path or PIN_FILE)
+    if not path.is_file():
+        return None, ""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        return None, f"The llama.cpp pin file {path.name} could not be read ({e}). Nothing was installed."
+    assets = data.get("assets") if isinstance(data, dict) else None
+    if (not isinstance(data.get("tag"), str) or not tag_number(data["tag"]) or not isinstance(assets, dict) or not assets
+            or not all(isinstance(k, str) and isinstance(v, str) and re.fullmatch(r"[0-9a-f]{64}", v) for k, v in assets.items())):
+        return None, (f"The llama.cpp pin file {path.name} is not valid (it needs a bNNNN \"tag\" and, for every asset, "
+                      "a 64-character lowercase SHA-256). Nothing was installed.")
+    return {"tag": data["tag"], "checked": str(data.get("checked") or ""), "assets": dict(assets)}, ""
+
+
+def expected_sha256(asset: dict, pin) -> tuple:
+    """(sha256, source, error) for one asset. Pinned: only the pin counts. Unpinned: GitHub's digest. No value: an error."""
+    name = str(asset.get("name"))
+    if pin is not None:
+        want = pin["assets"].get(name)
+        if not want:
+            return "", "", (f"{name} is not in the pin file for llama.cpp {pin['tag']}, so there is no SHA-256 to check it "
+                            "against. Nothing was installed.")
+        return want, "pinned", ""
+    digest = str(asset.get("digest") or "")
+    if digest.startswith("sha256:") and re.fullmatch(r"[0-9a-fA-F]{64}", digest[7:]):
+        return digest[7:].lower(), "verified", ""
+    return "", "", (f"{name} has no published SHA-256 on GitHub, so it cannot be checked. Nothing was installed.")
+
+
 # --- Downloading and checking ------------------------------------------------------------------------
 class _GitHubOnly(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -167,8 +203,9 @@ def http_text(url: str, timeout: float = 60) -> str:
         return r.read(1024).decode("utf-8", "replace")
 
 
-def find_release(fetch_json, fetch_text, system, machine, gpu_kind, variant="auto", cuda_max="", say=None) -> dict:
-    """The release and archive(s) for this machine -> plan(), with "release" naming where it came from.
+def find_release(fetch_json, fetch_text, system, machine, gpu_kind, variant="auto", cuda_max="", say=None,
+                 pin_tag="") -> dict:
+    """With pin_tag, only that release is looked at. Otherwise: the release and archive(s) for this machine -> plan(), with "release" naming where it came from.
     1. /releases/latest (has the build only if llama.cpp ever publishes binaries there);
     2. the bNNNN release its nightly-tag.txt names (llama.cpp's current layout);
     3. the newest of the last 20 releases, prereleases included, that has a build for this machine."""
@@ -179,6 +216,17 @@ def find_release(fetch_json, fetch_text, system, machine, gpu_kind, variant="aut
         if "error" not in p:
             p["release"] = label
         return p
+
+    if pin_tag:
+        url = RELEASE_BY_TAG.format(tag=pin_tag)
+        say(f"The pin file names {pin_tag}: {url}")
+        rel = fetch_json(url)
+        if not isinstance(rel, dict) or rel.get("tag_name") != pin_tag:
+            return {"error": f"GitHub has no llama.cpp release {pin_tag}, the one the pin file names."}
+        found = try_release(rel, f"{pin_tag} (pinned)")
+        if "error" in found:
+            found["error"] = found["error"].replace("The latest llama.cpp release", f"The pinned llama.cpp release")
+        return found
 
     say(f"Looking up the latest release: {LATEST_RELEASE}")
     latest = fetch_json(LATEST_RELEASE)
@@ -532,7 +580,8 @@ class Installer:
 
     def __init__(self, bin_dir, system, machine, gpu_kind, find, which, fetch_json=http_json, fetch_file=fetch_file,
                  version=server_version, run=_run_streaming, on_done=None, cuda_max=lambda: "", fetch_text=http_text,
-                 clock=time.monotonic):
+                 clock=time.monotonic, pin_file=None):
+        self.pin_file = pin_file                # None: PIN_FILE (utils/llama_pin.json), read at each install
         # bin_dir, system and machine may be values or functions returning them (the setup page passes functions,
         # so they follow the machine description it was given).
         self._bin, self._system, self._machine = bin_dir, system, machine
@@ -551,9 +600,12 @@ class Installer:
 
         def installable(g, say):
             """The release find_release would install for this machine (its OS, chip, GPU, CUDA), not just the newest."""
+            pin, bad = load_pin(self.pin_file)
+            if bad:
+                return "", bad
             try:
                 p = find_release(g.fetch_json, g.fetch_text, self.system, self.machine, self.gpu_kind(), "auto",
-                                cuda_max=self.cuda_max(), say=say)
+                                cuda_max=self.cuda_max(), say=say, pin_tag=pin["tag"] if pin else "")
             except (OSError, ValueError) as e:
                 say(f"find_release failed ({e})")
                 return "", g.unreachable()
@@ -564,7 +616,8 @@ class Installer:
         self.latest = LatestBuild(ask_json, ask_text, clock=clock)                       # the newest bNNNN tag
         self.latest_installable = LatestBuild(                                           # what this machine would install
             ask_json, ask_text, clock=clock, resolve=installable,
-            key=lambda: (self.system, self.machine, self.gpu_kind(), self.cuda_max()))
+            key=lambda: (self.system, self.machine, self.gpu_kind(), self.cuda_max(), load_pin(self.pin_file)[0]
+                         and load_pin(self.pin_file)[0]["tag"]))
         self.on_done = on_done                  # called after a successful install, before "done" is reported
         self.lock = threading.Lock()
         self.job = {"state": "idle"}
@@ -671,22 +724,31 @@ class Installer:
             self._fail(f"The install stopped: {e}. Nothing was installed.")
 
     def _download_and_install(self, variant) -> None:
+        pin, bad = load_pin(self.pin_file)
+        if bad:
+            return self._fail(bad)
         try:
             p = find_release(self.fetch_json, self.fetch_text, self.system, self.machine, self.gpu_kind(), variant,
-                             cuda_max=self.cuda_max(), say=self._say)
+                             cuda_max=self.cuda_max(), say=self._say, pin_tag=pin["tag"] if pin else "")
         except (OSError, ValueError) as e:
             return self._fail(f"The page could not reach GitHub to find the latest llama.cpp release ({e}). "
                               "Check your connection and try again.")
         if "error" in p:
             return self._fail(p["error"])
         self._say(f"Using release {p['release']}")
+        wanted = {}
+        for a in p["assets"]:                               # every asset needs a SHA-256 before the first byte is fetched
+            want, how, err = expected_sha256(a, pin)
+            if err:
+                return self._fail(err)
+            wanted[a["name"]] = (want, how)
+        checksum = "pinned" if pin is not None else "verified"
         total = sum(int(a.get("size") or 0) for a in p["assets"])
         self._set(state="downloading", kind=p["kind"], tag=p["tag"], why=p["why"], done=0, total=total,
                   files=[a["name"] for a in p["assets"]])
         shutil.rmtree(self.staging, ignore_errors=True)
         (self.staging / "download").mkdir(parents=True)
         unpacked = self.staging / "files"
-        checksum = "verified"
         base = 0
         for a in p["assets"]:
             url, name, size = a["browser_download_url"], a["name"], int(a.get("size") or 0)
@@ -697,15 +759,11 @@ class Installer:
             if size and got != size:
                 return self._fail(f"{name}: downloaded size {got} does not match the release listing ({size}). "
                                   "Nothing was installed.")
-            digest = str(a.get("digest") or "")
-            if digest.startswith("sha256:"):
-                if sha256_of(dest) != digest.split(":", 1)[1].lower():
-                    return self._fail(f"{name}: the SHA-256 checksum does not match the one GitHub publishes. "
-                                      "Nothing was installed.")
-                self._say(f"{name}: SHA-256 matches GitHub's published checksum")
-            else:
-                checksum = "none-published"
-                self._say(f"{name}: GitHub publishes no checksum for it; checked its size only")
+            want, how = wanted[name]
+            if sha256_of(dest) != want:
+                return self._fail(f"{name}: the SHA-256 checksum does not match the {'pinned' if how == 'pinned' else 'one GitHub publishes'} "
+                                  "value. Nothing was installed.")
+            self._say(f"{name}: SHA-256 matches the {'pinned value' if how == 'pinned' else 'checksum GitHub publishes'}")
             base += size or got
             self._set(done=base)
             self._set(state="verifying")
@@ -754,7 +812,4 @@ class Installer:
         self._say(f"Installed: {found} ({version})")
         if self.on_done:
             self.on_done()
-        warning = NO_CHECKSUM_WARNING if checksum == "none-published" else ""
-        if warning:
-            self._say(warning)
-        self._end(state="done", path=found, version=version, checksum=checksum, warning=warning, shadowed=shadowed)
+        self._end(state="done", path=found, version=version, checksum=checksum, shadowed=shadowed)

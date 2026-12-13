@@ -2035,7 +2035,7 @@ class TestLlamaApi(UiBase):
         data = tli.tar_bytes("llama-b7777", {"llama-server": b"FAKE-OK"})
         for a in self.release["assets"]:
             if a["name"] == "llama-b7777-bin-ubuntu-x64.tar.gz":
-                a.update(size=len(data), digest=None)
+                a.update(size=len(data), digest="sha256:" + hashlib.sha256(data).hexdigest())
                 self.archives = {a["browser_download_url"]: data}
         self.app.bin_dir = self.bin
         # as hardware.find_llama_server: a copy found earlier in the lookup order wins, else the one in bin/
