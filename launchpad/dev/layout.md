@@ -33,7 +33,8 @@ local-ai-launchpad/
 │       └── README.md          # What goes here
 └── launchpad/                 # Everything the launchers run, and everything about it
     ├── pytest.ini                 # Pytest config (promotes SyntaxWarning/FutureWarning/invalid escape to errors)
-    ├── requirements.txt           # Developer Python dependencies only (pytest, coverage)
+    ├── requirements.in            # Developer Python dependencies only (pytest, coverage), the short file a person edits
+    ├── requirements.txt           # Made from requirements.in by uv pip compile: every package pinned with its hashes; the bootstrap installs it with --require-hashes
     ├── package.json, package-lock.json # Developer Node dependencies only (Playwright, xterm.js for the browser tests and tools/docs-media/)
     ├── utils/                     # Core runtime modules (Python standard library ONLY)
     │   ├── model_setup.py         # Main CLI wizard, speed test, update checker, profile args; re-exports the hub and term names
@@ -70,18 +71,21 @@ local-ai-launchpad/
     │   ├── engine_server.py       # Shared server code: 127.0.0.1 only, Host and Origin checks, size cap, JSON (standard library)
     │   ├── _template/             # Copy to add an engine: engine.json, requirements.txt, server.py, README.md
     │   │   ├── engine.json        # The template's manifest
-    │   │   ├── requirements.txt   # Pinned packages (none for the template)
+    │   │   ├── requirements.txt   # Pinned packages with hashes (none for the template)
     │   │   ├── server.py          # Answers POST /v1/run with the size of the body
     │   │   └── README.md          # What to replace, in order
     │   └── ocria/                 # OCRia-nano through LiteParse: local OCR of PDFs and pictures to Markdown
     │       ├── engine.json        # Manifest: licence, hosts its setup contacts, routes
-    │       ├── requirements.txt   # liteparse, pinned
+    │       ├── requirements.in    # liteparse, the one package a person names
+    │       ├── requirements.txt   # liteparse pinned with its hashes (made from requirements.in)
     │       ├── server.py          # --pull, --port (POST /v1/ocr, GET /health), --file
     │       └── README.md          # Licence, setup by hand, use, what is unchecked
     ├── external-apps/             # Recipes of programs that use the model, installed on demand into .external-apps/
     │   ├── README.md              # What an external app is, the app.json fields, how to add one
     │   └── open-webui/            # Open WebUI 0.14.0 from PyPI
-    │       ├── app.json           # The recipe: package, Python, port, licence, hosts, environment
+    │       ├── app.json           # The recipe: package, lock, Python, port, licence, hosts, environment
+    │       ├── requirements.in    # The one package a person names (open-webui==0.14.0)
+    │       ├── requirements.lock  # Made from requirements.in by uv pip compile: every package it needs, pinned with hashes
     │       └── README.md          # Licence in plain words, install and start, environment, what it may connect to, what is not checked
     ├── lab/                       # Experiments: never shipped or started by the launchers
     │   └── README.md              # The lab's rules, and how an experiment becomes an engine

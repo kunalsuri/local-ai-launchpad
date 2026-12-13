@@ -38,7 +38,7 @@ class Base(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, True)
 
     def make(self, name="demo", manifest=None, files=("server.py", "requirements.txt", "README.md"),
-             requirements="somepackage==1.2.3\n"):
+             requirements="somepackage==1.2.3 \\\n    --hash=sha256:" + "d" * 64 + "\n"):
         folder = self.tmp / name
         folder.mkdir()
         data = dict(GOOD, name=name.lstrip("_")) if manifest is None else manifest
@@ -80,11 +80,24 @@ class TestProblems(Base):
                 self.assertTrue(any("inside the engine folder" in p for p in problems), problems)
 
     def test_every_requirement_is_pinned_to_one_version(self):
-        folder = self.make(requirements="# comment\n\npinned==1.0\nloose>=2\nbare\n")
+        h = "--hash=sha256:" + "c" * 64
+        folder = self.make(requirements=f"# comment\n\npinned==1.0 \\\n    {h}\nloose>=2 \\\n    {h}\nbare\n")
         problems = engines.load(folder)[1]
         self.assertTrue(any("loose>=2" in p for p in problems), problems)
         self.assertTrue(any("bare" in p for p in problems), problems)
         self.assertFalse(any("pinned==1.0" in p for p in problems), problems)
+
+    def test_every_requirement_carries_a_sha256_hash(self):
+        """A pin without a hash trusts whatever PyPI serves for that version: the file is made with
+        `uv pip compile --universal --generate-hashes`."""
+        h = "--hash=sha256:" + "c" * 64
+        for text, ok in ((f"a==1.0 \\\n    {h} \\\n    {h}\n    # via -r requirements.in\n", True),
+                         (f"c==0.4 ; sys_platform == 'win32' \\\n    {h}\n", True),
+                         ("a==1.0\n", False), ("a==1.0 \\\n    --hash=sha256:abc\n", False)):
+            with self.subTest(text=text):
+                self.assertEqual(engines.lock_problems(text) == [], ok, engines.lock_problems(text))
+        folder = self.make(requirements="somepackage==1.2.3\n")
+        self.assertTrue(any("no sha256 hash" in p for p in engines.load(folder)[1]))
 
     def test_the_licence_has_a_name_an_https_link_and_a_plain_summary(self):
         for licence in ({}, {"name": "X", "url": "http://x", "summary": "s"}, {"name": "X", "url": "https://x"},

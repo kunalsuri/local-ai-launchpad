@@ -30,7 +30,7 @@ From the repository root, on Windows PowerShell:
 ```powershell
 $env:UV_PYTHON_INSTALL_DIR = "$PWD\.python"; $env:UV_MANAGED_PYTHON = "1"
 uv venv --managed-python --python 3.14 .engines\ocria
-uv pip install --python .engines\ocria\Scripts\python.exe -r launchpad\engines\ocria\requirements.txt
+uv pip install --python .engines\ocria\Scripts\python.exe --require-hashes -r launchpad\engines\ocria\requirements.txt
 .engines\ocria\Scripts\python.exe launchpad\engines\ocria\server.py --pull
 ```
 
@@ -39,7 +39,7 @@ On macOS or Linux:
 ```bash
 export UV_PYTHON_INSTALL_DIR="$PWD/.python" UV_MANAGED_PYTHON=1
 uv venv --managed-python --python 3.14 .engines/ocria
-uv pip install --python .engines/ocria/bin/python -r launchpad/engines/ocria/requirements.txt
+uv pip install --python .engines/ocria/bin/python --require-hashes -r launchpad/engines/ocria/requirements.txt
 .engines/ocria/bin/python launchpad/engines/ocria/server.py --pull
 ```
 

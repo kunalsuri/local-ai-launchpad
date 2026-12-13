@@ -664,7 +664,7 @@ class TestBootstrapSh(OwnPythonCase):
         self.assertEqual(len(calls), 3, calls)
         self.assertTrue(calls[0].startswith("python install --no-bin 3.14 |"), calls[0])
         self.assertTrue(calls[1].startswith(f"venv --clear --managed-python --python 3.14 {self.root}/.venv |"), calls[1])
-        self.assertTrue(calls[2].startswith(f"pip install --python {self.root}/.venv/bin/python --quiet -r "), calls[2])
+        self.assertTrue(calls[2].startswith(f"pip install --python {self.root}/.venv/bin/python --quiet --require-hashes -r "), calls[2])
         for call in calls:      # uv may only use, and only put its Python in, the project
             self.assertIn(f"INSTALL_DIR={self.root}/.python MANAGED=1", call)
         self.assertIn(f"PY={self.root}/.venv/bin/python", done.stdout)
@@ -720,9 +720,56 @@ class TestBootstrapBat(OwnPythonCase):
         self.assertEqual([c.split(" ")[0] for c in calls], ["python", "venv", "pip"], calls)
         self.assertTrue(calls[0].startswith("python install --no-bin --no-registry 3.14 "), calls[0])
         self.assertIn("venv --clear --managed-python --python 3.14 ", calls[1])
+        self.assertIn(" --quiet --require-hashes -r ", calls[2])
         for call in calls:      # nothing outside the project: no shim in ~/.local/bin, no registry entry for `py`
             self.assertIn(f"INSTALL_DIR={self.root}\\.python MANAGED=1", call)
 
+
+
+class TestRequirementsAreHashLocked(unittest.TestCase):
+    """Supply chain: every start of every user installs launchpad/requirements.txt, so it holds exact versions with
+    the sha256 of every file (uv pip compile --universal --python-version 3.14 --generate-hashes), made from the short
+    human file requirements.in, and both bootstraps install it with --require-hashes."""
+
+    def lock_problems(self, text, name):
+        sys.path.insert(0, str(ROOT / "utils"))
+        try:
+            import engines
+        finally:
+            sys.path.remove(str(ROOT / "utils"))
+        return engines.lock_problems(text, name)
+
+    def test_requirements_txt_pins_every_package_with_hashes(self):
+        text = source(ROOT / "requirements.txt")
+        self.assertEqual(self.lock_problems(text, "requirements.txt"), [])
+        names = [m.group(1).lower() for m in re.finditer(r"(?m)^([A-Za-z0-9][A-Za-z0-9._-]*)==", text)]
+        self.assertIn("pytest", names)
+        self.assertIn("coverage", names)
+        self.assertGreater(len(names), 2, "the packages pytest needs are locked too")
+        self.assertEqual(len(names), len(set(names)), "one version of each package")
+
+    def test_requirements_txt_is_generated_from_requirements_in(self):
+        text = source(ROOT / "requirements.txt")
+        self.assertIn("uv pip compile --universal --python-version 3.14 --generate-hashes requirements.in", text)
+        human = [l.split("#", 1)[0].strip() for l in source(ROOT / "requirements.in").splitlines()]
+        wanted = [l for l in human if l]
+        self.assertTrue(wanted, "requirements.in names the packages")
+        for line in wanted:
+            name = re.match(r"[A-Za-z0-9][A-Za-z0-9._-]*", line).group().lower()
+            self.assertRegex(text.lower(), rf"(?m)^{re.escape(name)}==", f"{name} is in requirements.in but not locked")
+
+    def test_the_hash_check_catches_an_unhashed_or_loose_line(self):
+        self.assertTrue(self.lock_problems("pytest>=9\n", "x"))
+        self.assertTrue(self.lock_problems("pytest==9.1.1\n", "x"))
+        self.assertTrue(self.lock_problems("pytest==9.1.1 \\\n    --hash=md5:00\n", "x"))
+        self.assertEqual(self.lock_problems("pytest==9.1.1 \\\n    --hash=sha256:" + "0" * 64 + "\n", "x"), [])
+
+    def test_both_bootstraps_install_with_require_hashes(self):
+        for path in (ROOT / "scripts" / "lib" / "bootstrap.sh", ROOT / "scripts" / "lib" / "bootstrap.bat"):
+            install = [l for l in source(path).splitlines() if "uv pip install" in l and not l.lstrip().startswith(("#", "rem"))]
+            self.assertEqual(len(install), 1, path.name)
+            self.assertIn("--require-hashes", install[0], path.name)
+            self.assertIn("requirements.txt", install[0], path.name)
 
 
 class TestLauncherExitStatus(unittest.TestCase):

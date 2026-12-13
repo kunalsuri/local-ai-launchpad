@@ -3,8 +3,9 @@
 An engine is a folder launchpad/engines/<name>/ holding:
   engine.json       what this module checks (REQUIRED below), including the model's licence and the hosts its setup
                     step contacts
-  requirements.txt  the engine's own packages, each pinned to one version (name==version); they go into the
-                    engine's own environment, .engines/<name>/, never into the project's .venv
+  requirements.txt  the engine's own packages, each pinned to one version (name==version) with its sha256 hashes
+                    (uv pip compile --generate-hashes); they go into the engine's own environment, .engines/<name>/,
+                    never into the project's .venv
   server.py         (the `entry`) a small server on 127.0.0.1; run with `--port N`, or with the `setup` arguments
   README.md         what it does and how to set it up by hand until the launchers do it
 
@@ -39,6 +40,35 @@ ARG = re.compile(r"--?[A-Za-z0-9][A-Za-z0-9-]*(=[A-Za-z0-9._-]+)?")
 PINNED = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*(\[[A-Za-z0-9,._-]+\])?==[A-Za-z0-9.!+_-]+")
 
 
+HASH = re.compile(r"--hash=sha256:[0-9a-f]{64}")
+
+
+def lock_problems(text: str, name: str = "requirements.txt") -> list:
+    """What is wrong with a hash-locked requirements file (the output of `uv pip compile --generate-hashes`), in
+    words; [] when every package is pinned to one version (name==version, an environment marker after ` ; ` is fine)
+    and carries at least one sha256 hash. A line ending in a backslash goes on in the next one."""
+    found, joined, cur = [], [], ""
+    for raw in text.splitlines():
+        line = raw.split("#", 1)[0].rstrip()
+        cur += (" " if cur else "") + line.rstrip("\\").strip()
+        if not line.endswith("\\"):
+            if cur.strip():
+                joined.append(cur.strip())
+            cur = ""
+    if cur.strip():
+        joined.append(cur.strip())
+    for entry in joined:
+        spec, _, rest = entry.partition(" --hash=")
+        spec, _, _ = spec.partition(" ; ")
+        spec = spec.strip()
+        if not PINNED.fullmatch(spec):
+            found.append(f"{name} line `{spec}` is not pinned to one version (name==version)")
+        elif not rest or not all(HASH.fullmatch(h) for h in ("--hash=" + rest).split()):
+            found.append(f"{name} line `{spec}` has no sha256 hash (--hash=sha256:...): lock it with "
+                         "`uv pip compile --universal --generate-hashes`")
+    return found
+
+
 def _plain_file(value) -> bool:
     """A file name with no folder in it: the entry and requirements live in the engine's own folder."""
     return (isinstance(value, str) and bool(value) and value == Path(value).name and "\\" not in value
@@ -69,10 +99,7 @@ def problems(data, folder: Path) -> list:
         elif not (folder / data[key]).is_file():
             found.append(f"`{key}` file {data[key]} is missing from {folder.name}/")
         elif key == "requirements":
-            for line in (folder / data[key]).read_text(encoding="utf-8").splitlines():
-                line = line.split("#", 1)[0].strip()
-                if line and not PINNED.fullmatch(line):
-                    found.append(f"requirements.txt line `{line}` is not pinned to one version (name==version)")
+            found.extend(lock_problems((folder / data[key]).read_text(encoding="utf-8"), data[key]))
     if "setup" in data and not (isinstance(data["setup"], list)
                                 and all(isinstance(a, str) and ARG.fullmatch(a) for a in data["setup"])):
         found.append("`setup` must be a list of plain options such as [\"--pull\"]")

@@ -3,11 +3,11 @@
 #   1. sets up the project's own Python 3.14 (uv, under <project>\.python) and <project>\.venv, with requirements.txt
 #      installed; the same bootstrap every launcher runs, and it never uses a Python from the system
 #   3. detects llama.cpp, Ollama and LM Studio
-#   4. audits the project's imports against requirements.txt
+#   4. audits the project's imports against requirements.in
 #   5. writes everything it found to <project>\.system.env
 #
 # Usage:  launchpad\scripts\dev-setup.ps1 [-Fix] [-Recreate]
-#   -Fix          append third-party imports missing from requirements.txt
+#   -Fix          append third-party imports missing from requirements.in
 #   -Recreate     delete and rebuild .venv
 
 [CmdletBinding()]
@@ -17,7 +17,7 @@ $ErrorActionPreference = 'Stop'
 $RootDir  = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $VenvDir  = Join-Path $RootDir '.venv'
 $VenvPy   = Join-Path $VenvDir 'Scripts\python.exe'
-$ReqFile  = Join-Path $RootDir 'launchpad\requirements.txt'
+$ReqFile  = Join-Path $RootDir 'launchpad\requirements.in'
 $EnvFile  = Join-Path $RootDir '.system.env'
 
 try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {}
@@ -127,7 +127,7 @@ for f in files:
             if top not in sys.stdlib_module_names and top not in local:
                 used.add(norm(dists[top][0] if top in dists else top))
 used |= TOOLING
-req = root / "requirements.txt"
+req = root / "requirements.in"
 declared = {norm(m.group()) for l in (req.read_text(encoding="utf-8").splitlines() if req.exists() else [])
             if (m := re.match(r"[A-Za-z0-9][A-Za-z0-9._-]*", l.strip()))}
 print(json.dumps({"used": sorted(used), "declared": sorted(declared), "missing": sorted(used - declared)}))
@@ -139,11 +139,11 @@ Ok 'required' ((@($result.used) -join ', '))
 Ok 'declared' ((@($result.declared) -join ', '))
 $missing = @($result.missing)
 if ($missing.Count -eq 0) {
-    Ok 'status' 'every required package is in requirements.txt'
+    Ok 'status' 'every required package is in requirements.in'
 } elseif ($Fix) {
     $add = ($missing | ForEach-Object { "$_" }) -join [Environment]::NewLine
     [IO.File]::AppendAllText($ReqFile, $add + [Environment]::NewLine)
-    Ok 'fixed' "appended to requirements.txt: $($missing -join ', ')  (pin a version, then re-run)"
+    Ok 'fixed' "appended to requirements.in: $($missing -join ', ')  (then lock it: uv pip compile --universal --python-version 3.14 --generate-hashes requirements.in -o requirements.txt, in launchpad\)"
 } else {
     Miss 'MISSING' "$($missing -join ', ')   -> re-run with -Fix to append"
 }
@@ -196,7 +196,7 @@ Write-Host ''
 Write-Host "  What to do next" -ForegroundColor White
 $n = 1
 if ($stillMissing) {
-    Hint "$n. Your code uses packages that are not listed in requirements.txt. Add them with:" "launchpad\scripts\dev-setup.ps1 -Fix"
+    Hint "$n. Your code uses packages that are not listed in requirements.in. Add them with:" "launchpad\scripts\dev-setup.ps1 -Fix"
     Hint "   (or install them by hand:  .\.venv\Scripts\python.exe -m pip install $($missing -join ' '))" $null
     $n++
 }
@@ -204,9 +204,9 @@ Hint "$n. Turn on the project's Python environment in this terminal (do this onc
 Hint "   You will see (.venv) at the start of your prompt. If Windows blocks it, run this once, then try again:" "Set-ExecutionPolicy -Scope CurrentUser RemoteSigned"
 $n++
 Hint "$n. Install a Python package into the project (always with the environment on):" "pip install <package-name>"
-Hint "   Then record it so others get it too: add a line with its name to requirements.txt." $null
+Hint "   Then record it so others get it too: add a line with its name to requirements.in, then make requirements.txt from it with uv pip compile --generate-hashes." $null
 $n++
-Hint "$n. Re-install everything listed in requirements.txt at any time:" "pip install -r requirements.txt"
+Hint "$n. Re-install everything listed in requirements.txt at any time:" "uv pip install --require-hashes -r launchpad\requirements.txt"
 $n++
 Hint "$n. Run the tests:" ".venv\Scripts\python.exe launchpad\tests\run.py"
 if (-not $LlamaServer) { $n++; Hint "$n. llama.cpp is missing. Install it, then open a NEW terminal and run this script again:" "winget install llama.cpp" }
