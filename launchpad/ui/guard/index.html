@@ -797,9 +797,12 @@ function renderVerify(g) {
     ? g.verify.map((c) => h("div", {}, h("p", { class: "muted" }, c.label), h("div", { class: "cmd" }, h("code", {}, c.cmd), copyBtn(c.cmd))))
     : h("p", { class: "muted" }, "Start a model to get the commands for its process."));
   const lc = g.log_check || {}, gs = g.guard || {};
-  fill("#log", h("p", {}, lc.ok ? badge("ok") : badge("alert"), " Guard log: ", h("code", {}, gs.log || ""), ". "
-      + (lc.ok ? plural(lc.lines || 0, "entry", "entries") + ", each chained to the one before, and the chain is unbroken."
-               : "The chain is broken: " + lc.why + ".")),
+  const older = lc.ok && lc.kind === "unkeyed";   // a log from before lines were signed: read, but nothing in it is verified
+  fill("#log", h("p", {}, !lc.ok ? badge("alert") : older ? badge("warn") : badge("ok"), " Guard log: ", h("code", {}, gs.log || ""), ". "
+      + (!lc.ok ? "The log does not check out: " + lc.why + "."
+               : older ? plural(lc.lines || 0, "entry", "entries") + " from an older version, not signed."
+               : plural(lc.lines || 0, "entry", "entries") + ", each chained to the one before, and the chain is unbroken.")),
+    lc.ok && lc.kind_text ? h("p", { class: "muted" }, lc.kind_text) : null,
     lc.chain ? h("p", {}, lc.chain.ok ? badge("ok") : badge("alert"), " Across all the files: "
       + (lc.chain.ok ? plural(lc.chain.lines || 0, "entry", "entries") + ", chained from one file to the next."
                      : "the chain is broken: " + lc.chain.why + ".")) : null,

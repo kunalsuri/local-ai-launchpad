@@ -65,7 +65,7 @@ Environment variables, on every platform:
 | `HF_API` | `https://huggingface.co/api` | For developers and mirrors: the Hugging Face API address for setup's lookups, checksum lookups, New models (the barometer) and `radar --download`. Read once when the program starts |
 | `CATALOG` | `launchpad/utils/models.catalog` | For developers: another curated model list to recommend from, in the same line format as that file |
 | `LP_GUARD` | `1` | `0` = `serve` starts `llama-server` without the guard (`serve` needs Python 3.14 or newer either way) |
-| `LP_GUARD_LOG` | `.launchpad-guard.log` | Where the guard keeps its log |
+| `LP_GUARD_LOG` | `.launchpad-guard.log` | Where the guard keeps its log; its key (`.key`) and end marker (`.tip`) sit beside it |
 | `LP_GUARD_LOG_CONTENT` | off | `1` = the log also keeps the first 2000 characters of each prompt and reply (otherwise only who, which model, how many tokens, how long) |
 | `LP_APPS_DIR` | `.external-apps` in the project folder | Where external apps (Open WebUI) are installed: each gets its own environment, data and Guard key there. See [Install and run an app](guides/external-apps.md) |
 | `LITEPARSE_MODEL_DIR` | `models/engines/` | Where the OCR engine keeps its model (LiteParse's own setting; the model is the `ocria-nano` folder inside it). The setup page's OCR screen looks there to say whether the model is installed, and the engine it starts reads it too. Set it before `--pull` and before starting the engine |

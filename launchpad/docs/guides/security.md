@@ -36,7 +36,7 @@ It reads only (`launchpad/utils/live_stats.py`); nothing leaves this computer.
 The top of the page is the verdict: **All clear**, **Take a look** (warnings) or **Stop** (an alert, or a connection
 beyond this computer), or **Idle** when no model runs. Below it, **Who is using the model** counts the requests per
 program that went through the guarded address (Open WebUI, OpenCode, AnythingLLM, other programs); the program is told apart by the
-key it was given, or by the User-Agent of OpenCode and AnythingLLM. **Export the log** downloads the guard's hash-chained log as text.
+key it was given, or by the User-Agent of OpenCode and AnythingLLM. **Export the log** downloads the guard's signed log as text.
 
 ## Models started from the terminal
 
@@ -69,7 +69,7 @@ chat as well.
 **What a program running as you can do.** The key file is closed to other users, not to you: a program running as the
 same user can read it, and the file's path is in `llama-server`'s command line, so it can find it. With the key it
 can talk to the private port directly and skip the guard (its requests are not checked or logged there; the socket watch still runs). Such a program can also stop the guard
-process or rewrite its log (see "The log"). The key keeps out other users of the computer and programs that simply use the
+process or rewrite its log, and write a log that passes the check, because it can read the log's key (see "The log"). The key keeps out other users of the computer and programs that simply use the
 address they were given. It does not contain a program that is already running as you: the guard detects, it does not
 contain. That is not built, and nothing here promises it. Running the agent as another user without administrator rights, or in a
 container or virtual machine that cannot see your files or processes, would normally keep it from the key file (with a
@@ -295,16 +295,25 @@ connect to is what the rest of this page watches.
 ## The log
 
 Every event is appended to `.launchpad-guard.log` in the project folder (set `LP_GUARD_LOG` to put it elsewhere). Each
-line holds a SHA-256 of the line before it, and the Guard page checks the chain on every update. In plain words:
+line is signed: it carries an HMAC-SHA256 over the line and the signature of the line before it. The key is 32 random
+bytes in a file of its own beside the log (`.launchpad-guard.log.key`, owner-only on macOS and Linux, never written into
+the log). A second small file (`.launchpad-guard.log.tip`) keeps the number of lines and the last signature, signed
+with the same key. The Guard page checks all of it on every update, and `serve` checks the log when a guarded run starts
+and prints one line (`Guard log: ok, ...` or `Guard log: PROBLEM: ...` with the line). In plain words:
 
-- **What the chain does catch:** accidental damage (a line cut short by a crash or a full disk, a garbled line) and a
-  line that was edited, or removed from the middle. The page says which line. If the last line cannot be read, the
-  guard goes on writing on a fresh line, and the page keeps reporting the log as broken at the damaged one.
-- **What it does not catch:** anyone who can write the file can delete the last lines, delete the file, or write a
-  whole new log with a correct chain. What is left still looks unbroken. The chain is a record, not tamper-proof.
-- **What would:** a key kept outside the file (an HMAC over each line, with the key held somewhere the log's writer
-  cannot change). That is not built. Until then, if you need proof, keep a copy (or the last line's `hash`)
-  somewhere else.
+- **What it catches:** accidental damage (a line cut short by a crash or a full disk), a line that was edited, added or
+  removed, a forged line (for example one that claims to be from `guard_run`), and lines cut off the end of the log.
+  The page says which line, or that the end was cut. A deleted or emptied log is shown too, while the `.tip` file is
+  there. If the last line cannot be read, the guard goes on writing on a fresh line, and the page keeps reporting the log
+  as broken at the damaged one. A cut stays shown: a later write does not hide it.
+- **What it does not catch:** a program running as you can read the key file, so it can write a log that passes, or
+  delete the log, the key and the `.tip` file together and start over. This stops edits by anything that can write the
+  log but cannot read the key file, and it makes silent cutting visible. It is not proof against you or your own
+  account. If you need proof, keep a copy of the log somewhere else.
+- **Older logs.** A log written before the key existed has no signatures. It is still read, and the page and `serve`
+  say it is older and not verified, not that it was changed. New lines are signed from the first write. If the key file
+  is gone but the log has signed lines, the page says "cannot verify: key missing". A `serve` run with `LP_GUARD=0`
+  adds a warning to the log (`guard turned off for this run (LP_GUARD=0)`), so the gap is visible.
 
 **Size.** A log past 16 MB is renamed `.launchpad-guard.log.1` (older ones `.2` and `.3`; the fourth is deleted, so at
 most 64 MB is kept), and a new file starts with a `rotate` entry carrying the last hash on. The chain runs across the

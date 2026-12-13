@@ -20,7 +20,7 @@ ALLOWED_IMPORTS = {"__future__", "argparse", "csv", "ctypes", "datetime", "io", 
                    "http", "secrets", "threading", "webbrowser",     # ui_server.py: the localhost-only setup page
                    "glob", "importlib",   # detect_tools.py: file-system globbing and installed-package metadata (read-only)
                    "collections", "shlex", "time",   # chat_server.py: in-memory log, quoting the shown command, polling
-                   "hashlib", "tarfile", "zipfile",  # llama_install.py: SHA-256 check, unpacking release archives
+                   "hashlib", "hmac", "tarfile", "zipfile",  # llama_install.py: SHA-256 check (hmac: guard.py signs its log), unpacking release archives
                    "struct",                         # gguf.py: decoding a model file's binary header
                    "statistics",                     # compare.py: mean speed over the prompts
                    "ipaddress",                      # guard.py: is a socket's address this computer only?
@@ -446,7 +446,8 @@ class TestSourceAudit(unittest.TestCase):
         self.assertEqual(re.findall(r"os\.replace\(", text), ["os.replace("], "one rename, inside _rename()")
         self.assertEqual(sorted(re.findall(r"^\s+_rename\((.*)\)$", text, re.M)),
                          sorted(["new, self.log_file", "self.log_file, rot", "_rotated(self.log_file, n), _rotated(self.log_file, n + 1)",
-                                 "rot, _rotated(self.log_file, 1)"]), "what rotation may rename")
+                                 "rot, _rotated(self.log_file, 1)", "tmp, path"]),
+                         "what rotation may rename, and the end marker (.tip), written under a temporary name")
         self.assertEqual(re.findall(r"os\.link\(([^)]*)\)", text), ["self.log_file, rot"], "a second name for the full log")
         tools = re.search(r"for name in \((.*)\):", text)
         self.assertIsNotNone(tools, "the one loop that picks the socket tool")
@@ -454,12 +455,13 @@ class TestSourceAudit(unittest.TestCase):
                          "the socket tools (OS names are capitalised)")
         self.assertEqual(re.findall(r"which\((\w+)\)", text), ["name"], "which() only for those tools")
         self.assertEqual(re.findall(r"\bopen\(([^)]*)\)", text),
-                         ["self.log_file, flags, 0o600", "self.rot_lock_file, flags, 0o600", "new, flags, 0o600",
-                          '"rb"', '"rb"'],
+                         ["path, flags, 0o600", "tmp, flags, 0o600", "self.log_file, flags, 0o600",
+                          "self.rot_lock_file, flags, 0o600", "new, flags, 0o600", '"rb"', '"rb"'],
                          "append only, owner only: it reads the log's end to find the tip of the chain; the new file "
                          "of a rotation is created exclusively under a temporary name next to the log; the two "
                          "read-only opens (\"rb\") read the end of the file just rotated away (Windows variant) and "
-                         "the end of the log for the Guard page (elsewhere)")
+                         "the end of the log for the Guard page (elsewhere); the key file (.key) is created exclusively, "
+                         "owner only, and the end marker (.tip) is written owner only under a temporary name next to the log")
         self.assertIn("flags = os.O_RDWR | os.O_CREAT | os.O_APPEND |", text)
         self.assertIn('os.fdopen(os.open(self.log_file, flags, 0o600), "ab+")', text)
         self.assertNotRegex(text, r"(write_text|write_bytes)")
