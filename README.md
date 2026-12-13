@@ -18,7 +18,7 @@
 
 ## 🚀 About
 
-Run open LLMs on your own machine with [llama.cpp](https://github.com/ggml-org/llama.cpp)'s `llama-server`. It looks at your RAM and GPU, and helps you to find a model that fit, and downloads it. Then, open a chat in your browser or via agents.
+This project enables running open-weight models (LLM / VLM / SLM etc.) on your own machine with [llama.cpp](https://github.com/ggml-org/llama.cpp)'s `llama-server`. It looks at your RAM, CPU and GPU, and helps you to find a model that fit, and to download it from HuggingFace. Then, you can load the model in the llama.cpp's inference engine and start using it to chat, translate or for coding via special agents.
 
 <br>
 
@@ -76,9 +76,9 @@ What the Guard checks, and everything it cannot do, is in [Watch what the local 
 
 <br>
 
-## 🧰 Start
+## 😄 Start
 
-**Double-click `launchpad`** (or run it). It needs uv and nothing else: it sets up Python 3.14 and `.venv` inside the project by itself, and says what it is doing.
+Starting the app is super simple. **Double-click `launchpad`** (or run it). It needs uv and nothing else: it sets up Python 3.14 and `.venv` inside the project by itself, and says what it is doing.
 
 | OS | Double-click | Or run |
 | --- | --- | --- |
@@ -86,7 +86,10 @@ What the Guard checks, and everything it cannot do, is in [Watch what the local 
 | macOS | `launchpad.command` | `./launchpad.sh` |
 | Linux | none (use a terminal) | `./launchpad.sh` |
 
-It opens the setup page at `http://127.0.0.1:8765/`: get llama.cpp if it is missing (**Install llama.cpp**), get a model
+<br>
+
+> [!TIP]
+> It opens the setup page at `http://127.0.0.1:8765/`: get llama.cpp if it is missing (**Install llama.cpp**), get a model
 that fits, press **Start the Model**. That loads the model into llama-server on `localhost:8080`, which needs a hidden key when your
 llama-server lists `--api-key` in its `--help`. In that case **Open the chat** goes to the guarded address instead
 (the next port up, normally `http://127.0.0.1:8081`), and agents and other programs should use that one too.
