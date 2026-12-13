@@ -61,15 +61,25 @@ Environment variables, on every platform:
 | `EXCLUDE_RE` | the words `abliterated`, `uncensored`, `nsfw` | A regular expression (case does not matter): repos whose name matches are not suggested by the new-model check or `--discover`, unless `INCLUDE_ALL=1` (or `--all` / `--author` for `--discover`) |
 | `LP_MAX_LOOKUPS` | `20` | Most repos the new-model check (`--check-updates`) looks into, one request each (`--discover` has its own `--max-lookups`, default 30) |
 | `NO_COLOR` | unset | Set to anything (even empty) = no colour in terminal output (colour is used only when the output is a terminal) |
-| `HF_BASE` | `https://huggingface.co` | For developers and mirrors: where model files are downloaded from (`<HF_BASE>/<repo>/resolve/main/<file>`). Read once when the program starts. A redirect that leaves `https` is refused |
+| `HF_BASE` | `https://huggingface.co` | For developers and mirrors: where model files are downloaded from (`<HF_BASE>/<repo>/resolve/<revision>/<file>`; `main` for a model that is not in the built-in list). A mirror does not change what is checked: a built-in model must still match the hash in the catalog. Read once when the program starts. A redirect that leaves `https` is refused |
 | `HF_API` | `https://huggingface.co/api` | For developers and mirrors: the Hugging Face API address for setup's lookups, checksum lookups, New models (the barometer) and `radar --download`. Read once when the program starts |
-| `CATALOG` | `launchpad/utils/models.catalog` | For developers: another curated model list to recommend from, in the same line format as that file |
+| `CATALOG` | `launchpad/utils/models.catalog` | For developers: another curated model list to recommend from, in the same line format as that file (each line needs a `revision` and a `sha256`) |
 | `LP_GUARD` | `1` | `0` = `serve` starts `llama-server` without the guard (`serve` needs Python 3.14 or newer either way) |
-| `LP_GUARD_LOG` | `.launchpad-guard.log` | Where the guard keeps its log |
+| `LP_GUARD_LOG` | `.launchpad-guard.log` | Where the guard keeps its log; its key (`.key`) and end marker (`.tip`) sit beside it |
 | `LP_GUARD_LOG_CONTENT` | off | `1` = the log also keeps the first 2000 characters of each prompt and reply (otherwise only who, which model, how many tokens, how long) |
 | `LP_APPS_DIR` | `.external-apps` in the project folder | Where external apps (Open WebUI) are installed: each gets its own environment, data and Guard key there. See [Install and run an app](guides/external-apps.md) |
 | `LITEPARSE_MODEL_DIR` | `models/engines/` | Where the OCR engine keeps its model (LiteParse's own setting; the model is the `ocria-nano` folder inside it). The setup page's OCR screen looks there to say whether the model is installed, and the engine it starts reads it too. Set it before `--pull` and before starting the engine |
 | `LP_GUARD_MODE` | `log` | `block` = the guard does not pass on a tool call that breaks an alert-level rule (also switchable on the Guard page) |
+
+### The llama.cpp pin file (optional)
+
+The file launchpad/utils/llama_pin.json is not a setting, and it is not in the repository unless you add it. When it exists, **Install llama.cpp** and **Update
+llama.cpp** install the release it names, not the newest one, and accept an archive only if its SHA-256 equals the value
+in the file; an archive the file does not list is refused. The format is
+`{"tag": "b1234", "checked": "2026-12-01", "assets": {"<archive name>": "<64 hex characters>"}}`. A file that is not
+valid stops the install. Without the file the newest build is installed, and only when GitHub lists a SHA-256 for it:
+that checksum comes from GitHub's own reply, so it shows the download is intact, not that the release is trustworthy.
+No build is ever installed on its size alone.
 
 ```bash
 PORT=9000 UI=translation ./launchpad.sh serve

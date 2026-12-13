@@ -202,6 +202,7 @@ def main(argv=None) -> int:
     if not args.server or not 0 < args.port < 65536:
         say("guard_run.py needs --port (1-65535) and --server (the llama-server to run).")
         return 2
+    say(guard.log_summary(guard.log_path()))             # before anything is written to the log
     title = Path(args.model).name if args.model else "a model"
     # The graphics card as saved by the last setup or sync (no hardware detection at launch).
     cs = chat_server.ChatServer(lambda: list(args.server), environ={}, echo=say,
@@ -230,7 +231,8 @@ def main(argv=None) -> int:
     proc = cs.proc
 
     def follow(pid) -> None:
-        watch.tick(pid, private, title, args.model, cs.api_key, listen=args.port, strict=True)   # PORT, never a neighbour
+        watch.tick(pid, private, title, args.model, cs.api_key, listen=args.port, strict=True,
+                   argv=cs.argv)   # PORT, never a neighbour
     try:
         follow(proc.pid)                                        # inside try: an error here still stops llama-server
     except BaseException:

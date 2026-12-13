@@ -207,10 +207,10 @@ def download_model_cli(repo_or_url: str, custom_file: str | None = None) -> int:
 
     # downloads.run: the gate (every part has a published SHA-256, or nothing is written), the parts (skipping those
     # already here) and the dl_* state the setup page shows (throttled, exact at the end of each part).
-    got = downloads.run(repo, files, on_start=banner,
+    got = downloads.run(repo, files, on_start=banner, pin=model_setup.catalog_pin(repo, files),
                         track={"dl_title": match.get("name") or repo, "dl_file": fname, "dl_total": size})
     if got.error:
-        if got.error not in ("hub-unreachable", "no-checksum"):        # a refusal was already said, and left nothing to continue
+        if got.error not in ("hub-unreachable", "no-checksum", "changed"):        # a refusal was already said, and left nothing to continue
             print("\nDownload failed or interrupted. What was downloaded is kept.")
             print("To continue where it stopped, run:")
             print(f"  {resume_cmd}")

@@ -138,8 +138,12 @@ class TestServer(unittest.TestCase):
         self.assertEqual(manifest["setup"], ["--pull"])
         for host in ("huggingface.co", "api.nuget.org", "github.com"):
             self.assertIn(host, manifest["hosts"])
-        self.assertEqual((ocria.HERE / "requirements.txt").read_text(encoding="utf-8").split("#")[0].strip(),
-                         "liteparse==2.23.3")
+        # The file is generated with hashes (uv pip compile --generate-hashes): its first requirement line is the pin,
+        # followed by its --hash lines.
+        lines = [ln.strip() for ln in (ocria.HERE / "requirements.txt").read_text(encoding="utf-8").splitlines()
+                 if ln.strip() and not ln.strip().startswith("#")]
+        self.assertEqual(lines[0].rstrip("\\").strip(), "liteparse==2.23.3")
+        self.assertTrue(lines[1].startswith("--hash=sha256:"), lines[1])
 
 
 if __name__ == "__main__":

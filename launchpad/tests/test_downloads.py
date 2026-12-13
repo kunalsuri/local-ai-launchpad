@@ -36,12 +36,14 @@ def sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def handler_for(files: dict, log: list, ignore_range: bool):
+def handler_for(files: dict, log: list, ignore_range: bool, paths: list | None = None):
     class Files(http.server.BaseHTTPRequestHandler):
         """Serves files[name] at /<repo>/resolve/main/<name>, honours Range (unless told not to), records requests."""
 
         def do_GET(self):
             name = self.path.rsplit("/", 1)[-1]
+            if paths is not None:
+                paths.append(self.path)
             body = files.get(name)
             if body is None:
                 self.send_error(404)
@@ -79,6 +81,7 @@ class Base(unittest.TestCase):
         self.payloads = {}              # file name -> the bytes the server has
         self.hashes = {}                # file name -> the SHA-256 the Hub publishes (None: it publishes none)
         self.requests = []              # (file name, Range header) of every byte download that reached the server
+        self.paths = []                 # the URL path of every byte download
         self.lookups = []               # every checksum-list question asked of the Hub
         self.offline = False
         self.offline_exc = urllib.error.URLError("offline")     # what the failed Hub request raises while offline
@@ -104,7 +107,7 @@ class Base(unittest.TestCase):
         self.hashes[name] = sha(data) if published is True else (published or None)
 
     def serve(self, ignore_range=False):
-        srv = http.server.HTTPServer(("127.0.0.1", 0), handler_for(self.payloads, self.requests, ignore_range))
+        srv = http.server.HTTPServer(("127.0.0.1", 0), handler_for(self.payloads, self.requests, ignore_range, self.paths))
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         self.addCleanup(srv.server_close)
         self.addCleanup(srv.shutdown)
@@ -506,6 +509,70 @@ class TestTheHashIsTakenWhileTheBytesArrive(Base):
         self.assertTrue(res.ok, res)
         self.assertEqual(self.requests, [("m.gguf", "bytes=%d-" % (len(b"stale bytes that are not the file") * 9000))])
         self.assertEqual(res.paths[0].read_bytes(), data, "restarted cleanly, and the digest only counts the new bytes")
+
+
+REV = "a" * 40
+
+
+class TestCatalogPin(Base):
+    """A catalog model comes from a fixed commit and must match the catalog's hash, whatever the repo says now."""
+
+    def pin(self, name, data):
+        return REV, {name: sha(data)}
+
+    def test_the_url_has_the_revision_not_main(self):
+        data = b"c" * 1000
+        self.add("m.gguf", data)
+        self.serve()
+        res, said = self.run_job(["m.gguf"], pin=self.pin("m.gguf", data))
+        self.assertTrue(res.ok, res)
+        self.assertEqual(self.paths, [f"/{self.REPO}/resolve/{REV}/m.gguf"])
+        self.assertIn("the hash in this app's catalog", said)
+        self.assertNotIn("Hugging Face publishes", said)
+
+    def test_without_a_pin_the_url_is_main(self):
+        self.add("m.gguf", b"c" * 1000)
+        self.serve()
+        self.run_job(["m.gguf"])
+        self.assertEqual(self.paths, [f"/{self.REPO}/resolve/main/m.gguf"])
+
+    def test_a_file_that_does_not_match_the_catalog_hash_is_refused_and_not_kept(self):
+        data = b"c" * 1000
+        self.add("m.gguf", data, published=False)        # the Hub lists no hash; the file is not what the catalog expected
+        self.serve()
+        res, said = self.run_job(["m.gguf"], pin=(REV, {"m.gguf": sha(b"what the catalog expected")}))
+        self.assertEqual((res.error, res.paths), ("catalog-checksum", []))
+        self.assertIn("does not match the hash in this app's catalog", said)
+        self.assertFalse((self.models() / "m.gguf").exists())
+        self.assertEqual((self.models() / "m.gguf.part").stat().st_size, 0)
+
+    def test_a_live_hash_that_differs_from_the_catalog_is_refused_before_any_byte(self):
+        data = b"c" * 1000
+        self.add("m.gguf", data, published=sha(b"the owner replaced it"))
+        self.serve()
+        res, said = self.run_job(["m.gguf"], pin=self.pin("m.gguf", data))
+        self.assertEqual((res.error, res.file), ("changed", "m.gguf"))
+        self.assertIn("changed after the catalog was checked", said)
+        self.assertEqual((self.requests, self.written()), ([], []))
+
+    def test_an_unreachable_hub_does_not_stop_a_pinned_download(self):
+        data = b"c" * 1000
+        self.add("m.gguf", data)
+        self.serve()
+        self.offline = True
+        res, _ = self.run_job(["m.gguf"], pin=self.pin("m.gguf", data))
+        self.assertTrue(res.ok, res)
+
+    def test_a_mirror_still_has_to_match_the_catalog_hash(self):
+        self.add("m.gguf", b"mirror made this up" * 50, published=False)   # a mirror's Hub answer cannot be trusted
+        self.serve()                                     # HF_BASE points at this "mirror"
+        res, _ = self.run_job(["m.gguf"], pin=(REV, {"m.gguf": sha(b"the real file")}))
+        self.assertEqual(res.error, "catalog-checksum")
+        self.assertFalse((self.models() / "m.gguf").exists())
+
+    def test_a_revision_that_is_not_a_commit_id_is_never_put_in_a_url(self):
+        with self.assertRaises(ValueError):
+            hub.hf_resolve_url("o/r", "f.gguf", "../main")
 
 
 class TestCancel(Base):

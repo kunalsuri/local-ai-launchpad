@@ -677,3 +677,29 @@ class TestRealRun(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestLogCheckAtStart(unittest.TestCase):
+    """A guarded run checks the log before it writes to it and says so in one line."""
+
+    def run_main(self, log):
+        out = []
+        with mock.patch("guard_run.say", side_effect=out.append), mock.patch.dict(os.environ, {"LP_GUARD_LOG": str(log)}), \
+                mock.patch("guard_run.chat_server.port_in_use", return_value=True), \
+                mock.patch("guard_run.port_busy", return_value=1):
+            guard_run.main(["--port", "8123", "--server", "/x/llama-server", "--", "-m", "x"])
+        return out
+
+    def test_a_new_log_a_good_log_and_a_cut_log_each_get_their_line(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(__import__("shutil").rmtree, tmp, True)
+        log = tmp / "guard.log"
+        self.assertIn("Guard log: new", " ".join(self.run_main(log)))
+        g = guard.Guard(log, rules=[], system="Linux")
+        for i in range(4):
+            g.record("info", "test", f"entry {i}")
+        self.assertIn("Guard log: ok, 4 lines", " ".join(self.run_main(log)))
+        log.write_text("".join(x + "\n" for x in log.read_text(encoding="utf-8").splitlines()[:2]), encoding="utf-8")
+        out = " ".join(self.run_main(log))
+        self.assertIn("Guard log: PROBLEM", out)
+        self.assertIn("cut off the end", out)

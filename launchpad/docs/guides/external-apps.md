@@ -23,7 +23,9 @@ pressing **Install** is your consent. Or in a terminal:
 On Windows: `launchpad.bat app install open-webui`. It shows the same text and asks y/N.
 
 The install gets Python 3.12 (Open WebUI 0.14.0 needs 3.11 or 3.12; the launchpad itself runs on 3.14), builds an
-environment in `.external-apps/open-webui/env` and installs `open-webui==0.14.0`. It contacts `pypi.org`,
+environment in `.external-apps/open-webui/env` and installs `open-webui==0.14.0` and every package it needs from a lock
+file in the recipe. The lock names each package's exact version and the hash of each file, and the install refuses a file
+that does not match. It contacts `pypi.org`,
 `files.pythonhosted.org` and `github.com` (uv's Python download; unchecked).
 
 ## Start, open and stop

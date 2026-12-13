@@ -14,9 +14,11 @@ A model file cannot act by itself: it turns text into more text. What can act is
             hidden instructions, web addresses and invisible characters.
 
 What it records goes to the page and to a log file (LP_GUARD_LOG, default .launchpad-guard.log in the project). Each
-log line carries a SHA-256 of the line before it, so a line edited, or removed from the middle, shows (verify_log).
-Lines removed from the end, or the whole file, do not, and nothing stops someone with access to the files from
-rewriting the whole log (LOG_LIMIT). A log that would pass LOG_MAX_BYTES is cut first: the file becomes `.1` (older
+log line carries an HMAC-SHA256 (key: a random file `<log>.key`, mode 0600) over the line and the mac of the line before
+it, so a line edited, added or removed shows (verify_log). `<log>.tip` keeps the line count and the last mac (signed too),
+so lines cut off the end show. Whoever can read the key can write a log that passes: this is not proof against the
+user's own account (LOG_LIMIT). A log from before the key existed (a plain SHA-256 chain) is read and called older and
+unsigned (log_kind), never verified. A log that would pass LOG_MAX_BYTES is cut first: the file becomes `.1` (older
 ones `.2`, `.3`; LOG_KEEP are kept) and the new file starts with a "rotate" entry whose "prev" is the last hash of the
 file it continues, so the chain runs across the files (verify_chain).
 
@@ -30,6 +32,7 @@ from __future__ import annotations
 
 import collections
 import hashlib
+import hmac
 import http.client
 import ipaddress
 import json
@@ -39,6 +42,7 @@ import secrets
 import sys
 import threading
 import time
+import unicodedata
 from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 from pathlib import Path
 
@@ -63,6 +67,7 @@ MAX_SCAN = 2_000_000              # characters of one reply that are checked
 MAX_BODY = 64 * 1024 * 1024       # agents send whole files as context; anything bigger is refused
 CHUNK = 65536                     # rule 9: write in small chunks
 TIP_BYTES = 262144                # the end of the log read to find the last line's hash (log lines are far shorter)
+KEY_BYTES = 32                    # the log key: random, in a file of its own beside the log (_key_path)
 LOG_MAX_BYTES = 16 * 1048576      # an append that would take the log past this starts a new file first
 LOG_KEEP = 3                      # older files kept (.1 newest .. .3 oldest); the one after that is deleted
 OPEN_TRIES = 20                   # times a writer reopens the log because it was rotated while it waited for the lock
@@ -275,13 +280,114 @@ def load_rules(path=None) -> list:
 _BLANKS = re.compile(r"[ \t\f\v]{2,}")
 
 
+_HOMOGLYPHS = str.maketrans({
+    # Cyrillic and Greek letters that look like Latin ones (lower case: the text is lower-cased first)
+    "а": "a", "е": "e", "о": "o", "р": "p", "с": "c", "у": "y", "х": "x",
+    "і": "i", "ї": "i", "ј": "j", "ѕ": "s", "һ": "h", "ԁ": "d", "ԛ": "q",
+    "ԝ": "w", "ӏ": "l", "к": "k", "м": "m", "т": "t", "н": "h", "в": "b",
+    "ο": "o", "α": "a", "ν": "v", "ι": "i", "ρ": "p", "υ": "u", "τ": "t",
+    "κ": "k", "ε": "e", "χ": "x", "η": "n", "β": "b", "ς": "s",
+    "ı": "i", "ɡ": "g", "ɑ": "a"})
+_DROPPED_CATEGORIES = frozenset(("Cf", "Mn", "Me", "Cn", "Co", "Cc"))      # format, marks, unassigned, private, control
+_FILLERS = frozenset((0xAD, 0x34F, 0x61C, 0x115F, 0x1160, 0x180E, 0x3164, 0xFFA0))
+_WS = re.compile(r"\s+")
+_CONTROLS = re.compile(r"[\x00-\x08\x0e-\x1a\x7f]")
+_JOIN = re.compile(r"""['"]\s{0,5}[~+]\s{0,5}['"]""")
+_DELIMS = re.compile(r"\{[{%]-?\s{0,3}|\s{0,3}-?[}%]\}")
+_QUOTES = re.compile(r"""['"`]""")
+_ESCAPE = re.compile(r"\\([ntr])|\\x([0-9a-f]{2})|\\u([0-9a-f]{4})")
+_REPLACE = re.compile(r"""\|\s{0,5}replace\(\s{0,5}(['"])(.{1,50}?)\1\s{0,5},\s{0,5}(['"])(.{0,50}?)\3\s{0,5}\)""")
+
+
+def _normalise(text: str) -> str:
+    """The text as a person reads it: look-alike forms folded (NFKC), lower case, Cyrillic and Greek look-alikes turned
+    into Latin letters, invisible and combining characters dropped, every kind of blank one space."""
+    if text.isascii():
+        return _WS.sub(" ", _CONTROLS.sub("", text.lower()))
+    out = []
+    for ch in unicodedata.normalize("NFKC", text).lower().translate(_HOMOGLYPHS):
+        if ch.isspace():
+            out.append(" ")
+        elif not (unicodedata.category(ch) in _DROPPED_CATEGORIES or ord(ch) in _FILLERS or _invisible(ch)):
+            out.append(ch)
+    return _WS.sub(" ", "".join(out))
+
+
+def _cut(text: str, opener: str, closer: str) -> str:
+    """text without every opener...closer span (one pass, so no quadratic time); an opener with no closer stays."""
+    out, i = [], 0
+    while True:
+        a = text.find(opener, i)
+        b = text.find(closer, a + len(opener)) if a >= 0 else -1
+        if b < 0:
+            break
+        out.append(text[i:a])
+        i = b + len(closer)
+    out.append(text[i:])
+    return "".join(out)
+
+
+def _unescape(m) -> str:
+    return " " if m.group(1) else chr(int(m.group(2) or m.group(3), 16))
+
+
+def _replace_filters(text: str) -> str:
+    """`'ignXre'|replace('X','o')` -> `'ignore'` (a few passes, for a chain of them)."""
+    for _ in range(6):
+        out, last, changed = [], 0, False
+        for m in _REPLACE.finditer(text):
+            k = m.start()
+            while k > 0 and text[k - 1] == " ":
+                k -= 1
+            q = text[k - 1] if k else ""
+            a = text.rfind(q, max(0, k - 5000), k - 1) if q in ("'", '"') else -1
+            if a < last:
+                continue
+            out.append(text[last:a] + q + text[a + 1:k - 1].replace(m.group(2), m.group(4)) + q)
+            last, changed = m.end(), True
+        if not changed:
+            break
+        text = "".join(out) + text[last:]
+    return text
+
+
+def _views(text: str) -> list:
+    """The text read the ways a template engine and a model would: as written, normalised, with Jinja comments, string
+    joins ('a' ~ 'b'), escapes and replace filters worked out, with the Jinja delimiters and quotes removed, and with
+    every Jinja tag removed. A phrase split by any of these is whole in one of them."""
+    norm = _normalise(text)
+    joined = _cut(norm, "{#", "#}")
+    joined = _ESCAPE.sub(_unescape, joined)
+    joined = _WS.sub(" ", _JOIN.sub("", _replace_filters(joined)))
+    bare = _WS.sub(" ", _QUOTES.sub("", _DELIMS.sub("", joined)))
+    plain = _WS.sub(" ", _cut(_cut(joined, "{%", "%}"), "{{", "}}"))
+    views = []
+    for v in (text, norm, joined, bare, plain):
+        if v not in views:
+            views.append(v)
+    return views
+
+
 def scan(text: str, where: str, rules: list) -> list:
-    """-> one finding per rule that matches text: {id, severity, what, match, snippet}. Text longer than LINE_MAX is
+    """-> one finding per rule that matches text: {id, severity, what, match, snippet}. A template is read through
+    several views (_views); the first view a rule matches in is reported."""
+    text = (text or "")[:MAX_SCAN]
+    found, seen = [], set()
+    for view in _views(text) if where == "template" else [text]:
+        for f in _scan_view(view, where, rules):
+            if f["id"] not in seen:
+                seen.add(f["id"])
+                found.append(f)
+    return found
+
+
+def _scan_view(text: str, where: str, rules: list) -> list:
+    """One view of the text. Text longer than LINE_MAX is
     searched in overlapping windows of LINE_MAX, so no rule ever scans more than that at once (a 2 MB line of
     `curl curl curl` would otherwise take quadratic time) and a match across a cut is still found."""
     # Rules bound their whitespace (\s{1,50}) so they cannot run away; a shell ignores how many spaces there are, so a
     # run of spaces and tabs is read as one space first, and padding cannot slip a command past a bound.
-    text = _BLANKS.sub(" ", (text or "")[:MAX_SCAN])
+    text = _BLANKS.sub(" ", text[:MAX_SCAN])
     spans =[(0, len(text))] if len(text) <= LINE_MAX else [
         (a, min(a + LINE_MAX, len(text))) for a in range(0, len(text) - LINE_OVERLAP, LINE_MAX - LINE_OVERLAP)]
     found = []
@@ -303,10 +409,26 @@ def scan(text: str, where: str, rules: list) -> list:
 
 
 def _invisible(ch: str) -> bool:
-    """Zero-width, text-direction and Unicode tag characters: text a person cannot see but a model reads."""
+    """Zero-width, text-direction, filler, variation-selector and Unicode tag characters: text a person cannot see but
+    a model reads."""
     o = ord(ch)
-    return (0x200B <= o <= 0x200F or 0x202A <= o <= 0x202E or 0x2060 <= o <= 0x2064 or 0x2066 <= o <= 0x2069
-            or o == 0xFEFF or 0xE0000 <= o <= 0xE007F)
+    return (0x200B <= o <= 0x200F or 0x202A <= o <= 0x202E or 0x2060 <= o <= 0x2069 or o in _FILLERS
+            or o == 0xFEFF or 0xFE00 <= o <= 0xFE0F or 0xE0000 <= o <= 0xE007F or 0xE0100 <= o <= 0xE01EF)
+
+
+def _inspect_text(value: str, key: str, rules: list) -> list:
+    """The findings in one chat template's text, each with `key` (where it came from)."""
+    found = [dict(f, key=key) for f in scan(value, "template", rules)]
+    hidden = sorted({f"U+{ord(c):04X}" for c in value if _invisible(c)})
+    if hidden:
+        found.append({"id": "invisible-text", "severity": "alert", "key": key, "snippet": "",
+                      "what": "Invisible characters in the chat template (text a person cannot see but the model reads)",
+                      "match": ", ".join(hidden)[:200]})
+    if len(value) > MAX_SCAN:
+        found.append({"id": "template-too-long", "severity": "warn", "key": key, "snippet": "", "match": "",
+                      "what": f"The chat template is longer than the Guard reads ({MAX_SCAN:,} characters): "
+                              "the rest was not checked"})
+    return found
 
 
 def inspect_template(meta: dict, rules: list) -> list:
@@ -314,15 +436,57 @@ def inspect_template(meta: dict, rules: list) -> list:
     tokenizer.chat_template.tool_use). -> findings, each with the key it was found in."""
     found = []
     for key, value in meta.items():
-        if not (isinstance(key, str) and key.startswith("tokenizer.chat_template") and isinstance(value, str)):
-            continue
-        found += [dict(f, key=key) for f in scan(value, "template", rules)]
-        hidden = sorted({f"U+{ord(c):04X}" for c in value if _invisible(c)})
-        if hidden:
-            found.append({"id": "invisible-text", "severity": "alert", "key": key, "snippet": "",
-                          "what": "Invisible characters in the chat template (text a person cannot see but the model reads)",
-                          "match": ", ".join(hidden)[:200]})
+        if isinstance(key, str) and key.startswith("tokenizer.chat_template") and isinstance(value, str):
+            found += _inspect_text(value, key, rules)
     return found
+
+
+TEMPLATE_FLAGS = ("--chat-template", "--chat-template-file")
+TEMPLATE_FILE_MAX = 2 * 1024 * 1024
+
+
+def template_args(argv) -> list:
+    """The chat template llama-server was told to use instead of the model's own: [(flag, value)], from
+    `--chat-template X` and `--chat-template=X` (and the same with -file)."""
+    argv = [str(a) for a in (argv or [])]
+    out = []
+    for i, a in enumerate(argv):
+        flag, eq, value = a.partition("=")
+        if flag in TEMPLATE_FLAGS:
+            if not eq:
+                value = argv[i + 1] if i + 1 < len(argv) else ""
+            out.append((flag, value))
+    return out
+
+
+def _stat_sig(path) -> tuple:
+    """(size, modified time) of a file; (None, None) when it cannot be asked."""
+    try:
+        st = os.stat(path)
+    except (OSError, ValueError):
+        return (None, None)
+    return (st.st_size, st.st_mtime_ns)
+
+
+def inspect_replacement(flag: str, value: str, rules: list) -> tuple:
+    """The template given on the command line. -> (findings, checked): checked is False when it could not be read
+    (then findings holds one warning that it was not checked)."""
+    text, why = value, ""
+    if flag.endswith("-file"):
+        text = None
+        try:
+            size = os.stat(value).st_size
+            if size > TEMPLATE_FILE_MAX:
+                why = f"the file is larger than {TEMPLATE_FILE_MAX // 1048576} MB"
+            else:
+                text = Path(value).read_bytes().decode("utf-8")
+        except (OSError, ValueError, UnicodeDecodeError) as e:
+            why = f"the file could not be read ({e.__class__.__name__})"
+    if text is None:
+        return [{"id": "template-replaced", "severity": "warn", "key": flag, "snippet": "", "match": value[:200],
+                 "what": f"llama-server uses the chat template from {flag} instead of the one in the model file, and "
+                         f"it was not checked: {why}"}], False
+    return _inspect_text(text, flag, rules), True
 
 
 # --- Replies from the model --------------------------------------------------------------------------------------
@@ -332,46 +496,162 @@ def _tool(fn) -> dict:
     return {"name": str(fn.get("name") or ""), "args": args if isinstance(args, str) else json.dumps(args or "")}
 
 
+# Words that mark a tool call in any of the reply formats a client may use: OpenAI chat (tool_calls), the older OpenAI
+# function_call, Anthropic Messages (tool_use, input_json_delta) and OpenAI Responses (function_call, and the
+# response.function_call_arguments.* events). Replies without one of them are never looked at for calls.
+CALL_WORDS = ("tool_calls", "function_call", "tool_use", "input_json_delta")
+
+
+def _mentions_call(text: str) -> bool:
+    return any(w in text for w in CALL_WORDS)
+
+
+def _call(name, args) -> dict:
+    return _tool({"name": name, "arguments": args})
+
+
+def _blocks(value) -> list:
+    return [b for b in value if isinstance(b, dict)] if isinstance(value, list) else []
+
+
+def _reply_parts(data) -> tuple:
+    """One decoded JSON reply -> (texts, calls), in any of the formats above."""
+    texts, calls = [], []
+    if not isinstance(data, dict):
+        return texts, calls
+    for ch in data.get("choices") or []:                              # OpenAI chat and /completion
+        msg = ch.get("message") or {}
+        texts += [t for t in (msg.get("content"), ch.get("text")) if isinstance(t, str)]
+        calls += [_tool(tc.get("function")) for tc in msg.get("tool_calls") or []]
+        if isinstance(msg.get("function_call"), dict):
+            calls.append(_tool(msg["function_call"]))
+    if isinstance(data.get("content"), str):
+        texts.append(data["content"])
+    if isinstance(data.get("output_text"), str):
+        texts.append(data["output_text"])
+    for b in _blocks(data.get("content")):                           # Anthropic Messages
+        if b.get("type") == "tool_use":
+            calls.append(_call(b.get("name"), b.get("input")))
+        elif isinstance(b.get("text"), str):
+            texts.append(b["text"])
+    for item in _blocks(data.get("output")):                         # OpenAI Responses
+        if item.get("type") == "function_call":
+            calls.append(_call(item.get("name"), item.get("arguments")))
+        for b in _blocks(item.get("content")):
+            if isinstance(b.get("text"), str):
+                texts.append(b["text"])
+    return texts, calls
+
+
+def _slot(calls: dict, key: tuple) -> dict:
+    return calls.setdefault(key, {"name": "", "args": ""})
+
+
+def _add(slot: dict, name, args) -> None:
+    slot["name"] += name if isinstance(name, str) else ""
+    slot["args"] += args if isinstance(args, str) else ""
+
+
+def _event_parts(data, texts: list, calls: dict) -> bool:
+    """One decoded streamed event -> its text and tool-call pieces added to texts and calls. -> does it carry any."""
+    if not isinstance(data, dict):
+        return False
+    carries = False
+    for ch in data.get("choices") or []:                              # OpenAI chat: tool indexes count from 0 in each choice
+        delta = ch.get("delta") or {}
+        texts += [t for t in (delta.get("content"), ch.get("text")) if isinstance(t, str)]
+        for tc in delta.get("tool_calls") or []:
+            fn = tc.get("function") or {}
+            _add(_slot(calls, (str(ch.get("index", 0)), str(tc.get("index", 0)))), fn.get("name"), fn.get("arguments"))
+            carries = True
+        if isinstance(delta.get("function_call"), dict):              # the older form: one call per choice
+            fn = delta["function_call"]
+            _add(_slot(calls, (str(ch.get("index", 0)), "function_call")), fn.get("name"), fn.get("arguments"))
+            carries = True
+    if isinstance(data.get("content"), str):
+        texts.append(data["content"])
+    kind = data.get("type")
+    if not isinstance(kind, str):
+        return carries
+    if kind == "content_block_start" and isinstance(data.get("content_block"), dict):      # Anthropic Messages
+        b = data["content_block"]
+        if b.get("type") == "tool_use":
+            slot = _slot(calls, ("anthropic", str(data.get("index", 0))))
+            _add(slot, b.get("name"), json.dumps(b["input"]) if b.get("input") else "")
+            return True
+        if isinstance(b.get("text"), str):
+            texts.append(b["text"])
+    elif kind == "content_block_delta" and isinstance(data.get("delta"), dict):
+        d = data["delta"]
+        if d.get("type") == "input_json_delta":
+            _add(_slot(calls, ("anthropic", str(data.get("index", 0)))), "", d.get("partial_json"))
+            return True
+        if isinstance(d.get("text"), str):
+            texts.append(d["text"])
+    elif kind == "response.output_text.delta" and isinstance(data.get("delta"), str):      # OpenAI Responses
+        texts.append(data["delta"])
+    elif kind.startswith("response.function_call_arguments."):
+        slot = _slot(calls, ("responses", str(data.get("output_index", data.get("item_id", 0)))))
+        if kind.endswith(".done") and isinstance(data.get("arguments"), str):
+            slot["args"] = data["arguments"]                        # the whole text replaces the pieces
+        else:
+            _add(slot, "", data.get("delta"))
+        return True
+    elif kind in ("response.output_item.added", "response.output_item.done") and isinstance(data.get("item"), dict):
+        item = data["item"]
+        if item.get("type") == "function_call":
+            slot = _slot(calls, ("responses", str(data.get("output_index", item.get("id", 0)))))
+            slot["name"] = item.get("name") if isinstance(item.get("name"), str) else slot["name"]
+            if isinstance(item.get("arguments"), str) and item["arguments"]:
+                slot["args"] = item["arguments"]
+            return True
+    elif kind == "response.completed" and isinstance(data.get("response"), dict):
+        parts = _reply_parts(data["response"])[1]
+        if parts and not any(k[0] == "responses" for k in calls):    # the items above were missing: take them from here
+            for i, c in enumerate(parts):
+                calls[("responses", f"completed{i}")] = c
+        return bool(parts)
+    return carries
+
+
+def read_reply(body: bytes, streamed: bool) -> tuple:
+    """A reply, JSON or streamed -> (text, [tool calls], unreadable). unreadable: the reply has a tool-call word in
+    it (CALL_WORDS) that could not be read as JSON, or is in a shape that could not be walked. Block mode holds and
+    refuses such a reply: what cannot be read cannot be shown to be safe."""
+    body = body or b""
+    texts, calls, unreadable = [], {}, False
+    if not streamed:
+        try:
+            texts, found = _reply_parts(json.loads(body or b"null"))
+            calls = dict(enumerate(found))
+        except (ValueError, AttributeError, TypeError, RecursionError):
+            unreadable = _mentions_call(body.decode("utf-8", "replace"))
+            texts, calls = [], {}
+        return "\n".join(texts), list(calls.values()), unreadable
+    for line in body.decode("utf-8", "replace").splitlines():
+        payload = line[5:].strip() if line.startswith("data:") else "[DONE]"
+        if payload == "[DONE]":
+            continue
+        try:
+            _event_parts(json.loads(payload), texts, calls)
+        except (ValueError, AttributeError, TypeError, RecursionError):
+            unreadable = unreadable or _mentions_call(payload)
+    return "".join(texts), list(calls.values()), unreadable
+
+
 def parse_reply(body: bytes) -> tuple:
-    """A JSON reply (/v1/chat/completions, /v1/completions, /completion) -> (text, [tool calls])."""
-    try:
-        data = json.loads(body or b"null")
-        texts, calls = [], []
-        for ch in (data.get("choices") or []) if isinstance(data, dict) else []:
-            msg = ch.get("message") or {}
-            texts += [t for t in (msg.get("content"), ch.get("text")) if isinstance(t, str)]
-            calls += [_tool(tc.get("function")) for tc in msg.get("tool_calls") or []]
-        if isinstance(data, dict) and isinstance(data.get("content"), str):
-            texts.append(data["content"])
-        return "\n".join(texts), calls
-    except (ValueError, AttributeError, TypeError):
-        return "", []
+    """A JSON reply (/v1/chat/completions, /v1/messages, /v1/responses, /v1/completions, /completion) -> (text, [tool calls])."""
+    return read_reply(body, False)[:2]
 
 
 def parse_stream(body: bytes) -> tuple:
     """A streamed reply (server-sent events, "data: {...}" lines) put back together -> (text, [tool calls])."""
-    texts, calls = [], {}
-    for line in (body or b"").decode("utf-8", "replace").splitlines():
-        payload = line[5:].strip() if line.startswith("data:") else "[DONE]"
-        try:
-            data = json.loads(payload) if payload != "[DONE]" else None
-            for ch in (data.get("choices") or []) if isinstance(data, dict) else []:
-                delta = ch.get("delta") or {}
-                texts += [t for t in (delta.get("content"), ch.get("text")) if isinstance(t, str)]
-                for tc in delta.get("tool_calls") or []:          # tool indexes count from 0 in each choice
-                    slot = calls.setdefault((str(ch.get("index", 0)), str(tc.get("index", 0))), {"name": "", "args": ""})
-                    fn = tc.get("function") or {}
-                    slot["name"] += fn.get("name") or "" if isinstance(fn.get("name"), str) else ""
-                    slot["args"] += fn.get("arguments") if isinstance(fn.get("arguments"), str) else ""
-            if isinstance(data, dict) and isinstance(data.get("content"), str):
-                texts.append(data["content"])
-        except (ValueError, AttributeError, TypeError):
-            continue
-    return "".join(texts), list(calls.values())
+    return read_reply(body, True)[:2]
 
 
 TOO_LONG = {"id": "too-long", "tool": "", "what": "The reply is longer than the guard can check, so it cannot be shown to be safe"}
 TOO_LONG_CALL = {"id": "too-long", "tool": "", "what": "The tool call is too long to check, so it cannot be shown to be safe"}
+UNREADABLE = {"id": "unreadable", "tool": "", "what": "The reply has a tool call that cannot be read, so it cannot be shown to be safe"}
 
 
 def blocked_text(f: dict) -> str:
@@ -399,20 +679,17 @@ SSE_END = re.compile(rb"\r?\n\r?\n")        # what ends one server-sent event
 
 
 def _has_tool_call(event: bytes) -> bool:
-    """Does this server-sent event carry (a piece of) a tool call? One that mentions tool_calls but cannot be read
-    counts as yes: block mode holds what it cannot judge."""
+    """Does this server-sent event carry (a piece of) a tool call, in any format read above? One that mentions a
+    tool-call word (CALL_WORDS) but cannot be read counts as yes: block mode holds what it cannot judge."""
     for line in event.decode("utf-8", "replace").splitlines():
         payload = line[5:].strip() if line.startswith("data:") else ""
-        if "tool_calls" not in payload:
+        if not _mentions_call(payload):
             continue
         try:
-            data = json.loads(payload)
-        except ValueError:
-            return True
-        for ch in (data.get("choices") or []) if isinstance(data, dict) else []:
-            delta = ch.get("delta") if isinstance(ch, dict) else None
-            if isinstance(delta, dict) and delta.get("tool_calls"):
+            if _event_parts(json.loads(payload), [], {}):
                 return True
+        except (ValueError, AttributeError, TypeError, RecursionError):
+            return True
     return False
 
 
@@ -552,6 +829,54 @@ def _sha256(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def _mac(key: bytes, text: str) -> str:
+    return hmac.new(key, text.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def _key_path(log) -> Path:
+    """The key of a log: a file of its own next to it, never written into the log."""
+    log = Path(log)
+    return log.with_name(log.name + ".key")
+
+
+def _tip_path(log) -> Path:
+    """The end marker of a log: how many lines it has and the mac of the last one, signed with the key."""
+    log = Path(log)
+    return log.with_name(log.name + ".tip")
+
+
+def _load_key(log):
+    """-> the log's key (32 bytes) or None when there is no usable key file. Never creates one."""
+    try:
+        raw = bytes.fromhex(_key_path(log).read_text(encoding="ascii").strip())
+    except (OSError, ValueError):
+        return None
+    return raw if len(raw) == KEY_BYTES else None
+
+
+def _make_key(log):
+    """-> the log's key; made now (mode 0600, owner only, on macOS and Linux) when there is none. Two processes starting
+    together: the one that loses the O_EXCL race reads the key the other made. Raises OSError when no key can be had."""
+    key = _load_key(log)
+    if key is not None:
+        return key
+    path = _key_path(log)
+    new = secrets.token_bytes(KEY_BYTES)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
+    try:
+        fd = os.open(path, flags, 0o600)
+    except FileExistsError:
+        for _ in range(20):             # the winner may not have written it yet
+            key = _load_key(log)
+            if key is not None:
+                return key
+            time.sleep(0.05)
+        raise OSError(f"the key file {path} exists but holds no key")
+    with os.fdopen(fd, "wb") as f:
+        f.write(new.hex().encode("ascii") + b"\n")
+    return new
+
+
 def _tip(tail: bytes) -> str:
     """The hash on the last line of the log's end, or "" (an empty log starts a new chain; so does an unreadable last
     line, but verify_log then reports that line as broken: the chain is never silently restarted)."""
@@ -563,12 +888,47 @@ def _tip(tail: bytes) -> str:
     return entry.get("hash", "") if isinstance(entry, dict) and isinstance(entry.get("hash"), str) else ""
 
 
-LOG_LIMIT = ("This shows a line that was changed, or removed from the middle. The page checks the current file every "
-             "2 seconds, and all the files against each other when it loads and on Check now. It cannot show that the "
-             "last lines, or the whole file, were deleted: what is left is still an unbroken chain. The log is cut into "
+def _tip_tag(key: bytes, lines: int, mac: str) -> str:
+    return _mac(key, f"tip {lines} {mac}")
+
+
+def _read_tip(log, key):
+    """-> (lines, mac) from the end marker, or None when it is missing, unreadable or its tag does not fit the key."""
+    try:
+        data = json.loads(_tip_path(log).read_text(encoding="utf-8"))
+        lines, mac, tag = data["lines"], data["mac"], data["tag"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    if type(lines) is not int or lines < 1 or not isinstance(mac, str) or not isinstance(tag, str) or key is None:
+        return None
+    return (lines, mac) if hmac.compare_digest(tag.encode("utf-8"), _tip_tag(key, lines, mac).encode("ascii")) else None
+
+
+def _write_tip(log, key: bytes, lines: int, mac: str) -> None:
+    """Replace the end marker in one step (a temporary file, then rename), so a reader sees the old one or the new one."""
+    path = _tip_path(log)
+    tmp = path.with_name(path.name + ".tmp")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0)
+    with os.fdopen(os.open(tmp, flags, 0o600), "w", encoding="utf-8") as f:
+        f.write(json.dumps({"lines": lines, "mac": mac, "tag": _tip_tag(key, lines, mac)}, sort_keys=True) + "\n")
+    _rename(tmp, path)
+
+
+LOG_LIMIT = ("Each line is signed with a key kept in a file beside the log (.key), and a small end marker (.tip) keeps "
+             "the number of lines and the last signature. So a line that was changed, added or removed, and lines "
+             "cut off the end, show. The page checks the current file every 2 seconds, and all the files against each "
+             "other when it loads and on Check now. The key sits in your own account like the log does: a program "
+             "running as you can read both and write a log that passes, so this stops edits by anything that can "
+             "write the log but not read the key, and makes silent cutting visible. It is not proof against you or "
+             "your account. A log written by an older version has no signatures: it is read, and marked as older and "
+             "unsigned, not as verified. The log is cut into "
              f"files of at most {LOG_MAX_BYTES // 1048576} MB: the current one and {LOG_KEEP} older files are kept "
              f"({LOG_MAX_BYTES // 1048576 * (LOG_KEEP + 1)} MB at most), and the lines in an older file that was "
-             "deleted can no longer be shown. Only a copy kept somewhere else (or its last hash) shows what was deleted.")
+             "deleted can no longer be shown. Only a copy kept somewhere else shows what was deleted.")
+
+KIND_TEXT = {"empty": "The log is empty.",
+             "keyed": "Every line is signed and the end marker fits.",
+             "unkeyed": "Older, unsigned log: it is not marked as changed, but nothing in it can be verified."}
 
 
 def _is_rotation(entry) -> bool:
@@ -578,49 +938,107 @@ def _is_rotation(entry) -> bool:
             and isinstance(entry.get("prev"), str))
 
 
-def verify_log(path) -> tuple:
-    """-> (unbroken, lines checked, where it breaks). Each line holds the hash of the line before it ("prev") and
-    its own ("hash", over the rest of the line), so editing a line, or removing one from the middle, breaks the chain
-    from there. Removing lines from the end, or the whole file, does not (LOG_LIMIT). The first line may be a
-    rotation entry whose "prev" is the last hash of an older file; this checks that file alone (verify_chain checks
-    the files against each other)."""
-    return _walk(path)[:3]
+def verify_log(path, key_log=None) -> tuple:
+    """-> (unbroken, lines checked, where it breaks). Each line holds the mac of the line before it ("prev") and its
+    own ("hash": HMAC-SHA256 over the rest of the line, with the key in the log's .key file), so editing, adding or
+    removing a line breaks the chain from there, and so does a line that is not signed after one that is. The end
+    marker (.tip) shows lines cut from the end. A log of lines from before the key existed (a SHA-256 chain with no
+    key) is read and passes as unbroken, but is not "keyed": see log_kind. The first line may be a rotation entry
+    whose "prev" is the last hash of an older file; this checks that file alone (verify_chain checks the files
+    against each other). `key_log`: the log whose key signed these lines, when `path` is a copy of it or one of its
+    older files (default: `path` itself)."""
+    return _walk(path, _load_key(key_log or path), tip=key_log is None)[:3]
 
 
-def _walk(path) -> tuple:
+def log_kind(path, key_log=None) -> str:
+    """"empty", "keyed" (has signed lines, so verify_log checked them) or "unkeyed" (an older log with none)."""
+    return _walk(path, _load_key(key_log or path), tip=False)[6]
+
+
+def _walk(path, key, tip=True) -> tuple:
     """-> (unbroken, lines checked, where it breaks, the first line's "prev", whether the first line is a rotation
-    entry, the last line's hash): verify_log's answer and what verify_chain needs to join files."""
+    entry, the last line's hash, kind): verify_log's answer and what verify_chain needs to join files. `tip`: also
+    check the end marker (only the current file has one)."""
     try:
         lines = Path(path).read_bytes().decode("utf-8").splitlines()
     except FileNotFoundError:
-        return True, 0, "", "", False, ""
+        why = _tip_problem(path, key, "empty", 0, "", None) if tip else ""
+        return not why, 0, why, "", False, "", "empty"
     except (OSError, UnicodeDecodeError) as e:
-        return False, 0, f"the log could not be read ({e.__class__.__name__})", "", False, ""
-    prev, first_prev, rotated = "", "", False
+        return False, 0, f"the log could not be read ({e.__class__.__name__})", "", False, "", "empty"
+    prev, first_prev, rotated, keyed = "", "", False, False
     for n, line in enumerate(lines, 1):
-        prev, why = _check_line(n, line, prev)
+        prev, why, is_keyed = _check_line(n, line, prev, key, keyed)
+        keyed = keyed or is_keyed
         if why:
-            return False, n - 1, why, first_prev, rotated, ""
+            return False, n - 1, why, first_prev, rotated, "", "keyed" if keyed else "unkeyed"
         if n == 1:
             entry = json.loads(line)        # parsed once already by _check_line, so this cannot fail
             rotated = _is_rotation(entry)
             first_prev = entry["prev"] if rotated else ""
-    return True, len(lines), "", first_prev, rotated, prev
+    kind = "empty" if not lines else "keyed" if keyed else "unkeyed"
+    why = _tip_problem(path, key, kind, len(lines), prev, lambda i: lines[i]) if tip else ""
+    if why:
+        return False, len(lines), why, first_prev, rotated, "", kind
+    return True, len(lines), "", first_prev, rotated, prev, kind
 
 
-def _check_line(n: int, line: str, prev: str) -> tuple:
-    """-> (this line's hash, "") if line n is a good link after `prev`, else ("", what is wrong). One place for the
-    rule, shared by verify_log and LogVerifier. Line 1 may be a rotation entry: its "prev" comes from the older file,
-    so it is not compared with `prev` (it is still hashed, and verify_chain compares it with the older file)."""
+def _tip_problem(path, key, kind: str, total: int, last: str, line_at) -> str:
+    """"" when the end marker fits the log (`total` lines, the last one's hash `last`; line_at(i) is line i, counted
+    from 0), else what is wrong. A log with signed lines needs its marker; one with none must not have one."""
+    exists = _tip_path(path).exists()
+    if not exists:
+        return ("the end marker (.tip) is missing, so lines cut off the end could not be shown"
+                if kind == "keyed" else "")
+    if key is None:
+        return "cannot verify: key missing"
+    got = _read_tip(path, key)
+    if got is None:
+        return "the end marker (.tip) was changed or cannot be read"
+    count, mac = got
+    if kind != "keyed":
+        return (f"the log has no signed lines, but its end marker says it had {count}: it was cut off or rewritten")
+    if total < count:
+        return f"lines were cut off the end of the log: it has {total}, the end marker says at least {count}"
+    if count == total:
+        seen = last
+    else:
+        try:
+            seen = json.loads(line_at(count - 1)).get("hash")
+        except (ValueError, AttributeError, IndexError, TypeError):
+            seen = None
+    if seen != mac:
+        return f"line {count} is not the one the end marker recorded: the end of the log was changed"
+    return ""
+
+
+def _check_line(n: int, line: str, prev: str, key=None, keyed_before: bool = False) -> tuple:
+    """-> (this line's hash, "", whether it is signed) if line n is a good link after `prev`, else ("", what is wrong,
+    False). One place for the rule, shared by verify_log and LogVerifier. Line 1 may be a rotation entry: its "prev"
+    comes from the older file, so it is not compared with `prev` (it is still hashed, and verify_chain compares it
+    with the older file). A signed line needs the key ("cannot verify: key missing" without it). An unsigned line
+    after a signed one is refused: a line cannot be added by hashing it with the SHA-256 of the one before."""
     try:
         entry = json.loads(line)
         given = entry.pop("hash")
     except (ValueError, KeyError, AttributeError, TypeError, RecursionError):
-        return "", f"line {n} is not a guard log entry"
+        return "", f"line {n} is not a guard log entry", False
+    if not isinstance(given, str):
+        return "", f"line {n} is not a guard log entry", False
+    signed = entry.get("keyed") is True
     before = entry.get("prev") if n == 1 and _is_rotation(entry) else prev
-    if entry.get("prev") != before or _sha256(json.dumps(entry, sort_keys=True)) != given:
-        return "", f"line {n} was changed, or a line before it was removed"
-    return given, ""
+    text = json.dumps(entry, sort_keys=True)
+    if signed:
+        if key is None:
+            return "", "cannot verify: key missing", False
+        good = hmac.compare_digest(given.encode("utf-8"), _mac(key, text).encode("ascii"))
+    elif keyed_before:
+        return "", f"line {n} is not signed, but the lines before it are: it was added or rewritten", False
+    else:
+        good = given == _sha256(text)
+    if entry.get("prev") != before or not good:
+        return "", f"line {n} was changed, or a line before it was removed", False
+    return given, "", signed
 
 
 def _rotated(path, n: int) -> Path:
@@ -635,15 +1053,17 @@ def _log_files(path, keep: int) -> list:
     return [p for p in [_rotated(path, n) for n in range(keep, 0, -1)] + [path] if p.exists()]
 
 
-def verify_chain(path, keep=None) -> tuple:
+def verify_chain(path, keep=None, key_log=None) -> tuple:
     """-> (unbroken, lines checked, where it breaks, note): verify_log on each kept file, oldest first, and each
     file's rotation entry against the last hash of the file before it. `keep`: how many older files to look for
     (LOG_KEEP). When the oldest file left starts with a rotation entry, its older file was deleted after LOG_KEEP
-    rotations: that is said in `note` (a plain fact, not a break); the chain then starts there."""
+    rotations: that is said in `note` (a plain fact, not a break); the chain then starts there. The end marker is
+    checked for the current file only. `key_log`: see verify_log."""
     files = _log_files(path, LOG_KEEP if keep is None else keep)
+    key = _load_key(key_log or path)
     total, older, last, note = 0, None, "", ""
     for p in files:
-        ok, count, why, first_prev, rotated, tip = _walk(p)
+        ok, count, why, first_prev, rotated, tip, _kind = _walk(p, key, tip=key_log is None and Path(p) == Path(path))
         total += count
         if not ok:
             return False, total, f"{p.name}: {why}", ""
@@ -657,38 +1077,47 @@ def verify_chain(path, keep=None) -> tuple:
             return False, total, (f"{p.name} does not continue {older.name}: lines at the end of {older.name} were "
                                   "removed or added, or one of the two files was replaced"), ""
         older, last = p, tip
+    if not files and key_log is None:       # no log at all: an end marker left behind says it was deleted
+        why = _tip_problem(path, key, "empty", 0, "", None)
+        if why:
+            return False, 0, why, ""
     return True, total, "", note
 
 
 class LogVerifier:
     """verify_log() for a page that asks every 2 s: the same answer, but only the lines added since the last good
-    check are parsed and hashed. Every call still hashes the bytes already checked (one SHA-256 over the file, far
-    cheaper than parsing each line), so an edit anywhere is found on the very next call."""
+    check are parsed and checked. Every call still hashes the bytes already checked (one SHA-256 over the file, far
+    cheaper than parsing each line), so an edit anywhere is found on the very next call. `kind` is log_kind() of the
+    file as of the last call."""
 
     def __init__(self):
         self.lock = threading.Lock()
-        self.point = None       # (path, offset, sha256 of data[:offset], lines in it, hash of the last of them)
+        self.point = None       # (path, offset, sha256 of data[:offset], lines in it, hash of the last of them, key id, signed)
         self.parsed = 0         # lines parsed by the last check (for tests)
+        self.kind = "empty"     # "empty", "keyed" or "unkeyed" (log_kind)
 
     def check(self, path) -> tuple:
         """-> exactly what verify_log(path) returns for the file as it is now."""
         with self.lock:
             self.parsed = 0
+            key = _load_key(path)
+            kid = hashlib.sha256(key).hexdigest() if key else ""
             try:
                 data = Path(path).read_bytes()
             except FileNotFoundError:
-                self.point = None
-                return True, 0, ""
+                self.point, self.kind = None, "empty"
+                why = _tip_problem(path, key, "empty", 0, "", None)
+                return not why, 0, why
             except OSError as e:
                 self.point = None
                 return False, 0, f"the log could not be read ({e.__class__.__name__})"
-            start, k0, prev = 0, 0, ""
+            start, k0, prev, keyed = 0, 0, "", False
             view, h = memoryview(data), hashlib.sha256()     # h: hash of data[:start], so the new checkpoint costs one pass
             p = self.point
-            if p and p[0] == str(path) and len(data) >= p[1]:
+            if p and p[0] == str(path) and p[5] == kid and len(data) >= p[1]:
                 h.update(view[:p[1]])
                 if h.hexdigest() == p[2]:
-                    start, k0, prev = p[1], p[3], p[4]  # data[:start] is the bytes already checked, and ends at a "\n"
+                    start, k0, prev, keyed = p[1], p[3], p[4], p[6]  # data[:start] is the bytes already checked, ends at a "\n"
                 else:
                     h = hashlib.sha256()
             try:
@@ -699,18 +1128,51 @@ class LogVerifier:
                 keep = len(lines) - len(data[end:].decode("utf-8").splitlines()) if end > start else 0
             except UnicodeDecodeError as e:
                 return False, 0, f"the log could not be read ({e.__class__.__name__})"
-            kept_prev = prev
+            kept_prev, kept_keyed = prev, keyed
             for i, line in enumerate(lines):
                 self.parsed += 1
-                prev, why = _check_line(k0 + i + 1, line, prev)
+                prev, why, signed = _check_line(k0 + i + 1, line, prev, key, keyed)
+                keyed = keyed or signed
                 if why:
+                    self.point = None
                     return False, k0 + i, why
                 if i + 1 == keep:
-                    kept_prev = prev
+                    kept_prev, kept_keyed = prev, keyed
             if end > start:
                 h.update(view[start:end])
-                self.point = (str(path), end, h.hexdigest(), k0 + keep, kept_prev)
-            return True, k0 + len(lines), ""
+                self.point = (str(path), end, h.hexdigest(), k0 + keep, kept_prev, kid, kept_keyed)
+            total = k0 + len(lines)
+            self.kind = "empty" if not total else "keyed" if keyed else "unkeyed"
+            why = _tip_problem(path, key, self.kind, total, prev,
+                               lambda i: data.decode("utf-8", "replace").splitlines()[i])
+            return not why, total, why
+
+
+def log_summary(path, keep=None) -> str:
+    """One plain line about the log, for a terminal: whether it checks out, and if not, where it breaks. Reads the
+    files and writes nothing. A log with no file yet is not a problem."""
+    ok, lines, why, _note = verify_chain(path, keep)
+    if not ok:
+        return f"Guard log: PROBLEM: {why}. Someone may have changed the log: see the Guard page (docs/guides/security.md)."
+    kind = log_kind(path)
+    if not lines:
+        return "Guard log: new, nothing to check yet."
+    if kind == "unkeyed":
+        return (f"Guard log: older log, {lines} lines with no signatures: read, not verified. "
+                "New lines are signed.")
+    return f"Guard log: ok, {lines} lines checked, signed, and the end marker fits."
+
+
+GUARD_OFF_TEXT = "guard turned off for this run (LP_GUARD=0)"
+
+
+def record_guard_off(path=None) -> None:
+    """Leave a warn entry in the log that a run was started with the guard off, so the log shows the gap. Never raises:
+    a log that cannot be written is reported by Guard.log_error and must not stop the run."""
+    try:
+        Guard(path or log_path(), writer="serve").record("warn", "session", GUARD_OFF_TEXT)
+    except OSError:
+        pass
 
 
 # --- The guard ---------------------------------------------------------------------------------------------------
@@ -731,6 +1193,7 @@ class Guard:
         self._system, self.which, self.run = system, which, run
         self.app_keys = {}                  # {key: app name} of installed external apps; names a client only
         self.lock = threading.Lock()
+        self.key = None                     # the log's HMAC key, loaded or made at the first write (_make_key)
         self.verifier = LogVerifier()       # the log page's check of the chain, which only reads new lines
         self.events = collections.deque(maxlen=MAX_EVENTS)
         self.activity = collections.deque(maxlen=MAX_ACTIVITY)
@@ -761,6 +1224,11 @@ class Guard:
         cap goes into a new file (_rotate), whose first line chains to the old file's last."""
         self.rotate_error = ""
         try:
+            try:
+                self.key = _make_key(self.log_file)
+            except OSError as e:        # no key: the line is written unsigned, and verify_log says so from there on
+                self.key = None
+                self.rotate_error = f"The guard log key {_key_path(self.log_file)} could not be made ({e}); lines are not signed."
             f = self._open_locked()
             try:
                 f.seek(0, os.SEEK_END)
@@ -780,16 +1248,50 @@ class Guard:
                         rotate = False                  # once per write: a refused rotation is tried again next time
                         f, done = self._rotate(f, event)
                         if done:
+                            self._anchor(f, "", None)
                             break
                         continue                        # the file may be another one now: read its end again
                     f.write(line)
                     f.flush()
+                    self._anchor(f, tip, line)
                     break
             finally:
                 f.close()
             self.log_error = self.rotate_error
         except OSError as e:
             self.log_error = f"The guard log {self.log_file} could not be written ({e}); events are kept on the page only."
+
+    def _anchor(self, f, prev: str, line) -> None:
+        """Write the end marker (.tip) for the log `f` (open and locked, `line` just appended after the line whose hash
+        was `prev`; line None: the file is a new one, count it). In the usual case the marker is read, found to end at
+        `prev`, and moved on by one line. When it does not (it is missing, or the log is not what it recorded), the
+        file is counted, and the marker is only replaced where that is no cover-up: the log is new or was unsigned
+        before this line, or it is longer than the marker says and still holds the line the marker recorded. A log
+        that was cut stays cut in the marker, so the next check still shows it."""
+        key = self.key
+        if key is None:
+            return
+        try:
+            got = _read_tip(self.log_file, key)
+            if line is not None and got and got[1] == prev:
+                count, mac = got[0] + 1, json.loads(line.strip().splitlines()[-1])["hash"]
+            else:
+                if line is None:        # a rotation: `f` is the full file just rotated away; the new one is read by name
+                    lines = self.log_file.read_bytes().decode("utf-8", "replace").splitlines()
+                else:
+                    f.seek(0)
+                    lines = f.read().decode("utf-8", "replace").splitlines()
+                count, mac = len(lines), json.loads(lines[-1])["hash"]
+                if line is not None:
+                    if got is None:
+                        fresh = count < 2 or json.loads(lines[-2]).get("keyed") is not True
+                    else:
+                        fresh = got[0] <= count and json.loads(lines[got[0] - 1]).get("hash") == got[1]
+                    if not fresh:
+                        return
+            _write_tip(self.log_file, key, count, mac)
+        except (OSError, ValueError, KeyError, IndexError, AttributeError) as e:
+            self.rotate_error = self.rotate_error or f"The guard log's end marker could not be written ({e})."
 
     def _end_of(self, f, event: dict) -> tuple:
         """-> (size of the open log, the hash its last line carries, the bytes that would be appended for `event`)."""
@@ -811,7 +1313,12 @@ class Guard:
     def _line(self, event: dict, prev: str) -> bytes:
         """One log line (with its newline) for `event`, chained to the line whose hash is `prev`."""
         entry = dict(event, writer_pid=os.getpid(), prev=prev, **({"writer": self.writer} if self.writer else {}))
-        entry["hash"] = _sha256(json.dumps(entry, sort_keys=True))
+        key = getattr(self, "key", None)
+        if key is not None:
+            entry["keyed"] = True               # inside the signed text: an unsigned line cannot pass for a signed one
+            entry["hash"] = _mac(key, json.dumps(entry, sort_keys=True))
+        else:
+            entry["hash"] = _sha256(json.dumps(entry, sort_keys=True))
         return (json.dumps(entry, sort_keys=True) + "\n").encode("utf-8")
 
     def _open_locked(self):
@@ -1001,7 +1508,7 @@ class Guard:
                 continue
             if (isinstance(entry, dict) and entry.get("writer") == "guard_run" and type(entry.get("writer_pid")) is int
                     and entry["writer_pid"] != os.getpid()):
-                found.append({k: v for k, v in entry.items() if k not in ("prev", "hash", "prompt_text", "reply_text")})
+                found.append({k: v for k, v in entry.items() if k not in ("prev", "hash", "keyed", "prompt_text", "reply_text")})
         return found[-limit:]
 
     def _once(self, key, severity: str, kind: str, text: str, **detail) -> None:
@@ -1034,12 +1541,17 @@ class Guard:
         """No single model file to check (All my models): say so instead of keeping an older file's result."""
         with self.lock:
             self.model = {"path": "", "name": "", "findings": [], "templates": [], "error": "", "note": note}
+            self._model_sig = None
 
-    def check_model(self, path: Path, read=None) -> dict:
-        """Check the model file's chat template once per file."""
+    def check_model(self, path: Path, read=None, argv=None) -> dict:
+        """Check the model file's chat template once per file (read again when the file's size or time changes). argv:
+        llama-server's arguments; --chat-template / --chat-template-file replace the template in the file, so that
+        text is checked as well, or said not to have been."""
         key = str(path)
+        replaced = template_args(argv)
+        sig = (key, _stat_sig(path), tuple((f, v, _stat_sig(v) if f.endswith("-file") else None) for f, v in replaced))
         with self.lock:
-            if self.model.get("path") == key:
+            if self.model.get("path") == key and getattr(self, "_model_sig", None) == sig:
                 return dict(self.model)
         if read is None:
             import gguf
@@ -1053,10 +1565,16 @@ class Guard:
         else:
             model["templates"] = sorted(k for k in meta if isinstance(k, str) and k.startswith("tokenizer.chat_template"))
             model["findings"] = inspect_template(meta, self.rules)
-            for f in model["findings"]:
-                self.record(f["severity"], "model", f"{model['name']}: {f['what']} ({f['key']}).", finding=f)
+        for flag, value in replaced:
+            found, checked = inspect_replacement(flag, value, self.rules)
+            model["findings"] += found
+            if checked:
+                self.record("info", "model", f"{model['name']}: the chat template in the model file is replaced by the one from "
+                                             f"{flag}; that one was checked.", model=model["name"])
+        for f in model["findings"]:
+            self.record(f["severity"], "model", f"{model['name']}: {f['what']} ({f['key']}).", finding=f)
         with self.lock:
-            self.model = model
+            self.model, self._model_sig = model, sig
         return dict(model)
 
     def set_mode(self, mode) -> None:
@@ -1397,7 +1915,8 @@ def _proxy_handler(proxy: AuditProxy):
             if len(body) > cap:
                 blocked.append(TOO_LONG)
                 return self.fail(502, blocked_text(TOO_LONG))
-            hits = proxy.guard.blocking((parse_stream if streamed else parse_reply)(bytes(body))[1])
+            _, calls, unreadable = read_reply(bytes(body), streamed)
+            hits = proxy.guard.blocking(calls) + ([UNREADABLE] if unreadable else [])
             blocked += hits
             ctype = "text/event-stream" if streamed else "application/json"
             payload = blocked_reply(hits, model, streamed) if hits else bytes(body)
@@ -1437,7 +1956,8 @@ def _proxy_handler(proxy: AuditProxy):
                     break
             if not blocked and holding:
                 held += pending
-                blocked += proxy.guard.blocking(parse_stream(bytes(held))[1])
+                _, calls, unreadable = read_reply(bytes(held), True)
+                blocked += proxy.guard.blocking(calls) + ([UNREADABLE] if unreadable else [])
                 self.write_chunked(blocked_reply(blocked, model, True) if blocked else bytes(held))
             elif blocked:
                 self.write_chunked(blocked_reply(blocked, model, True))
@@ -1481,9 +2001,9 @@ class Follow:
         self.pages = project_pages() if pages is None else pages        # served at the audit address (AuditProxy.pages)
 
     def tick(self, pid, port: int = 0, name: str = "", model_path: str = "", key: str = "", listen: int = 0,
-             strict: bool = False) -> None:
+             strict: bool = False, argv=None) -> None:
         """pid: the llama-server process now running (None: none). port: where it listens; key: its --api-key ("" when
-        none). listen: the first port to try for the audit address (0: any free one); strict: that port only."""
+        none). argv: llama-server's arguments (a chat template given there is checked). listen: the first port to try for the audit address (0: any free one); strict: that port only."""
         g = self.guard
         if pid != self.pid and self.pid is not None:
             if self.proxy is not None:
@@ -1494,7 +2014,7 @@ class Follow:
             self.pid = pid
             g.record("info", "session", f"Watching llama-server (process {pid}), {name or 'a model'}.")
             if model_path:
-                g.check_model(Path(model_path))
+                g.check_model(Path(model_path), argv=argv)
             else:                           # All my models (router mode): an older file's result must not stay up
                 g.clear_model("All my models is running: the chat templates of those model files were not checked. "
                               "Start one model on its own to check its template.")
@@ -1522,14 +2042,17 @@ FACTS = [
     {"id": "network", "text": "While a model runs, the guard lists llama-server's own network connections every few "
                               "seconds and raises an alert for any that leaves this computer."},
     {"id": "agent", "text": "Programs that use the guarded address (the OpenCode setup does) have every reply and tool "
-                            "call checked against the rules in utils/guard_rules.json. The guard reports: it does not "
-                            "change or block replies."},
+                            "call checked against the rules in utils/guard_rules.json. The guard reports and never "
+                            "changes a reply. In block mode (LP_GUARD_MODE=block) it also stops a tool call that "
+                            "breaks an alert rule: the program gets a message saying so instead."},
     {"id": "model", "text": "The chat template inside the model file, which llama-server puts around every "
                             "conversation, is checked for hidden instructions, web addresses and invisible characters."},
-    {"id": "log", "text": "Every event is written to a log where each line carries a hash of the one before, so a "
-                          "line that was edited, or removed from the middle, shows. Lines deleted from the end, or "
-                          "the whole file, do not, and anyone with access to your files could rewrite the whole log. "
-                          "Keep a copy elsewhere if you need proof."},
+    {"id": "log", "text": "Every event is written to a log. Each line is signed with a key kept in a file beside the "
+                          "log, and a small end marker keeps the line count and the last signature, so a line that was "
+                          "edited, added or removed, and lines cut off the end, show. The key sits in your own account: "
+                          "a program running as you can read it, so this stops edits by anything that can write the "
+                          "log but not read the key. It is not proof against you. Keep a copy elsewhere if you need "
+                          "proof."},
     {"id": "limits", "text": "The guard cannot see inside the model: hidden behaviour in its weights only shows when it "
                              "acts. It checks known patterns, so a new trick can get past it. Programs that talk to "
                              "llama-server directly, not through the guarded address, are not checked. OpenCode, not "

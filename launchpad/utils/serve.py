@@ -31,6 +31,7 @@ import webbrowser
 from pathlib import Path
 
 import chat_server
+import guard
 import guard_run
 import hardware
 import local_models
@@ -299,6 +300,7 @@ def main(argv=None) -> int:
     args = build_args(models_dir / name, port, UI_KEYS[ui_idx], models_dir, server, extra)
     if environ.get("LP_GUARD", "1") == "0":
         say(f"  {Style.RED}The guard is OFF{Style.R}{Style.D} (LP_GUARD=0): requests are not checked or logged.{Style.R}")
+        guard.record_guard_off()
     elif serve_host(args) not in ("127.0.0.1", "localhost", "::1"):
         # LP_ALLOW_LAN: llama-server listens on the network. The guard listens on this computer only, and llama-server's
         # key would be one nobody has, so it is not used.

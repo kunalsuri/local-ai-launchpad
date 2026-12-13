@@ -50,7 +50,7 @@ Run open LLMs on your own machine with [llama.cpp](https://github.com/ggml-org/l
 
 | | The goal | What the code does about it | The honest limit |
 | --- | --- | --- | --- |
-| 🧠 | **Fresh models that fit *your* machine** | Asks Hugging Face when you ask (New models, the weekly check) for new GGUF models, rates each against your RAM, VRAM and context size, and hides what will not fit. | **Verified** means the bytes match the SHA-256 Hugging Face publishes, and no checksum means no download. It does not mean the publisher is trusted or the model is safe. |
+| 🧠 | **Fresh models that fit *your* machine** | Asks Hugging Face when you ask (New models, the weekly check) for new GGUF models, rates each against your RAM, VRAM and context size, and hides what will not fit. | **Verified** means the bytes match the SHA-256 Hugging Face publishes (a built-in model: the hash in this app's catalog), and no checksum means no download. It does not mean the publisher is trusted or the model is safe. |
 | ⚡ | **Fresh llama.cpp** | Installs the official `ggml-org/llama.cpp` release for your OS and GPU into `bin/`, checks it before keeping it, and tells you when a newer build exists. | Windows and Linux only; macOS uses Homebrew's version. The update prompt lives on the setup page, not in the terminal flow. There is no rollback yet. |
 | 🛡️ | **Inference you can watch** | The Guard binds llama-server to this computer, refuses flags that download or open the network, watches its sockets, reads the chat template inside the model file, and checks every agent tool call that goes through its guarded address. | It **detects**; it does not contain. Nothing blocks an outbound connection, and a connection shorter than the 3-second poll can be missed. |
 
@@ -174,7 +174,7 @@ The setup page shows the address, key and model name, and ready settings for Ope
 ## Privacy and safety
 
 <details>
-<summary><b>Loopback only, watched by the Guard, logged in a hash chain</b>: what is built, and what it does not do</summary>
+<summary><b>Loopback only, watched by the Guard, logged in a signed log</b>: what is built, and what it does not do</summary>
 
 What is built, in plain terms (details and limits: [Watch what the local AI does](launchpad/docs/guides/security.md)):
 
@@ -186,8 +186,8 @@ What is built, in plain terms (details and limits: [Watch what the local AI does
   file other users cannot read when your llama-server takes `--api-key-file` (otherwise the key is on its command line,
   which other users can read; with neither flag there is no key). A program running as you can read the key and skip
   the Guard ([details](launchpad/docs/guides/security.md#models-started-from-the-terminal)). `LP_GUARD_MODE=block` stops the worst tool calls.
-- **A hash-chained log** keeps one metadata line per POST that llama-server answers: which model, token counts, time. No prompt or reply text
-  unless you set `LP_GUARD_LOG_CONTENT=1`. The chain shows edits in the middle, not a rewrite of the whole file.
+- **A signed log** keeps one metadata line per POST that llama-server answers: which model, token counts, time. No prompt or reply text
+  unless you set `LP_GUARD_LOG_CONTENT=1`. Each line is signed with a key kept in a file beside the log, so edits, forged lines and lines cut off the end show. A program running as you can read that key, so it is not proof against your own account.
 - **The setup page** listens only on `127.0.0.1`, loads nothing from the internet, and every action that changes
   something needs the page's own token. The token stops other web pages in your browser; it is not a barrier against
   programs on this computer ([the setup page's token](launchpad/docs/guides/security.md#the-setup-pages-token)).

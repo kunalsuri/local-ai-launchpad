@@ -5,7 +5,8 @@ rem under <project>\.python, and the packages in launchpad\requirements.txt go i
 rem Every start checks three things and fixes only what is missing:
 rem   1. uv is on PATH (the one tool that must come from outside the project)
 rem   2. .venv exists and was built from the project's own Python 3.14 (launchpad\scripts\lib\venv_check.py)
-rem   3. requirements.txt is installed in it (uv pip install is a quick no-op when it already is)
+rem   3. requirements.txt is installed in it, every package at one version and checked against its hash (--require-hashes;
+rem      uv pip install is a quick no-op when it already is). requirements.txt is made from requirements.in with uv pip compile.
 rem cmd.exe runs a planted uv.exe from the current folder before searching PATH; this turns that off.
 set "NoDefaultCurrentDirectoryInExePath=1"
 for %%I in ("%~dp0..\..\..") do set "LP_ROOT=%%~fI"
@@ -23,7 +24,7 @@ call uv python install --no-bin --no-registry 3.14 || goto :fail
 call uv venv --clear --managed-python --python 3.14 "%LP_ROOT%\.venv" || goto :fail
 
 :packages
-call uv pip install --python "%LP_PY%" --quiet -r "%LP_ROOT%\launchpad\requirements.txt" || goto :fail
+call uv pip install --python "%LP_PY%" --quiet --require-hashes -r "%LP_ROOT%\launchpad\requirements.txt" || goto :fail
 for /f "tokens=2" %%V in ('"%LP_PY%" --version') do echo   Python %%V ^(project .venv^), requirements.txt installed
 exit /b 0
 

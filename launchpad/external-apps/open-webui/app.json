@@ -5,6 +5,7 @@
   "version": "0.14.0",
   "package": "open-webui==0.14.0",
   "python": "3.12",
+  "lock": "requirements.lock",
   "port": 3000,
   "program": "open-webui",
   "args": ["serve", "--host", "127.0.0.1", "--port", "{port}"],

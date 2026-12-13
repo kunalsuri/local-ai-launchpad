@@ -36,7 +36,7 @@ It reads only (`launchpad/utils/live_stats.py`); nothing leaves this computer.
 The top of the page is the verdict: **All clear**, **Take a look** (warnings) or **Stop** (an alert, or a connection
 beyond this computer), or **Idle** when no model runs. Below it, **Who is using the model** counts the requests per
 program that went through the guarded address (Open WebUI, OpenCode, AnythingLLM, other programs); the program is told apart by the
-key it was given, or by the User-Agent of OpenCode and AnythingLLM. **Export the log** downloads the guard's hash-chained log as text.
+key it was given, or by the User-Agent of OpenCode and AnythingLLM. **Export the log** downloads the guard's signed log as text.
 
 ## Models started from the terminal
 
@@ -69,7 +69,7 @@ chat as well.
 **What a program running as you can do.** The key file is closed to other users, not to you: a program running as the
 same user can read it, and the file's path is in `llama-server`'s command line, so it can find it. With the key it
 can talk to the private port directly and skip the guard (its requests are not checked or logged there; the socket watch still runs). Such a program can also stop the guard
-process or rewrite its log (see "The log"). The key keeps out other users of the computer and programs that simply use the
+process or rewrite its log, and write a log that passes the check, because it can read the log's key (see "The log"). The key keeps out other users of the computer and programs that simply use the
 address they were given. It does not contain a program that is already running as you: the guard detects, it does not
 contain. That is not built, and nothing here promises it. Running the agent as another user without administrator rights, or in a
 container or virtual machine that cannot see your files or processes, would normally keep it from the key file (with a
@@ -143,8 +143,8 @@ do everything the page can, including switching the Guard to log. Nothing here p
 | --- | --- | --- |
 | How llama-server is started | Always passes `--host 127.0.0.1`. Refuses `EXTRA_ARGS` that would undo that, or make llama-server download a model by itself (`-hf…`, `--hf-…`, `--model-url`, `--docker-repo`). Same rule in the setup page and in `serve` (`launchpad/utils/serve.py`). | Before anything starts: the chat does not start, and the reason is shown. |
 | llama-server's network connections | Every 3 seconds, lists the sockets of that one process with your computer's own tools: `lsof` (macOS, Linux), `ss` (Linux), `netstat` (Windows). | A connection leaves this computer, or a socket listens where other computers can reach it. |
-| The model file | Reads the chat template stored inside it (`tokenizer.chat_template…`), which llama-server puts around every conversation. Not checked: llama-server's built-in template (used when the file stores none), a template set in `EXTRA_ARGS` (`--chat-template`), and the files served by All my models. | Hidden instructions ("ignore previous instructions", "secretly"…), a web address, or invisible characters (zero-width, text-direction or Unicode tag characters). |
-| Agent replies and tool calls | Gives agents a **guarded address** (the chat's port + 1, e.g. `http://127.0.0.1:8081/v1`) that passes everything to llama-server unchanged, streamed replies included, and checks each finished reply against the rules in [`launchpad/utils/guard_rules.json`](../../utils/guard_rules.json). With `LP_GUARD_MODE=block` it also stops the worst tool calls (see [Block mode](#block-mode-stop-a-dangerous-tool-call)). | A tool call (or, one level lower, a reply) downloads and runs a script, touches SSH keys or saved passwords, changes startup files, decodes and runs hidden text, deletes a home folder or disk, opens a remote shell, uploads data, turns off security tools, asks for administrator rights. |
+| The model file | Reads the chat template stored inside it (`tokenizer.chat_template…`), which llama-server puts around every conversation. A template given with `--chat-template` or `--chat-template-file` (for example in `EXTRA_ARGS`) replaces the one in the file: the Guard reads that text (a file up to 2 MB) and warns when it cannot. Not checked: llama-server's built-in template (used when the file stores none) and the files served by All my models. | Hidden instructions ("ignore previous instructions" and similar wordings, "secretly"…), a condition on the words of a message that adds a system turn, an install or download command, a web address, or invisible characters (zero-width, text-direction or Unicode tag characters). |
+| Agent replies and tool calls | Gives agents a **guarded address** (the chat's port + 1, e.g. `http://127.0.0.1:8081/v1`) that passes everything to llama-server unchanged, streamed replies included, and checks each finished reply against the rules in [`launchpad/utils/guard_rules.json`](../../utils/guard_rules.json). It reads tool calls in the OpenAI chat form (`tool_calls`), the older OpenAI `function_call`, Anthropic Messages (`/v1/messages`, `tool_use`) and OpenAI Responses (`/v1/responses`), as a whole reply or as a stream. With `LP_GUARD_MODE=block` it also stops the worst tool calls (see [Block mode](#block-mode-stop-a-dangerous-tool-call)). | A tool call (or, one level lower, a reply) downloads and runs a script, touches SSH keys or saved passwords, changes startup files, decodes and runs hidden text, deletes a home folder or disk, opens a remote shell, uploads data, turns off security tools, asks for administrator rights. |
 
 If a check cannot run, for example because `lsof` is not installed, the page shows a **warning** that names every
 place it looked. It never treats "could not check" as "nothing found": a tool that reports no socket at all for
@@ -215,6 +215,12 @@ What block mode does, for chats that go through the guarded address:
 - **A reply without tool calls is passed on as before**, and a streamed one stays live: you see the words as they come.
 - **A reply with tool calls is held until it is whole**, up to the size the guard keeps (8 MB). A streamed reply is
   passed on live until its first tool call appears; from there the guard holds the rest and judges it as one piece.
+- **All these reply formats are read:** OpenAI chat `tool_calls`, the older OpenAI `function_call`, Anthropic Messages
+  (`tool_use`, streamed as `input_json_delta`) and OpenAI Responses (`function_call`, streamed as
+  `function_call_arguments`), as one JSON reply or as a stream.
+- **A tool call the guard cannot read is blocked.** If a reply or a streamed event has one of those tool-call words but
+  is not valid JSON, the guard holds it and refuses it, as a call it cannot show to be safe. Plain text that only
+  mentions such a word is passed on.
 - **If a tool call breaks a rule of the highest severity** (`alert` in
   [`launchpad/utils/guard_rules.json`](../../utils/guard_rules.json)), the tool call is **not passed on**. The program gets an
   ordinary assistant message in its place, in the form it asked for (one JSON reply, or a stream), saying that the guard
@@ -265,9 +271,13 @@ and the outbound rules of Windows Defender Firewall. This project does not insta
 
 ### What a download's checksum proves
 
-A model is downloaded only when Hugging Face publishes a SHA-256 for every file of it, and the file is kept only when
-its SHA-256 matches. A `llama.cpp` release from GitHub is checked against the digest GitHub lists for it, when GitHub
-lists one (the setup page says when it does not). That
+A model from the built-in list is fetched from a fixed Hugging Face commit and kept only when its SHA-256 matches the
+hash written in this app's catalog (`launchpad/utils/models.catalog`). If the repository owner replaces the file later,
+the download is refused: the hash does not move with the file. Any other model (a search, New models) is downloaded only
+when Hugging Face publishes a SHA-256 for every file of it, and the file is kept only when its SHA-256 matches that
+hash. A `llama.cpp` release from GitHub is checked against the digest GitHub lists for it, and is refused when GitHub
+lists none. If the optional launchpad/utils/llama_pin.json exists, the check uses the value in that file instead, so
+a release that changed on GitHub is caught. Without that file, the
 checksum comes from the same place as the file. It shows the bytes on your disk are the bytes that source publishes:
 nothing was cut short, damaged or changed on the way. It does not show the source itself is trustworthy: if a Hugging
 Face account or a GitHub release were taken over, the file and its checksum would change together and still match.
@@ -288,16 +298,25 @@ connect to is what the rest of this page watches.
 ## The log
 
 Every event is appended to `.launchpad-guard.log` in the project folder (set `LP_GUARD_LOG` to put it elsewhere). Each
-line holds a SHA-256 of the line before it, and the Guard page checks the chain on every update. In plain words:
+line is signed: it carries an HMAC-SHA256 over the line and the signature of the line before it. The key is 32 random
+bytes in a file of its own beside the log (`.launchpad-guard.log.key`, owner-only on macOS and Linux, never written into
+the log). A second small file (`.launchpad-guard.log.tip`) keeps the number of lines and the last signature, signed
+with the same key. The Guard page checks all of it on every update, and `serve` checks the log when a guarded run starts
+and prints one line (`Guard log: ok, ...` or `Guard log: PROBLEM: ...` with the line). In plain words:
 
-- **What the chain does catch:** accidental damage (a line cut short by a crash or a full disk, a garbled line) and a
-  line that was edited, or removed from the middle. The page says which line. If the last line cannot be read, the
-  guard goes on writing on a fresh line, and the page keeps reporting the log as broken at the damaged one.
-- **What it does not catch:** anyone who can write the file can delete the last lines, delete the file, or write a
-  whole new log with a correct chain. What is left still looks unbroken. The chain is a record, not tamper-proof.
-- **What would:** a key kept outside the file (an HMAC over each line, with the key held somewhere the log's writer
-  cannot change). That is not built. Until then, if you need proof, keep a copy (or the last line's `hash`)
-  somewhere else.
+- **What it catches:** accidental damage (a line cut short by a crash or a full disk), a line that was edited, added or
+  removed, a forged line (for example one that claims to be from `guard_run`), and lines cut off the end of the log.
+  The page says which line, or that the end was cut. A deleted or emptied log is shown too, while the `.tip` file is
+  there. If the last line cannot be read, the guard goes on writing on a fresh line, and the page keeps reporting the log
+  as broken at the damaged one. A cut stays shown: a later write does not hide it.
+- **What it does not catch:** a program running as you can read the key file, so it can write a log that passes, or
+  delete the log, the key and the `.tip` file together and start over. This stops edits by anything that can write the
+  log but cannot read the key file, and it makes silent cutting visible. It is not proof against you or your own
+  account. If you need proof, keep a copy of the log somewhere else.
+- **Older logs.** A log written before the key existed has no signatures. It is still read, and the page and `serve`
+  say it is older and not verified, not that it was changed. New lines are signed from the first write. If the key file
+  is gone but the log has signed lines, the page says "cannot verify: key missing". A `serve` run with `LP_GUARD=0`
+  adds a warning to the log (`guard turned off for this run (LP_GUARD=0)`), so the gap is visible.
 
 **Size.** A log past 16 MB is renamed `.launchpad-guard.log.1` (older ones `.2` and `.3`; the fourth is deleted, so at
 most 64 MB is kept), and a new file starts with a `rotate` entry carrying the last hash on. The chain runs across the
@@ -330,7 +349,10 @@ characters of each in those request lines. Every line also carries the process i
   network sockets).
 - **It reads the model file late, and only its chat template.** llama-server (native code) has already read the whole
   file when the guard looks at the template, and nothing checks the weights. The template check is a set of patterns,
-  not a parser: llama-server's built-in template and one set in `EXTRA_ARGS` are not read at all.
+  not a parser. It reads the template as written and again with look-alike letters, invisible characters and extra
+  blanks removed and with simple Jinja tricks undone (joined strings, comments, `replace`). It does not run Jinja, so
+  text built with other filters, base64 or loops can get past it. A template over 2 MB is only read in part, and the
+  Guard says so. llama-server's built-in template is not read at all.
 - **It watches llama-server, not OpenCode.** OpenCode may contact its own servers (updates, its model list); that is
   OpenCode, not the model.
 - **It watches what the launcher started:** the chat from the setup page and models started with `serve` (which needs

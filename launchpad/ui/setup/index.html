@@ -1433,7 +1433,7 @@ function llamaJob(L) {
     h("summary", {}, icon("terminal"), "Details"), h("pre", { class: "log" }, j.log.join("\n"))) : null;
   if (LLAMA_BUSY.includes(j.state)) {
     const pct = j.total ? Math.min(100, Math.round((j.done || 0) * 100 / j.total)) : 0;
-    const label = { checking: "Finding the latest release…", downloading: "Downloading " + (j.why || "llama.cpp"),
+    const label = { checking: "Finding the release…", downloading: "Downloading " + (j.why || "llama.cpp"),
       verifying: "Checking and unpacking…", installing: j.how === "brew" ? "Homebrew is installing llama.cpp…" : "Installing into bin…" }[j.state];
     const bar = h("div", { class: "progress" + (j.state === "downloading" && j.total ? "" : " busy"), role: "progressbar", "aria-label": label,
       "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": j.state === "downloading" && j.total ? String(pct) : null }, h("i", { style: "width:" + pct + "%" }));
@@ -1441,10 +1441,9 @@ function llamaJob(L) {
   }
   if (j.state === "done") {
     const check = j.checksum === "verified" ? "Checked against the SHA-256 checksum GitHub publishes."
-      : j.checksum === "none-published" ? "GitHub publishes no checksum for this download, so only its size was checked." : "";
+      : j.checksum === "pinned" ? "Checked against the SHA-256 checksum pinned in this program's llama_pin.json." : "";
     return [h("div", { class: "notice info", role: "status" }, icon("check"), h("div", { class: "notice-body" },
         h("b", {}, "llama.cpp is installed. "), (j.version || "") + " at " + (j.path || ""), check ? h("p", { class: "muted", style: "margin:6px 0 0" }, check) : null)),
-      j.warning ? h("div", { class: "notice warn", role: "alert" }, icon("alert"), h("div", { class: "notice-body" }, j.warning)) : null,
       j.shadowed ? h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, j.shadowed)) : null,
       h("div", { class: "actions" }, h("button", { class: "btn primary", onclick: llamaContinue }, lastDone ? "Back to your model" : "Continue")), log];
   }

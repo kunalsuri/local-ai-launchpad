@@ -40,6 +40,14 @@ REAL_PART = downloads.download_part                  # UiBase replaces it with a
 REAL_PUBLISHED = hub.published_hashes                 # likewise: UiBase stubs the Hub check the fake download skips
 
 
+class PublishesCatalogOrAny(PublishesAny):
+    """The Hub as UiBase's fake downloads see it: it lists the catalog's hash for a catalog file (a catalog download is
+    refused when the Hub disagrees) and ANY_SHA for every other."""
+
+    def get(self, key, default=None):
+        return {m["file"]: m["sha256"] for m in ms.load_catalog()}.get(key) or super().get(key, default)
+
+
 class UiBase(tms.Base):
     def setUp(self):
         super().setUp()
@@ -48,7 +56,7 @@ class UiBase(tms.Base):
         # Rule 2: whether this machine has llama.cpp must not change the answers; tests say what is "found".
         self.found_server = ""
         for module, target, value in ((ms, "detect_hw", lambda: self.hw), (downloads, "download_part", self.fake_part),
-                                      (hub, "published_hashes", lambda repo: PublishesAny()),     # the fake download skips the Hub too
+                                      (hub, "published_hashes", lambda repo: PublishesCatalogOrAny()),     # the fake download skips the Hub too
                                       (ms, "check_model_speed", self.fake_speed),
                                       (ms, "find_llama_server", lambda: self.found_server)):
             p = unittest.mock.patch.object(module, target, value)
@@ -85,12 +93,12 @@ class UiBase(tms.Base):
             on_progress(size)
         return path
 
-    def fake_part(self, repo, f, size, expected, on_progress=None):
+    def fake_part(self, repo, f, size, expected, on_progress=None, revision=""):
         """downloads.download_part's stand-in: one part, `expected` (the published SHA-256) is not looked at."""
         return self.fake_download(repo, f, size, on_progress)
 
     def failing_part(self, code="network"):
-        def part(repo, f, size, expected, on_progress=None):
+        def part(repo, f, size, expected, on_progress=None, revision=""):
             raise downloads.Failed(code)
         return part
 
@@ -537,6 +545,12 @@ class TestGuards(UiBase):
         self.assertEqual(self.post("/api/install", {"id": "x"}, token=False)[0], 403)
         self.assertEqual(self.post("/api/install", {"id": "x"}, headers={"X-LP-Token": "wrong"})[0], 403)
 
+    def test_a_non_ascii_token_header_is_refused_with_403_not_a_dropped_connection(self):
+        """Regression: secrets.compare_digest raised TypeError on a str holding non-ASCII text, so the request
+        thread died and the client got no answer. http.client sends the str as latin-1 (0xE9 for 'é')."""
+        status, _, raw = self.call("POST", "/api/install", {"id": "x"}, {"X-LP-Token": "café"})
+        self.assertEqual(status, 403, raw)
+
     def test_refused_post_with_a_body_is_answered_cleanly(self):
         """Regression: the server used to answer 403 without reading the body, so the client got a
         connection reset (WinError 10054) instead of the 403. Seen as a random failure of the suite."""
@@ -889,7 +903,7 @@ class TestInstall(UiBase):
     def test_one_download_at_a_time(self):
         gate = threading.Event()
 
-        def slow(repo, f, size, expected, on_progress=None):
+        def slow(repo, f, size, expected, on_progress=None, revision=""):
             gate.wait(5)
             return self.fake_download(repo, f, size, on_progress)
         unittest.mock.patch.object(downloads, "download_part", slow).start()
@@ -912,7 +926,7 @@ class TestInstall(UiBase):
 
     def test_split_model_downloads_every_part(self):
         parts = []
-        unittest.mock.patch.object(downloads, "download_part", lambda repo, f, size, expected, on_progress=None: parts.append(f) or self.fake_download(repo, f, size, on_progress)).start()
+        unittest.mock.patch.object(downloads, "download_part", lambda repo, f, size, expected, on_progress=None, revision="": parts.append(f) or self.fake_download(repo, f, size, on_progress)).start()
         self.addCleanup(unittest.mock.patch.stopall)
         card = self.app.card({"repo": "o/Big-GGUF", "name": "Big-Q4_K_M", "size": 9, "tps": 20, "mode": "gpu",
                               "files": [("Big-Q4_K_M-00001-of-00002.gguf", 5), ("Big-Q4_K_M-00002-of-00002.gguf", 4)]})
@@ -1109,7 +1123,7 @@ class TestOsAwareHelp(UiBase):
         self.use("Linux", {"curl": "/usr/bin/curl"})
         cmd = {c["kind"]: c for c in self.app.download_commands(offer)}["manual"]["cmd"]
         self.assertIn(f'-o "{dest}"', cmd)
-        self.assertIn(f'/{offer["repo"]}/resolve/main/{f}"', cmd)
+        self.assertIn(f'/{offer["repo"]}/resolve/{offer["pin"][0]}/{f}"', cmd)     # a catalog model: its fixed commit
 
     def test_split_models_are_resumed_whole_not_by_their_first_part(self):
         self.use("Linux", {"curl": "/usr/bin/curl"})
@@ -1548,7 +1562,7 @@ class TestChatApi(UiBase):
         self.assertIn("could not be read", g["guard"]["model"]["error"], "the test's model file is not a real GGUF")
         self.assertEqual(g["verify"][0]["cmd"], f'ss -tunap | grep "pid={s["pid"]},"')
         self.assertTrue(g["log_check"]["ok"])
-        self.assertIn("whole file", g["log_check"]["limit"], "what the check cannot show is said next to it")
+        self.assertIn("not proof", g["log_check"]["limit"], "what the check cannot show is said next to it")
         self.assertTrue(any("cannot see inside the model" in f["text"] for f in g["facts"]))
         self.post("/api/chat/stop", {})
         self.app.guard_tick()
@@ -2035,7 +2049,7 @@ class TestLlamaApi(UiBase):
         data = tli.tar_bytes("llama-b7777", {"llama-server": b"FAKE-OK"})
         for a in self.release["assets"]:
             if a["name"] == "llama-b7777-bin-ubuntu-x64.tar.gz":
-                a.update(size=len(data), digest=None)
+                a.update(size=len(data), digest="sha256:" + hashlib.sha256(data).hexdigest())
                 self.archives = {a["browser_download_url"]: data}
         self.app.bin_dir = self.bin
         # as hardware.find_llama_server: a copy found earlier in the lookup order wins, else the one in bin/
@@ -2857,7 +2871,7 @@ class TestInstallCancel(UiBase):
 
     def slow_download(self, started):
         """A downloader that writes a .part file and reports progress until it is cancelled (the real one does too)."""
-        def slow(repo, f, size, expected, on_progress=None):
+        def slow(repo, f, size, expected, on_progress=None, revision=""):
             path, _ = downloads.local_path(repo, f, size)
             part = path.with_name(path.name + ".part")
             part.parent.mkdir(parents=True, exist_ok=True)

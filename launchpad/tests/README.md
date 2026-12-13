@@ -31,7 +31,9 @@ module, a class or a method name each work. `pytest tests -q` also works (IDEs, 
 ## Coverage
 
 `--cov` needs the developer packages: `python -m pip install -r launchpad/requirements.txt` (pytest and coverage; nothing else
-in this repository needs `pip`).
+in this repository needs `pip`). That file is made from `launchpad/requirements.in` with
+`uv pip compile --universal --python-version 3.14 --generate-hashes`: it pins every package with its hashes, and the launchers
+install it with `--require-hashes`. Change `requirements.in`, then make `requirements.txt` again.
 
 ## How we work: test first
 

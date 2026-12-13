@@ -156,6 +156,10 @@ DOWNLOAD_ERRORS = {
     "size": "The download stopped before the whole file arrived. Press Try again to resume, or resume it from a terminal.",
     "checksum": "The downloaded file does not match the SHA-256 checksum Hugging Face publishes, so it was not kept. "
                 "Press Try again to download it from the start.",
+    "catalog-checksum": "The downloaded file does not match the hash in this app's catalog, so it was not kept. "
+                        "Press Try again to download it from the start.",
+    "changed": "Hugging Face now lists a different SHA-256 for this file than this app's catalog, so the repository "
+               "changed after it was checked. Nothing was downloaded.",
     "no-checksum": "Hugging Face publishes no SHA-256 checksum for this file, so it cannot be checked and nothing was "
                    "downloaded.",
     "hub-unreachable": "Could not fetch the checksum from Hugging Face. Nothing was downloaded.",
@@ -482,7 +486,7 @@ class App:
             pid = c.get("pid") if c.get("state") in CHAT_BUSY else None
             port = c.get("port") or 0
             self.follow.tick(pid, port, c.get("model") or "", c.get("model_path") or "", self.chat.api_key,
-                             listen=port + 1 if 0 < port < 65535 else 0)
+                             listen=port + 1 if 0 < port < 65535 else 0, argv=self.chat.argv)
 
     @property
     def guard_proxy(self):
@@ -542,6 +546,7 @@ class App:
                 "verify": guard.verify_commands(self.probe.system, self.guard_pid) if self.guard_pid else [],
                 "elsewhere": self.guard.elsewhere(),       # models started in a terminal write to the same log
                 "facts": guard.FACTS, "log_check": {"ok": ok, "lines": lines, "why": why, "limit": guard.LOG_LIMIT,
+                              "kind": self.guard.verifier.kind, "kind_text": guard.KIND_TEXT[self.guard.verifier.kind],
                               "chain": self.guard_chain}}
 
     def now_status(self) -> dict:
@@ -1041,6 +1046,8 @@ class App:
         title = re.sub(r"[-_.]+$", "", title) or stem
         offer = self.offered[mid] = {"repo": m["repo"], "files": files, "size": int(m["size"]),
                                      "name": m.get("name") or stem, "title": title}
+        if m.get("revision") and m.get("sha256"):       # a catalog model: fetched from this commit, checked against this hash
+            offer["pin"] = (m["revision"], {files[0][0]: m["sha256"]})
         tps = int(m["tps"])
         return {"id": mid, "title": title, "repo": m["repo"], "quant": quant, "size": int(m["size"]),
                 "size_h": ms.human_size(int(m["size"])), "tps": tps,
@@ -1070,7 +1077,7 @@ class App:
         if single and self.probe.which("curl"):
             f, size = files[0]
             dest, _ = downloads.local_path(repo, f, size)
-            url = offer.get("download_url") or hub.hf_resolve_url(repo, f)
+            url = offer.get("download_url") or hub.hf_resolve_url(repo, f, offer["pin"][0] if offer.get("pin") else "main")
             curl = "curl.exe" if system == "Windows" else "curl"
             out.append({"kind": "manual", "label": "Or download it by hand with curl (starts from zero)",
                         "cmd": f'{curl} -L -o "{shown_path(dest)}" "{url}"'})
@@ -1245,6 +1252,7 @@ class App:
             # downloads.run owns the checksum gate (one Hub request for the job), the parts loop, the stop and the dl_*
             # state (throttled, exact at the end of each part). The page keeps its own job record, bar and messages.
             got = downloads.run(offer["repo"], offer["files"], progress=on_progress, cancelled=self.cancel.is_set,
+                                pin=offer.get("pin"),
                                 track={"dl_title": offer["title"], "dl_file": offer.get("file", ""), "dl_total": total_size})
             if got.error == "cancelled":                        # stopped on purpose: the .part file stays, so it resumes
                 sys.stderr.write("\n[LAUNCHPAD] Download stopped. The part that arrived is kept; start it again to continue.\n")
@@ -1252,7 +1260,7 @@ class App:
                 self._set(state="cancelled")
                 return
             if got.error:
-                if got.error not in ("hub-unreachable", "no-checksum"):     # refused before the first byte: nothing to resume
+                if got.error not in ("hub-unreachable", "no-checksum", "changed"):     # refused before the first byte: nothing to resume
                     resume = self.download_commands(offer)[0]["cmd"]
                     sys.stderr.write(f"\n[LAUNCHPAD] Download stopped. It keeps what it has; to continue, run:\n  {resume}\n")
                     sys.stderr.flush()
@@ -1433,7 +1441,7 @@ def make_handler(app: App):
             return host[0] in ("127.0.0.1", "localhost") and (len(host) == 2 and host[1] == str(self.server.server_address[1]))
 
         def token_ok(self) -> bool:
-            return secrets.compare_digest(self.headers.get("X-LP-Token") or "", app.token)
+            return secrets.compare_digest((self.headers.get("X-LP-Token") or "").encode("utf-8", "surrogateescape"), app.token.encode())
 
         def send(self, code: int, body: bytes, ctype: str, csp: str = CSP, extra: dict | None = None) -> None:
             self.send_response(code)

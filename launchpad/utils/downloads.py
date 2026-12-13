@@ -118,10 +118,11 @@ def _refuse_unchecked(code: str, first: str, file_wording: bool, why: str = "") 
             f"so {'the file' if file_wording else 'it'} cannot be checked. Nothing was written to models/.")
 
 
-def download_part(repo: str, file: str, size: int, expected: str, on_progress=None) -> Path:
-    """One part into models/ -> its final path, or Failed(code). `expected` is the SHA-256 Hugging Face publishes
-    for it; the names were checked by run(). A partial file is kept for resume, except one whose checksum is wrong:
-    that one is emptied so the next try starts over."""
+def download_part(repo: str, file: str, size: int, expected: str, on_progress=None, revision: str = "") -> Path:
+    """One part into models/ -> its final path, or Failed(code). `expected` is the SHA-256 to match: the one Hugging
+    Face publishes for it, or (with `revision`, a catalog model) the one in this app's catalog, fetched from that
+    commit and no other. The names were checked by run(). A partial file is kept for resume, except one whose
+    checksum is wrong: that one is emptied so the next try starts over."""
     dest, _ = local_path(repo, file, size)
     part = dest.with_name(dest.name + ".part")
     models_dir().mkdir(parents=True, exist_ok=True)
@@ -133,7 +134,7 @@ def download_part(repo: str, file: str, size: int, expected: str, on_progress=No
     err(f"{Style.ORANGE}●{Style.R} Downloading {dest.name} ({human_size(size)})")
     claim_file(dest, repo)                              # so a resume, or another repo, knows whose bytes these are
     try:
-        digest = hub.fetch_file(hub.hf_resolve_url(repo, file), part, size, on_progress)
+        digest = hub.fetch_file(hub.hf_resolve_url(repo, file, revision or "main"), part, size, on_progress)
     except (urllib.error.URLError, OSError) as e:
         err(f"{Style.RED}Download failed{Style.R} ({e}). Run the command again to resume.")
         raise Failed("network") from e
@@ -141,19 +142,22 @@ def download_part(repo: str, file: str, size: int, expected: str, on_progress=No
     if size and got != size:
         err(f"{Style.RED}Downloaded size ({got}) does not match the expected size ({size}).{Style.R} Run again to resume.")
         raise Failed("size")
-    err("  Checking the file against the SHA-256 Hugging Face publishes...")
+    source = "the hash in this app's catalog" if revision else "the SHA-256 Hugging Face publishes"
+    err(f"  Checking the file against {source}...")
+    matches = "the hash in this app's catalog" if revision else "the checksum Hugging Face publishes"
+    differs = "the hash in this app's catalog" if revision else "the one Hugging Face publishes"
     if digest != expected:
-        open(part, "wb").close()                        # emptied, not resumed: these bytes are not the published file
-        err(f"{Style.RED}The SHA-256 checksum does not match the one Hugging Face publishes.{Style.R} "
+        open(part, "wb").close()                        # emptied, not resumed: these bytes are not the expected file
+        err(f"{Style.RED}The SHA-256 checksum does not match {differs}.{Style.R} "
             "The file was not kept; run the command again to download it from the start.")
-        raise Failed("checksum")
-    err(f"{Style.GREEN}✔{Style.R} SHA-256 matches the checksum Hugging Face publishes.")
+        raise Failed("catalog-checksum" if revision else "checksum")
+    err(f"{Style.GREEN}✔{Style.R} SHA-256 matches {matches}.")
     os.replace(part, dest)
     return dest
 
 
 def run(repo: str, files: list, *, progress=None, cancelled=None, track=None, on_start=None,
-        file_wording: bool = False) -> Result:
+        file_wording: bool = False, pin=None) -> Result:
     """Download every part of a model, [(file, size), ...], into models/ -> Result(paths, error, file).
     progress(done_bytes, file): after each chunk and once at the end of each part (done counts all parts so far).
     cancelled(): asked after each chunk and before each part; True stops with error "cancelled" and keeps the .part.
@@ -162,7 +166,12 @@ def run(repo: str, files: list, *, progress=None, cancelled=None, track=None, on
       end of every part, and a failure leaves dl_active 0 and dl_state "error" (or "cancelled"). On success dl_active
       stays 1 and dl_state "downloading": what comes next (the speed test) is the caller's to say.
     on_start(): called once the checks have passed, just before the first part is fetched.
-    file_wording: the gate's refusal names the file (what a single-file download says)."""
+    file_wording: the gate's refusal names the file (what a single-file download says).
+    pin: (revision, {file: sha256}) for a catalog model: the file is fetched from that commit and must match the
+      catalog's hash. The Hub is still asked; if it lists another hash for the file, the repo changed after the catalog
+      was checked and nothing is downloaded ("changed"). A Hub that cannot be reached does not stop a pinned download.
+      Without pin (search, New models, radar) the hash Hugging Face publishes today is the one to match."""
+    revision, pinned = pin if pin else ("", {})
     tracked = track is not None
     total = sum(size for _, size in files)
     if tracked:
@@ -182,7 +191,21 @@ def run(repo: str, files: list, *, progress=None, cancelled=None, track=None, on
                 return stop("name", f)
         todo = [f for f, size in files if not local_path(repo, f, size)[1]]
         hashes = {}
-        if todo:                                        # one Hub request for the whole job, however many parts
+        if todo and pin:                                # a catalog model: its own hash, the Hub only as a second opinion
+            hashes = {f: pinned.get(f) for f in todo}
+            if not all(hashes.values()):
+                first = next(f for f in todo if not hashes[f])
+                err(f"{Style.RED}Not downloaded:{Style.R} this app's catalog has no SHA-256 for {first}. "
+                    "Nothing was written to models/.")
+                return stop("no-checksum", first)
+            live = hub.published_hashes(repo)
+            moved = [f for f in todo if isinstance(live, dict) and live.get(f) not in (None, "", hashes[f])]
+            if moved:
+                err(f"{Style.RED}Not downloaded:{Style.R} Hugging Face now lists a different SHA-256 for {moved[0]} than "
+                    "this app's catalog. The repository changed after the catalog was checked. "
+                    "Nothing was written to models/.")
+                return stop("changed", moved[0])
+        elif todo:                                      # one Hub request for the whole job, however many parts
             hashes = hub.published_hashes(repo)
             missing = None if hashes is None else [f for f in todo if not hashes.get(f)]
             if hashes is None or missing:
@@ -210,7 +233,8 @@ def run(repo: str, files: list, *, progress=None, cancelled=None, track=None, on
             if not have and not expected:               # it was here when the gate looked, and is gone: no hash in hand
                 return stop("no-checksum", f)
             try:
-                paths.append(dest if have else download_part(repo, f, size, expected, on_chunk))
+                paths.append(dest if have else download_part(repo, f, size, expected, on_chunk,
+                                                                   **({"revision": revision} if revision else {})))
             except Failed as e:
                 return stop(e.code, f)
             base += size
