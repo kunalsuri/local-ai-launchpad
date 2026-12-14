@@ -81,29 +81,92 @@ def claim_file(path: Path, repo: str) -> None:
     source_file(path).write_text(repo, encoding="utf-8")
 
 
-def local_path(repo: str, file: str, size: int):
-    """Where this repo's copy of `file` lives -> (path, already_there). Two repos may both ship `model.gguf`:
-    a file is only this repo's if it was downloaded from it (or, with no record, if its size is the expected one).
-    Otherwise this repo's copy gets a repo-prefixed name, so neither overwrites or stands in for the other."""
-    name = Path(file).name                              # never write outside models/
+def _candidate(repo, file, prefix):
+    name = Path(file).name
     plain = models_dir() / name
     prefixed = models_dir() / f"{repo.replace('/', '--')}--{name}"
-    shard = gguf.SHARD.match(name)
-    if shard and int(shard.group("n")) != 1:
-        # llama.cpp finds parts 2..N by part 1's name, so every part follows the name part 1 gets here.
-        first = f"{shard.group('stem')}-00001-of-{shard.group('total')}.gguf"
-        p = plain if local_path(repo, first, 0)[0].name == first else prefixed
-        src = source_file(p)
-        owner = src.read_text(encoding="utf-8").strip() if src.is_file() else ""
-        return p, p.is_file() and (owner == repo or (not owner and (not size or p.stat().st_size == size)))
-    for p in (plain, prefixed):
-        src = source_file(p)
-        owner = src.read_text(encoding="utf-8").strip() if src.is_file() else ""
-        if owner == repo or (not owner and p.is_file() and (not size or p.stat().st_size == size)):
-            return p, p.is_file()
-    if not plain.exists() and not source_file(plain).exists() and not plain.with_name(name + ".part").exists():
-        return plain, False
-    return prefixed, False
+    if prefix == 0:
+        return plain
+    return prefixed if prefix == 1 else prefixed.with_name(f"{prefix}--{prefixed.name}")
+
+
+def _available(path, repo, size, expected=None):
+    """True for reusable, False for available to download, None for occupied."""
+    src = source_file(path)
+    part = path.with_name(path.name + ".part")
+    if any(p.is_symlink() or (p.exists() and not p.is_file()) for p in (src, part, path)):
+        return None
+    if src.is_file():
+        if src.read_text(encoding="utf-8").strip() != repo:
+            return None
+    elif part.exists():
+        return None
+    if not path.is_file():
+        return False
+    if size and path.stat().st_size != size:
+        return None
+    if expected is not None and (not expected or hub.local_digest(path) != expected):
+        return None
+    return True
+
+
+def _group(repo, files, pin):
+    """Choose one prefix for the entire split, including claims on later parts."""
+    first_free = None
+    prefix = 0
+    while True:
+        paths = []
+        for f, size in files:
+            path = _candidate(repo, f, prefix)
+            have = _available(path, repo, size, pin[1].get(f, "") if pin else None)
+            if have is None:
+                break
+            paths.append((path, have, prefix))
+        else:
+            if any(have or source_file(path).exists() for path, have, _ in paths):
+                return paths
+            if first_free is None:
+                first_free = paths
+            if prefix:
+                return first_free
+        prefix += 1
+
+
+def _plan(repo, files, pin):
+    groups = collections.defaultdict(list)
+    for f, size in files:
+        shard = gguf.SHARD.match(Path(f).name)
+        key = (shard["stem"], shard["total"]) if shard else f
+        groups[key].append((f, size))
+    planned = {}
+    for group in groups.values():
+        for (f, _), item in zip(group, _group(repo, group, pin)):
+            planned[f] = item
+    return [planned[f] for f, _ in files]
+
+
+def local_paths(repo, files, pin=None):
+    """Ordered (path, already_there) pairs. Pass the whole model to keep all split names together."""
+    return [(path, have) for path, have, _ in _plan(repo, files, pin)]
+
+
+def local_path(repo: str, file: str, size: int, pin=None, *, prefix=None):
+    """Look up one part, or recheck a planned destination just before writing."""
+    if prefix is not None:
+        path = _candidate(repo, file, prefix)
+        if _available(path, repo, size) is not False:
+            raise Failed("name")
+        return path, False
+    files = [(file, size)]
+    shard = gguf.SHARD.match(Path(file).name)
+    if shard and models_dir().is_dir():
+        # Include only siblings present on disk, even for an implausibly large declared part count.
+        for entry in models_dir().iterdir():
+            name = entry.name.removesuffix(".source").removesuffix(".part")
+            other = gguf.SHARD.match(name)
+            if other and other["stem"] == shard["stem"] and other["total"] == shard["total"] and name != Path(file).name:
+                files.append((name, 0))
+    return local_paths(repo, files, pin)[0]
 
 
 def _refuse_unchecked(code: str, first: str, file_wording: bool, why: str = "") -> None:
@@ -118,17 +181,20 @@ def _refuse_unchecked(code: str, first: str, file_wording: bool, why: str = "") 
             f"so {'the file' if file_wording else 'it'} cannot be checked. Nothing was written to models/.")
 
 
-def download_part(repo: str, file: str, size: int, expected: str, on_progress=None, revision: str = "") -> Path:
+def download_part(repo: str, file: str, size: int, expected: str, on_progress=None, revision: str = "", *, prefix=0) -> Path:
     """One part into models/ -> its final path, or Failed(code). `expected` is the SHA-256 to match: the one Hugging
     Face publishes for it, or (with `revision`, a catalog model) the one in this app's catalog, fetched from that
     commit and no other. The names were checked by run(). A partial file is kept for resume, except one whose
     checksum is wrong: that one is emptied so the next try starts over."""
-    dest, _ = local_path(repo, file, size)
+    dest, _ = local_path(repo, file, size, prefix=prefix)
     part = dest.with_name(dest.name + ".part")
     models_dir().mkdir(parents=True, exist_ok=True)
     free = shutil.disk_usage(models_dir()).free
-    if size and free < size * 105 // 100:
-        err(f"{Style.RED}Not enough free disk space{Style.R}: need about {human_size(size * 105 // 100)}, "
+    # Even on a full restart the old part is truncated before any new bytes are written.
+    remaining = max(0, size - (part.stat().st_size if part.exists() else 0))
+    needed = remaining * 105 // 100
+    if free < needed:
+        err(f"{Style.RED}Not enough free disk space{Style.R}: need about {human_size(needed)}, "
             f"have {human_size(free)}.")
         raise Failed("disk")
     err(f"{Style.ORANGE}●{Style.R} Downloading {dest.name} ({human_size(size)})")
@@ -152,7 +218,11 @@ def download_part(repo: str, file: str, size: int, expected: str, on_progress=No
             "The file was not kept; run the command again to download it from the start.")
         raise Failed("catalog-checksum" if revision else "checksum")
     err(f"{Style.GREEN}✔{Style.R} SHA-256 matches {matches}.")
+    if _available(dest, repo, size) is not False:
+        raise Failed("name")
     os.replace(part, dest)
+    if revision:
+        hub.remember_digest(dest, digest)
     return dest
 
 
@@ -189,7 +259,8 @@ def run(repo: str, files: list, *, progress=None, cancelled=None, track=None, on
             if not hub.hf_name_ok(repo, f):
                 err(f"{Style.RED}Not a plain Hugging Face name{Style.R}: {repo!r} / {f!r}. Nothing was downloaded.")
                 return stop("name", f)
-        todo = [f for f, size in files if not local_path(repo, f, size)[1]]
+        plan = _plan(repo, files, pin)
+        todo = [f for (f, _), (_, have, _) in zip(files, plan) if not have]
         hashes = {}
         if todo and pin:                                # a catalog model: its own hash, the Hub only as a second opinion
             hashes = {f: pinned.get(f) for f in todo}
@@ -217,10 +288,11 @@ def run(repo: str, files: list, *, progress=None, cancelled=None, track=None, on
             on_start()
         write_due = Every(PROGRESS_EVERY)               # per-chunk progress reaches the state file twice a second
         base = 0
-        for f, size in files:
+        for (f, size), (dest, have, prefix) in zip(files, plan):
             if cancelled and cancelled():               # asked to stop between the parts of a split model
                 return stop("cancelled", f)
-            dest, have = local_path(repo, f, size)
+            if have and not _available(dest, repo, size, pinned.get(f, "") if pin else None):
+                return stop("no-checksum", f)
 
             def on_chunk(done, b=base, fn=f):
                 if cancelled and cancelled():
@@ -233,8 +305,10 @@ def run(repo: str, files: list, *, progress=None, cancelled=None, track=None, on
             if not have and not expected:               # it was here when the gate looked, and is gone: no hash in hand
                 return stop("no-checksum", f)
             try:
-                paths.append(dest if have else download_part(repo, f, size, expected, on_chunk,
-                                                                   **({"revision": revision} if revision else {})))
+                options = {"revision": revision} if revision else {}
+                if prefix:
+                    options["prefix"] = prefix
+                paths.append(dest if have else download_part(repo, f, size, expected, on_chunk, **options))
             except Failed as e:
                 return stop(e.code, f)
             base += size

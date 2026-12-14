@@ -615,6 +615,23 @@ class TestApiKey(Base):
 
 
 class TestLifecycle(Base):
+    def test_lifecycle_thread_failure_reaps_child(self):
+        with unittest.mock.patch.object(threading.Thread, "start", side_effect=RuntimeError("no threads")):
+            self.assertEqual(self.cs.start(self.model, "M")[0], 500)
+        self.assertIsNotNone(self.cs.proc.poll())
+        self.assertFalse(self.cs.key_file)
+        self.assertEqual(self.cs.status()["state"], "failed")
+
+    def test_lifecycle_exit_after_stop_does_not_replace_state(self):
+        server = self.cs
+        proc = server.proc = unittest.mock.Mock()
+        proc.poll.return_value = 1
+        server.job = {"state": "starting"}
+        reader = unittest.mock.Mock()
+        reader.join.side_effect = lambda timeout: server.job.update(state="stopped")
+        server._watch(proc, 80, reader)
+        self.assertEqual(server.job["state"], "stopped")
+
     def test_the_chosen_settings_reach_llama_server(self):
         code, body = self.cs.start(self.model, "My Model", settings=["-c", "2048", "-ngl", "99"])
         self.assertEqual(code, 202, body)

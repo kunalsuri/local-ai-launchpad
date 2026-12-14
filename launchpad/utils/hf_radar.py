@@ -108,20 +108,22 @@ def _no_list(system: str) -> str:
 
 
 # --- The terminal download ----------------------------------------------------------------------------------------
-def fetch_repo_details(repo_id: str) -> dict | None:
+def fetch_repo_details(repo_id: str, revision: str = "main") -> dict | None:
     """A repo's Hub answer with its file list and sizes (?blobs=true); None when there was no answer."""
-    data = hub.http_json(f"{HF_API}/{urllib.parse.quote(repo_id)}?blobs=true")
+    suffix = f"/revision/{revision}" if revision != "main" else ""
+    data = hub.http_json(f"{HF_API}/{urllib.parse.quote(repo_id)}{suffix}?blobs=true")
     return data if isinstance(data, dict) else None
 
 
-def evaluate_repo(repo_meta: dict, siblings: list, hw: hardware.Hw, ctx: int = 4096) -> dict | None:
-    """The file of a repo that fits this machine best (hf_discover, the one fit engine), or the smallest that does not
-    fit with fit=too-big / too-slow and what it needs. None: no usable GGUF, gated or unreadable."""
+def evaluate_repo(repo_meta: dict, siblings: list, hw: hardware.Hw, ctx: int = 4096,
+                  requested_file: str | None = None) -> dict | None:
+    """Assess the requested GGUF file set, or pick the best one, using hf_discover's fit engine."""
     repo_id = repo_meta.get("id") or repo_meta.get("modelId")
     if not repo_id:
         return None
     detail = dict(repo_meta, siblings=siblings)
-    ev, reason = hf_discover.evaluate_repo(repo_id, detail, hw, bench.tps_fn(hw), ctx=ctx, keep_misses=True)
+    ev, reason = hf_discover.evaluate_repo(repo_id, detail, hw, bench.tps_fn(hw), ctx=ctx, keep_misses=True,
+                                          requested_file=requested_file)
     if not ev:
         return None
     f = ev.get("file") or (ev.get("files")[0][0] if ev.get("files") else f"{ev['name']}.gguf")
@@ -130,65 +132,71 @@ def evaluate_repo(repo_meta: dict, siblings: list, hw: hardware.Hw, ctx: int = 4
             "tps": ev["tps"], "need_mb": ev["need_mb"]}
 
 
-def _file_size(repo: str, fname: str, meta: dict | None = None) -> int:
-    """Size in bytes of one file of a repo, from its Hub listing; 0 when unknown (the size check is then skipped)."""
-    meta = meta or fetch_repo_details(repo) or {}
-    for s in meta.get("siblings") or []:
-        if s.get("rfilename") == fname:
-            return hf_discover.as_int(s.get("size") or (s.get("lfs") or {}).get("size"))
-    return 0
-
-
 def download_model_cli(repo_or_url: str, custom_file: str | None = None) -> int:
     """Download a model from the terminal with progress, updating .launchpad-state (the page shows the same)."""
     raw = repo_or_url.strip().rstrip("/")
-    if "huggingface.co/" in raw:
-        after = raw.split("huggingface.co/", 1)[-1]
-        parts = after.split("/")
-        if len(parts) >= 2:
-            repo = f"{parts[0]}/{parts[1]}"
-            if "/resolve/" in raw and raw.endswith(".gguf"):
-                custom_file = parts[-1]
-        else:
-            repo = after
-    else:
-        repo = raw
+    repo, revision, pin = raw, "main", None
+    candidate = "//" + raw if raw.startswith("huggingface.co/") else raw
+    try:
+        url = urllib.parse.urlsplit(candidate)
+    except ValueError:
+        print("Invalid Hugging Face URL.")
+        return 1
+    if url.hostname == "huggingface.co":
+        parts = url.path.strip("/").split("/", 4)
+        repo = "/".join(parts[:2])
+        if len(parts) >= 3 and parts[2] == "resolve":
+            if len(parts) != 5:
+                print("A Hugging Face resolve URL needs a revision and a GGUF file path.")
+                return 1
+            revision, custom_file = parts[3], urllib.parse.unquote(parts[4])
+    if custom_file is not None and not hub.hf_name_ok(repo, custom_file):
+        print(f"Not a plain Hugging Face name: {repo!r} / {custom_file!r}.")
+        return 1
+    if revision != "main":
+        pin = model_setup.catalog_pin(repo, [(custom_file, 0)])
+        if not pin or revision != pin[0]:
+            print(f"Unsupported Hugging Face revision {revision!r}. Use main or the catalog's pinned revision.")
+            return 1
 
     hw = hardware.detect_hw()
     print(f"Fetching repository details from Hugging Face for {repo}...")
-    meta = fetch_repo_details(repo)
+    meta = fetch_repo_details(repo, revision) if pin else fetch_repo_details(repo)
     if not meta:
         # No answer is not "no such model": say which (the network, a refusal of the site, a missing name).
         print(f"Could not fetch details for {repo} from Hugging Face.")
         print(hub.last_failure())
         return 1
-    match = evaluate_repo(meta, meta.get("siblings") or [], hw)
+    siblings = meta.get("siblings") or []
+    match = (evaluate_repo(meta, siblings, hw, requested_file=custom_file) if custom_file is not None
+             else evaluate_repo(meta, siblings, hw))
     if not match:
-        print(f"Could not find or evaluate a compatible GGUF for {repo}.")
+        if custom_file is not None:
+            print(f"Could not find or evaluate a complete compatible GGUF for {repo}: {custom_file!r}.")
+        else:
+            print(f"Could not find or evaluate a compatible GGUF for {repo}.")
         print("Verify repository name or check if the repository is private or gated.")
         return 1
 
     fit = match.get("fit", "ok")
     if fit != "ok":                      # a miss is kept so it can be explained; it is never downloaded here
         need = match.get("need_mb") or 0
-        print(f"Not downloaded: {repo} does not fit this machine ({fit}). It needs about {need} MB of memory; "
+        target = f"{repo} / {custom_file}" if custom_file is not None else repo
+        print(f"Not downloaded: {target} does not fit this machine ({fit}). It needs about {need} MB of memory; "
               f"this machine can offer about {hf_discover.budget_mb(hw)} MB"
               + (" and it would run too slowly." if fit == "too-slow" else "."))
         return 1
 
-    fname = custom_file or match["file"]
+    fname = match["file"]
     size = match["size_bytes"]
     files = match.get("files") or [(fname, size)]
-    if custom_file and custom_file != match["file"]:
-        # The evaluation chose another file: check this one against its own size, not that one's.
-        size = _file_size(repo, custom_file, meta)
-        files = [(custom_file, size)]
-    elif custom_file:
-        files = [(custom_file, size)]
-    dl_url = hub.hf_resolve_url(repo, fname)
+    pin = pin or model_setup.catalog_pin(repo, files)
+    dl_url = hub.hf_resolve_url(repo, fname, pin[0] if pin else "main")
     # Running this again continues the partial .part file; a curl command would start a different file from zero.
     radar_launcher = term.launchpad_launcher(platform.system(), "radar")
-    resume_cmd = f'{radar_launcher} --download "{repo}"' + (f' --file "{custom_file}"' if custom_file else "")
+    resume_cmd = f'{radar_launcher} --download "{repo}"' + (f' --file "{fname}"' if custom_file is not None else "")
+    if revision != "main":
+        resume_cmd = f'{radar_launcher} --download "{hub.hf_resolve_url(repo, fname, revision)}"'
 
     def banner():
         """Said once the checksum gate has passed, so a refused download shows only its refusal."""
@@ -207,21 +215,25 @@ def download_model_cli(repo_or_url: str, custom_file: str | None = None) -> int:
 
     # downloads.run: the gate (every part has a published SHA-256, or nothing is written), the parts (skipping those
     # already here) and the dl_* state the setup page shows (throttled, exact at the end of each part).
-    got = downloads.run(repo, files, on_start=banner, pin=model_setup.catalog_pin(repo, files),
-                        track={"dl_title": match.get("name") or repo, "dl_file": fname, "dl_total": size})
-    if got.error:
-        if got.error not in ("hub-unreachable", "no-checksum", "changed"):        # a refusal was already said, and left nothing to continue
-            print("\nDownload failed or interrupted. What was downloaded is kept.")
-            print("To continue where it stopped, run:")
-            print(f"  {resume_cmd}")
-        return 1
-    paths = got.paths
-    bench.record_installed(match.get("name") or repo.split("/")[-1], repo, size)
-    state.update({"dl_active": "0", "dl_state": "testing", "dl_done": size, "dl_total": size})
-    print("\nDownload complete! Benchmarking speed with llama-bench...")
-    rc = bench.check_model_speed(paths[0], size, hw)
-    tps = state.get_int("measured_tps") if rc == 0 else 0
-    state.update({"dl_state": "done"})
+    with state.download_lock() as acquired:
+        if not acquired:
+            print("Another download is running.")
+            return 1
+        got = downloads.run(repo, files, on_start=banner, pin=pin,
+                            track={**state.track(match.get("name") or repo), "dl_file": fname, "dl_total": size})
+        if got.error:
+            if got.error not in ("hub-unreachable", "no-checksum", "changed"):        # a refusal was already said, and left nothing to continue
+                print("\nDownload failed or interrupted. What was downloaded is kept.")
+                print("To continue where it stopped, run:")
+                print(f"  {resume_cmd}")
+            return 1
+        paths = got.paths
+        bench.record_installed(match.get("name") or repo.split("/")[-1], repo, size)
+        state.update({"dl_active": "0", "dl_state": "testing", "dl_done": size, "dl_total": size})
+        print("\nDownload complete! Benchmarking speed with llama-bench...")
+        rc = bench.check_model_speed(paths[0], size, hw)
+        tps = state.get_int("measured_tps") if rc == 0 else 0
+        state.update({"dl_state": "done", "dl_bench": "ok" if rc == 0 else "skipped" if rc == 2 else "failed"})
     print(f"Speed test result: ~{tps} tokens/s")
     srv = term.launchpad_launcher(platform.system(), "serve")
     print(f"Launch your server now with:\n  {srv}")

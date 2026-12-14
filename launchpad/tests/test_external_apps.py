@@ -285,6 +285,23 @@ class FakeProc:
 class TestRunner(Base):
     """Install, start, stop and the state the setup page shows (GET /api/apps)."""
 
+    def test_lifecycle_no_launch_while_stopping(self):
+        r = self.runner()
+        r.job = {"state": "stopping"}
+        self.assertEqual(r.install()[0], 409)
+        self.assertEqual(r.start(1234)[0], 409)
+        self.assertEqual(r.job["state"], "stopping")
+
+    def test_lifecycle_exit_after_stop_does_not_replace_state(self):
+        server = self.runner()
+        proc = server.proc = mock.Mock()
+        proc.poll.return_value = 1
+        server.job = {"state": "starting"}
+        reader = mock.Mock()
+        reader.join.side_effect = lambda timeout: server.job.update(state="stopped")
+        server._watch(proc, reader)
+        self.assertEqual(server.job["state"], "stopped")
+
     def runner(self, probe=None, healthy=True, popen=None):
         folder = self.recipe()
         data, _ = external_apps.load(folder)

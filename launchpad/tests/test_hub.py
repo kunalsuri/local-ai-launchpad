@@ -461,8 +461,15 @@ class TestRealFetch(unittest.TestCase):
         data = b"w" * 5000
         part = self.tmp / "c.part"
         part.write_bytes(data)
-        self.assertEqual(hub.fetch_file(self.serve(data), part, len(data)), hashlib.sha256(data).hexdigest())
+        with mock.patch.object(hub, "urlopen", side_effect=AssertionError("complete part needs no Range")):
+            self.assertEqual(hub.fetch_file(self.serve(data), part, len(data)), hashlib.sha256(data).hexdigest())
         self.assertEqual(part.read_bytes(), data)
+
+    def test_oversized_part_restarts(self):
+        part = self.tmp / "large.part"
+        part.write_bytes(b"too large")
+        hub.fetch_file(self.serve(b"ok"), part, 2)
+        self.assertEqual(part.read_bytes(), b"ok")
 
     def test_a_failed_connection_leaves_the_part_file_as_it_was(self):
         part = self.tmp / "k.part"

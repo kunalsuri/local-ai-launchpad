@@ -277,15 +277,7 @@ class TestTheGate(Base):
             self.add(n, data[n])
         self.serve()
         self.put(names[0], data[names[0]], source=self.REPO)         # present when the gate looks, so no hash is asked for
-        real = downloads.local_path
-        calls = []
-
-        def vanishing(repo, file, size):
-            calls.append(file)
-            path, have = real(repo, file, size)
-            return path, have and len(calls) <= 1                    # the second look finds part 1 gone
-        with mock.patch.object(downloads, "local_path", vanishing):
-            res, _ = self.run_job([names[0]])
+        res, _ = self.run_job([names[0]], on_start=(self.models() / names[0]).unlink)
         self.assertEqual((res.error, res.file), ("no-checksum", names[0]))
         self.assertEqual(self.requests, [])
 
@@ -348,6 +340,18 @@ class TestTheParts(Base):
 
 
 class TestVerification(Base):
+    def test_resume_needs_space_only_for_remaining_bytes_even_if_range_ignored(self):
+        data = b"x" * 1000
+        self.add("m.gguf", data)
+        self.serve(ignore_range=True)
+        self.put("m.gguf.part", data[:900])
+        downloads.claim_file(self.models() / "m.gguf", self.REPO)
+        with mock.patch.object(downloads.shutil, "disk_usage", return_value=mock.Mock(free=105)):
+            res, _ = self.run_job(["m.gguf"])
+        self.assertTrue(res.ok, res)
+        self.assertEqual(self.requests, [("m.gguf", "bytes=900-")])
+        self.assertEqual(res.paths[0].read_bytes(), data)
+
     def test_a_wrong_checksum_empties_the_part_and_the_next_try_starts_over(self):
         data = b"y" * 1000
         self.add("m.gguf", data, published=sha(b"another file"))
@@ -519,6 +523,33 @@ class TestCatalogPin(Base):
 
     def pin(self, name, data):
         return REV, {name: sha(data)}
+
+    def test_catalog_install_then_reuse_does_not_reread_the_download(self):
+        self.add("m.gguf", b"catalog")
+        self.serve()
+        pin = self.pin("m.gguf", b"catalog")
+        with mock.patch.object(hashlib, "file_digest", wraps=hashlib.file_digest) as digest:
+            for _ in range(2):
+                self.assertTrue(self.run_job(["m.gguf"], pin=pin)[0].ok)
+            digest.assert_not_called()
+        self.assertEqual(len(self.requests), 1)
+
+    def test_existing_same_size_file_checked_again_after_replacement(self):
+        name = "m.gguf"
+        self.add(name, b"good")
+        self.serve()
+        self.put(name, b"good")
+        pin = self.pin(name, b"good")
+        with mock.patch.object(hashlib, "file_digest", wraps=hashlib.file_digest) as digest:
+            for _ in range(2):
+                self.assertTrue(self.run_job([name], pin=pin)[0].ok)
+            self.assertEqual(digest.call_count, 1)
+        self.put("replacement", b"evil")
+        (self.models() / "replacement").replace(self.models() / name)
+        res, _ = self.run_job([name], pin=pin)
+        self.assertTrue(res.ok, res)
+        self.assertEqual(res.paths[0].read_bytes(), b"good")
+        self.assertEqual((self.models() / name).read_bytes(), b"evil")
 
     def test_the_url_has_the_revision_not_main(self):
         data = b"c" * 1000
@@ -798,8 +829,24 @@ class TestLocalPath(Base):
         self.assertEqual(downloads.local_path("o/b", "model.gguf", 10)[1], False)
 
     def test_same_repo_reuses_its_file(self):
-        self.put("model.gguf", b"x", source="o/a")
+        self.put("model.gguf", b"x" * 10, source="o/a")
         self.assertEqual(downloads.local_path("o/a", "model.gguf", 10), (downloads.models_dir() / "model.gguf", True))
+        self.assertFalse(downloads.local_path("o/a", "model.gguf", 11)[1])
+
+    def test_foreign_later_shard_blocks_the_plain_and_claimed_prefixes(self):
+        names, data = split(2)
+        for n in names:
+            self.add(n, data[n])
+        self.serve()
+        for prefix in ("", "org--repo-GGUF--"):
+            self.put(prefix + names[1], b"old", source="o/a")
+        res, _ = self.run_job(names)
+        self.assertTrue(res.ok, res)
+        self.assertEqual(res.paths[1].name, res.paths[0].name.replace("-00001-", "-00002-"))
+        for prefix in ("", "org--repo-GGUF--"):
+            path = self.models() / (prefix + names[1])
+            self.assertEqual(path.read_bytes(), b"old")
+            self.assertEqual(downloads.source_file(path).read_text(), "o/a")
 
     def test_other_repo_gets_its_own_name_and_does_not_see_the_first_as_installed(self):
         self.put("model.gguf", b"x", source="o/a")
@@ -834,7 +881,7 @@ class TestLocalPath(Base):
     def test_a_later_part_already_here_is_reused_when_part_one_is(self):
         p1, p2 = "Big-Q4_K_M-00001-of-00002.gguf", "Big-Q4_K_M-00002-of-00002.gguf"
         self.put(p1, b"x", source="o/a")
-        self.put(p2, b"x", source="o/a")
+        self.put(p2, b"x" * 10, source="o/a")
         self.assertEqual(downloads.local_path("o/a", p2, 10), (downloads.models_dir() / p2, True))
 
     def test_the_claim_file_sits_next_to_the_model_file(self):

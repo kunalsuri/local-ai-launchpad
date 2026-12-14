@@ -242,12 +242,52 @@ def _human_size(n: int) -> str:
     return f"{n / 1073741824:.1f} GB" if n >= 1073741824 else f"{n // 1048576} MB"
 
 
+_digests = {}
+_digest_lock = threading.Lock()
+
+
+def _identity(path):
+    stat = path.stat()
+    return (path.absolute(), stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
+
+
+def _cache_digest(identity, digest):
+    with _digest_lock:
+        if len(_digests) >= 256:
+            _digests.pop(next(iter(_digests)))
+        _digests[identity] = digest
+
+
+def remember_digest(path: Path, digest: str) -> None:
+    """Keep the streaming checksum after rename so launching the model does not read it all again."""
+    _cache_digest(_identity(path), digest)
+
+
+def local_digest(path: Path) -> str:
+    """Cache catalog checks only while the same file and timestamps remain in place."""
+    identity = _identity(path)
+    with _digest_lock:
+        cached = _digests.get(identity)
+    if cached:
+        return cached
+    with path.open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    if identity != _identity(path):
+        raise OSError("Model file changed during verification.")
+    _cache_digest(identity, digest)
+    return digest
+
+
 def fetch_file(url: str, dest_part: Path, size: int, on_progress=None) -> str:
     """Download with resume (HTTP Range) and a progress bar on stderr. on_progress(done_bytes) is optional.
     Returns the SHA-256 (hex) of the whole .part file, taken while the bytes arrive: no second reading of a big file.
     A resume hashes the bytes already there once, before the request; if the server ignores Range and sends the file
     from the start, the old bytes and their hash are dropped together."""
     have = dest_part.stat().st_size if dest_part.exists() else 0
+    if size and have == size:
+        return local_digest(dest_part)
+    if size and have > size:
+        have = 0
     digest = hashlib.sha256()
     headers = {"User-Agent": USER_AGENT}
     if have:

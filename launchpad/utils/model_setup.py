@@ -446,7 +446,7 @@ def installed_and_tested(name: str, repo: str, size: int, path: Path, hw: Hw, tr
         state.update({"dl_active": "0", "dl_state": "testing", "dl_done": size, "dl_total": size})
     rc = check_model_speed(path, size, hw)
     if tracked:
-        state.update({"dl_state": "done"})
+        state.update({"dl_state": "done", "dl_bench": "ok" if rc == 0 else "skipped" if rc == 2 else "failed"})
     return rc
 
 
@@ -503,16 +503,21 @@ def pick_and_install(rows: list, hw: Hw) -> int:
         say(f"{Style.RED}Invalid choice.{Style.R}")
         return 1
     m = rows[int(choice) - 1]
-    path, have = downloads.local_path(m["repo"], m["file"], m["size"])
-    if have:
-        say(f"{Style.GREEN}✔{Style.R} {path.name} is already in {models_dir()}")
-    else:
-        got = downloads.run(m["repo"], [(m["file"], m["size"])], track={"dl_title": m["name"]}, file_wording=True,
-                            pin=(m["revision"], {m["file"]: m["sha256"]}) if m.get("revision") else None)
-        if got.error:
+    files = [(m["file"], m["size"])]
+    pin = (m["revision"], {m["file"]: m["sha256"]}) if m.get("revision") else catalog_pin(m["repo"], files)
+    with state.download_lock() as acquired:
+        if not acquired:
+            say("Another download is running.")
             return 1
-        path = got.paths[0]
-    installed_and_tested(m["name"], m["repo"], m["size"], path, hw, tracked=not have)
+        path, have = downloads.local_paths(m["repo"], files, pin)[0]
+        if have:
+            say(f"{Style.GREEN}✔{Style.R} {path.name} is already in {models_dir()}")
+        else:
+            got = downloads.run(m["repo"], files, track=state.track(m["name"]), file_wording=True, pin=pin)
+            if got.error:
+                return 1
+            path = got.paths[0]
+        installed_and_tested(m["name"], m["repo"], m["size"], path, hw, tracked=not have)
     state.set("last_checked", today().isoformat())
     say(f"\nReady. Start it with: {Style.B}{term.launchpad_launcher(platform.system(), "serve")}{Style.R}")
     return 0
@@ -578,10 +583,14 @@ def check_updates() -> int:
     r = rows[int(choice) - 1]
     parts = r.get("files") or [(r["file"], r["size"])]
     name = Path(r["file"]).stem
-    got = downloads.run(r["repo"], parts, track={"dl_title": name})      # every part: gate, skip what is here, fetch
-    if got.error:
-        return 1
-    installed_and_tested(name, r["repo"], r["size"], got.paths[0], hw)
+    with state.download_lock() as acquired:
+        if not acquired:
+            say("Another download is running.")
+            return 1
+        got = downloads.run(r["repo"], parts, track=state.track(name), pin=catalog_pin(r["repo"], parts))
+        if got.error:
+            return 1
+        installed_and_tested(name, r["repo"], r["size"], got.paths[0], hw)
     say(f"Start it with: {Style.B}{term.launchpad_launcher(platform.system(), "serve")}{Style.R}")
     return 0
 
@@ -704,10 +713,14 @@ def install_discovered(rows: list, hw: Hw) -> int:
         say(f"{Style.RED}Invalid choice.{Style.R}")
         return 1
     r = rows[int(choice) - 1]
-    got = downloads.run(r["repo"], r["files"], track={"dl_title": r["name"]})     # every part: gate, skip what is here, fetch
-    if got.error:
-        return 1
-    installed_and_tested(r["name"], r["repo"], r["size"], got.paths[0], hw)
+    with state.download_lock() as acquired:
+        if not acquired:
+            say("Another download is running.")
+            return 1
+        got = downloads.run(r["repo"], r["files"], track=state.track(r["name"]), pin=catalog_pin(r["repo"], r["files"]))
+        if got.error:
+            return 1
+        installed_and_tested(r["name"], r["repo"], r["size"], got.paths[0], hw)
     say(f"Start it with: {Style.B}{term.launchpad_launcher(platform.system(), "serve")}{Style.R}")
     return 0
 

@@ -1777,12 +1777,13 @@ function renderRouter() {
   const box = $("#router-box"), r = routerInfo, c = S.chat || {};
   const kids = [];
   if (c.router && ["starting", "running"].includes(c.state)) {
-    const api = "http://127.0.0.1:" + c.port + "/v1";
+    const api = c.api_url;
     kids.push(c.state === "starting" ? h("p", {}, h("b", {}, "Starting… "), "llama-server is reading the model list.")
+      : !api ? guardMissing(c)
       : h("p", {}, h("b", {}, "Serving " + c.router.length + " models at " + api + ". "),
         "Programs that use the OpenAI API (Open WebUI, Continue, …) ask for one by name; llama.cpp loads it then, one at a time." + idleText(r)),
       h("ul", { class: "reasons" }, c.router.map((n) => h("li", {}, h("code", {}, n)))),
-      c.state === "running" ? clientsPanel() : null,
+      c.state === "running" && api ? clientsPanel() : null,
       h("div", { class: "actions" }, c.state === "running" ? openChatLink(c, "btn small primary") : null,
         h("button", { class: "btn small", onclick: stopRouter }, "Stop")));
   } else if (r && r.available) {

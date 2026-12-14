@@ -143,6 +143,7 @@ class OcrEngine:
         self.command = command                   # port -> argument list; None: the engine's own Python
         self.base_port = int(base_port)
         self.lock = threading.Lock()
+        self.lifecycle = threading.Lock()
         self.proc = None
         self.job = {"state": "idle"}
         self.model_seen = None                   # model_installed from the running engine's /health
@@ -191,7 +192,7 @@ class OcrEngine:
         if manifest and not problems:
             pull = shown(engines.setup_command(manifest, self.folder, self.env_root, self.windows), self.windows)
         with self.lock:
-            job = dict(self.job)
+            proc, job = self.proc, dict(self.job)
             log = list(self.log)
             if job.get("state") == "running" and job.get("port"):
                 port = job["port"]
@@ -201,7 +202,8 @@ class OcrEngine:
             answer = health(port)
             if answer and answer[0] == 200 and isinstance(answer[1], dict) and isinstance(answer[1].get("model_installed"), bool):
                 with self.lock:
-                    self.model_seen = answer[1]["model_installed"]
+                    if self.proc is proc and self.job.get("state") == "running":
+                        self.model_seen = answer[1]["model_installed"]
         out = {"engine": NAME, "title": manifest.get("title") or "OCR engine",
                "licence": {k: licence.get(k) for k in ("name", "url", "summary")},
                "set_up": set_up, "setup_steps": steps, "model_installed": self.model_installed(),
@@ -216,11 +218,13 @@ class OcrEngine:
             out["error"] = job["error"]
         return out
 
-    def _set(self, **kw) -> None:
+    def _set(self, proc=None, expected=None, **kw) -> None:
         with self.lock:
-            self.job.update(kw)
+            if proc is None or (proc is self.proc and self.job.get("state") == expected):
+                self.job.update(kw)
 
     # --- start / stop ---
+    @chat_server.serialized_start
     def start(self) -> tuple:
         """-> (http status, body). 202 when the engine was started (it is "starting" until /health answers 200).
         The slot is taken under the lock first, so two Start requests at once cannot both start an engine."""
@@ -233,6 +237,7 @@ class OcrEngine:
             else:
                 refusal = ""
                 previous = dict(self.job)
+                self.proc = None  # a late watcher must not see its old child in a new starting job
                 self.job = {"state": "starting", "port": None}
         if refusal:
             return 409, {**self.status(), "error": refusal}
@@ -278,6 +283,8 @@ class OcrEngine:
         with proc.stdout:                                   # closed when the engine's output ends
             for line in proc.stdout:
                 with self.lock:
+                    if proc is not self.proc:
+                        return
                     self.log.append(line.rstrip("\r\n"))
 
     def _watch(self, proc, port: int, reader) -> None:
@@ -292,7 +299,7 @@ class OcrEngine:
                 if state in ("starting", "running"):
                     why = ("The OCR engine stopped unexpectedly" if state == "running"
                            else "The OCR engine stopped before it was ready")
-                    self._set(state="failed", exit_code=code, error=f"{why} (exit code {code}). Its output is below.")
+                    self._set(proc, state, state="failed", exit_code=code, error=f"{why} (exit code {code}). Its output is below.")
                 return
             if state == "starting":
                 answer = health(port)
@@ -305,6 +312,10 @@ class OcrEngine:
             time.sleep(0.25)
 
     def stop(self) -> dict:
+        with self.lifecycle:
+            return self._stop()
+
+    def _stop(self) -> dict:
         """Stop the engine this server started, and nothing else."""
         with self.lock:
             proc = self.proc

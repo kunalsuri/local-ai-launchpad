@@ -308,6 +308,7 @@ class App:
         self.vision_dl = Job(self.lock)         # the image-support download (the `vision_job` property)
         self.barometer_job = Job(self.lock)     # the barometer refresh thread (its progress is barometer.status())
         self.compare = None                     # the running or last compare.Comparison
+        self.terminal_job = None                # only report a completed CLI job this page saw running
         self._described = {}                    # (path, mtime, size) -> gguf.describe: see _describe
         self._projectors = {}                   # repo -> (projector file, size) or (None, why): see _projector_offer
         self._router_preset = None              # router_preset's override (tests); None = the project's file
@@ -377,7 +378,8 @@ class App:
             return self.model_dl.is_in(("downloading", "testing"))
         if kind == "vision":
             return self.vision_dl.is_in(("downloading",))
-        return state.get("dl_active") == "1"                # terminal: a download started outside this page
+        st = state.progress()
+        return st.get("dl_active") == "1" or st.get("dl_state") == "testing"
 
     def why_busy(self, action: str, skip=(), only=None) -> str:
         """The 409 message of the first job that stops `action` right now (CONFLICTS), or "". `skip` leaves those jobs
@@ -459,6 +461,7 @@ class App:
     def close(self) -> None:
         """The page server is stopping: stop the chat, the OCR engine and the external apps it started (and nothing
         else), and the guard's address."""
+        self.compare_stop()
         self.apps.close()
         self.chat.stop()
         self.ocr.stop()
@@ -509,13 +512,17 @@ class App:
         """The chat's status for the page. With a per-run --api-key, llama-server's own port refuses requests without
         the key, so "Open the chat" links to the guarded address, which adds it."""
         c = self.chat.status()
-        if c.get("state") == "running" and self.chat.api_key:
-            if self.guard_proxy is None or self.guard_pid != c.get("pid"):     # not yet, or a previous run's
+        if c.get("state") == "running":
+            if self.guard_proxy is None or self.guard_pid != c.get("pid"):
                 self.guard_tick()
-            if self.guard_proxy is not None:
-                c["url"] = f"http://127.0.0.1:{self.guard_proxy.port}/"
-            else:                                       # the direct address needs the hidden key: do not offer it
-                c["url"], c["guard_error"] = None, NO_GUARD_ADDRESS
+            guarded = self._guarded_port()
+            port = guarded or (0 if self.chat.api_key else c.get("port"))
+            c["api_url"] = f"http://127.0.0.1:{port}/v1" if port else None
+            if self.chat.api_key:
+                if guarded:
+                    c["url"] = f"http://127.0.0.1:{guarded}/"
+                else:
+                    c["url"], c["guard_error"] = None, NO_GUARD_ADDRESS
         c["pages"] = self._chat_pages(c)
         return c
 
@@ -598,7 +605,7 @@ class App:
         offer = self.offered.get(mid) if isinstance(mid, str) else None
         if not offer:
             return None, (404, {"error": "Unknown model. Reload the page."})
-        paths = [downloads.local_path(offer["repo"], f, size) for f, size in offer["files"]]
+        paths = downloads.local_paths(offer["repo"], offer["files"], offer.get("pin"))
         if not all(have for _, have in paths):
             return None, (409, {"error": f"{offer['title']} is not downloaded yet. Get it first."})
         return (paths[0][0], offer["title"]), None
@@ -735,7 +742,11 @@ class App:
             def progress(done, _file):
                 self.vision_dl.set(done=done)
             try:
-                got = downloads.run(repo, [offer], progress=progress, file_wording=True)
+                with state.download_lock() as acquired:
+                    if not acquired:
+                        self.vision_dl.replace({"state": "error", "error": "Another download is running."})
+                        return
+                    got = downloads.run(repo, [offer], progress=progress, file_wording=True)
             except Exception as e:                          # noqa: BLE001 - report, never take the page down
                 path, err = None, str(e)
             else:
@@ -886,11 +897,18 @@ class App:
             blocked = self._delete_blocks(d, local_models.plan_delete(d, [mid])["items"])
             if mid in blocked:
                 return 409, {"error": blocked[mid]}
-            out = local_models.delete_many(d, [mid])
+            out = self._remove_files(d, [mid])
         error = out["errors"].get(mid, "")
         if error and not out["removed"]:
             return 409, {"error": error}
         return 200, dict(self.local_models(), removed=out["removed"], error=error, freed=out["freed"])
+
+    @staticmethod
+    def _remove_files(d, ids):
+        with state.download_lock() as acquired:
+            if not acquired:
+                return {"errors": {mid: DELETE_BLOCKS["download"] for mid in ids}, "removed": [], "freed": 0}
+            return local_models.delete_many(d, ids)
 
     def delete_models(self, ids) -> tuple:
         """Delete several at once. Each id that is unknown or blocked is left alone and named in "errors" with its
@@ -902,7 +920,7 @@ class App:
         with self.run_lock:
             plan = local_models.plan_delete(d, ids)
             blocked = self._delete_blocks(d, plan["items"])
-            out = local_models.delete_many(d, [i["id"] for i in plan["items"] if i["id"] not in blocked])
+            out = self._remove_files(d, [i["id"] for i in plan["items"] if i["id"] not in blocked])
         errors = {m: local_models.NOT_HERE for m in plan["missing"]}
         errors.update(blocked)
         errors.update(out["errors"])
@@ -922,7 +940,7 @@ class App:
                 return 409, {"error": why}
             plan = local_models.plan_delete(d, [e["id"] for e in local_models.leftovers(d)])
             blocked = self._delete_blocks(d, plan["items"])
-            out = local_models.delete_many(d, [i["id"] for i in plan["items"] if i["id"] not in blocked])
+            out = self._remove_files(d, [i["id"] for i in plan["items"] if i["id"] not in blocked])
         errors = {**blocked, **out["errors"]}
         return 200, dict(self.local_models(), removed=out["removed"], freed=out["freed"], errors=errors)
 
@@ -1044,16 +1062,19 @@ class App:
         if quant:
             title = re.sub(re.escape(quant), "", title, flags=re.I)
         title = re.sub(r"[-_.]+$", "", title) or stem
-        offer = self.offered[mid] = {"repo": m["repo"], "files": files, "size": int(m["size"]),
-                                     "name": m.get("name") or stem, "title": title}
+        offer = {"repo": m["repo"], "files": files, "size": int(m["size"]),
+                 "name": m.get("name") or stem, "title": title}
         if m.get("revision") and m.get("sha256"):       # a catalog model: fetched from this commit, checked against this hash
             offer["pin"] = (m["revision"], {files[0][0]: m["sha256"]})
+        else:
+            offer["pin"] = self.ms.catalog_pin(m["repo"], files)
+        self.offered[mid] = offer
         tps = int(m["tps"])
         return {"id": mid, "title": title, "repo": m["repo"], "quant": quant, "size": int(m["size"]),
                 "size_h": ms.human_size(int(m["size"])), "tps": tps,
                 "verdict": "tight" if m.get("mode") == "tight" else ms.verdict(tps),
                 "where": m.get("mode", "cpu"), "gpu_share": m.get("gpu_share", 0), "note": m.get("note", ""),
-                "have": all(downloads.local_path(m["repo"], f, sz)[1] for f, sz in files),
+                "have": all(have for _, have in downloads.local_paths(m["repo"], files)),
                 "need_mb": m.get("need_mb"), "memory_from": m.get("memory_from", "estimate"),
                 "memory_bound": m.get("memory_bound", ""), "memory_note": m.get("memory_note", ""),
                 "licence": m.get("licence", ""), "licence_check": ms.licence_needs_check(m.get("licence", "")),
@@ -1090,10 +1111,11 @@ class App:
         size = int(m.get("size_bytes") or m.get("size") or 0)
         fname = m.get("file") or (m.get("files")[0][0] if m.get("files") else f"{name}.gguf")
         files = m.get("files") or [(fname, size)]
-        dl_url = m.get("download_url") or hub.hf_resolve_url(repo, fname)
+        pin = self.ms.catalog_pin(repo, files)
+        dl_url = hub.hf_resolve_url(repo, fname, pin[0]) if pin else m.get("download_url") or hub.hf_resolve_url(repo, fname)
         mid = f"{repo}|{fname}"
         offer = self.offered[mid] = {"repo": repo, "file": fname, "files": files, "size": size, "name": name,
-                                     "title": m.get("title") or name, "download_url": dl_url}
+                                     "title": m.get("title") or name, "download_url": dl_url, "pin": pin}
         m.update(id=mid, file=fname, files=files, download_url=dl_url, commands=self.download_commands(offer))
 
     def recommend(self, use: str) -> dict:
@@ -1173,14 +1195,18 @@ class App:
         if self.model_dl.is_in(("downloading", "testing")):
             return self.model_dl.snapshot()
         ms = self.ms
-        st = state.all()                                 # one read of the state file per poll, not seven
+        st = state.progress()
 
         def as_int(key):                                    # the same rule as state.get_int
             try:
                 return int(st.get(key, ""))
             except ValueError:
                 return 0
-        if st.get("dl_active", "") == "1":
+        job = st.get("dl_job")
+        active = st.get("dl_active") == "1" or st.get("dl_state") == "testing"
+        if active:
+            self.terminal_job = job
+        if active or (job and job == self.terminal_job):
             repo, file, total = st.get("dl_repo", ""), st.get("dl_file", ""), as_int("dl_total")
             return {
                 "state": st.get("dl_state", "") or "downloading",
@@ -1188,9 +1214,13 @@ class App:
                 "done": as_int("dl_done"),
                 "total": total,
                 "source": "terminal",
+                "bench": st.get("dl_bench", ""),
+                "tps": as_int("measured_tps"),
+                "error": "Terminal download interrupted. Check the terminal or retry." if st.get("dl_state") == "error" else "",
                 "repo": repo,
                 "file": file,
-                "commands": self.download_commands({"repo": repo, "files": [(file, total)]}) if repo and file else [],
+                "commands": self.download_commands({"repo": repo, "files": [(file, total)],
+                                                    "pin": self.ms.catalog_pin(repo, [(file, total)])}) if repo and file else [],
             }
         return self.model_dl.snapshot()
 
@@ -1206,6 +1236,7 @@ class App:
             why = self.why_busy("download")
             if why:
                 return 409, {"error": why}
+            self.terminal_job = None
             self.model_dl.replace({
                 "state": "downloading",
                 "id": mid,                      # the page starts the chat with this model when it is done
@@ -1230,6 +1261,13 @@ class App:
         return {"ok": True}
 
     def _install(self, offer: dict) -> None:
+        with state.download_lock() as acquired:
+            if not acquired:
+                self._set(state="error", error="Another download is running.")
+                return
+            self._install_locked(offer)
+
+    def _install_locked(self, offer: dict) -> None:
         ms = self.ms
         try:
             total_size = offer.get("size") or sum(sz for _, sz in offer.get("files", []))
@@ -1253,7 +1291,7 @@ class App:
             # state (throttled, exact at the end of each part). The page keeps its own job record, bar and messages.
             got = downloads.run(offer["repo"], offer["files"], progress=on_progress, cancelled=self.cancel.is_set,
                                 pin=offer.get("pin"),
-                                track={"dl_title": offer["title"], "dl_file": offer.get("file", ""), "dl_total": total_size})
+                                track={**state.track(offer["title"]), "dl_total": total_size})
             if got.error == "cancelled":                        # stopped on purpose: the .part file stays, so it resumes
                 sys.stderr.write("\n[LAUNCHPAD] Download stopped. The part that arrived is kept; start it again to continue.\n")
                 sys.stderr.flush()
@@ -1276,7 +1314,8 @@ class App:
             state.update({"dl_state": "testing"})
             rc = ms.check_model_speed(paths[0], offer["size"], self.hw)
             tps = state.get_int("measured_tps") if rc == 0 else 0
-            state.update({"dl_active": "0", "dl_state": "done"})
+            bench = "ok" if rc == 0 else "skipped" if rc == 2 else "failed"
+            state.update({"dl_active": "0", "dl_state": "done", "dl_bench": bench})
             cmd = serve_cmd(self.probe.system)
             sys.stderr.write(
                 f"[LAUNCHPAD] Ready! Speed: ~{tps} tokens/s. Start server with: {cmd}\n\n"
@@ -1286,7 +1325,7 @@ class App:
                 notes = json.loads(state.get("speed_notes") or "[]") if rc == 0 else []
             except ValueError:
                 notes = []
-            self._set(state="done", bench="ok" if rc == 0 else "skipped" if rc == 2 else "failed", tps=tps,
+            self._set(state="done", bench=bench, tps=tps,
                       speed_notes=notes if isinstance(notes, list) else [])
         except Exception as e:                              # noqa: BLE001 - show the user something, never crash the page
             state.update({"dl_active": "0", "dl_state": "error"})
@@ -1528,22 +1567,25 @@ def make_handler(app: App):
             route = ROUTES.get(("POST", urlparse(self.path).path))
             if route is not None and route.raw:
                 return self.post_raw(route)
-            # Read the body first, even if we are about to refuse the request: answering without reading it
-            # makes the client's connection reset (WinError 10054) instead of showing our 403.
+            # Drain a bounded amount before refusing so Windows clients see the HTTP error.
+            lengths = self.headers.get_all("Content-Length", [])
+            chunked = "Transfer-Encoding" in self.headers
             try:
-                length = int(self.headers.get("Content-Length") or 0)
+                value = lengths[0] if lengths else "0"
+                length = int(value) if len(lengths) <= 1 and re.fullmatch(r"[0-9]+", value) else -1
             except ValueError:
                 length = -1
-            raw = self.rfile.read(length) if 0 < length <= MAX_BODY else b""
-            if length < 0 or length > MAX_BODY:
-                self.close_connection = True                # the unread rest of a huge body is not worth draining
-            if not self.host_ok():
-                return self.reply(403, {"error": "forbidden"})
-            origin = self.headers.get("Origin")
-            if origin and urlparse(origin).netloc != self.headers.get("Host"):
-                return self.reply(403, {"error": "forbidden"})
-            if not self.token_ok():                         # every POST, even to a path that does not exist
-                return self.reply(403, {"error": "forbidden"})
+            raw = self.rfile.read(min(length, MAX_BODY * 2)) if length > 0 and not chunked else b""
+            if chunked or length != len(raw) or length > MAX_BODY:
+                self.close_connection = True
+            if self.refusal():
+                return
+            if chunked:
+                return self.reply(411, {"error": "Send JSON with a Content-Length."})
+            if length > MAX_BODY:
+                return self.reply(413, {"error": "Request too large."})
+            if length != len(raw):
+                return self.reply(400, {"error": "Invalid or incomplete request body."})
             try:
                 body = json.loads(raw or b"{}")
             except (ValueError, OSError):

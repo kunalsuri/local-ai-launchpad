@@ -23,6 +23,7 @@ lines).
 from __future__ import annotations
 
 import collections
+import functools
 import http.client
 import json
 import os
@@ -559,6 +560,31 @@ def asked_for_cpu(argv: list) -> bool:
     return False
 
 
+def serialized_start(start):
+    """Stop waits for startup to publish its child. A competing start gets a conflict immediately."""
+    @functools.wraps(start)
+    def launch(self, *args, **kwargs):
+        if not self.lifecycle.acquire(blocking=False):
+            return 409, {"error": "Another start or stop is in progress."}
+        previous = self.proc
+        try:
+            return start(self, *args, **kwargs)
+        except Exception as exc:  # noqa: BLE001 - undo a partial launch, including a failed thread start
+            proc = self.proc
+            if proc is not None and proc is not previous:
+                if proc.poll() is None:
+                    proc.kill()
+                proc.wait(10)
+                proc.stdout.close()
+            error = f"Could not start the program: {type(exc).__name__}."
+            with self.lock:
+                self.job = {"state": "failed", "error": error}
+            return 500, {"error": error}
+        finally:
+            self.lifecycle.release()
+    return launch
+
+
 class ChatServer:
     """One llama-server started by the setup page. All state lives here; status() is safe to call any time."""
 
@@ -577,6 +603,7 @@ class ChatServer:
         self.gpu_expected = False                           # this run asked for the card (see start() and _read())
         self._flags = {}                                    # llama-server argv -> its flags (asked once per program)
         self.lock = threading.Lock()
+        self.lifecycle = threading.Lock()
         self.proc = None
         self.argv = []                                      # what the running llama-server was started with (key hidden)
         self.reader = None                                  # the thread that reads llama-server's output
@@ -662,9 +689,10 @@ class ChatServer:
             out["log"] = list(self.log)
         return out
 
-    def _set(self, **kw) -> None:
+    def _set(self, proc=None, expected=None, **kw) -> None:
         with self.lock:
-            self.job.update(kw)
+            if proc is None or (proc is self.proc and self.job.get("state") == expected):
+                self.job.update(kw)
 
     def _released_soon(self, port: int, wait: float = 3.0) -> bool:
         """Windows can keep a port busy for a moment after its process exits. If this server stopped that very port
@@ -680,6 +708,7 @@ class ChatServer:
         return False
 
     # --- start / stop ---
+    @serialized_start
     def start(self, model: Path, title: str, port=None, settings=None, ready: str = "/health") -> tuple:
         """-> (http status, body). 202 when llama-server was started (it is then "starting" until it answers).
         The slot is reserved under the lock first, so two Start requests at once cannot both launch a server."""
@@ -702,6 +731,14 @@ class ChatServer:
             return release(409, {"error": self.refusal(), "refused": True})
         key = secrets.token_urlsafe(24) if self.key_wanted() else ""     # this run's password for llama-server
         key_file = _write_key_file(key) if key and self.key_file_wanted() else ""
+        try:
+            return self._launch(model, title, port, settings, ready, key, key_file, release)
+        except Exception:
+            self._drop_key(self.job.get("port"), self.proc)
+            _remove_key_file(key_file)
+            raise
+
+    def _launch(self, model, title, port, settings, ready, key, key_file, release):
         argv, port = self.command(model, port, settings, "" if key_file else key, key_file)
         if port_in_use(port) and not self._released_soon(port):
             _remove_key_file(key_file)
@@ -761,6 +798,8 @@ class ChatServer:
                 line = line.replace(key, MASK) if key else line
                 note = ""
                 with self.lock:
+                    if proc is not self.proc:
+                        return
                     self.log.append(line)
                     # Once per run: the first load line that says no layers went to the card, when one was expected.
                     if self.gpu_expected and proc is self.proc and "note" not in self.job and NO_GPU_LOG.search(line):
@@ -792,15 +831,19 @@ class ChatServer:
                 if state in ("starting", "running"):
                     why = ("llama-server stopped unexpectedly" if state == "running"
                            else "llama-server stopped before it was ready")
-                    self._set(state="failed", exit_code=code, error=f"{why} (exit code {code}). Its output is below.")
+                    self._set(proc, state, state="failed", exit_code=code, error=f"{why} (exit code {code}). Its output is below.")
                 return
             if state == "starting":
                 answer = http_get(port, ready)
                 if answer and answer[0] == 200:
-                    self._set(state="running")
+                    self._set(proc, state, state="running")
             time.sleep(0.25)
 
     def stop(self) -> dict:
+        with self.lifecycle:
+            return self._stop()
+
+    def _stop(self) -> dict:
         """Stop the llama-server this page started, and nothing else."""
         with self.lock:
             proc = self.proc

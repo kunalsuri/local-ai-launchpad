@@ -42,6 +42,27 @@ class Base(unittest.TestCase):
 
 
 class TestComparison(Base):
+    def test_lifecycle_cleanup_failure_ends_run_before_next_model(self):
+        c = self.make([("a.gguf", "A"), ("b.gguf", "B")])
+        with unittest.mock.patch.object(compare.chat_server, "ChatServer") as make:
+            server = make.return_value
+            server.port.return_value = int(self.env["PORT"])
+            server.start.return_value = (409, {"error": "failed"})
+            server.stop.side_effect = [OSError("cleanup failed"), None]
+            c.state["state"] = "running"
+            c._run()
+            self.assertEqual(c.status()["state"], "failed")
+            self.assertEqual(make.call_count, 1)
+
+    def test_lifecycle_exception_stops_each_server(self):
+        c = self.make([("a.gguf", "A"), ("b.gguf", "B")])
+        with unittest.mock.patch.object(compare.chat_server, "http_post_json", side_effect=ValueError("bad reply")):
+            c.state["state"] = "running"
+            c._run()
+        self.assertEqual(c.status()["state"], "done")
+        self.assertEqual([m["state"] for m in c.status()["models"]], ["failed", "failed"])
+        self.assertIsNone(c.servers_running())
+
     def test_each_model_answers_every_prompt_with_its_speed(self):
         c = self.make([(Path("/m/a.gguf"), "A"), (Path("/m/b.gguf"), "B")])
         c.start()

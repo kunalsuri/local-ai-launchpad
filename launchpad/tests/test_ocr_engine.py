@@ -141,6 +141,16 @@ class TestStatus(Base):
 
 
 class TestStartStop(Base):
+    def test_lifecycle_exit_after_stop_does_not_replace_state(self):
+        server = self.make()
+        proc = server.proc = unittest.mock.Mock()
+        proc.poll.return_value = 1
+        server.job = {"state": "starting"}
+        reader = unittest.mock.Mock()
+        reader.join.side_effect = lambda timeout: server.job.update(state="stopped")
+        server._watch(proc, 80, reader)
+        self.assertEqual(server.job["state"], "stopped")
+
     def test_start_is_starting_then_running_and_stop_stops_the_process(self):
         eng = self.make()
         code, body = eng.start()

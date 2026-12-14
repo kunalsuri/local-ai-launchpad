@@ -41,6 +41,7 @@ _norton_/
 
 # Personal setup profile written by model-setup (hardware, installed model, last check)
 .launchpad-state
+.launchpad-state*.lock
 .launchpad-state.tmp.*
 *.part
 data/

@@ -15,11 +15,11 @@ UTILS = Path(__file__).resolve().parent.parent / "utils"
 SOURCES = sorted(UTILS.glob("*.py"))
 
 # Everything the script may import. All of it ships with Python; nothing is installed with pip.
-ALLOWED_IMPORTS = {"__future__", "argparse", "csv", "ctypes", "datetime", "io", "json", "os", "platform",
+ALLOWED_IMPORTS = {"__future__", "argparse", "contextlib", "csv", "ctypes", "datetime", "io", "json", "os", "platform",
                    "re", "shutil", "subprocess", "sys", "urllib", "pathlib", "winreg",
                    "http", "secrets", "threading", "webbrowser",     # ui_server.py: the localhost-only setup page
                    "glob", "importlib",   # detect_tools.py: file-system globbing and installed-package metadata (read-only)
-                   "collections", "shlex", "time",   # chat_server.py: in-memory log, quoting the shown command, polling
+                   "collections", "functools", "shlex", "time",   # logs, startup wrapper, command display and polling
                    "hashlib", "hmac", "tarfile", "zipfile",  # llama_install.py: SHA-256 check (hmac: guard.py signs its log), unpacking release archives
                    "struct",                         # gguf.py: decoding a model file's binary header
                    "statistics",                     # compare.py: mean speed over the prompts
@@ -262,7 +262,7 @@ class TestSourceAudit(unittest.TestCase):
         self.assertEqual(write_calls(text), ['.write_text(repo, encoding="utf-8")', 'open(part, "wb")', "os.replace(part, dest)"])
         self.assertIn('source_file(path).write_text(repo, encoding="utf-8")', text, "the claim note sits beside the model file")
         self.assertIn('part = dest.with_name(dest.name + ".part")', text)
-        self.assertEqual(re.findall(r"dest, _ = (local_path\([^)]*\))", text), ["local_path(repo, file, size)"],
+        self.assertEqual(re.findall(r"dest, _ = (local_path\([^)]*\))", text), ["local_path(repo, file, size, prefix=prefix)"],
                          "the destination is only ever what local_path built")
         self.assertEqual(re.findall(r"models_dir\(\) / ([^\n]*)", text), ["name", 'f"{repo.replace(\'/\', \'--\')}--{name}"'],
                          "local_path names both candidates by the base name of the file: nothing leaves models/")
@@ -307,6 +307,12 @@ class TestSourceAudit(unittest.TestCase):
         text = (UTILS / "state.py").read_text(encoding="utf-8")
         self.assertEqual(re.findall(r"write_atomic\(([^,]*),", text), ["target"], "the one write goes through write_atomic")
         self.assertEqual(re.findall(r"from hardware import (.*)", text), ["write_atomic"], "its only local import")
+        # Two persistent empty lock files beside the state file. No truncation or data writes through this fd.
+        self.assertIn('lock = target.with_name(target.name + (".download.lock" if transfer else ".lock"))', text)
+        lock_open = "os.open(lock, os.O_CREAT | os.O_RDWR, 0o600)"
+        self.assertEqual(text.count(lock_open), 1)
+        self.assertNotRegex(text, r"os\.(write|fdopen|truncate|ftruncate)\(")
+        text = text.replace(lock_open, "")
         self.assertNotRegex(text, r"(write_text|write_bytes|\bopen\(|os\.replace|shutil|unlink|os\.remove|rmtree|rmdir"
                                   r"|subprocess|urllib|run_cmd|socket|os\.system)")
         self.assertEqual(re.findall(r"STATE_FILE", text), ["STATE_FILE", "STATE_FILE"],

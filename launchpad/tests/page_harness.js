@@ -733,10 +733,10 @@ const scenarios = {
     p.button("router-box", "Serve all my models").click(); await p.settle();
     if (posts[0] !== "/api/router/start") return "not started: " + JSON.stringify(posts);
     if (!/Starting/.test(p.text("router-box"))) return "no starting state: " + p.text("router-box");
-    chat = { ...chat, state: "running" };
+    chat = { ...chat, state: "running", api_url: "http://127.0.0.1:8083/v1" };
     await p.advance(1100);
     const t = p.text("router-box");
-    for (const want of ["Serving 2 models", "http://127.0.0.1:8080/v1", "alpha", "beta"])
+    for (const want of ["Serving 2 models", "http://127.0.0.1:8083/v1", "alpha", "beta"])
       if (!t.includes(want)) return `missing "${want}": ` + t;
     p.button("router-box", "Stop").click(); await p.settle();
     if (posts[1] !== "/api/chat/stop") return "Stop did not stop: " + JSON.stringify(posts);
