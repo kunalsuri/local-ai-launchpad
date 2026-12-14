@@ -142,6 +142,45 @@ around the command, one run each); the environment is about 670 MB (`du`). It co
 `files.pythonhosted.org` and `github.com` (uv's Python download, only when Python 3.14 is missing; unchecked). Intel
 Macs: the lock picks versions that have wheels for them, but an install there was not tried.
 
+### Every chat through the Guard is traced
+
+While MLflow runs, the Guard sends every exchange that goes through the guarded address to it as a trace, in the
+experiment **launchpad** (made the first time). That covers chats from the setup page, from Open WebUI and from any
+program you point at the guarded address, such as an agent. Each trace is named after the model (`chat <model>`) and
+shows the time it took, the token counts, the status (an error when the reply had an HTTP error or the Guard blocked
+it) and one step per tool call the model asked for, named after the tool. Nothing needs to be installed for this; the
+terminal and the setup page print a `Traces:` line that says where they go.
+
+- **What is not traced:** what an agent does on its own: running its tools, its own steps and its decisions. The model
+  only asks for a tool; the agent runs it. To record those, the agent sends its own traces (next section). A program
+  that talks to llama-server's own port instead is refused without the Guard's key (when the llama.cpp build has
+  `--api-key`; see [the Guard](security.md#models-started-from-the-terminal)), so it is not traced either.
+- **Text only when you ask for it.** A trace holds model, tokens, time, status, client and tool names. The start of the
+  prompt and of the reply (2000 characters each) and the tool arguments are added only with `LP_TRACE_CONTENT=1`, a
+  setting of its own: `LP_GUARD_LOG_CONTENT` is about the Guard's log only. MLflow has no login (above): anything on
+  this computer can read them there. Without the text, the Traces list shows `-` under Input and Output; open a trace
+  to see its model, tokens, time and tool steps.
+- **When MLflow is not running**, chats work as before and their traces wait: up to 100 are kept while it does not
+  answer (then the oldest are dropped), and the Guard tries again after a growing pause (1 second up to 1 minute).
+  The Guard log says when traces stop reaching MLflow and when they reach it again, and when the Guard stops, the
+  terminal and the log say how many were sent and dropped, how many tries failed, and how many were still waiting.
+  (The Guard page lists these lines with its other events; that was not looked at in a browser.)
+- **Where:** `LP_TRACE_URL` (default `http://127.0.0.1:5055`; `off` turns it off). Only an address on this computer
+  is accepted, and the Guard sends nothing until the program there answers `/health`, `/version` and the experiment
+  lookup as MLflow does. That catches a wrong port; it does not prove the program is MLflow. On a computer others
+  share, another program on that port could receive the traces: set `LP_TRACE_URL=off`, or leave `LP_TRACE_CONTENT`
+  unset so they hold no text ([Traces to MLflow](security.md#traces-to-mlflow)).
+
+Checked on Linux with MLflow 3.18.1 and a stand-in for llama-server, through the real Guard: a streamed chat, a plain
+chat and a chat whose reply asked for a tool each showed up as a trace with the model, token counts, time and the tool
+step; seen in the Traces page in headless Chromium. A second run on Linux, after the text got its own setting: with
+`LP_GUARD_LOG_CONTENT=1` alone no prompt, reply or tool argument was in the stored traces, and with `LP_TRACE_CONTENT=1`
+they were. A stand-in that answered `/health` with `OK` but `/version` with a web page got only those two requests and
+no trace. MLflow stopped while chats went on: the chats still worked, the failed tries were counted, and after it was
+started again the three exchanges that had waited were sent too. The first trace after MLflow started took about 8
+seconds to be accepted (once), so the Guard waits up to 15 seconds for one. A real llama-server, Windows and macOS
+were not tried.
+
 ### Send a trace
 
 Your agent needs only the small `mlflow-tracing` package (25 packages, about 40 to 55 MB), in its own environment:
@@ -182,6 +221,7 @@ program and start with no traces. The folder is set by `LP_APPS_DIR` ([Configura
 | Problem | Fix |
 | --- | --- |
 | **Port 5055 is already in use** | Another program holds it; stop that program. The port is fixed in the recipe. |
+| **Chats do not appear as traces** | Start MLflow, then open the experiment **launchpad**. The Guard log says why traces did not arrive (`Traces are not reaching MLflow: ...`). Check that `LP_TRACE_URL` is not `off`. |
 | **The agent's traces do not appear** | Check that MLflow is running and that the agent's `MLFLOW_TRACKING_URI` is `http://127.0.0.1:5055`; then open the experiment the agent named. |
 | **Install failed** | Read the message; the install needs the hosts named above. Other causes: unchecked. |
 

@@ -55,7 +55,7 @@ local-ai-launchpad/
     │   ├── makers.json            # The makers the barometer follows: HF accounts, country, source URL for each claim
     │   ├── ui_server.py           # Localhost HTTP setup server (127.0.0.1, X-LP-Token, Host/Origin checks, strict CSP)
     │   ├── chat_server.py         # Lifecycle manager for llama-server (start, /health polling, logs, stop, busy-port lookup)
-    │   ├── guard.py               # Guard: llama-server socket watch, agent audit proxy, chat-template check, hash-chained log
+    │   ├── guard.py               # Guard: llama-server socket watch, agent audit proxy, chat-template check, hash-chained log, traces to a local MLflow
     │   ├── guard_run.py           # Runs llama-server behind the guard for serve.py (private port, guarded address on PORT)
     │   ├── serve.py               # The one serve for every OS: arrow-key menus, command, guard
     │   ├── guard_rules.json       # The guard's rules (regex + examples it must catch and must not)
@@ -159,6 +159,7 @@ local-ai-launchpad/
         ├── ocr_check.js           # Playwright Chromium check for ui/ocr/index.html against a stand-in for the setup server's /api
         ├── ocr_e2e_check.js       # Playwright: the OCR tab on the real setup server, Start (fake engine), read, Stop
         ├── test_external_apps.py  # External apps: recipe checks, install, start, Guard key (fakes stand in for uv and the app)
+        ├── test_guard_traces.py   # The Guard's traces to MLflow (guard.py TraceExporter, build_otlp, LP_TRACE_URL) against a stand-in MLflow
         ├── test_source_audit.py   # Static AST security and sandbox audit over utils/*.py; its rules are its docstrings
         ├── test_harness.py        # Mechanical enforcement of repo/TDD/launcher/CI invariants
         ├── test_docs.py           # The docs: links, named files, claims, and this layout tree

@@ -1,7 +1,8 @@
 # MLflow
 
 [MLflow](https://github.com/mlflow/mlflow) is a server with pages in your browser. Here it is a local **trace server**:
-your agents send it a record of each run (their steps, tool calls and model calls) and you read the runs there.
+your agents send it a record of each run (their steps, tool calls and model calls), the Guard sends it every chat with
+the model ([below](#chats-traced-by-the-guard)), and you read them there.
 Experiments and the model registry are in the same pages. The launchpad installs version 3.18.1 into
 `.external-apps/mlflow/` and starts it on `http://127.0.0.1:5055`. The code is downloaded from PyPI on your computer; it
 is not part of this project. The recipe is [app.json](app.json); the rules for recipes are in
@@ -107,6 +108,28 @@ complete example that sends one agent run (agent, tool and model-call steps) is
 [launchpad/lab/mlflow-traces/agent/send_trace.py](../../lab/mlflow-traces/agent/send_trace.py). Open the experiment in
 MLflow and choose **Traces**.
 
+## Chats traced by the Guard
+
+The Guard sends every exchange through the guarded address to MLflow as one trace (OTLP over HTTP, JSON, to its
+`/v1/traces` route with the `x-mlflow-experiment-id` header), into the experiment `launchpad`, which it makes through
+MLflow's REST API when it is missing. The code is `TraceExporter` and `build_otlp` in `launchpad/utils/guard.py`, with
+the Python standard library only; the setting is `LP_TRACE_URL` (default `http://127.0.0.1:5055`, `off` turns it off,
+only this computer), and `LP_TRACE_CONTENT=1` adds the text. What a trace holds, what is not traced and what happens
+when MLflow is down: [Every chat through the Guard is traced](../../docs/guides/external-apps.md#every-chat-through-the-guard-is-traced).
+
+Before the first trace the Guard checks that the program on the port answers `/health`, `/version` and the experiment
+lookup as MLflow does. That catches a wrong port; it is not proof. On a computer others share, a program that listens
+on 5055 while MLflow does not could receive the traces (their text too, with `LP_TRACE_CONTENT=1`): set
+`LP_TRACE_URL=off`, or leave `LP_TRACE_CONTENT` unset.
+
+How the trace maps onto MLflow 3.18.1, read in its source and seen in a running server: the root span carries the
+OpenTelemetry GenAI names (`gen_ai.operation.name` = `chat` makes it a chat-model span, `gen_ai.request.model` its
+model, `gen_ai.usage.input_tokens` and `output_tokens` its token counts, in the `mlflow.tracing.otel.translation`
+modules); a tool call the model asked for is a child span with `mlflow.spanType` = `TOOL`; text, only with
+`LP_TRACE_CONTENT=1`, goes into `mlflow.spanInputs` and `mlflow.spanOutputs`. The server's OTLP route
+(`mlflow.server.otel_api`) reads hex trace and span ids in JSON. The first trace after the server started took about 8
+seconds to be accepted (one run on Linux), the next ones about 0.01 seconds.
+
 ## What it may still connect to
 
 - **Services you choose.** Features you set up in its pages (the AI Gateway, LLM judges, the Playground, webhooks) contact
@@ -121,8 +144,8 @@ every page and feature.
 
 ## Not checked yet
 
-Windows and macOS; Python versions other than 3.14; traces sent by OpenTelemetry clients that are not MLflow's (the
-server has an OTLP route, which was read, not called); a real model call traced through the Guard; Stop on Windows and
+Windows and macOS; Python versions other than 3.14; OpenTelemetry clients other than the Guard (its OTLP route was
+called only by the Guard); a real llama-server traced through the Guard (a stand-in answered the chats); Stop on Windows and
 macOS with the real server (only test doubles there; on Linux it ends all 11 processes); an install on an Intel Mac.
 Anything else not listed above is also unchecked, not known to be absent.
 
