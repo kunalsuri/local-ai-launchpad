@@ -86,13 +86,22 @@ local-ai-launchpad/
     │       └── README.md          # Licence, setup by hand, use, what is unchecked
     ├── external-apps/             # Recipes of programs that use the model, installed on demand into .external-apps/
     │   ├── README.md              # What an external app is, the app.json fields, how to add one
+    │   ├── mlflow/                # MLflow 3.18.1 from PyPI: a local trace server for agents (does not use the model)
+    │   │   ├── app.json           # The recipe: package, lock, Python 3.14, port 5055, licence, hosts, telemetry off
+    │   │   ├── constraints.txt    # Used only to make the lock: cryptography below 49, the last with an Intel Mac wheel
+    │   │   ├── requirements.in    # The one package a person names (mlflow==3.18.1)
+    │   │   ├── requirements.lock  # Made from requirements.in by uv pip compile: every package it needs, pinned with hashes
+    │   │   └── README.md          # Licence in plain words, how it is started, sending a trace, what it may connect to, what is not checked
     │   └── open-webui/            # Open WebUI 0.14.0 from PyPI
     │       ├── app.json           # The recipe: package, lock, Python, port, licence, hosts, environment
     │       ├── requirements.in    # The one package a person names (open-webui==0.14.0)
     │       ├── requirements.lock  # Made from requirements.in by uv pip compile: every package it needs, pinned with hashes
     │       └── README.md          # Licence in plain words, install and start, environment, what it may connect to, what is not checked
     ├── lab/                       # Experiments: never shipped or started by the launchers
-    │   └── README.md              # The lab's rules, and how an experiment becomes an engine
+    │   ├── README.md              # The lab's rules, and how an experiment becomes an engine
+    │   └── mlflow-traces/         # Can MLflow store and show agent traces? (it became the mlflow recipe)
+    │       ├── README.md          # How to run it, what was measured, what was not tried
+    │       └── agent/send_trace.py # Sends one agent run (agent, tool and model-call steps) with mlflow-tracing
     ├── ui/                        # Single-file vanilla HTML/CSS/JS interfaces (no build step, no external CDNs)
     │   ├── _shared/               # THE source of the common look and code: design.css, core.js, history.js (tasks, translation), header-app.html, header-solo.html. Pages hold marker-delimited copies; edit here, then run python tools/ui_sync.py
     │   ├── DESIGN.md              # The written spec of the look: rules and the token block, checked against _shared/design.css by test_harness.TestDesignSpec
@@ -113,7 +122,7 @@ local-ai-launchpad/
     │   │   ├── translation.md     # The Translation interface
     │   │   ├── ocr.md             # The OCR page: set up the engine, read a scan or a photo
     │   │   ├── other-programs.md  # Use the model from OpenAI-API programs, Open WebUI, Continue, aider, OpenCode
-    │   │   ├── external-apps.md   # Install, start and remove Open WebUI; what it may connect to
+    │   │   ├── external-apps.md   # Install, start, open and remove Open WebUI and MLflow; sending a trace; what each may connect to
     │   │   └── security.md        # The Guard page, how to check it yourself, what it cannot do
     │   └── media/                 # The documentation's pictures and videos
     │       └── manifest.json      # What each was made from (date, machine, llama-server, model)

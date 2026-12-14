@@ -129,6 +129,28 @@ guarded address.
 - **The Guard does not watch the app's own connections.** It watches llama-server and the traffic through the guarded
   address. An outgoing-traffic monitor for apps is not built.
 
+**MLflow** (the trace server, see [its section](external-apps.md#mlflow-a-trace-server-for-your-agents)) does not use the
+model: it gets no guarded address, no key and no login, and the Guard sees nothing of it. The launchpad starts it on
+`127.0.0.1:5055` only, with its telemetry off. **It has no login**, so every program running on this computer can read,
+write and delete its traces. MLflow 3.18.1 itself refuses a request whose Host header is not a local or private address,
+and a change sent by a web page from another site (its `mlflow.server.security_utils` module; both were tried against the running
+server); pages served from `localhost` or `127.0.0.1` on any port are let through. Other user accounts on this computer
+can reach it too.
+
+Such a local page can change MLflow's settings, including its Assistant panel (a settings change sent with the origin
+`http://localhost:3000` was accepted), and ask the Assistant to work. The Assistant can run `claude` or `codex` if one
+is on the PATH (MLflow starts them with their permission prompts off: `--permission-mode bypassPermissions`,
+`--dangerously-bypass-approvals-and-sandbox`, in its `mlflow.assistant.providers` modules), call a model server set up in
+it, and run commands through its own tool. MLflow 3.18.1 has no setting that turns the Assistant off or refuses local
+pages (its `mlflow.environment_variables` and `mlflow.server.security_utils` modules were read). What the launchpad
+closes: MLflow gets only an allow-list of your environment (PATH, language, temp folders, proxy and certificates), so no
+key or token of yours reaches it or what it starts; its home is its data folder, so its Assistant settings stay in
+`.external-apps/mlflow/data/` and a sign-in kept in your home folder is not in the home those programs get; the data
+folder is readable by your user only on macOS and Linux (Windows not checked); and Stop ends every process it started.
+What stays open: a local page can still drive it, and `claude` or `codex` on the PATH with a sign-in kept outside the
+home folder (for example the macOS Keychain; not checked) would run with prompts off. Stop MLflow when you do not use
+it. What it may still connect to is in [its README](../../external-apps/mlflow/README.md#what-it-may-still-connect-to).
+
 ## The setup page's token
 
 Every action of the setup page that changes something (start or stop a chat, download or delete a model, install
