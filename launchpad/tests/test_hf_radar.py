@@ -251,9 +251,10 @@ class TestRadarDownloadCli(unittest.TestCase):
                                                         "files": [("m.gguf", 5)], "size_bytes": 5, "fit": "ok"})
     @mock.patch("hf_radar.fetch_repo_details", return_value={"id": "t/m", "siblings": []})
     @mock.patch("downloads.download_part", side_effect=downloads.Failed("network"))
-    @mock.patch("downloads.local_path", return_value=(Path("m.gguf"), False))
+    @mock.patch("downloads.models_dir")
     @mock.patch("state.update")
     def test_a_failed_download_names_the_command_that_really_resumes(self, _state, _path, _dl, _details, _ev):
+        _path.return_value = Path(self.enterContext(tempfile.TemporaryDirectory()))
         out = io.StringIO()
         with mock.patch("sys.stdout", out), mock.patch.object(hf_radar.sys, "platform", "win32"), \
                 mock.patch.object(hf_radar, "platform", types.SimpleNamespace(system=lambda: "Windows")):
@@ -268,22 +269,24 @@ class TestRadarDownloadCli(unittest.TestCase):
 class TestDownloadCliResolvesTheRequestedFile(unittest.TestCase):
     """Review findings on the resume command the setup page shows (`radar --download REPO --file FILE`)."""
 
+    Q4_SIZE = 400 * 1024**2
+    Q8_SIZE = 800 * 1024**2
     DETAIL = {"id": "o/M-GGUF", "siblings": [
-        {"rfilename": "M-Q4_K_M.gguf", "size": 400},
-        {"rfilename": "M-Q8_0.gguf", "lfs": {"size": 800}},
+        {"rfilename": "M-Q4_K_M.gguf", "size": Q4_SIZE},
+        {"rfilename": "M-Q8_0.gguf", "lfs": {"size": Q8_SIZE}},
     ]}
 
     def setUp(self):
         self.urls, self.calls, self.speed_calls = [], [], []
+        self.models = Path(self.enterContext(tempfile.TemporaryDirectory()))
         hw = hardware.Hw(ram_mb=16384, cores=8, gpu_kind="none", gpu_name="", vram_mb=0, gpu_usable=False)
         for target, attr, value in (
                 (hardware, "detect_hw", lambda: hw),
                 (hub, "http_json", self.fake_http),
-                (hf_radar, "evaluate_repo", lambda meta, sibs, hw_: {"repo": meta["id"], "name": "M-Q8_0",
-                                                                     "file": "M-Q8_0.gguf", "size_bytes": 800}),
+                (bench, "tps_fn", lambda hw: lambda size, mode: 20 if size == self.Q4_SIZE else 10),
                 (downloads, "download_part", self.fake_part),
                 (hub, "published_hashes", lambda repo: PublishesAny()),
-                (downloads, "local_path", lambda repo, f, size: (Path(f), False)),
+                (downloads, "models_dir", lambda: self.models),
                 (state, "update", lambda *a, **k: None),
                 (bench, "record_installed", lambda *a, **k: None),
                 (bench, "check_model_speed", self.fake_speed)):
@@ -361,9 +364,8 @@ class TestDownloadCliResolvesTheRequestedFile(unittest.TestCase):
         def download(repo, f, size, expected, on_progress=None):
             seen.append(writes[-1])
             return Path(f)
-        have_first = lambda repo, f, size: (Path(f), f == parts[0][0])      # noqa: E731
+        (self.models / parts[0][0]).write_bytes(b"x" * 300)
         with mock.patch.object(hf_radar, "evaluate_repo", lambda meta, sibs, hw_: dict(ev)), \
-                mock.patch.object(downloads, "local_path", have_first), \
                 mock.patch.object(downloads, "download_part", download), \
                 mock.patch.object(state, "update", lambda m: writes.append(m.get("dl_done"))):
             self.assertEqual(self.run_cli("o/M-GGUF"), 0)
@@ -376,13 +378,80 @@ class TestDownloadCliResolvesTheRequestedFile(unittest.TestCase):
         self.assertNotIn("/models/models/", " ".join(self.urls))
 
     def test_a_named_file_is_checked_against_its_own_size(self):
-        """The evaluation picked Q8 (800 bytes); resuming the Q4 file (400 bytes) checked it against 800 and failed."""
+        """The Q4 file keeps its size even when Q8 would be the automatic choice."""
         self.assertEqual(self.run_cli("o/M-GGUF", custom_file="M-Q4_K_M.gguf"), 0)
-        self.assertEqual(self.calls, [("M-Q4_K_M.gguf", 400)])
+        self.assertEqual(self.calls, [("M-Q4_K_M.gguf", self.Q4_SIZE)])
 
     def test_without_a_named_file_the_chosen_one_keeps_its_size(self):
         self.assertEqual(self.run_cli("o/M-GGUF"), 0)
-        self.assertEqual(self.calls, [("M-Q8_0.gguf", 800)])
+        self.assertEqual(self.calls, [("M-Q8_0.gguf", self.Q8_SIZE)])
+
+    def test_explicit_download_refuses_a_file_that_is_too_big_or_too_slow(self):
+        for size, tps, reason in ((20 * 1024**3, 10, "too-big"), (2 * 1024**3, 2, "too-slow")):
+            with self.subTest(reason=reason):
+                requested = "M-F16.gguf"
+                detail = dict(self.DETAIL, siblings=[*self.DETAIL["siblings"], {"rfilename": requested, "size": size}])
+                out = io.StringIO()
+                with mock.patch.object(hf_radar, "fetch_repo_details", return_value=detail), \
+                        mock.patch.object(bench, "tps_fn", return_value=lambda n, mode: tps if n == size else 20), \
+                        mock.patch("sys.stdout", out):
+                    self.assertEqual(hf_radar.download_model_cli("o/M-GGUF", custom_file=requested), 1)
+                self.assertIn(requested, out.getvalue())
+                self.assertIn(reason, out.getvalue())
+                self.assertEqual(self.calls, [])
+
+    def test_resolve_url_for_a_nested_later_shard_downloads_and_records_the_whole_model(self):
+        parts = [(f"quants/Q4/M-Q4_K_M-0000{i}-of-00002.gguf", self.Q4_SIZE // 2) for i in (1, 2)]
+        detail = dict(self.DETAIL, siblings=[*self.DETAIL["siblings"],
+                     *({"rfilename": f, "size": size} for f, size in reversed(parts))])
+        url = f"https://huggingface.co/o/M-GGUF/resolve/main/{parts[1][0]}?download=true"
+        out = io.StringIO()
+        with mock.patch.object(hf_radar, "fetch_repo_details", return_value=detail), \
+                mock.patch.object(bench, "record_installed") as record, \
+                mock.patch.object(bench, "check_model_speed", return_value=2) as benchmark, \
+                mock.patch("sys.stdout", out):
+            self.assertEqual(hf_radar.main(["--download", url]), 0)
+        self.assertEqual(self.calls, parts)
+        record.assert_called_once_with("M-Q4_K_M", "o/M-GGUF", self.Q4_SIZE)
+        self.assertEqual(benchmark.call_args.args[:2], (Path(parts[0][0]), self.Q4_SIZE))
+        self.assertIn(parts[0][0], out.getvalue())
+        self.assertIn("Quantization:    Q4_K_M", out.getvalue())
+        self.assertIn("~20 tok/s", out.getvalue())
+
+    def test_explicit_download_checks_every_shard_before_fetching_any(self):
+        parts = [(f"nested/M-Q4_K_M-0000{i}-of-00002.gguf", self.Q4_SIZE // 2) for i in (1, 2)]
+        detail = dict(self.DETAIL, siblings=[{"rfilename": f, "size": size} for f, size in parts])
+        err = io.StringIO()
+        with mock.patch.object(hf_radar, "fetch_repo_details", return_value=detail), \
+                mock.patch.object(hub, "published_hashes", return_value={parts[0][0]: "0" * 64}), \
+                mock.patch("sys.stderr", err):
+            self.assertEqual(self.run_cli("o/M-GGUF", custom_file=parts[0][0]), 1)
+        self.assertIn(f"no SHA-256 checksum for {parts[1][0]}", err.getvalue())
+        self.assertEqual(self.calls, [])
+
+    def test_resolve_url_only_accepts_a_non_main_revision_that_matches_the_catalog(self):
+        file = "M-Q4_K_M.gguf"
+        revision = "a" * 40
+        url = f"https://huggingface.co/o/M-GGUF/resolve/{revision}/{file}"
+        with mock.patch.object(model_setup, "catalog_pin", return_value=None):
+            self.assertEqual(self.run_cli(url), 1)
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.urls, [])
+        pinned = (revision, {file: "b" * 64})
+        with mock.patch.object(model_setup, "catalog_pin", return_value=pinned), \
+                mock.patch.object(hub, "published_hashes", return_value=pinned[1]), \
+                mock.patch.object(downloads, "download_part", side_effect=self.fake_part) as download:
+            self.assertEqual(self.run_cli(url), 0)
+        self.assertEqual(download.call_args.kwargs["revision"], revision)
+        self.assertTrue(self.urls[0].endswith(f"/revision/{revision}?blobs=true"))
+
+    def test_explicit_download_refuses_a_missing_file_and_an_incomplete_shard_group(self):
+        shard = "nested/M-F16-00001-of-00002.gguf"
+        detail = dict(self.DETAIL, siblings=[*self.DETAIL["siblings"], {"rfilename": shard, "size": self.Q4_SIZE}])
+        with mock.patch.object(hf_radar, "fetch_repo_details", return_value=detail):
+            for requested in ("missing.gguf", shard):
+                self.assertEqual(self.run_cli("o/M-GGUF", custom_file=requested), 1)
+        self.assertEqual(self.calls, [])
 
     def test_a_refused_download_prints_no_banner_and_leaves_state_error(self):
         """The banner (and its "Starting download") comes after the checksum gate, so a refusal shows only itself."""
@@ -404,10 +473,10 @@ class TestDownloadCliResolvesTheRequestedFile(unittest.TestCase):
         writes, out = [], io.StringIO()
         with mock.patch.object(state, "update", lambda m: writes.append(dict(m))), mock.patch("sys.stdout", out):
             self.assertEqual(hf_radar.download_model_cli("o/M-GGUF"), 0)
-        self.assertEqual(self.calls, [("M-Q8_0.gguf", 800)])
+        self.assertEqual(self.calls, [("M-Q8_0.gguf", self.Q8_SIZE)])
         self.assertEqual({k: writes[0][k] for k in ("dl_active", "dl_state", "dl_title", "dl_repo", "dl_file", "dl_done", "dl_total")},
                          {"dl_active": "1", "dl_state": "downloading", "dl_title": "M-Q8_0", "dl_repo": "o/M-GGUF",
-                          "dl_file": "M-Q8_0.gguf", "dl_done": 0, "dl_total": 800})
+                          "dl_file": "M-Q8_0.gguf", "dl_done": 0, "dl_total": self.Q8_SIZE})
         self.assertEqual([w["dl_state"] for w in writes if "dl_state" in w], ["downloading", "testing", "done"])
         self.assertIn("Starting download into models/", out.getvalue())
 

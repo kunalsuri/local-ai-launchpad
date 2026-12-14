@@ -1050,6 +1050,8 @@ class TestInstallFlows(Base):
                 self.assertEqual(rc, 0)
                 self.assertEqual(self.speed_saw[0][1:], ("testing", "0"), "while it is speed-tested the page sees `testing`")
                 st = state.all()
+                self.assertTrue(st.get("dl_job"))
+                self.assertEqual(st.get("dl_bench"), "ok")
                 self.assertEqual((st["dl_state"], st["dl_active"], st["dl_title"], st["dl_repo"]),
                                  ("done", "0", title, self.REPO))
                 self.assertEqual(int(st["dl_total"]), int(st["dl_done"]))
@@ -1103,7 +1105,8 @@ class TestInstallFlows(Base):
         row = {"repo": "o/b", "name": "model", "size": 10, "files": [("model.gguf", 10)]}
         calls = []
 
-        def part(repo, f, size, expected, on_progress=None):
+        def part(repo, f, size, expected, on_progress=None, *, prefix=0):
+            self.assertEqual(prefix, 1, "the other repository's file keeps its plain name")
             calls.append((repo, f))
             return ms.models_dir() / "x.gguf"
         with mock.patch.object(downloads, "download_part", part), contextlib.redirect_stdout(io.StringIO()):

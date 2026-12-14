@@ -271,7 +271,10 @@ and the outbound rules of Windows Defender Firewall. This project does not insta
 
 ### What a download's checksum proves
 
-A model from the built-in list is fetched from a fixed Hugging Face commit and kept only when its SHA-256 matches the
+A model from the built-in list keeps its catalog pin even when found through search or New models. Before reusing
+an existing copy for a catalog install, the launcher checks its size and SHA-256. It remembers the digest in memory
+while the file identity, size and timestamps stay the same. A conflicting local file is preserved.
+The model is fetched from a fixed Hugging Face commit and kept only when its SHA-256 matches the
 hash written in this app's catalog (`launchpad/utils/models.catalog`). If the repository owner replaces the file later,
 the download is refused: the hash does not move with the file. Any other model (a search, New models) is downloaded only
 when Hugging Face publishes a SHA-256 for every file of it, and the file is kept only when its SHA-256 matches that

@@ -87,7 +87,11 @@ class UiBase(tms.Base):
     def fake_download(self, repo, f, size, on_progress=None):
         path, _ = downloads.local_path(repo, f, size)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(b"x")
+        # A fake transfer still has the advertised length and digest. Use a sparse file, not GB of test data.
+        with path.open("wb") as stream:
+            stream.truncate(size)
+        if pin := ms.catalog_pin(repo, [(f, size)]):
+            self.enterContext(unittest.mock.patch.object(hub, "local_digest", return_value=pin[1][f]))
         downloads.claim_file(path, repo)
         if on_progress:
             on_progress(size)
@@ -133,6 +137,61 @@ class UiBase(tms.Base):
         headers.update(kw.pop("headers", {}))
         status, _, raw = self.call("POST", path, body, headers, **kw)
         return status, json.loads(raw)
+
+
+class TestReliability(UiBase):
+    def test_comparison_stops_when_setup_closes(self):
+        self.app.compare = unittest.mock.Mock()
+        self.app.close()
+        self.app.compare.stop.assert_called_once_with()
+
+    def test_catalog_pin_survives_a_second_offer(self):
+        m = ms.recommend("chat", self.hw)[0]
+        mid = self.app.card(m)["id"]
+        expected = self.app.offered[mid]["pin"]
+        self.app._offer_hub_model({"repo": m["repo"], "file": m["file"], "size": m["size"]})
+        self.assertEqual(self.app.offered[mid].get("pin"), expected)
+        self.app.card({k: v for k, v in m.items() if k not in ("revision", "sha256")})
+        self.assertEqual(self.app.offered[mid].get("pin"), expected)
+
+    def test_invalid_framing_never_dispatches_even_an_empty_action(self):
+        import socket
+        from contextlib import closing
+        with unittest.mock.patch.object(self.app, "cleanup_models", return_value=(200, {})) as action:
+            for headers, data, status in [({"Content-Length": "-1"}, b"", 400),
+                                          ({"Content-Length": "abc"}, b"", 400),
+                                          ({"Content-Length": "3"}, b"{}", 400),
+                                          ({"Transfer-Encoding": "chunked"}, b"", 411),
+                                          ({"Content-Length": "4097"}, b"x" * 4097, 413)]:
+                with self.subTest(headers), closing(http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)) as conn:
+                    conn.request("POST", "/api/models/cleanup", data, dict(headers, **{"X-LP-Token": self.app.token}))
+                    if data == b"{}":  # signal EOF for the deliberately short request
+                        conn.sock.shutdown(socket.SHUT_WR)
+                    self.assertEqual(conn.getresponse().status, status)
+                    action.assert_not_called()
+
+    def test_terminal_benchmark_and_result_follow_the_same_download(self):
+        with state.download_lock() as acquired:
+            self.assertTrue(acquired)
+            state.update({"dl_job": "one", "dl_active": "1", "dl_state": "downloading", "dl_title": "Q"})
+            self.assertEqual(self.app.snapshot()["source"], "terminal")
+            state.update({"dl_state": "testing", "dl_active": "0"})
+            self.assertEqual(self.app.snapshot()["state"], "testing")
+            self.assertTrue(self.app._delete_busy())
+            state.update({"dl_state": "done", "dl_bench": "ok", "measured_tps": 17})
+        result = self.app.snapshot()
+        self.assertEqual((result["state"], result["bench"], result["tps"]), ("done", "ok", 17))
+        self.assertFalse(self.app._delete_busy())
+        self.assertEqual(ui_server.App(ms).snapshot()["state"], "idle")
+
+    def test_abandoned_transfer_recovers_without_touching_a_live_one(self):
+        with state.download_lock():
+            state.update({"dl_job": "old", "dl_active": "1", "dl_state": "downloading"})
+            self.assertTrue(self.app._delete_busy())
+            self.assertEqual(self.app.snapshot()["state"], "downloading")
+        self.assertFalse(self.app._delete_busy())
+        self.assertEqual(self.app.snapshot()["state"], "error")
+        self.assertEqual(state.get("dl_active"), "0")
 
 
 class TestExternalApps(UiBase):
@@ -893,7 +952,7 @@ class TestInstall(UiBase):
         self.assertTrue(self.app.card({**row, "repo": "o/A-GGUF"})["have"])
         self.assertFalse(self.app.card({**row, "repo": "o/B-GGUF"})["have"])
         parts = []
-        unittest.mock.patch.object(downloads, "download_part", lambda repo, f, size, expected, on_progress=None: parts.append(repo) or self.fake_download(repo, f, size, on_progress)).start()
+        unittest.mock.patch.object(downloads, "download_part", lambda repo, f, size, expected, on_progress=None, **kw: parts.append(repo) or self.fake_download(repo, f, size, on_progress)).start()
         self.addCleanup(unittest.mock.patch.stopall)
         self.post("/api/install", {"id": b["id"]})
         self.wait_for("done")
@@ -1317,7 +1376,8 @@ class TestChatApi(UiBase):
     def test_each_preset_says_how_much_memory_it_needs_and_where_it_fits(self):
         self.download()
         path = self.model_path()
-        path.write_bytes((HERE / "fixtures" / "llama-shape.gguf").read_bytes())    # an 8B-shaped header
+        with path.open("r+b") as stream:
+            stream.write((HERE / "fixtures" / "llama-shape.gguf").read_bytes())    # an 8B-shaped header
         by = {x["id"]: x for x in self.preview()["presets"]}
         self.assertEqual(by["short"]["memory"]["kv_mb"], 512)
         self.assertEqual(by["short"]["memory"]["need_mb"], path.stat().st_size // 1048576 + 512 + 600)
@@ -1330,7 +1390,7 @@ class TestChatApi(UiBase):
         self.assertIn("--fit", by["auto"]["memory"]["note"])
 
     def test_a_model_whose_header_cannot_be_read_says_so(self):
-        self.download()                                       # the fake download is one byte, not a GGUF file
+        self.download()                                       # the fake download is not a GGUF file
         by = {x["id"]: x for x in self.preview()["presets"]}
         self.assertIsNone(by["short"]["memory"])
         self.assertIn("not a GGUF file", by["short"]["memory_error"])
@@ -1586,6 +1646,7 @@ class TestChatApi(UiBase):
             c = self.get_json("/api/state")["chat"]
             self.assertTrue(self.app.chat.api_key)
             self.assertIsNone(c["url"])
+            self.assertIsNone(c["api_url"])
             self.assertIn("start the chat again", c["guard_error"])
             self.assertIn("Stop other programs", c["guard_error"])
             self.assertIsNone(self.get_json("/api/chat")["chat"]["url"])
@@ -2014,6 +2075,7 @@ class TestRouterApi(UiBase):
             time.sleep(0.05)
         self.assertEqual(s["state"], "running", s)
         self.assertEqual(s["router"], ["alpha", "beta"])
+        self.assertEqual(s["api_url"], f"http://127.0.0.1:{self.app.guard_proxy.port}/v1")
         ini = self.app.router_preset.read_text(encoding="utf-8")
         self.assertIn(f"[beta]\nmodel = {self.dir / 'beta.gguf'}\nmmproj = {self.dir / 'mmproj-b.gguf'}\n", ini)
         self.assertIn("[*]\nc = 4096\n", ini, "each model gets a short context unless the user sets one")

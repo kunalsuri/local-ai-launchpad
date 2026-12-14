@@ -60,6 +60,28 @@ class TestRead(Base):
 
 
 class TestWrite(Base):
+    def test_transfer_lock_is_exclusive_across_processes_and_released_on_exit(self):
+        import subprocess
+        code = ("import state, os\nwith state.download_lock() as acquired:\n"
+                "    os._exit(0 if acquired else 3)")
+
+        def claim():
+            return subprocess.run([sys.executable, "-c", code], cwd=HERE.parent / "utils", timeout=10).returncode
+
+        with state.download_lock() as acquired:
+            self.assertTrue(acquired)
+            self.assertEqual(claim(), 3)
+        self.assertEqual(claim(), 0)
+        self.assertEqual(claim(), 0)
+
+    def test_parallel_process_updates_preserve_other_keys(self):
+        import subprocess
+        code = "import state, sys\nfor i in range(40): state.set(sys.argv[1], i)"
+        jobs = [subprocess.Popen([sys.executable, "-c", code, name], cwd=HERE.parent / "utils")
+                for name in ("left", "right")]
+        self.assertEqual([job.wait(20) for job in jobs], [0, 0])
+        self.assertEqual(state.all(), {"left": "39", "right": "39"})
+
     def test_update_strips_newlines_and_keeps_other_keys(self):
         state.update({"keep": "1", "multi": "x"})
         state.update({"multi": "x\ny\rz", "num": 7})

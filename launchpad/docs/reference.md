@@ -55,7 +55,7 @@ Environment variables, on every platform:
 | `LLAMA_BENCH` | auto-detected | Path to the `llama-bench` program the speed test uses (it is looked for next to `llama-server`, on PATH and in `bin/` otherwise; a path that is not an executable file is skipped) |
 | `LP_BAROMETER_OLLAMA` | `1` | `0` = the barometer does not read ollama.com's library page (one read per refresh); its Ollama tab then says it is off |
 | `LP_HTTP_TIMEOUT` | `25` | Seconds to wait for each Hugging Face or Ollama lookup, as a whole number. A model download keeps its own fixed 60-second wait |
-| `STATE_FILE` | `.launchpad-state` in the project folder | The file where setup remembers your choices and the date of the last model check (lines of `key=value`) |
+| `STATE_FILE` | `.launchpad-state` in the project folder | The file where setup remembers your choices and the date of the last model check (lines of `key=value`). Keep the same path for launchers sharing a models folder. The adjacent `.lock` and `.download.lock` files coordinate writes and downloads. They can stay in place after exit. |
 | `LP_RADAR_DIR` | `data/hf_history/` | Folder for New models' data: its snapshots are kept in `barometer/` inside it. Created when missing |
 | `MIN_DL` | `100` | The fewest downloads a Hugging Face repo needs to be suggested by the new-model check and by `--discover` |
 | `EXCLUDE_RE` | the words `abliterated`, `uncensored`, `nsfw` | A regular expression (case does not matter): repos whose name matches are not suggested by the new-model check or `--discover`, unless `INCLUDE_ALL=1` (or `--all` / `--author` for `--discover`) |
