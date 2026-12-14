@@ -601,7 +601,13 @@ class App:
 
     # --- Start the Model ------------------------------------------------------------------------------
     def _chat_model(self, mid):
-        """An offered, fully downloaded model -> (path of its first part, title), or (http status, error body)."""
+        """Resolve a current local selection or a completed download to its first part and title."""
+        if isinstance(mid, str) and mid.startswith("local:"):
+            directory = self.ms.models_dir()
+            for entry in local_models.scan(directory):
+                if entry["kind"] == "model" and entry["id"] == mid[6:]:
+                    return (directory / entry["id"], Path(entry["id"]).stem), None
+            return None, (404, {"error": local_models.NOT_HERE})
         offer = self.offered.get(mid) if isinstance(mid, str) else None
         if not offer:
             return None, (404, {"error": "Unknown model. Reload the page."})
@@ -717,7 +723,7 @@ class App:
         if proj and not flag:
             out["why"] = ("The image support file is here, but this llama-server does not list --mmproj in its --help "
                           "(it may be an old build), so it is not loaded.")
-        if not proj:
+        if not proj and mid in self.offered:
             offer, why = self._projector_offer(self.offered[mid]["repo"])
             out["available"] = {"file": offer[0], "size": offer[1]} if offer else None
             out["why"] = why
@@ -728,6 +734,8 @@ class App:
         found, refused = self._chat_model(mid)
         if refused:
             return refused
+        if mid not in self.offered:
+            return 409, {"error": "Select a model from the download catalog to fetch image support."}
         repo = self.offered[mid]["repo"]
         offer, why = self._projector_offer(repo)
         if not offer:

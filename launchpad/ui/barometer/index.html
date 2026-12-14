@@ -719,8 +719,17 @@ function actionOf(row) {
     b.onclick = () => download(row, b);
     return b;
   }
-  if (labelOf(row) === "ok" || labelOf(row) === "slow")      // the other labels already say why in their own text
-    return h("span", { class: "sub" }, "Not offered here: Hugging Face has not published a SHA-256 for every file, or only an estimate of the size is known.");
+  if (labelOf(row) === "ok" || labelOf(row) === "slow") {
+    const link = h("span", { class: "link", role: "link", tabindex: "0" }, "Search for verified files");
+    link.onkeydown = (e) => { if (e.key === "Enter") link.onclick(); };
+    link.onclick = () => {
+      $("#hf-q").value = str(row.name).split("/").pop();
+      $("#hf-q").focus();
+      $("#hf-q").scrollIntoView?.({ block: "center" });
+    };
+    return h("span", { class: "sub" }, "Not offered here. This listing lacks an exact size or SHA-256 for one or more files. ",
+      curPanel === "search" ? null : link);
+  }
   return null;
 }
 

@@ -57,7 +57,9 @@ The filter bar above the four model lists narrows them all at once:
 Each row carries one label, an icon and words: a green tick "Runs well here", an amber triangle "Runs, but slowly", a
 red cross "Too big here" (with what it needs and what this computer can give a model), an hourglass "No GGUF yet". A
 padlock icon means Hugging Face publishes a SHA-256 for every file; only such a model that runs gets **Download &
-test**, which starts the same download as the setup page. Speeds are estimates until you run the speed test. If Hugging
+test**, which starts the same download as the setup page. If a listing lacks exact sizes or checksums,
+choose *Search for verified files* to fill in the model name, then *Search Hugging Face* to check current
+file details. Some models may still have no verified download. Speeds are estimates until you run the speed test. If Hugging
 Face does not answer, the saved snapshot stays and a banner says which lists are missing. Views have their own
 addresses (`/barometer#trending`), so Back and Forward work; the old setup-page addresses `/#radar` and `/#history`
 open this page.
@@ -178,6 +180,10 @@ places it looked.
 ## My models (`/#models`)
 
 What is in the models folder, with size, origin, architecture and free disk space.
+
+With llama-server available, choose *Use this model* on a complete model, then *Start the Model*.
+If another model is running, choose *Stop* first. Once the selected model loads, open chat, Translate
+or Tasks from this screen. Each uses the running model. Switching models requires no new download.
 
 - A file that ends before its last tensor (an interrupted download copied in, a full disk) is shown as
   *Incomplete file: 1.6 GB of 23.4 GB*, read from the tensor table in its header. It cannot be compared or served;

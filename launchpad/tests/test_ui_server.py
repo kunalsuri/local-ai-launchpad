@@ -1267,6 +1267,18 @@ class TestChatApi(UiBase):
             time.sleep(0.05)
         self.fail(f"chat never reached {states}: {self.chat()}")
 
+    def test_local_chat_choice(self):
+        path = self.app.ms.models_dir() / "Other model.gguf"
+        path.parent.mkdir(exist_ok=True, parents=True)
+        path.write_bytes(b"model")
+        mid = "local:" + path.name
+        self.assertIn(str(path), self.app.chat_status(mid)["preview"]["cmd"])
+        self.assertNotIn("preview", self.app.chat_status("local:../Other model.gguf"))
+        self.assertEqual(self.app.vision(mid)[0], 200)
+        self.assertEqual(self.app.vision_get({"id": mid})[0], 409)
+        path.unlink()
+        self.assertEqual(self.app.chat_start({"id": mid})[0], 404)
+
     def test_finished_download_names_the_model_to_chat_with(self):
         self.assertEqual(self.download()["id"], self.top["id"])
 

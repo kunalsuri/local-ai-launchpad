@@ -1068,7 +1068,8 @@ function watch() {
 async function done(j) {
   try { const fresh = await apiSoft("/api/state"); if (fresh && fresh.token) { S = fresh; LP.token = S.token; } } catch (e) {}   // llama.cpp may be installed by now
   let text = j.title + " is downloaded.";
-  if (j.bench === "ok") text += " This computer writes about " + j.tps + " tokens a second" + (j.tps >= 15 ? ": smooth." : j.tps >= 5 ? ": usable." : ": slow; a smaller model would feel snappier.");
+  if (j.local) text = "Selected " + j.title + ".";
+  else if (j.bench === "ok") text += " This computer writes about " + j.tps + " tokens a second" + (j.tps >= 15 ? ": smooth." : j.tps >= 5 ? ": usable." : ": slow; a smaller model would feel snappier.");
   else if (j.bench === "skipped") text += " The speed test was skipped because llama.cpp is not installed yet.";
   else text += " The speed test could not load it; the model may be too big for this computer.";
   $("#d-text").textContent = text;
@@ -1089,7 +1090,11 @@ async function done(j) {
   } else {
     let d = null;
     if (chatModel) try { d = await apiSoft("/api/chat?id=" + encodeURIComponent(chatModel)); } catch (e) {}
-    renderChatStart(next, d && d.preview);
+    if (j.local && d && d.chat && ["starting", "running"].includes(d.chat.state))
+      next.replaceChildren(h("p", {}, "Stop the current server below before starting " + j.title + "."));
+    else if (j.local && !(d && d.preview))
+      next.replaceChildren(h("p", {}, "Cannot preview this model. Reopen My models to check the file."));
+    else renderChatStart(next, d && d.preview);
     if (d && d.chat && ["starting", "running"].includes(d.chat.state)) { renderChat(d.chat); pollChat(); }
     if (d && d.preview && !d.preview.missing) loadVision();
   }
@@ -1337,7 +1342,15 @@ function renderChat(c) {
   renderWarn();
   const cmd = c.cmd ? [h("p", { class: "cmd-label" }, "Running:"), cmdRow(c.cmd)] : [];
   const again = (label) => h("button", { class: "btn primary", onclick: () => startChat(c.port) }, icon("chat"), label);
-  const stopped = (r) => { chatGen++; renderChat(r); };
+  const stopped = (r) => {
+    chatGen++;
+    if (lastDone && lastDone.local && r.state === "stopped") {
+      S.chat = r;
+      renderWarn();
+      return done(lastDone);
+    }
+    renderChat(r);
+  };
   if (c.state === "starting") {
     box.replaceChildren(h("p", {}, h("b", {}, "Starting llama-server and loading " + c.model + " into it… "), "This can take a minute; then choose what to do with it."),
       h("div", { class: "progress busy" }, h("i", {})), h("div", { class: "actions" }, stopButton(stopped)), ...cmd, chatLog(c, false));
@@ -1617,7 +1630,13 @@ function modelCard(m) {
         h("b", {}, "Delete " + m.id + " (" + fmtSize(m.size) + ")?"), " It is removed from this computer; you can download it again later.",
         h("div", { class: "actions" }, h("button", { class: "btn small danger", onclick: () => deleteModel(m.id) }, "Yes, delete"),
           h("button", { class: "btn small", onclick: () => { modelsAsk = ""; renderModels(); } }, "Cancel"))))
-    : h("div", { class: "actions" }, h("button", { class: "btn small", "aria-label": "Delete " + m.id, onclick: () => { modelsAsk = m.id; renderModels(); } }, "Delete"),
+    : h("div", { class: "actions" },
+        m.kind === "model" && S.llama_server ? h("button", { class: "btn small primary", onclick: () => {
+          history.pushState(null, "", location.pathname + location.search);
+          markNav("");
+          done({ local: true, id: "local:" + m.id, title: m.id });
+        } }, icon("chat"), "Use this model") : null,
+        h("button", { class: "btn small", "aria-label": "Delete " + m.id, onclick: () => { modelsAsk = m.id; renderModels(); } }, "Delete"),
         m.kind === "model" ? h("button", { class: "btn small", "aria-pressed": comparePicked.includes(m.id) ? "true" : "false",
           onclick: () => togglePick(m.id) }, comparePicked.includes(m.id) ? "Picked" : "Pick to compare") : null);
   return h("div", { class: "card tool" },

@@ -1051,6 +1051,34 @@ const scenarios = {
     if (!/llama\.cpp is not installed/.test(p.text("done-next"))) return "missing piece not named: " + p.text("done-next");
   },
 
+  async "local chat choice refreshes settings after stopping another model"() {
+    let chat = RUNNING;
+    const p = makePage({ hash: "#models", routes: idle((path) => {
+      if (path === "/api/models") return { models: [{ id: "b.gguf", kind: "model", size: 20, files: ["b.gguf"] }] };
+      if (path === "/api/chat") return { chat, preview: PREVIEW };
+      if (path === "/api/chat/stop") return chat = STOPPED;
+      return {};
+    }) });
+    await p.start();
+    p.button("models-list", "Use this model").click(); await p.settle();
+    if (p.button("done-next", "Start the Model")) return "cannot switch before Stop";
+    p.button("chat-box", "Stop").click(); await p.settle();
+    if (!p.button("done-next", "Start the Model")) return "missing preview after Stop";
+  },
+  async "local chat choice starts the second model without downloading"() {
+    let id;
+    const p = makePage({ hash: "#models", routes: idle((path, opts) => {
+      if (path === "/api/models") return { models: ["a.gguf", "b.gguf"].map(id => ({ id, kind: "model", size: 20, files: [id] })) };
+      if (path === "/api/chat") return { chat: IDLE_CHAT, preview: PREVIEW };
+      if (path === "/api/chat/start") { id = JSON.parse(opts.body).id; return STARTING; }
+      return {};
+    }) });
+    await p.start();
+    p.button("models-list", "Use this model", 1).click(); await p.settle();
+    if (!p.text("d-text").includes("b.gguf") || p.text("d-text").includes("could not load")) return "wrong message";
+    p.button("done-next", "Start the Model").click(); await p.settle();
+    if (id !== "local:b.gguf") return "wrong model: " + id;
+  },
   async "Start the Model goes starting -> running, links to the chat, and Stop stops it"() {
     const posts = [];
     const p = makePage({ routes: chatRoutes({ posts, chats: [IDLE_CHAT, STARTING, STARTING, RUNNING, RUNNING, STOPPED],

@@ -354,6 +354,10 @@ function setFilter(p, f) {
     expect(btn && btn.textContent === "Download & test" && btn.getAttribute("aria-label").includes(row.name), "button on the downloadable row that runs well");
     const plainRow = runs.find((e) => e.textContent.includes("Ministral-3-8B-Instruct"));
     expect(plainRow && !plainRow.all().some((e) => e.tagName === "BUTTON") && plainRow.textContent.includes("Not offered here"), "no checksum: reason, no button: " + (plainRow && plainRow.textContent));
+    const retry = plainRow.all().find(e => e.getAttribute("role") === "link" && e.textContent.includes("Search"));
+    expect(retry, "missing search link for an unverified listing");
+    retry.onclick();
+    expect(p.el("hf-q").value.includes("Ministral-3-8B-Instruct"), "search needs the model name");
     for (const li2 of [...p.items("panel-trending"), ...p.items("panel-europe"), ...p.items("panel-makers")]) {
       const r = v.snapshot.rows[keyByName(v)[nameOf(li2)]];
       if (r && !(r.downloadable && (r.label === "ok" || r.label === "slow"))) expect(!li2.all().some((e) => e.tagName === "BUTTON"), "button on " + nameOf(li2));
