@@ -221,6 +221,8 @@ def download_part(repo: str, file: str, size: int, expected: str, on_progress=No
     if _available(dest, repo, size) is not False:
         raise Failed("name")
     os.replace(part, dest)
+    if revision:
+        hub.remember_digest(dest, digest)
     return dest
 
 

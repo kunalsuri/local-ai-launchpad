@@ -19,7 +19,7 @@ ALLOWED_IMPORTS = {"__future__", "argparse", "contextlib", "csv", "ctypes", "dat
                    "re", "shutil", "subprocess", "sys", "urllib", "pathlib", "winreg",
                    "http", "secrets", "threading", "webbrowser",     # ui_server.py: the localhost-only setup page
                    "glob", "importlib",   # detect_tools.py: file-system globbing and installed-package metadata (read-only)
-                   "collections", "functools", "shlex", "time",   # logs, bounded digest cache, command display and polling
+                   "collections", "functools", "shlex", "time",   # logs, startup wrapper, command display and polling
                    "hashlib", "hmac", "tarfile", "zipfile",  # llama_install.py: SHA-256 check (hmac: guard.py signs its log), unpacking release archives
                    "struct",                         # gguf.py: decoding a model file's binary header
                    "statistics",                     # compare.py: mean speed over the prompts

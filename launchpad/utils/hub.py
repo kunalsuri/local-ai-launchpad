@@ -10,7 +10,6 @@ setup server or any domain module, and it prints nothing but the progress bar of
 from __future__ import annotations
 
 import hashlib
-import functools
 import json
 import os
 import re
@@ -243,16 +242,40 @@ def _human_size(n: int) -> str:
     return f"{n / 1073741824:.1f} GB" if n >= 1073741824 else f"{n // 1048576} MB"
 
 
-@functools.lru_cache(maxsize=256)
-def _digest(path, identity):
-    with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
+_digests = {}
+_digest_lock = threading.Lock()
+
+
+def _identity(path):
+    stat = path.stat()
+    return (path.absolute(), stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
+
+
+def _cache_digest(identity, digest):
+    with _digest_lock:
+        if len(_digests) >= 256:
+            _digests.pop(next(iter(_digests)))
+        _digests[identity] = digest
+
+
+def remember_digest(path: Path, digest: str) -> None:
+    """Keep the streaming checksum after rename so launching the model does not read it all again."""
+    _cache_digest(_identity(path), digest)
 
 
 def local_digest(path: Path) -> str:
     """Cache catalog checks only while the same file and timestamps remain in place."""
-    stat = path.stat()
-    return _digest(path.absolute(), (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns))
+    identity = _identity(path)
+    with _digest_lock:
+        cached = _digests.get(identity)
+    if cached:
+        return cached
+    with path.open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    if identity != _identity(path):
+        raise OSError("Model file changed during verification.")
+    _cache_digest(identity, digest)
+    return digest
 
 
 def fetch_file(url: str, dest_part: Path, size: int, on_progress=None) -> str:

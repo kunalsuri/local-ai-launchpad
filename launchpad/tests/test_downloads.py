@@ -524,6 +524,16 @@ class TestCatalogPin(Base):
     def pin(self, name, data):
         return REV, {name: sha(data)}
 
+    def test_catalog_install_then_reuse_does_not_reread_the_download(self):
+        self.add("m.gguf", b"catalog")
+        self.serve()
+        pin = self.pin("m.gguf", b"catalog")
+        with mock.patch.object(hashlib, "file_digest", wraps=hashlib.file_digest) as digest:
+            for _ in range(2):
+                self.assertTrue(self.run_job(["m.gguf"], pin=pin)[0].ok)
+            digest.assert_not_called()
+        self.assertEqual(len(self.requests), 1)
+
     def test_existing_same_size_file_checked_again_after_replacement(self):
         name = "m.gguf"
         self.add(name, b"good")
