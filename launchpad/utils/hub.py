@@ -10,6 +10,7 @@ setup server or any domain module, and it prints nothing but the progress bar of
 from __future__ import annotations
 
 import hashlib
+import functools
 import json
 import os
 import re
@@ -242,12 +243,28 @@ def _human_size(n: int) -> str:
     return f"{n / 1073741824:.1f} GB" if n >= 1073741824 else f"{n // 1048576} MB"
 
 
+@functools.lru_cache(maxsize=256)
+def _digest(path, identity):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def local_digest(path: Path) -> str:
+    """Cache catalog checks only while the same file and timestamps remain in place."""
+    stat = path.stat()
+    return _digest(path.absolute(), (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns))
+
+
 def fetch_file(url: str, dest_part: Path, size: int, on_progress=None) -> str:
     """Download with resume (HTTP Range) and a progress bar on stderr. on_progress(done_bytes) is optional.
     Returns the SHA-256 (hex) of the whole .part file, taken while the bytes arrive: no second reading of a big file.
     A resume hashes the bytes already there once, before the request; if the server ignores Range and sends the file
     from the start, the old bytes and their hash are dropped together."""
     have = dest_part.stat().st_size if dest_part.exists() else 0
+    if size and have == size:
+        return local_digest(dest_part)
+    if size and have > size:
+        have = 0
     digest = hashlib.sha256()
     headers = {"User-Agent": USER_AGENT}
     if have:

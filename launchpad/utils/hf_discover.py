@@ -135,7 +135,8 @@ def group_files(siblings, min_bytes: int = MIN_MODEL_BYTES) -> list:
         f = s.get("rfilename") if isinstance(s, dict) else None       # Hub JSON is untrusted: skip what is not a file entry
         if not isinstance(f, str) or not f.lower().endswith(".gguf") or _SKIP_FILES.search(f):
             continue
-        size = as_int(s.get("size"))
+        lfs = s.get("lfs")
+        size = as_int(s.get("size")) or (as_int(lfs.get("size")) if isinstance(lfs, dict) else 0)
         m = gguf.SHARD.match(f)
         if m:
             # keyed by stem and total: -00001-of-00003 is never a part of the -of-00002 set
@@ -277,10 +278,12 @@ def _row(repo, detail, arch, best, a, ctx, train_ctx, n_quants):
 
 
 def evaluate_repo(repo: str, detail, hw, tps_fn, ctx: int = DEFAULT_CTX, min_tps: int = 3,
-                  min_bytes: int = MIN_MODEL_BYTES, keep_misses: bool = False):
+                  min_bytes: int = MIN_MODEL_BYTES, keep_misses: bool = False, requested_file: str | None = None):
     """Hub model JSON (fetched with ?blobs=true) -> (result, reason).
     result is the best quantization that runs here (dict), or None, in which case reason says why:
     unreadable | gated | not-chat | no-gguf | too-big | too-slow.
+    With requested_file, assess only the complete file set containing that exact path. If it is absent or
+    has an unknown part size, the result is None with no-gguf.
     With keep_misses, a too-big or too-slow repo still returns a result (the smallest, or the fastest, file set,
     with its mode and need_mb) next to the reason, so a caller can show what it would take."""
     if not isinstance(detail, dict):
@@ -292,6 +295,9 @@ def evaluate_repo(repo: str, detail, hw, tps_fn, ctx: int = DEFAULT_CTX, min_tps
     if arch in NOT_CHAT_ARCHS:
         return None, "not-chat"
     groups = group_files(detail.get("siblings"), min_bytes)
+    if requested_file is not None:
+        groups = [g for g in groups if any(f == requested_file for f, _ in g["files"])
+                  and all(size > 0 for _, size in g["files"])]
     if not groups:
         return None, "no-gguf"
     name = repo.split("/", 1)[-1]
