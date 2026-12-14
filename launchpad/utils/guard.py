@@ -1855,6 +1855,9 @@ def _proxy_handler(proxy: AuditProxy):
             if not complete:
                 return self.fail(413, f"The request is larger than the guard accepts ({MAX_BODY // 1048576} MB), or unreadable.")
             headers = {k: v for k in ("Content-Type", "Accept", "Authorization") if (v := self.headers.get(k))}
+            # llama-server can ship a gzip-only chat page. Keep POST replies readable for review and blocking.
+            if self.command == "GET" and (encoding := self.headers.get("Accept-Encoding")):
+                headers["Accept-Encoding"] = encoding
             if key := getattr(proxy, "upstream_key", ""):      # llama-server's own --api-key replaces the client's
                 headers["Authorization"] = f"Bearer {key}"
             conn = http.client.HTTPConnection("127.0.0.1", proxy.upstream, timeout=UPSTREAM_TIMEOUT)

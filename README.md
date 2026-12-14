@@ -103,6 +103,9 @@ llama-server lists `--api-key` in its `--help`. In that case **Open the chat** g
 ./launchpad.sh serve         # pick a model and an interface; serves it behind the Guard (launchpad.bat serve)
 ```
 
+If chat reports that gzip is unsupported after an update, restart Launchpad and reload the model
+so the running Guard picks up the fix for compressed chat pages.
+
 <details>
 <summary><b>Other ways to get llama.cpp or a model</b></summary>
 

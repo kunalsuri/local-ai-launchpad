@@ -68,6 +68,9 @@ llama-server -m MODELS_DIR/MODEL --host 127.0.0.1 --port PORT [--path launchpad/
 
 ## The Guard on `PORT`
 
+Some builds of llama-server serve the chat page only as gzip. The Guard passes the browser's
+`Accept-Encoding` header through on GET requests so those pages can load.
+
 By default `serve` runs `launchpad/utils/guard_run.py`, which starts `llama-server` on a private port of its own and answers on
 `PORT` itself: that is the address you open and the one programs (Open WebUI, OpenCode) should use. The key that
 `llama-server`'s private port asks for is made and added by the launcher, so you never type it. It is kept in a private

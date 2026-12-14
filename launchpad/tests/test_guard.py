@@ -6,6 +6,7 @@ Agent traffic: the audit proxy runs for real on localhost in front of a stand-in
 streamed (SSE) replies, so what OpenCode would see and what the guard records are both checked.
 """
 import errno
+import gzip
 import http.client
 import json
 import os
@@ -1664,6 +1665,15 @@ class Upstream(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
+        if self.path == "/" and getattr(self.server, "gzip_only", False):
+            if "gzip" not in self.headers.get("Accept-Encoding", ""):
+                return self.send_error(415)
+            body = gzip.compress(b"<html>Chat</html>")
+            self.send_response(200)
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            return self.wfile.write(body)
         body = b'{"status": "ok"}'
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
@@ -1700,6 +1710,7 @@ class Upstream(BaseHTTPRequestHandler):
 
     def do_POST(self):
         raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        self.server.post_encoding = self.headers.get("Accept-Encoding")
         Upstream.seen.append((self.path, self.headers.get("Authorization"), json.loads(raw)))
         ask = json.loads(raw)
         if ask.get("x_shape") or ask.get("x_raw"):   # a reply in another format, or these exact bytes
@@ -1903,6 +1914,17 @@ class TestAuditProxy(GuardBase):
             conn.close()
 
     NAVIGATE = {"Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document"}
+
+    def test_gzip_chat_page_and_readable_model_reply(self):
+        self.up.gzip_only = True
+        headers = {"Accept-Encoding": "gzip, deflate, br"}
+        status, response, body = self.get("/", **headers)
+        self.assertEqual(status, 200)
+        self.assertEqual(response["content-encoding"], "gzip")
+        self.assertEqual(gzip.decompress(body), b"<html>Chat</html>")
+        self.assertEqual(self.get("/")[0], 415)
+        self.assertEqual(self.post({"messages": []}, **headers)[0], 200)
+        self.assertEqual(self.up.post_encoding, "identity")
 
     def test_a_link_from_the_setup_page_opens_the_chat(self):
         """Chromium sends Sec-Fetch-Site: same-site when a link on the setup page (127.0.0.1:8765) opens the chat

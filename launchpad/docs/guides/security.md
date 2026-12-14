@@ -139,6 +139,9 @@ do everything the page can, including switching the Guard to log. Nothing here p
 
 ## What it checks
 
+The Guard forwards the browser's compression preferences on GET requests for pages and assets.
+It requests uncompressed POST replies so it can inspect model output, including streamed tool calls.
+
 | Where | What the guard does | Alerts when |
 | --- | --- | --- |
 | How llama-server is started | Always passes `--host 127.0.0.1`. Refuses `EXTRA_ARGS` that would undo that, or make llama-server download a model by itself (`-hf…`, `--hf-…`, `--model-url`, `--docker-repo`). Same rule in the setup page and in `serve` (`launchpad/utils/serve.py`). | Before anything starts: the chat does not start, and the reason is shown. |
