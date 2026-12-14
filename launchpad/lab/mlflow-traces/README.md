@@ -24,16 +24,16 @@ Both environments are git-ignored (`.venv/`, `data/`). Versions tried: `mlflow` 
 | --- | --- |
 | Does full `mlflow` install on Python 3.14? | Yes, in about 5 s with uv's cache warm. 89 packages, 675 MB on disk |
 | Does `mlflow-tracing` alone install and send a trace? | Yes. 25 packages, 37 to 54 MB (two `du` readings differed; I did not find out why) |
-| Does a trace sent by `mlflow-tracing` reach the server and get stored? | Yes. `agent/send_trace.py` (agent, tool and LLM spans) came back from the REST search with 3 spans, state OK |
+| Does a trace sent by `mlflow-tracing` reach the server and get stored? | Yes. `launchpad/lab/mlflow-traces/agent/send_trace.py` (agent, tool and LLM spans) came back from the REST search with 3 spans, state OK |
 | Does the full server serve the web UI? | The page and a `main.*.js` bundle are referenced, and `index.html` answers 200. **Not checked:** that the UI renders traces in a browser (no browser was opened) |
 | Can `mlflow-skinny` be the server? | No. 73 MB, but `mlflow server` fails on `import flask` (not a dependency of skinny), and its wheel has no `server/js/build`, so no UI |
-| Does the server phone home? | Yes by default: it tried `config.mlflow-telemetry.io`, which the session's proxy refused. With `MLFLOW_DISABLE_TELEMETRY=true` the proxy reported no refused connection. The variable name is in the package's own source (`mlflow/telemetry/utils.py`) |
+| Does the server phone home? | Yes by default: it tried `config.mlflow-telemetry.io`, which the session's proxy refused. With `MLFLOW_DISABLE_TELEMETRY=true` the proxy reported no refused connection. The variable name is in the package's own source (its `mlflow.telemetry` module) |
 | Does it write a hint for AI agents into its log? | Yes: an INFO line telling a coding agent to load a bundled skill. `MLFLOW_DISABLE_AGENT_HINT=1` silences it (named in the line itself; not verified in source) |
 
 ## Not tried
 
 - Viewing a trace in a browser.
-- Sending spans from a non-MLflow OpenTelemetry client. The server has an OTLP route (`mlflow/server/otel_api.py`); it was read, not called.
+- Sending spans from a non-MLflow OpenTelemetry client. The server has an OTLP route (the `otel_api` module of `mlflow.server`); it was read, not called.
 - Tracing a real `llama-server` call through the Guard (the LLM span here is faked).
 - Authentication. The server has none by default; here it listens on 127.0.0.1 only.
 - Python 3.12 (the Open WebUI recipe uses it), other platforms, Windows.
