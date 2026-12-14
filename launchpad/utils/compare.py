@@ -50,6 +50,7 @@ class Comparison:
         self.settings, self.environ, self.system = list(settings or []), environ, system
         self.max_tokens = max_tokens
         self.lock = threading.Lock()
+        self.launch = threading.Lock()
         self.halt = threading.Event()
         self.server = None
         self.state = {"state": "idle", "prompts": [p[0] for p in self.prompts],
@@ -63,7 +64,8 @@ class Comparison:
 
     def _model(self, i: int, **kw) -> None:
         with self.lock:
-            self.state["models"][i].update(kw)
+            if not self.halt.is_set():
+                self.state["models"][i].update(kw)
 
     def servers_running(self):
         """The llama-server this run started that is still running, or None."""
@@ -74,12 +76,24 @@ class Comparison:
         if not self.find_server():
             return {"error": chat_server.NOT_FOUND}
         with self.lock:
-            if self.state["state"] == "running":
-                return {"error": "A comparison is already running."}
+            if self.state["state"] != "idle":
+                return {"error": "This comparison has already started."}
             self.state["state"] = "running"
             self.state["started"] = time.time()
-        threading.Thread(target=self._run, daemon=True).start()
+        try:
+            threading.Thread(target=self._run, daemon=True).start()
+        except RuntimeError as exc:
+            self._fail(exc)
         return self.status()
+
+    def _fail(self, exc) -> None:
+        with self.lock:
+            if self.state["state"] == "running":
+                self.halt.set()
+                self.state.update(state="failed", error=str(exc))
+                for model in self.state["models"]:
+                    if model["state"] in ("waiting", "loading", "asking"):
+                        model.update(state="failed", error=str(exc), finished=time.time())
 
     def stop(self) -> dict:
         """Stop the run and the llama-server it started. "stopped" is recorded first: the run's own thread,
@@ -88,31 +102,44 @@ class Comparison:
             self.halt.set()
             if self.state["state"] == "running":
                 self.state["state"] = "stopped"
-            cs = self.server
-        if cs is not None:
-            cs.stop()
+                for model in self.state["models"]:
+                    if model["state"] in ("waiting", "loading", "asking"):
+                        model.update(state="stopped", finished=time.time())
+        with self.launch:
+            if self.server is not None:
+                self.server.stop()
         return self.status()
 
     def _run(self) -> None:
         for i, (path, title) in enumerate(self.models):
             if self.halt.is_set():
                 break
-            self._one(i, path, title)
+            try:
+                self._one(i, path, title)
+            except Exception as exc:  # noqa: BLE001 - report this model and continue with the next
+                self._model(i, state="failed", error=str(exc), finished=time.time())
+            finally:
+                if self.server is not None:
+                    try:
+                        self.server.stop()
+                    except Exception as exc:  # noqa: BLE001 - never launch another model after failed cleanup
+                        self._model(i, state="failed", error=str(exc), finished=time.time())
+                        self._fail(exc)
         with self.lock:
             if self.state["state"] == "running" and not self.halt.is_set():
                 self.state["state"] = "done"
 
     def _one(self, i: int, path: Path, title: str) -> None:
         cs = chat_server.ChatServer(find_server=self.find_server, environ=self.environ, system=self.system)
-        with self.lock:                     # stop() sets halt under this lock: never start a server after it
-            if self.halt.is_set():
-                return
-            self.server = cs
         port = cs.port()
         port = port if not chat_server.port_in_use(port) else chat_server.next_free_port(port)
         t0 = time.monotonic()
-        self._model(i, state="loading", started=time.time())
-        code, body = cs.start(path, title, port or None, self.settings)
+        with self.launch:
+            if self.halt.is_set():
+                return
+            self.server = cs
+            self._model(i, state="loading", started=time.time())
+            code, body = cs.start(path, title, port or None, self.settings)
         if code != 202:
             self._model(i, state="failed", error=body.get("error", "llama-server did not start."), log=[], finished=time.time())
             return
@@ -127,7 +154,6 @@ class Comparison:
             time.sleep(0.1)
         s = cs.status()
         if s["state"] != "running":
-            cs.stop()
             self._model(i, state="failed", error=s.get("error") or "llama-server did not finish loading the model.",
                         log=s.get("log", [])[-20:], finished=time.time())
             return
@@ -152,8 +178,8 @@ class Comparison:
                 if row["tps"]:
                     speeds.append(row["tps"])
             with self.lock:
-                self.state["models"][i]["results"].append(row)
-        cs.stop()
+                if not self.halt.is_set():
+                    self.state["models"][i]["results"].append(row)
         self._model(i, state="stopped" if self.halt.is_set() else "done",
                     tps=round(statistics.mean(speeds), 1) if speeds else 0.0, finished=time.time())
 

@@ -22,6 +22,7 @@ import os
 import re
 import secrets
 import shutil
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -57,13 +58,22 @@ def env_python(env_dir: Path) -> Path:
 
 def write_once(path: Path, text: str) -> None:
     """Write a key or a secret the first time only, readable by this user only where the OS allows it."""
-    if path.exists():
-        return
-    path.write_text(text + "\n", encoding="utf-8")
     try:
-        os.chmod(path, 0o600)
-    except OSError:
-        pass
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        if not stat.S_ISREG(path.lstat().st_mode):
+            raise OSError(f"{path} is not a regular credential file.")
+        try:
+            contents = path.read_text(encoding="utf-8")
+        except UnicodeError:
+            raise OSError(f"{path} contains an invalid credential.") from None
+        # The installer always writes the newline last, including on Windows.
+        value = contents.removesuffix("\n")
+        if not contents.endswith("\n") or not value.strip() or not value.isprintable():
+            raise OSError(f"{path} contains an invalid or incomplete credential.")
+        return
+    with os.fdopen(fd, "w", encoding="utf-8") as file:
+        file.write(text + "\n")
 
 
 def recipe(name: str, recipes: Path):
@@ -123,9 +133,13 @@ def install(name: str, apps: Path, recipes: Path) -> int:
         if code := run(step, argv):
             return code
     (home / "data").mkdir(parents=True, exist_ok=True)
-    write_once(home / "key", "lp-app-" + secrets.token_urlsafe(18))
-    write_once(home / "secret", secrets.token_urlsafe(32))
-    write_once(home / "admin", secrets.token_urlsafe(24))   # the app's one sign-in (login stays on)
+    try:
+        write_once(home / "key", "lp-app-" + secrets.token_urlsafe(18))
+        write_once(home / "secret", secrets.token_urlsafe(32))
+        write_once(home / "admin", secrets.token_urlsafe(24))   # the app's one sign-in (login stays on)
+    except OSError as e:
+        print(f"Could not prepare credentials for {name}: {e}", flush=True)
+        return 1
     print(f"{data['title']} is installed.", flush=True)
     return 0
 

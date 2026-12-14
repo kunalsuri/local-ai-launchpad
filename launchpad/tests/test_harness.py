@@ -36,6 +36,35 @@ def source(path):
     return Path(path).read_text(encoding="utf-8")
 
 
+class TestAppInstallerCredentials(unittest.TestCase):
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location("app_install", ROOT / "scripts" / "lib" / "app_install.py")
+        self.installer = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.installer)
+        folder = self.enterContext(tempfile.TemporaryDirectory())
+        self.path = Path(folder) / "secret"
+
+    def test_creation_is_exclusive_and_owner_only_from_the_start(self):
+        with unittest.mock.patch.object(self.installer.os, "open", wraps=os.open) as open_file:
+            self.installer.write_once(self.path, "first")
+            open_file.assert_called_once_with(self.path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        self.installer.write_once(self.path, "second")
+        self.assertEqual(self.path.read_text(encoding="utf-8"), "first\n")
+
+    def test_rejects_unfinished_or_unusable_credentials(self):
+        for contents in (b"", b"partial", b"\n", b"first\nsecond\n", b"\xff\n"):
+            with self.subTest(contents=contents):
+                self.path.write_bytes(contents)
+                with self.assertRaisesRegex(OSError, "secret"):
+                    self.installer.write_once(self.path, "replacement")
+                self.assertEqual(self.path.read_bytes(), contents)
+
+    def test_rejects_directories_as_credentials(self):
+        self.path.mkdir()
+        with self.assertRaisesRegex(OSError, "secret"):
+            self.installer.write_once(self.path, "replacement")
+
+
 class TestEveryModuleHasTests(unittest.TestCase):
     def test_each_utils_module_has_a_test_file(self):
         for mod in UTILS:

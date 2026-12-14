@@ -33,7 +33,7 @@ import threading
 import time
 from pathlib import Path
 
-from chat_server import http_get, port_in_use
+from chat_server import http_get, port_in_use, serialized_start
 from engines import HOST, SAFE_NAME, lock_problems
 
 ROOT = Path(__file__).resolve().parents[2]       # the repository (models, bin, state), not launchpad/
@@ -263,6 +263,7 @@ class Runner:
         self.health = health or (lambda port, path: http_get(port, path))
         self.echo = echo
         self.lock = threading.Lock()
+        self.lifecycle = threading.Lock()
         self.job, self.proc, self.kind = {"state": "idle"}, None, ""
         self.log = collections.deque(maxlen=200)
         self._probe_at, self._probe = 0.0, {}
@@ -308,10 +309,12 @@ class Runner:
                 "url": f"http://127.0.0.1:{int(a['port'])}", "log": log, "error": job.get("error", "")}
 
     # --- install ---
+    @serialized_start
     def install(self) -> tuple:
         with self.lock:
-            if self.job["state"] in ("installing", "starting", "running"):
+            if self.job["state"] in ("installing", "starting", "running", "stopping"):
                 return 409, {"error": f"{self.app['title']} is busy ({self.job['state']}). Wait or stop it first."}
+            self.proc = None
             self.job = {"state": "installing"}
         if not self.tool():
             with self.lock:
@@ -320,10 +323,12 @@ class Runner:
         return self._spawn("install", install_command(self.name, self.root, self.python, self.recipes), {})
 
     # --- start / stop ---
+    @serialized_start
     def start(self, guarded: int) -> tuple:
         with self.lock:
-            if self.job["state"] in ("installing", "starting", "running"):
+            if self.job["state"] in ("installing", "starting", "running", "stopping"):
                 return 409, {"error": f"{self.app['title']} is already {self.job['state']}."}
+            self.proc = None
             self.job = {"state": "starting"}
 
         def refuse(code, text):
@@ -380,6 +385,8 @@ class Runner:
                 for secret in mask:
                     line = line.replace(secret, "***") if secret else line
                 with self.lock:
+                    if proc is not self.proc:
+                        return
                     self.log.append(line)
                 if self.echo:
                     try:
@@ -387,9 +394,9 @@ class Runner:
                     except Exception:                       # noqa: BLE001 - a console that cannot show a line
                         pass
 
-    def _set(self, proc, **job) -> None:
+    def _set(self, proc, expected, **job) -> None:
         with self.lock:
-            if proc is self.proc:
+            if proc is self.proc and self.job["state"] == expected:
                 self.job = job
 
     def _watch(self, proc, reader) -> None:
@@ -404,25 +411,29 @@ class Runner:
                 reader.join(10)                             # report with the program's last words
                 if state == "installing":
                     if code != 0:
-                        self._set(proc, state="failed", error=f"The install failed (exit code {code}). Its output "
+                        self._set(proc, state, state="failed", error=f"The install failed (exit code {code}). Its output "
                                                                 "is below.")
                     elif not self.installed():
-                        self._set(proc, state="failed", error=f"The installer finished, but {self.app['program']} "
+                        self._set(proc, state, state="failed", error=f"The installer finished, but {self.app['program']} "
                                                                 f"was not found after the install (looked for "
                                                                 f"{program_path(self.app, self.root)}).")
                     else:
-                        self._set(proc, state="idle")
+                        self._set(proc, state, state="idle")
                 elif state in ("starting", "running"):
                     why = "stopped unexpectedly" if state == "running" else "stopped before it was ready"
-                    self._set(proc, state="failed", error=f"{title} {why} (exit code {code}). Its output is below.")
+                    self._set(proc, state, state="failed", error=f"{title} {why} (exit code {code}). Its output is below.")
                 return
             if state == "starting":
                 answer = self.health(int(self.app["port"]), self.app["health"])
                 if answer and answer[0] == 200:
-                    self._set(proc, state="running")
+                    self._set(proc, state, state="running")
             time.sleep(0.25)
 
     def stop(self) -> dict:
+        with self.lifecycle:
+            return self._stop()
+
+    def _stop(self) -> dict:
         """Stop the app this Runner started, and nothing else. An install is not stopped here."""
         with self.lock:
             proc = self.proc
@@ -437,7 +448,7 @@ class Runner:
                 except subprocess.TimeoutExpired:
                     proc.kill()
                     proc.wait(10)
-            self._set(proc, state="idle")
+            self._set(proc, "stopping", state="idle")
         return self.status(0)
 
 
