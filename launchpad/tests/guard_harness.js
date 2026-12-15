@@ -317,6 +317,73 @@ const html = fs.readFileSync(process.argv[2], "utf8");
     expect(p.el("mode-log").getAttribute("aria-pressed") === "true", "log stays pressed");
   });
 
+  const TRACES_ON = { on: true, url: "http://127.0.0.1:5055", why_off: "", content: false };
+
+  await check("Guard traces: the card shows On by default, where traces go and that they carry metadata only", async () => {
+    const p = load(html, { "/api/guard": guard({ traces: TRACES_ON }) });
+    await settle();
+    expect(p.el("traces-on").getAttribute("aria-pressed") === "true" && p.el("traces-off").getAttribute("aria-pressed") === "false", "On is pressed");
+    expect(!p.el("traces-on").disabled && !p.el("traces-off").disabled, "both buttons work");
+    const t = p.text("traces-where");
+    expect(t.includes("http://127.0.0.1:5055") && t.includes("metadata only"), t);
+  });
+
+  await check("Guard traces: with LP_TRACE_CONTENT=1, the line says the start of prompts goes along", async () => {
+    const p = load(html, { "/api/guard": guard({ traces: Object.assign({}, TRACES_ON, { content: true }) }) });
+    await settle();
+    const t = p.text("traces-where");
+    expect(t.includes("start of each prompt") && !t.includes("metadata only"), t);
+  });
+
+  await check("Guard traces: clicking Off posts {on:false} with the token and shows Off", async () => {
+    const off = guard({ traces: { on: false, url: "http://127.0.0.1:5055", why_off: "", content: false } });
+    const p = load(html, { "/api/guard": guard({ traces: TRACES_ON }), "/api/state": { token: "tok-7" }, "/api/guard/traces": off });
+    await settle();
+    p.el("traces-off").click();
+    await settle();
+    const post = p.calls.find((c) => c.path === "/api/guard/traces");
+    expect(post && post.opts.method === "POST", "posted");
+    expect(JSON.parse(post.opts.body).on === false, post.opts.body);
+    expect(post.opts.headers["X-LP-Token"] === "tok-7", JSON.stringify(post.opts.headers));
+    expect(p.el("traces-off").getAttribute("aria-pressed") === "true" && p.el("traces-on").getAttribute("aria-pressed") === "false", "Off is pressed");
+    expect(p.text("traces-note").includes("Saved"), p.text("traces-note"));
+    expect(!p.el("traces-on").disabled && !p.el("traces-off").disabled, "still usable");
+  });
+
+  await check("Guard traces: a 409 is shown in the server's words and the old choice stays pressed", async () => {
+    const words = "Traces cannot be turned on: LP_TRACE_URL=off turns traces off.";
+    const p = load(html, { "/api/guard": guard({ traces: { on: false, url: "http://127.0.0.1:5055", why_off: "", content: false } }),
+      "/api/state": { token: "t" }, "/api/guard/traces": { __status: 409, error: words } });
+    await settle();
+    p.el("traces-on").click();
+    await settle();
+    expect(p.text("traces-note").includes(words), p.text("traces-note"));
+    expect(p.el("traces-off").getAttribute("aria-pressed") === "true", "Off stays pressed");
+  });
+
+  await check("Guard traces: LP_TRACE_URL off shows the reason and disables both buttons", async () => {
+    const why = "LP_TRACE_URL=off turns traces off, whatever this switch says.";
+    const p = load(html, { "/api/guard": guard({ traces: { on: false, url: null, why_off: why, content: false } }) });
+    await settle();
+    expect(p.text("traces-reason").includes(why), p.text("traces-reason"));
+    expect(p.el("traces-on").disabled && p.el("traces-off").disabled, "both buttons are disabled");
+    expect(p.el("traces-off").getAttribute("aria-pressed") === "true", "shown as Off");
+  });
+
+  await check("Guard traces: server text with markup is shown as text, never made into elements", async () => {
+    const evil = '<img src=x onerror="alert(1)">';
+    const p = load(html, { "/api/guard": guard({ traces: { on: false, url: null, why_off: evil, content: false } }) });
+    await settle();
+    expect(p.text("traces-reason").includes(evil), p.text("traces-reason"));
+    expect(!p.created.includes("IMG"), "no element was made from it: " + p.created.join(","));
+  });
+
+  await check("Guard traces: an older server without traces in its answer leaves the card quiet", async () => {
+    const p = load(html, { "/api/guard": guard() });
+    await settle();
+    expect(!/undefined|null|NaN/.test(p.text("traces-where") + p.text("traces-reason")), p.text("traces-where"));
+  });
+
   await check("Guard v2: the log can be exported from the page", async () => {
     const p = load(html, { "/api/guard": guard() });
     await settle();
