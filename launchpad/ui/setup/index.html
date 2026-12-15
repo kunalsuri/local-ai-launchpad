@@ -413,7 +413,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
   .tool summary { cursor: pointer; }
   /* "How we checked" lists paths, so it is monospace; any other list in a card (an app's warnings) is prose. */
   .tool details ul { margin: 8px 0 0; padding-left: 18px; font-family: var(--mono); font-size: var(--fs-caption); overflow-wrap: anywhere; }
-  #apps-list > h2 { margin-top: 28px; }   /* "Apps that use the model" is a section of its own, not a card label */
+  #apps-list > h2 { margin-top: 28px; }   /* "Apps you can install" is a section of its own, not a card label */
   .tool .hit { color: var(--good); }
 
   /* --- Responsive: tablets, then phones (tested at 360 px in tests/browser_check.js) --- */
@@ -1698,12 +1698,14 @@ function appCard(a) {
     h("button", { class: "copy-btn", type: "button", onclick: (e) => appPassword(a.name, e.currentTarget) }, icon("copy"), "Copy password")));
   if (a.state === "installed") kids.push(a.blocked ? appNotice(a.blocked, "") : h("div", { class: "actions" }, act("start", "Start", true, "check")));
   else if (a.state === "running") kids.push(h("div", { class: "actions" },
-    h("a", { class: "btn small primary", href: a.url, target: "_blank", rel: "noopener noreferrer" }, icon("external"), "Open"), act("stop", "Stop", false, "xCircle")));
+    // "Open MLflow"; an app whose name already starts with "Open" keeps its name ("Open WebUI", not "Open Open WebUI")
+    h("a", { class: "btn small primary", href: a.url, target: "_blank", rel: "noopener noreferrer" }, icon("external"),
+      /^Open\b/.test(a.title) ? a.title : "Open " + a.title), act("stop", "Stop", false, "xCircle")));
   else if (a.state === "failed") kids.push(appNotice(a.error || "The app stopped."), log(), h("div", { class: "actions" }, act("install", "Install again", true, "download")));
   return h("div", { class: "card tool" }, ...kids.filter(Boolean));
 }
 function renderApps(apps) {
-  $("#apps-list").replaceChildren(...(apps.length ? [h("h2", { class: "cmd-label" }, "Apps that use the model"), ...apps.map(appCard)] : []));
+  $("#apps-list").replaceChildren(...(apps.length ? [h("h2", { class: "cmd-label" }, "Apps you can install"), ...apps.map(appCard)] : []));
 }
 async function loadApps() {
   clearTimeout(appsTimer);

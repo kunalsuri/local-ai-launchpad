@@ -221,6 +221,7 @@ def main(argv=None) -> int:
     watch = guard.Follow(guard.Guard(guard.log_path(), system=cs.system, which=cs.which, run=cs.run,
                                      mode=mode, writer="guard_run"))
     watch.guard.app_keys = external_apps.app_keys()     # external apps are named in the log by their keys
+    traces = watch.guard.start_traces(chat_server.http_get, chat_server.http_post_json)   # LP_TRACE_URL (MLflow)
     stop = threading.Event()
     stop_on_signals(stop)
     private = private_port(avoid=args.port)
@@ -249,6 +250,7 @@ def main(argv=None) -> int:
     if pages:
         say("Also on this address: " + ", ".join(pages) + " (this project's pages, using the same model).")
     say(mode_text)
+    say(traces)
     if cs.key_file:
         say(f"llama-server runs on private port {private} with a key in a private file; a program running as you can read "
             "it (see docs/guides/security.md). LP_GUARD=0 starts it without the guard.")
@@ -277,6 +279,8 @@ def main(argv=None) -> int:
             cs.reader.join(10)                                  # llama-server's last words
         announce.poll()                                         # what came in since the last poll (up to 0.25 s ago)
         follow(None)                                           # closes the guarded address, says so in the log
+        if summary := watch.guard.stop_traces():               # traces sent, missed and dropped (also in the log)
+            say(summary)
     return 0 if stop.is_set() else exit_status(proc.poll())
 
 

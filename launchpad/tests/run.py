@@ -303,7 +303,10 @@ def apply_persona(name: str):
 
 
 # Files the app writes for the user. A test that forgets to pin one must not overwrite the developer's own setup.
-ISOLATED_VARS = ("STATE_FILE", "MODELS_DIR", "LP_RADAR_DIR", "LP_GUARD_LOG", "LP_APPS_DIR")
+# LP_TRACE_URL is off: a test's chat must never reach the developer's own MLflow on 5055 (a test that wants traces
+# points it at its own stand-in), and LP_TRACE_CONTENT is 0: a developer's own setting must not change what a test sees.
+ISOLATED_VARS = ("STATE_FILE", "MODELS_DIR", "LP_RADAR_DIR", "LP_GUARD_LOG", "LP_APPS_DIR", "LP_TRACE_URL",
+                 "LP_TRACE_CONTENT")
 PROXY_VARS = ("http_proxy", "https_proxy", "all_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY")
 NO_PROXY_VARS = ("no_proxy", "NO_PROXY")
 
@@ -320,7 +323,7 @@ def isolate_user_state():
         os.environ.pop(var, None)
     os.environ.update({"STATE_FILE": str(tmp / "state"), "MODELS_DIR": str(tmp / "models"),
                        "LP_RADAR_DIR": str(tmp / "radar"), "LP_GUARD_LOG": str(tmp / "guard.log"),
-                       "LP_APPS_DIR": str(tmp / "apps"),
+                       "LP_APPS_DIR": str(tmp / "apps"), "LP_TRACE_URL": "off", "LP_TRACE_CONTENT": "0",
                        "no_proxy": "127.0.0.1,localhost", "NO_PROXY": "127.0.0.1,localhost"})
 
     def undo() -> None:

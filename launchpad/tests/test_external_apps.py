@@ -9,6 +9,7 @@ import io
 import json
 import os
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -27,6 +28,7 @@ from engines import lock_problems  # noqa: E402
 REPO = HERE.parents[1]
 INSTALLER = HERE.parent / "scripts" / "lib" / "app_install.py"
 OPEN_WEBUI = HERE.parent / "external-apps" / "open-webui"
+MLFLOW = HERE.parent / "external-apps" / "mlflow"
 
 GOOD = {
     "name": "demo",
@@ -65,6 +67,13 @@ class Base(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.recipes = self.tmp / "recipes"
         self.apps = self.tmp / "apps"
+
+    def ports_are_free(self):
+        """Rule 2: Runner.start asks port_in_use about the recipe's port (3000, 5055) on this computer. A test that
+        starts an app pins the answer, so a program the host happens to run on that port cannot fail it."""
+        patcher = mock.patch.object(external_apps, "port_in_use", return_value=False)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def recipe(self, name="demo", manifest=None, readme=True) -> Path:
         folder = self.recipes / name
@@ -160,6 +169,40 @@ class TestRecipeContract(Base):
     def test_args_must_bind_loopback(self):
         data = dict(GOOD, args=["serve", "--host", "0.0.0.0", "--port", "{port}"])
         self.assertTrue(any("127.0.0.1" in p for p in external_apps.problems(data, Path("demo"))))
+
+    def test_every_spelling_of_the_address_must_be_loopback_and_no_server_options_pass(self):
+        """`mlflow server` also takes `-h` (mlflow/utils/cli_args.py) and click takes `--host=X`; --uvicorn-opts,
+        --gunicorn-opts and --waitress-opts hand options to the web server underneath, which could bind elsewhere."""
+        for args in (["server", "-h", "0.0.0.0"], ["server", "--host=0.0.0.0"], ["server", "-h"],
+                     ["server", "--host", "127.0.0.1", "--host", "0.0.0.0"]):
+            with self.subTest(args=args):
+                found = external_apps.problems(dict(GOOD, args=args), Path("demo"))
+                self.assertTrue(any("listen on 127.0.0.1 only" in p for p in found), found)
+        for opt in ("--uvicorn-opts", "--gunicorn-opts", "--waitress-opts", "--uvicorn-opts=--host=0.0.0.0"):
+            with self.subTest(opt=opt):
+                args = ["server", "--host", "127.0.0.1", opt] + ([] if "=" in opt else ["--workers=2"])
+                found = external_apps.problems(dict(GOOD, args=args), Path("demo"))
+                self.assertTrue(any("options to the web server" in p for p in found), found)
+        for good in (["server", "-h", "127.0.0.1"], ["server", "--host=127.0.0.1"]):
+            self.assertEqual(external_apps.problems(dict(GOOD, args=good), Path("demo")), [])
+
+    def test_every_shipped_recipe_has_a_port_of_its_own(self):
+        found, _ = external_apps.discover()
+        ports = [d["port"] for d, _ in found]
+        self.assertGreaterEqual(len(ports), 2)
+        self.assertEqual(len(ports), len(set(ports)), ports)
+        self.assertEqual(external_apps.clashes(found), {})
+
+    def test_two_recipes_on_one_port_are_both_flagged_and_neither_is_offered(self):
+        """Two apps on one port could not run at once, and the second would find the first's page there."""
+        self.recipe("demo")
+        self.recipe("other")
+        found, _ = external_apps.discover(self.recipes)
+        self.assertEqual(sorted(external_apps.clashes(found)), ["demo", "other"])
+        self.assertIn("other", external_apps.clashes(found)["demo"])
+        apps = external_apps.Apps(self.recipes, self.apps, python="/p/python", probe=lambda: {"found": "/x/uv"})
+        self.assertEqual(apps.runners, {})
+        self.assertTrue(any("port 3000" in m for m in apps.misses), apps.misses)
 
     def test_name_must_match_the_folder(self):
         found = external_apps.problems(GOOD, Path("other"))
@@ -262,12 +305,153 @@ class TestStartEnvironment(Base):
             dict(GOOD, env={"WEBUI_AUTH": "False"}), Path("demo"))))
 
 
+def mlflow_recipe() -> dict:
+    return json.loads((MLFLOW / "app.json").read_text(encoding="utf-8"))
+
+
+class TestMlflowRecipe(Base):
+    """MLflow, the second app: a local trace server for agents. Read in the mlflow 3.18.1 wheel and run on
+    CPython 3.14 (launchpad/lab/mlflow-traces/README.md): `mlflow server` serves the UI at / and answers /health,
+    and mlflow-skinny cannot serve (no Flask, no UI), so the package is the full `mlflow`."""
+
+    def test_the_shipped_mlflow_recipe_keeps_the_contract(self):
+        data, found = external_apps.load(MLFLOW)
+        self.assertEqual(found, [])
+        self.assertEqual(data["package"], "mlflow==3.18.1")
+        self.assertEqual(data["python"], "3.14", "the Python the lock was made for and the install was tried on")
+        self.assertEqual(data["program"], "mlflow")
+        self.assertEqual(data["health"], "/health")
+        self.assertIs(data["uses_model"], False, "it stores traces; it does not call the model")
+        self.assertTrue((MLFLOW / "README.md").is_file())
+
+    def test_its_port_clashes_with_no_other_launchpad_port(self):
+        """8080 is llama-server (and `serve`'s Guard), 8081 the setup page's guarded address, 8765 the setup page,
+        3000 Open WebUI."""
+        port = mlflow_recipe()["port"]
+        self.assertEqual(port, 5055)
+        self.assertNotIn(port, (8080, 8081, 8765, json.loads((OPEN_WEBUI / "app.json").read_text(encoding="utf-8"))["port"]))
+
+    def test_it_is_hash_locked_for_the_python_it_installs(self):
+        data = mlflow_recipe()
+        self.assertEqual(data["lock"], "requirements.lock")
+        text = (MLFLOW / data["lock"]).read_text(encoding="utf-8")
+        self.assertEqual(lock_problems(text), [])
+        self.assertIn("--python-version 3.14", text.splitlines()[1], "locked for the Python the recipe installs")
+        self.assertEqual((MLFLOW / "requirements.in").read_text(encoding="utf-8").strip(), data["package"])
+
+    def test_it_listens_on_loopback_and_keeps_its_store_and_artifacts_in_its_data_folder(self):
+        """The server has no login by default, so 127.0.0.1 only. The store and the artifacts are relative paths:
+        the app is started in .external-apps/mlflow/data, so both land there (sqlite:/// plus a relative path is
+        relative to the current folder; --artifacts-destination makes agents upload through the server instead of
+        writing to their own folder)."""
+        args = mlflow_recipe()["args"]
+        self.assertEqual(args[:1], ["server"])
+        self.assertEqual(args[args.index("--host") + 1], "127.0.0.1")
+        self.assertEqual(args[args.index("--port") + 1], "{port}")
+        self.assertEqual(args[args.index("--backend-store-uri") + 1], "sqlite:///mlflow.db")
+        self.assertEqual(args[args.index("--artifacts-destination") + 1], "artifacts")
+        self.assertNotIn("--default-artifact-root", args, "a local root would make each agent write in its own folder")
+
+    def test_telemetry_and_the_agent_hint_are_off(self):
+        """mlflow.telemetry calls config.mlflow-telemetry.io unless MLFLOW_DISABLE_TELEMETRY is true (its
+        telemetry/utils.py); MLFLOW_DISABLE_AGENT_HINT=1 stops a log line addressed to coding agents (agent/hint.py)."""
+        env = mlflow_recipe()["env"]
+        self.assertEqual(env["MLFLOW_DISABLE_TELEMETRY"], "true")
+        self.assertEqual(env["MLFLOW_DISABLE_AGENT_HINT"], "1")
+
+    def test_its_licence_is_apache_2_at_the_pinned_tag(self):
+        lic = mlflow_recipe()["licence"]
+        self.assertIn("Apache", lic["name"])
+        self.assertEqual(lic["url"], "https://github.com/mlflow/mlflow/blob/v3.18.1/LICENSE.txt")
+
+    def test_start_command_runs_its_own_mlflow_server(self):
+        argv = external_apps.start_command(mlflow_recipe(), self.apps, windows=False)
+        self.assertEqual(argv[0], str(self.apps / "mlflow" / "env" / "bin" / "mlflow"))
+        self.assertEqual(argv[1:6], ["server", "--host", "127.0.0.1", "--port", "5055"])
+
+    def test_start_env_sets_telemetry_off_and_nothing_of_open_webui(self):
+        base = {"PATH": "/bin", "MLFLOW_DISABLE_TELEMETRY": "false", "MLFLOW_TRACKING_URI": "https://cloud.example",
+                "MLFLOW_SERVER_ALLOWED_HOSTS": "*", "OPENAI_API_KEY": "sk-real",
+                # named in mlflow/server/constants.py (3.18.1 wheel) and read by the server: the CLI sets them for its
+                # workers, so one left in the user's shell could point the store or the registry elsewhere
+                "_MLFLOW_SERVER_REGISTRY_STORE": "postgresql://elsewhere",
+                "_MLFLOW_SERVER_READ_REPLICA_BACKEND_STORE": "postgresql://replica",
+                "_MLFLOW_SERVER_ARTIFACTS_ONLY": "true", "prometheus_multiproc_dir": "/tmp/metrics"}
+        env = external_apps.start_env(mlflow_recipe(), 0, key="", secret="", data_dir=self.tmp / "data", admin="",
+                                      base=base)
+        self.assertEqual(env["MLFLOW_DISABLE_TELEMETRY"], "true", "the recipe wins over the user's own setting")
+        self.assertEqual(env["MLFLOW_DISABLE_AGENT_HINT"], "1")
+        for gone in ("MLFLOW_TRACKING_URI", "MLFLOW_SERVER_ALLOWED_HOSTS", "OPENAI_API_KEY",
+                     "_MLFLOW_SERVER_REGISTRY_STORE", "_MLFLOW_SERVER_READ_REPLICA_BACKEND_STORE",
+                     "_MLFLOW_SERVER_ARTIFACTS_ONLY", "prometheus_multiproc_dir"):
+            self.assertNotIn(gone, env, "a setting meant for something else does not reach the server")
+        for ours in external_apps.OURS:
+            self.assertNotIn(ours, env, "no model address, key or sign-in for an app that does not use the model")
+        self.assertEqual(env["PATH"], "/bin")
+
+    def test_it_gets_only_the_basics_of_the_users_environment_and_no_secret(self):
+        """An app that does not use the model gets an allow-list: PATH, locale, temp folders, the Windows basics and a
+        proxy with its certificates, then its recipe's env. A cloud key, a token or a web-server setting of the user's
+        never reaches it (MLflow's Assistant would hand them to the programs it runs)."""
+        keep = {"PATH": "/bin", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8", "TZ": "UTC", "TMPDIR": "/tmp/x", "TEMP": "t",
+                "TMP": "t", "SYSTEMROOT": "C:\\Windows", "COMSPEC": "cmd.exe", "PATHEXT": ".EXE",
+                "HTTP_PROXY": "http://proxy:3128", "https_proxy": "http://proxy:3128", "NO_PROXY": "localhost",
+                "SSL_CERT_FILE": "/ca.pem", "REQUESTS_CA_BUNDLE": "/ca.pem"}
+        secret = {"ANTHROPIC_API_KEY": "sk-ant", "CLAUDE_CONFIG_DIR": "/c", "CODEX_HOME": "/x", "OPENAI_API_KEY": "sk",
+                  "AWS_SECRET_ACCESS_KEY": "a", "HF_TOKEN": "hf", "GITHUB_TOKEN": "gh", "UVICORN_HOST": "0.0.0.0",
+                  "WEB_CONCURRENCY": "9", "FORWARDED_ALLOW_IPS": "*", "XDG_CONFIG_HOME": "/home/me/.config",
+                  "APPDATA": "C:\\Users\\me\\AppData\\Roaming", "PYTHONPATH": "/evil"}
+        env = external_apps.start_env(mlflow_recipe(), 0, key="", secret="", data_dir=self.tmp / "data", admin="",
+                                      base=dict(keep, **secret, HOME="/home/me", USERPROFILE="C:\\Users\\me"))
+        own = {"HOME": str(self.tmp / "data"), "USERPROFILE": str(self.tmp / "data")}
+        self.assertEqual(env, dict(keep, **mlflow_recipe()["env"], **own))
+
+    def test_its_home_is_its_data_folder_so_its_assistant_settings_stay_there(self):
+        """MLflow 3.18.1 keeps its Assistant settings in Path.home()/.mlflow/assistant (mlflow/assistant/config.py),
+        and any web page on localhost can change them (no login). With HOME and USERPROFILE set to its data folder
+        that file is .external-apps/mlflow/data/.mlflow/..., never the user's own home, and claude or codex started
+        by the Assistant do not find the user's sign-in in ~/.claude or ~/.codex."""
+        r = external_apps.Runner(mlflow_recipe(), MLFLOW, self.apps, python="/p/python",
+                                 popen=lambda argv, **kw: (calls.append(kw) or FakeProc()),
+                                 probe=lambda: {"found": "/usr/bin/uv"}, health=lambda port, path: (200, b"OK"),
+                                 killpg=Signals().killpg, kill_tree=Signals().kill_tree)
+        calls = []
+        prog = external_apps.program_path(mlflow_recipe(), self.apps)
+        prog.parent.mkdir(parents=True)
+        prog.write_text("", encoding="utf-8")
+        (self.apps / "mlflow" / "data").mkdir()
+        with mock.patch.object(external_apps, "port_in_use", return_value=False), \
+                mock.patch.dict(os.environ, {"HOME": "/home/me", "USERPROFILE": "C:\\Users\\me"}):
+            self.assertEqual(r.start(0)[0], 202)
+        env = calls[-1]["env"]
+        for name in ("HOME", "USERPROFILE"):
+            self.assertEqual(env[name], str(self.apps / "mlflow" / "data"))
+        self.assertEqual(env[name], calls[-1]["cwd"])
+        r.stop()
+
+    def test_open_webui_gets_what_it_got_before(self):
+        """The allow-list is only for an app that does not use the model: Open WebUI still inherits the user's
+        environment minus DROP_PREFIXES and DROP_NAMES, as before."""
+        base = {"PATH": "/bin", "HOME": "/home/me", "HF_TOKEN": "hf", "XDG_CONFIG_HOME": "/c", "LANG": "C"}
+        data = json.loads((OPEN_WEBUI / "app.json").read_text(encoding="utf-8"))
+        env = external_apps.start_env(data, 8081, key="k", secret="s", data_dir=self.tmp / "data", admin="a", base=base)
+        self.assertEqual({k: env[k] for k in base}, base)
+
+    def test_uses_model_must_be_true_or_false(self):
+        for bad in ("no", 0, None):
+            with self.subTest(bad=bad):
+                found = external_apps.problems(dict(GOOD, uses_model=bad), Path("demo"))
+                self.assertTrue(any("`uses_model` must be true or false" in p for p in found), found)
+        self.assertEqual(external_apps.problems(dict(GOOD, uses_model=False), Path("demo")), [])
+
+
 class FakeProc:
     """Stands in for subprocess.Popen: runs until stopped, prints the lines it is given."""
 
     def __init__(self, lines=(), code=None):
         self.stdout = io.StringIO("".join(line + "\n" for line in lines))
-        self.code, self.pid, self.terminated = code, 4242, False
+        # no process has this id (above every system's largest), so even a real signal to it would reach nothing
+        self.code, self.pid, self.terminated = code, FAKE_PID, False
 
     def poll(self):
         return self.code
@@ -282,8 +466,46 @@ class FakeProc:
         return self.code
 
 
+FAKE_PID = 2 ** 31 - 3
+
+
+class Signals:
+    """Stands in for os.killpg and the Windows tree kill: writes down what was sent, to what, and plays a process
+    group that ends on TERM (or, with stubborn=True, only on KILL)."""
+
+    def __init__(self, proc=None, stubborn=False):
+        self.sent, self.trees, self.proc, self.stubborn, self.alive = [], [], proc, stubborn, True
+
+    def killpg(self, pid, sig):
+        self.sent.append((pid, sig))
+        if not self.alive:
+            raise ProcessLookupError(pid)
+        if sig == signal.SIGTERM and not self.stubborn or sig == external_apps.SIGKILL:
+            self.alive = False
+            if self.proc is not None:
+                self.proc.code = -sig
+
+    def kill_tree(self, pid):
+        self.trees.append(pid)
+        if self.proc is not None:
+            self.proc.code = 1
+
+
+class StubbornProc(FakeProc):
+    """An app that does not end in time: wait() times out until its group is killed."""
+
+    def wait(self, timeout=None):
+        if self.code is None:
+            raise subprocess.TimeoutExpired("app", timeout)
+        return self.code
+
+
 class TestRunner(Base):
     """Install, start, stop and the state the setup page shows (GET /api/apps)."""
+
+    def setUp(self):
+        super().setUp()
+        self.ports_are_free()
 
     def test_lifecycle_no_launch_while_stopping(self):
         r = self.runner()
@@ -302,17 +524,21 @@ class TestRunner(Base):
         server._watch(proc, reader)
         self.assertEqual(server.job["state"], "stopped")
 
-    def runner(self, probe=None, healthy=True, popen=None):
+    def runner(self, probe=None, healthy=True, popen=None, windows=False):
         folder = self.recipe()
         data, _ = external_apps.load(folder)
         self.calls = []
+        self.signals = Signals()
 
         def fake_popen(argv, **kw):
             self.calls.append((argv, kw))
-            return FakeProc(["line one", "line two"], code=0 if "app_install.py" in " ".join(argv) else None)
+            proc = FakeProc(["line one", "line two"], code=0 if "app_install.py" in " ".join(argv) else None)
+            self.signals.proc = proc
+            return proc
         r = external_apps.Runner(data, folder, self.apps, python="/p/python", popen=popen or fake_popen,
                                  probe=probe or (lambda: {"found": "/usr/bin/uv"}),
-                                 health=lambda port, path: (200, b"{}") if healthy else None)
+                                 health=lambda port, path: (200, b"{}") if healthy else None,
+                                 windows=windows, killpg=self.signals.killpg, kill_tree=self.signals.kill_tree)
         return r
 
     def install_files(self, name="demo"):
@@ -440,7 +666,55 @@ class TestRunner(Base):
         r.start(8081)
         proc = r.proc
         self.assertEqual(r.stop()["state"], "installed")
-        self.assertTrue(proc.terminated)
+        self.assertEqual(self.signals.sent[0], (proc.pid, signal.SIGTERM), "TERM to the app's own process group")
+        self.assertIsNotNone(proc.poll())
+
+    def test_the_app_starts_in_its_own_process_group_and_an_install_does_not(self):
+        """POSIX: `mlflow server` starts uvicorn, a job runner and about 8 huey_consumer workers. In a session of its
+        own, one process group holds all of them, so a stop reaches every one (os.killpg), not only the top one."""
+        self.install_files()
+        r = self.runner()
+        r.install()
+        self.wait_for(r, "installed")
+        self.assertNotIn("start_new_session", self.calls[-1][1])
+        r.start(8081)
+        self.assertIs(self.calls[-1][1]["start_new_session"], True)
+        r.stop()
+
+    def test_on_windows_the_app_starts_plainly_and_stop_ends_its_whole_tree(self):
+        """Windows has no process group a kill reaches: stop ends every process under the app (kill_tree, by parent
+        id), the app first. uv's mlflow.exe launcher puts only its direct child in a job object that lets that
+        child's own children break away (uv-trampoline bounce.rs, uv-windows job.rs), so stopping the launcher
+        alone leaves the server's workers running."""
+        self.install_files()
+        r = self.runner(windows=True)
+        r.start(8081)
+        self.assertNotIn("start_new_session", self.calls[-1][1])
+        proc = r.proc
+        self.assertEqual(r.stop()["state"], "installed")
+        self.assertEqual(self.signals.trees, [proc.pid])
+        self.assertEqual(self.signals.sent, [], "no POSIX signal on Windows")
+
+    def test_an_app_that_ends_on_its_own_leaves_no_worker_behind(self):
+        """When the app's own process dies (a crash, or someone killed it with SIGKILL), its workers would keep the
+        port and keep answering /health. The Runner ends the rest of its group before it reports the failure."""
+        self.install_files()
+        r = self.runner()
+        r.start(8081)
+        self.wait_for(r, "running")
+        proc = r.proc
+        proc.code = -9
+        self.assertIn("stopped unexpectedly", self.wait_for(r, "failed")["error"])
+        self.assertIn((proc.pid, external_apps.SIGKILL), self.signals.sent)
+
+    def test_on_windows_an_app_that_ends_on_its_own_leaves_no_worker_behind(self):
+        self.install_files()
+        r = self.runner(windows=True)
+        r.start(8081)
+        self.wait_for(r, "running")
+        r.proc.code = 1
+        self.wait_for(r, "failed")
+        self.assertEqual(self.signals.trees, [r.proc.pid])
 
     def test_an_app_that_dies_while_starting_is_failed_with_its_last_words(self):
         self.install_files()
@@ -457,6 +731,161 @@ class TestRunner(Base):
             code, body = r.start(8081)
         self.assertEqual(code, 409)
         self.assertIn("3000", body["error"])
+
+
+class TestStopTree(unittest.TestCase):
+    """stop_tree: how an app and every process it started are ended, without real processes."""
+
+    def test_posix_term_to_the_group_then_kill_whatever_is_left(self):
+        proc = FakeProc()
+        s = Signals(proc)
+        external_apps.stop_tree(proc, windows=False, killpg=s.killpg, kill_tree=s.kill_tree, wait=1, drain=1)
+        self.assertEqual(s.sent[0], (FAKE_PID, signal.SIGTERM))
+        self.assertEqual(s.sent[-1], (FAKE_PID, external_apps.SIGKILL), "a last KILL sweeps any worker left")
+        self.assertEqual(s.trees, [])
+
+    def test_posix_the_fall_back_kill_reaches_the_workers_too(self):
+        """An app that ignores TERM for `wait` seconds is killed with its whole group, not only its top process."""
+        proc = StubbornProc()
+        s = Signals(proc, stubborn=True)
+        external_apps.stop_tree(proc, windows=False, killpg=s.killpg, kill_tree=s.kill_tree, wait=0.05, drain=0.05)
+        self.assertEqual(s.sent[0], (FAKE_PID, signal.SIGTERM))
+        self.assertIn((FAKE_PID, external_apps.SIGKILL), s.sent)
+        self.assertEqual(proc.code, -external_apps.SIGKILL)
+
+    def test_windows_ends_the_tree_then_the_app(self):
+        proc = FakeProc()
+        s = Signals(proc)
+        external_apps.stop_tree(proc, windows=True, killpg=s.killpg, kill_tree=s.kill_tree)
+        self.assertEqual((s.trees, s.sent), ([FAKE_PID], []))
+        self.assertIsNotNone(proc.poll())
+
+    def test_descendants_follow_parent_ids_from_the_app_down(self):
+        """The Windows walk: every process whose parent chain leads to the app, the app first, parents before their
+        children (so a parent cannot start a new worker after its children were ended). Ids that point at
+        themselves (System Idle has 0 -> 0) and loops do not hang it."""
+        table = [(0, 0), (4, 0), (100, 4), (200, 100), (201, 100), (300, 200), (999, 1), (7, 8), (8, 7)]
+        self.assertEqual(external_apps.descendants(100, table), [100, 200, 201, 300])
+        self.assertEqual(external_apps.descendants(7, table), [7, 8])
+        self.assertEqual(external_apps.descendants(555, table), [555], "a process that is gone: only itself")
+
+
+CHILD_SCRIPT = """\
+import socket, subprocess, sys, time
+from pathlib import Path
+out = Path(sys.argv[1])
+if len(sys.argv) > 2:                                   # the worker: holds a port, as uvicorn's workers do
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    s.listen()
+    out.write_text(str(s.getsockname()[1]), encoding="utf-8")
+    time.sleep(120)
+    sys.exit(0)
+subprocess.Popen([sys.executable, __file__, str(out), "worker"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+print("serving", flush=True)
+time.sleep(120)
+"""
+
+
+class TestStopEndsRealWorkers(Base):
+    """One real stop: a small Python program that starts a worker holding a port, as `mlflow server` does. After
+    Stop the port must be free (it answers no connection). The program and its worker are this test's own."""
+
+    def test_after_stop_the_workers_port_is_free(self):
+        script = self.tmp / "app.py"
+        script.write_text(CHILD_SCRIPT, encoding="utf-8")
+        port_file = self.tmp / "worker-port"
+        folder = self.recipe(manifest=dict(GOOD, uses_model=False))
+        data, _ = external_apps.load(folder)
+        prog = external_apps.program_path(GOOD, self.apps)
+        prog.parent.mkdir(parents=True)
+        prog.write_text("", encoding="utf-8")
+        (self.apps / "demo" / "data").mkdir()
+        r = external_apps.Runner(data, folder, self.apps, python=sys.executable,
+                                 popen=lambda argv, **kw: subprocess.Popen([sys.executable, str(script), str(port_file)],
+                                                                           **kw),
+                                 probe=lambda: {"found": "/x/uv"}, health=lambda port, path: (200, b"OK"))
+        with mock.patch.object(external_apps, "port_in_use", return_value=False):
+            self.assertEqual(r.start(0)[0], 202)
+        self.addCleanup(r.stop)
+        for _ in range(300):
+            if port_file.is_file() and port_file.read_text(encoding="utf-8").strip():
+                break
+            time.sleep(0.05)
+        port = int(port_file.read_text(encoding="utf-8"))
+        socket.create_connection(("127.0.0.1", port), timeout=5).close()       # the worker answers
+        self.assertEqual(r.stop()["state"], "installed")
+        for _ in range(100):                                                 # Windows frees a port a moment later
+            try:
+                socket.create_connection(("127.0.0.1", port), timeout=1).close()
+            except OSError:
+                return
+            time.sleep(0.05)
+        self.fail(f"the worker still answers on port {port} after Stop")
+
+
+class TestAnAppThatDoesNotUseTheModel(Base):
+    """`"uses_model": false` (MLflow): it starts without a chat, gets no guarded address, key or sign-in, and the
+    page offers no Copy password for it. The installer makes no key, secret or admin file for it."""
+
+    runner, wait_for = TestRunner.runner, TestRunner.wait_for
+
+    def setUp(self):
+        super().setUp()
+        self.ports_are_free()
+
+    def recipe(self, name="demo", manifest=None, readme=True):
+        return super().recipe(name, dict(GOOD, name=name, uses_model=False, env={"MLFLOW_DISABLE_TELEMETRY": "true"})
+                              if manifest is None else manifest, readme)
+
+    def install_files(self, name="demo"):
+        prog = external_apps.program_path(GOOD, self.apps)
+        prog.parent.mkdir(parents=True)
+        prog.write_text("", encoding="utf-8")
+        (self.apps / name / "data").mkdir()
+
+    def test_installed_it_can_start_with_no_chat_and_has_no_sign_in(self):
+        self.install_files()
+        r = self.runner()
+        s = r.status(0)
+        self.assertEqual((s["state"], s["blocked"], s["sign_in"]), ("installed", "", ""))
+        code, _ = r.start(0)
+        self.assertEqual(code, 202)
+        argv, kw = self.calls[-1]
+        self.assertEqual(argv[1:], ["serve", "--host", "127.0.0.1", "--port", "3000"])
+        self.assertEqual(kw["cwd"], str(self.apps / "demo" / "data"))
+        self.assertEqual(kw["env"]["MLFLOW_DISABLE_TELEMETRY"], "true")
+        for ours in external_apps.OURS:
+            self.assertNotIn(ours, kw["env"])
+        s = self.wait_for(r, "running", guarded=0)
+        self.assertEqual(s["url"], "http://127.0.0.1:3000")
+        self.assertEqual(r.stop()["state"], "installed")
+
+    def test_it_has_no_credentials_to_give(self):
+        self.install_files()
+        code, body = self.runner().credentials()
+        self.assertEqual(code, 409)
+        self.assertIn("has no sign-in", body["error"])
+
+    def test_the_shipped_mlflow_recipe_starts_in_its_own_data_folder(self):
+        """The data folder is .external-apps/mlflow/data (LP_APPS_DIR moves it); the store and artifacts are
+        relative to it."""
+        r = external_apps.Runner(mlflow_recipe(), MLFLOW, self.apps, python="/p/python",
+                                 popen=lambda argv, **kw: (self.calls.append((argv, kw)) or FakeProc()),
+                                 probe=lambda: {"found": "/usr/bin/uv"}, health=lambda port, path: (200, b"OK"),
+                                 killpg=Signals().killpg, kill_tree=Signals().kill_tree)
+        self.calls = []
+        prog = external_apps.program_path(mlflow_recipe(), self.apps)
+        prog.parent.mkdir(parents=True)
+        prog.write_text("", encoding="utf-8")
+        (self.apps / "mlflow" / "data").mkdir()
+        self.assertEqual(r.start(0)[0], 202)
+        argv, kw = self.calls[-1]
+        self.assertEqual(kw["cwd"], str(self.apps / "mlflow" / "data"))
+        self.assertIn("sqlite:///mlflow.db", argv)
+        self.assertEqual(kw["env"]["MLFLOW_DISABLE_TELEMETRY"], "true")
+        self.assertEqual(self.wait_for(r, "running", guarded=0)["url"], "http://127.0.0.1:5055")
+        r.stop()
 
 
 class TestApps(Base):
@@ -535,6 +964,26 @@ class TestCommandLine(Base):
         code, out = self.run_main("start", "nope")
         self.assertEqual(code, 1)
         self.assertIn("No external app named nope", out)
+
+    def test_start_of_an_app_that_does_not_use_the_model_needs_no_guarded_address(self):
+        """MLflow: `launchpad app start mlflow` must not ask for a running model, and prints no sign-in."""
+        self.recipe(manifest=dict(GOOD, uses_model=False))
+        prog = external_apps.program_path(GOOD, self.apps)
+        prog.parent.mkdir(parents=True)
+        prog.write_text("", encoding="utf-8")
+        (self.apps / "demo" / "data").mkdir()
+        states = iter([{"state": "running", "url": "http://127.0.0.1:3000", "error": ""},
+                       {"state": "failed", "url": "", "error": "it stopped"}, {"state": "failed", "error": "it stopped"}])
+        with mock.patch.object(external_apps, "port_in_use", return_value=False), \
+                mock.patch.object(external_apps.Runner, "start", return_value=(202, {})) as start, \
+                mock.patch.object(external_apps.Runner, "status", side_effect=lambda *a: next(states)), \
+                mock.patch.object(external_apps.time, "sleep"):
+            code, out = self.run_main("start", "demo")
+        start.assert_called_once()
+        self.assertNotIn("Nothing answers", out)
+        self.assertIn("Demo app is running: http://127.0.0.1:3000", out)
+        self.assertNotIn("Sign in", out)
+        self.assertEqual(code, 1)
 
 
 class TestInstaller(Base):
@@ -640,6 +1089,29 @@ class TestInstaller(Base):
         self.assertEqual(done.returncode, 2)
         self.assertIn("lock file", done.stdout)
         self.assertFalse(self.log.exists())
+
+    def test_an_app_that_does_not_use_the_model_gets_no_key_secret_or_password(self):
+        folder = self.recipes / "traces"
+        folder.mkdir()
+        (folder / "app.json").write_text(json.dumps(dict(GOOD, name="traces", uses_model=False)), encoding="utf-8")
+        done = self.run_installer("traces", "--apps-dir", str(self.apps))
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertTrue((self.apps / "traces" / "data").is_dir())
+        for name in ("key", "secret", "admin"):
+            self.assertFalse((self.apps / "traces" / name).exists(), name + " is made only for an app that uses the model")
+        if os.name != "nt":     # POSIX: its traces and its Assistant settings are readable by this user only
+            self.assertEqual((self.apps / "traces" / "data").stat().st_mode & 0o777, 0o700)
+
+    def test_a_second_install_makes_an_older_data_folder_private_too(self):
+        folder = self.recipes / "traces"
+        folder.mkdir()
+        (folder / "app.json").write_text(json.dumps(dict(GOOD, name="traces", uses_model=False)), encoding="utf-8")
+        (self.apps / "traces" / "data").mkdir(parents=True, mode=0o755)
+        (self.apps / "traces" / "data").chmod(0o755)
+        done = self.run_installer("traces", "--apps-dir", str(self.apps))
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        if os.name != "nt":
+            self.assertEqual((self.apps / "traces" / "data").stat().st_mode & 0o777, 0o700)
 
     def test_a_second_install_keeps_the_key_and_the_secret(self):
         self.run_installer("demo", "--apps-dir", str(self.apps))
