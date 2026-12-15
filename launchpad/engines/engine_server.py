@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import sys
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 
 HOST = "127.0.0.1"
@@ -37,7 +38,9 @@ class LocalServer(ThreadingHTTPServer):
 
 def make_server(port: int, *, name: str, health, post_routes: dict, max_body: int = DEFAULT_MAX_BODY) -> LocalServer:
     """A server on 127.0.0.1:port (0 = any free port). health() -> dict; post_routes maps a path to
-    handler(body: bytes) -> (status, dict)."""
+    handler(body: bytes) -> (status, dict). A handler that
+    sets `wants_query = True` is called handler(body, query) instead, query being the parsed query string
+    ({"stream": ["abc"]}), for routes that name what they work on in the URL."""
 
     class Handler(BaseHTTPRequestHandler):
         server_version = f"launchpad-engine-{name}"
@@ -114,7 +117,10 @@ def make_server(port: int, *, name: str, health, post_routes: dict, max_body: in
             if route is None:
                 return self.send_json(404, {"error": f"Nothing to POST at {path}."})
             try:
-                status, data = route(body)
+                if getattr(route, "wants_query", False):
+                    status, data = route(body, urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query))
+                else:
+                    status, data = route(body)
             except Exception as e:      # the engine's own code failed: say what, keep serving
                 status, data = 500, {"error": f"The engine failed: {type(e).__name__}: {e}"}
             self.send_json(status, data)

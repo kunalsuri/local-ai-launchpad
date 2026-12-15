@@ -44,6 +44,7 @@ import live_stats
 import llama_install
 import local_models
 import ocr_engine
+import transcribe_engine
 import router
 import state
 import whisper_server
@@ -52,6 +53,7 @@ PAGE = Path(__file__).resolve().parent.parent / "ui" / "setup" / "index.html"
 GUARD_PAGE = Path(__file__).resolve().parent.parent / "ui" / "guard" / "index.html"
 BAROMETER_PAGE = Path(__file__).resolve().parent.parent / "ui" / "barometer" / "index.html"
 OCR_PAGE = Path(__file__).resolve().parent.parent / "ui" / "ocr" / "index.html"
+TRANSCRIBE_PROGRAM = "transcribe engine"      # how the Guard names the speech engine's process in what it reports
 GUARD_EVERY = guard.EVERY                    # seconds between the guard's checks of the running llama-server
 USES = ("chat", "coding", "translation", "fast")
 SEARCH_FOR_USE = {"coding": "coder"}            # extra Hub search text per use
@@ -335,6 +337,12 @@ class App:
         self.whisper = whisper_server.WhisperServer(
             watch=lambda pid: self.guard.check_network(pid, program="whisper-server"))
         self.whisper_dl = Job(self.lock)        # the whisper model download this page runs
+
+        # The Speech lab's engine: same way, and the Guard watches its network while it runs (decision: speech
+        # programs' network only, reached only through this server with the page token).
+        self.transcribe = transcribe_engine.TranscribeEngine(
+            system=lambda: self.probe.system,
+            watch=lambda pid: self.guard.check_network(pid, program=TRANSCRIBE_PROGRAM))
         # Installing llama.cpp: into the project's bin/ (Windows, Linux) or with Homebrew (macOS, if found).
         self.bin_dir = detect_tools.ROOT / "bin"
         self.llama_version = llama_install.server_version       # `llama-server --version`: does the copy found run?
@@ -506,6 +514,8 @@ class App:
         self.chat.stop()
         self.ocr.stop()
         self.whisper.stop()
+
+        self.transcribe.stop()
         self.guard_tick()
 
     # --- the OCR page (ocr_engine.py): its engine is a child of this server; files reach it only through here ---
@@ -596,6 +606,25 @@ class App:
         if self.whisper_installer.status().get("state") in INSTALL_BUSY:
             return 409, {"error": "whisper.cpp is being installed. Start whisper-server when the install has finished."}
         return self.whisper.start(path)
+
+    # --- the Speech lab's transcribe engine (transcribe_engine.py): a child of this server; audio reaches it only here ---
+    def transcribe_status(self) -> tuple:
+        return 200, self.transcribe.status()
+
+    def transcribe_start(self) -> tuple:
+        return self.transcribe.start()
+
+    def transcribe_stop(self) -> tuple:
+        return 200, self.transcribe.stop()
+
+    def transcribe_stream_start(self, body: dict) -> tuple:
+        return self.transcribe.stream_start(body)
+
+    def transcribe_stream_feed(self, q: dict, pcm: bytes) -> tuple:
+        return self.transcribe.stream_feed((q.get("stream") or [""])[0], pcm)
+
+    def transcribe_stream_finish(self, q: dict) -> tuple:
+        return self.transcribe.stream_finish((q.get("stream") or [""])[0])
 
     # --- the guard (guard.py) ---------------------------------------------------------------------------------
     def guard_tick(self) -> None:
@@ -1464,8 +1493,8 @@ Route.__doc__ = """One URL the setup server answers.
 
 fn(app, q, body) returns (status, object) for JSON, or a Raw for a page or a download. q is the parsed query,
 body the parsed JSON object (empty for a GET), or, for a POST marked raw=True, the request's bytes as they came
-(a file, up to RAW_MAX_BODY, or up to limit[0] bytes when the route has its own `limit` = (bytes, the 413 words):
-see Handler.post_raw).
+(a file, up to RAW_MAX_BODY: see Handler.post_raw); q is then still the query (?stream=ID).
+limit, for a raw route, is (largest body in bytes, the 413 message in words); None means the file cap and its wording.
 token is required, on purpose, with no default: True = X-LP-Token must match, False = open, or a function of the
 query that says so, for a route that is open until a query asks for the expensive form (/api/guard?full=1).
 effects marks a GET that asks the network or writes a cache: it must not be open, because a web page can fire a GET
@@ -1589,6 +1618,13 @@ ROUTES = {
     ("POST", "/api/models/delete"): Route(lambda app, q, body: app.delete_model(body), token=True),
     ("POST", "/api/ocr/start"): Route(lambda app, q, body: app.ocr_start(), token=True),
     ("POST", "/api/ocr/stop"): Route(lambda app, q, body: app.ocr_stop(), token=True),
+    ("GET", "/api/transcribe"): Route(lambda app, q, body: app.transcribe_status(), token=False),
+    ("POST", "/api/transcribe/start"): Route(lambda app, q, body: app.transcribe_start(), token=True),
+    ("POST", "/api/transcribe/stop"): Route(lambda app, q, body: app.transcribe_stop(), token=True),
+    ("POST", "/api/transcribe/stream/start"): Route(lambda app, q, body: app.transcribe_stream_start(body), token=True),
+    ("POST", "/api/transcribe/stream/feed"): Route(lambda app, q, body: app.transcribe_stream_feed(q, body), token=True,
+                                                   raw=True, limit=(transcribe_engine.MAX_FEED, transcribe_engine.TOO_LARGE)),
+    ("POST", "/api/transcribe/stream/finish"): Route(lambda app, q, body: app.transcribe_stream_finish(q), token=True),
     ("POST", "/api/ocr/read"): Route(lambda app, q, body: app.ocr_read(body), token=True, raw=True),
     ("GET", "/api/whisper"): Route(lambda app, q, body: (200, app.whisper_status()), token=False),
     ("POST", "/api/whisper/install"): Route(lambda app, q, body: app.whisper_install(body), token=True),
@@ -1669,14 +1705,14 @@ def make_handler(app: App):
 
         def post_raw(self, route) -> None:
             """A POST whose body is a file (raw=True: /api/ocr/read), not JSON. Its whole body is read before any
-            refusal (rule 8). A body over the route's cap (RAW_MAX_BODY, or its `limit`) is read and dropped up to twice the cap, then answered 413; past
+            refusal (rule 8). A body over the route's cap (RAW_MAX_BODY, or its limit) is read and dropped up to twice the cap, then answered 413; past
             that, or without a Content-Length (chunked), the connection is closed after the answer."""
+            cap, too_large = route.limit or (RAW_MAX_BODY, ocr_engine.TOO_LARGE)
             chunked = bool(self.headers.get("Transfer-Encoding"))
             try:
                 length = -1 if chunked else int(self.headers.get("Content-Length") or 0)
             except ValueError:
                 length = -1
-            cap, too_large = route.limit or (RAW_MAX_BODY, ocr_engine.TOO_LARGE)
             parts, left = [], min(length, 2 * cap)
             while left > 0:
                 piece = self.rfile.read(min(CHUNK, left))
@@ -1695,7 +1731,7 @@ def make_handler(app: App):
                 return self.reply(400, {"error": "Content-Length is not a number."})
             if length > cap:
                 return self.reply(413, {"error": too_large})
-            self.answer(route, {}, b"".join(parts))
+            self.answer(route, parse_qs(urlparse(self.path).query), b"".join(parts))
 
         def do_POST(self):
             route = ROUTES.get(("POST", urlparse(self.path).path))
@@ -1729,7 +1765,7 @@ def make_handler(app: App):
             route = ROUTES.get(("POST", urlparse(self.path).path))
             if route is None:
                 return self.reply(404, {"error": "not found"})
-            self.answer(route, {}, body)
+            self.answer(route, parse_qs(urlparse(self.path).query), body)      # ?stream=ID of the speech routes
 
     return Handler
 

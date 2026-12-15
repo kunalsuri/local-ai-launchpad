@@ -1,0 +1,28 @@
+{
+  "name": "transcribe",
+  "title": "Nemotron 3.5 ASR streaming: speech to text as you speak",
+  "kind": "speech",
+  "summary": "True streaming speech to text on this computer: audio goes in as it is spoken and the text grows while you talk. Nvidia's Nemotron 3.5 ASR streaming 0.6B model as a GGUF file, run by transcribe.cpp; not a llama.cpp model.",
+  "entry": "server.py",
+  "requirements": "requirements.txt",
+  "setup": ["--pull"],
+  "hosts": ["pypi.org", "files.pythonhosted.org", "huggingface.co", "us.aws.cdn.hf.co"],
+  "licence": {
+    "name": "OpenMDW-1.1 (model); transcribe.cpp is MIT",
+    "url": "https://openmdw.ai/license/1-1/",
+    "summary": "The model is under OpenMDW-1.1, a permissive licence (read from the LICENSE file in the model's Hugging Face repository at the pinned revision): you may use, modify and share the model without restriction and without a fee. If you share it you must keep a copy of the licence and its notices. A patent or copyright lawsuit against the model's providers ends your rights. It comes with no warranty, and you are responsible for clearing other people's rights. It puts no restriction on what the model outputs. transcribe.cpp, the program that runs it, is MIT. Read the full licence at the url before use."
+  },
+  "model": {
+    "repo": "handy-computer/nemotron-3.5-asr-streaming-0.6b-gguf",
+    "revision": "53ce288f69326b415aeef030cfcb02a08a8096dd",
+    "default": "Q4_K_M",
+    "files": [
+      {"quant": "Q4_K_M", "name": "nemotron-3.5-asr-streaming-0.6b-Q4_K_M.gguf", "size": 495831520, "sha256": "41c99fa5fb6f3d35f68e79adc3e755eca2232a8d921178bd647b71194792b8fd"},
+      {"quant": "Q8_0", "name": "nemotron-3.5-asr-streaming-0.6b-Q8_0.gguf", "size": 751094240, "sha256": "b94545b313b3223fda7b2857a52681da813935c2127643d1e9ff0c23d988089c"}
+    ]
+  },
+  "api": {
+    "health": "/health",
+    "routes": ["POST /v1/stream/start", "POST /v1/stream/feed", "POST /v1/stream/finish"]
+  }
+}
