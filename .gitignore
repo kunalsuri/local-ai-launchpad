@@ -52,6 +52,8 @@ __pycache__/
 
 # Dev environment (launchpad/scripts/dev-setup.ps1)
 .venv/
+# The lock the bootstraps hold while they set up .venv (launchpad/scripts/lib/bootstrap.*), removed when they end
+.venv.lock/
 # The project's own Python 3.14, installed by uv (launchpad/scripts/lib/bootstrap.*)
 .python/*
 !.python/README.md
