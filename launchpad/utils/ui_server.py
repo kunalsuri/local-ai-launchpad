@@ -368,7 +368,9 @@ class App:
         self.follow = guard.Follow(self.guard)               # the chat server's llama-server: its audit address and pid
         # Each exchange through the guarded address also goes to a local MLflow as a trace (LP_TRACE_URL); no thread
         # starts before the first one. serve() prints the line.
-        self.trace_text = self.guard.start_traces(chat_server.http_get, chat_server.http_post_json)
+        # The Guard page's switch (state key guard_traces, on when absent) is read here and in guard_run.py.
+        self.trace_text = self.guard.start_traces(chat_server.http_get, chat_server.http_post_json,
+                                                  saved=state.get("guard_traces"))
         self.guard_lock = threading.Lock()
         self.guard_chain = None                              # the last full check of all the log files (guard_status(full=True))
         # External apps: Open WebUI and others, installed into the project and pointed at the guarded address.
@@ -732,6 +734,7 @@ class App:
                 "chat": {k: c.get(k) for k in ("state", "pid", "port", "model", "url")},
                 "proxy": {"port": proxy, "url": f"http://127.0.0.1:{proxy}/v1"} if proxy else None,
                 "verify": guard.verify_commands(self.probe.system, self.guard_pid) if self.guard_pid else [],
+                "traces": guard.traces_view(state.get("guard_traces")),     # the "Traces to MLflow" card
                 "elsewhere": self.guard.elsewhere(),       # models started in a terminal write to the same log
                 "facts": guard.FACTS, "log_check": {"ok": ok, "lines": lines, "why": why, "limit": guard.LOG_LIMIT,
                               "kind": self.guard.verifier.kind, "kind_text": guard.KIND_TEXT[self.guard.verifier.kind],
@@ -756,6 +759,27 @@ class App:
         except OSError as e:
             self.guard.record("warn", "guard", f"The mode is {mode} for now, but it could not be saved ({e}): after a "
                                                "restart the guard starts in the mode LP_GUARD_MODE names.")
+        return 200, self.guard_status()
+
+    def guard_set_traces(self, body: dict) -> tuple:
+        """Turn the trace export to MLflow on or off at once, and remember the choice (read again at the next start,
+        also by serve). LP_TRACE_URL=off, or an address that is refused, wins: turning on is then a 409."""
+        on = body.get("on")
+        if not isinstance(on, bool):
+            return 400, {"error": "bad request: \"on\" must be true or false"}
+        view = guard.traces_view("on" if on else "off")
+        if on and view["why_off"]:
+            return 409, {"error": "Traces cannot be turned on: " + view["why_off"]}
+        try:
+            state.set("guard_traces", "on" if on else "off")
+        except OSError as e:
+            self.guard.record("warn", "guard", f"Traces are {'on' if on else 'off'} for now, but the choice could not "
+                                               f"be saved ({e}): after a restart the saved choice is used again.")
+        self.guard.stop_traces()                             # a flush; what was sent and missed goes to the guard log
+        if on:
+            self.trace_text = self.guard.start_traces(chat_server.http_get, chat_server.http_post_json, saved="on")
+        else:
+            self.trace_text = "Traces: off (switched off on the Guard page)."
         return 200, self.guard_status()
 
     # --- read-only answers ------------------------------------------------------------------------
@@ -1641,6 +1665,7 @@ ROUTES = {
     ("POST", "/api/chat/stop"): Route(lambda app, q, body: (200, app.chat.stop()), token=True),
     ("POST", "/api/guard/check"): Route(_guard_check, token=True),
     ("POST", "/api/guard/mode"): Route(lambda app, q, body: app.guard_set_mode(body), token=True),
+    ("POST", "/api/guard/traces"): Route(lambda app, q, body: app.guard_set_traces(body), token=True),
     ("POST", "/api/barometer/refresh"): Route(lambda app, q, body: app.barometer_refresh(), token=True),
     ("POST", "/api/barometer/makers"): Route(lambda app, q, body: app.barometer_makers(body), token=True),
     ("POST", "/api/barometer/search"): Route(lambda app, q, body: app.barometer_search(body), token=True),

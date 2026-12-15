@@ -637,6 +637,15 @@ class TestRealRun(unittest.TestCase):
         self.stop(proc)
         self.assertIn("off", line)
 
+    def test_a_saved_off_from_the_guard_page_starts_no_exporter(self):
+        self.state.write_text("guard_traces=off\n", encoding="utf-8")    # the Guard page's "Traces to MLflow" switch
+        proc = self.start(LP_TRACE_URL="http://127.0.0.1:5999")             # an address that would otherwise be used
+        line = self.reader.wait_for(r"^Traces: ")
+        self.stop(proc)
+        self.assertIn("off", line)
+        self.assertIn("Guard page", line)
+        self.assertNotIn("MLflow at", line)
+
     def test_it_prints_the_guard_mode_and_where_it_came_from(self):
         self.state.write_text("guard_mode=log\n", encoding="utf-8")    # chosen on the Guard page
         proc = self.start(LP_GUARD_MODE="block")

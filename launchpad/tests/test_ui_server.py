@@ -30,6 +30,7 @@ import local_models  # noqa: E402
 import hub  # noqa: E402
 import model_setup as ms  # noqa: E402
 import state  # noqa: E402
+import test_guard_traces as tgt  # noqa: E402  (module import: its stand-in MLflow and test classes are not collected twice)
 import test_hf_discover as thd  # noqa: E402  (module import: its test classes are not collected twice)
 import test_model_setup as tms  # noqa: E402
 import ui_server  # noqa: E402
@@ -447,11 +448,12 @@ class TestPageScript(unittest.TestCase):
 
     def test_guard_page_scenarios(self):
         """The Guard page's real script (tests/guard_harness.js): idle, clean, alerts shown as text never markup,
-        the event filter, a check that could not run, the setup page gone, Check now with the token."""
+        the event filter, a check that could not run, the setup page gone, Check now with the token, the
+        Traces to MLflow switch."""
         done = subprocess.run(["node", str(HERE / "guard_harness.js"), str(ui_server.GUARD_PAGE)],
                               capture_output=True, text=True, encoding="utf-8", timeout=120)
         results = [json.loads(line) for line in done.stdout.splitlines() if line.startswith("{")]
-        self.assertGreaterEqual(len(results), 8, done.stdout + done.stderr)
+        self.assertGreaterEqual(len(results), 37, done.stdout + done.stderr)
         for r in results:
             with self.subTest(r["name"]):
                 self.assertTrue(r["ok"], r["detail"])
@@ -3181,6 +3183,112 @@ class TestInstallCancel(UiBase):
         self.assertGreaterEqual(part.stat().st_size, 1 << 20)
         self.assertFalse((ms.models_dir() / "c.gguf").exists())
         part.unlink()                                          # fails on Windows if the handle was leaked
+
+
+class TestGuardTracesSwitch(UiBase):
+    """POST /api/guard/traces: the Guard page's On/Off switch for the export to MLflow. Kept like the mode (state key
+    guard_traces), on when nothing is saved, and LP_TRACE_URL=off or a refused address wins over it."""
+
+    def setUp(self):
+        super().setUp()
+        self.ml = tgt.QuickServer(("127.0.0.1", 0), tgt.FakeMlflow)
+        self.ml.cfg, self.ml.seen, self.ml.experiment, self.ml.cut = {}, [], "", False
+        threading.Thread(target=self.ml.serve_forever, daemon=True).start()
+        self.addCleanup(self.ml.server_close)
+        self.addCleanup(self.ml.shutdown)
+        self.url = f"http://127.0.0.1:{self.ml.server_address[1]}"
+        env = unittest.mock.patch.dict(os.environ, {"LP_TRACE_URL": self.url})
+        env.start()
+        self.addCleanup(env.stop)
+        self.addCleanup(self.app.guard.stop_traces)
+
+    def traces(self):
+        return [s for s in self.ml.seen if s[1] == "/v1/traces"]
+
+    def exchange(self):
+        self.app.guard.review("/v1/chat/completions", tgt.REQUEST, json.dumps(tgt.CHAT).encode(), False, status=200,
+                              started=time.monotonic() - 0.1)
+
+    def wait(self, cond, limit=10.0):
+        end = time.monotonic() + limit
+        while not cond() and time.monotonic() < end:
+            time.sleep(0.02)
+        return cond()
+
+    def test_it_is_on_by_default_and_the_status_says_where_traces_go(self):
+        t = self.get_json("/api/guard")["traces"]
+        self.assertEqual(t, {"on": True, "url": self.url, "why_off": "", "content": False})
+        with unittest.mock.patch.dict(os.environ, {"LP_TRACE_CONTENT": "1"}):
+            self.assertTrue(self.get_json("/api/guard")["traces"]["content"])
+
+    def test_off_then_on_is_saved_and_survives_a_restart(self):
+        status, body = self.post("/api/guard/traces", {"on": False})
+        self.assertEqual(status, 200, body)
+        self.assertFalse(body["traces"]["on"])
+        self.assertEqual(body["traces"]["why_off"], "", "a choice made on the page needs no reason from the environment")
+        self.assertEqual(ms.state_get("guard_traces"), "off")
+        self.assertFalse(self.get_json("/api/guard")["traces"]["on"])
+        app2 = ui_server.App(ms)                              # a restart reads the same store
+        self.addCleanup(app2.guard.stop_traces)
+        self.assertFalse(app2.guard_status()["traces"]["on"])
+        self.assertIsNone(app2.guard.exporter, "no exporter starts when the saved choice is off")
+        self.assertIn("off", app2.trace_text)
+        status, body = self.post("/api/guard/traces", {"on": True})
+        self.assertEqual(status, 200, body)
+        self.assertTrue(body["traces"]["on"])
+        self.assertEqual(ms.state_get("guard_traces"), "on")
+        app3 = ui_server.App(ms)
+        self.addCleanup(app3.guard.stop_traces)
+        self.assertTrue(app3.guard_status()["traces"]["on"])
+        self.assertIsNotNone(app3.guard.exporter)
+
+    def test_the_token_is_required(self):
+        status, body = self.post("/api/guard/traces", {"on": False}, token=False)
+        self.assertEqual(status, 403, body)
+        self.assertEqual(ms.state_get("guard_traces"), "")
+
+    def test_a_bad_body_is_refused_in_words_and_nothing_changes(self):
+        for bad in ({}, {"on": "yes"}, {"on": 1}, {"on": None}, {"on": "off"}, {"on": [True]}, {"off": True}):
+            with self.subTest(body=bad):
+                status, body = self.post("/api/guard/traces", bad)
+                self.assertEqual(status, 400, body)
+                self.assertIn("true or false", body["error"])
+        self.assertEqual(ms.state_get("guard_traces"), "")
+        self.assertTrue(self.get_json("/api/guard")["traces"]["on"])
+
+    def test_with_traces_turned_off_by_the_environment_the_status_says_why_and_on_is_refused(self):
+        with unittest.mock.patch.dict(os.environ, {"LP_TRACE_URL": "off"}):
+            t = self.get_json("/api/guard")["traces"]
+            self.assertFalse(t["on"])
+            self.assertIsNone(t["url"])
+            self.assertIn("LP_TRACE_URL", t["why_off"])
+            status, body = self.post("/api/guard/traces", {"on": True})
+            self.assertEqual(status, 409, body)
+            self.assertIn("LP_TRACE_URL", body["error"])
+            self.assertEqual(ms.state_get("guard_traces"), "", "a refused request saves nothing")
+        with unittest.mock.patch.dict(os.environ, {"LP_TRACE_URL": "http://10.0.0.2:5055"}):
+            t = self.get_json("/api/guard")["traces"]
+            self.assertFalse(t["on"])
+            self.assertIn("this computer", t["why_off"])
+            self.assertEqual(self.post("/api/guard/traces", {"on": True})[0], 409)
+
+    def test_off_stops_the_export_and_on_starts_it_again(self):
+        self.assertEqual(self.post("/api/guard/traces", {"on": True})[0], 200)
+        self.exchange()
+        self.assertTrue(self.wait(lambda: len(self.traces()) == 1), self.ml.seen)
+        self.assertEqual(self.post("/api/guard/traces", {"on": False})[0], 200)
+        self.assertIsNone(self.app.guard.exporter)
+        self.exchange()
+        time.sleep(0.5)
+        self.assertEqual(len(self.traces()), 1, "nothing is sent after Off")
+        self.assertEqual(self.post("/api/guard/traces", {"on": True})[0], 200)
+        self.exchange()
+        self.assertTrue(self.wait(lambda: len(self.traces()) == 2), self.ml.seen)
+
+    def test_a_saved_off_with_the_environment_off_too_still_shows_the_environments_reason(self):
+        self.post("/api/guard/traces", {"on": False})
+        with unittest.mock.patch.dict(os.environ, {"LP_TRACE_URL": "off"}):
+            self.assertIn("LP_TRACE_URL", self.get_json("/api/guard")["traces"]["why_off"])
 
 
 class TestGuardModeAndExport(UiBase):

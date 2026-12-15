@@ -221,7 +221,8 @@ def main(argv=None) -> int:
     watch = guard.Follow(guard.Guard(guard.log_path(), system=cs.system, which=cs.which, run=cs.run,
                                      mode=mode, writer="guard_run"))
     watch.guard.app_keys = external_apps.app_keys()     # external apps are named in the log by their keys
-    traces = watch.guard.start_traces(chat_server.http_get, chat_server.http_post_json)   # LP_TRACE_URL (MLflow)
+    traces = watch.guard.start_traces(chat_server.http_get, chat_server.http_post_json,
+                                      saved=state.get("guard_traces"))   # LP_TRACE_URL (MLflow), then the Guard page's switch
     stop = threading.Event()
     stop_on_signals(stop)
     private = private_port(avoid=args.port)

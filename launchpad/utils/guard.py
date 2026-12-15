@@ -1681,16 +1681,19 @@ class Guard:
         except Exception:                                       # noqa: BLE001 - tracing is never worth a failed exchange
             pass
 
-    def start_traces(self, get, post, environ=None) -> str:
+    def start_traces(self, get, post, environ=None, saved="") -> str:
         """Send each reviewed exchange to MLflow as a trace (LP_TRACE_URL; trace_target; text only with
         LP_TRACE_CONTENT=1). get and post are the caller's loopback HTTP functions (chat_server.http_get,
-        chat_server.http_post_json). -> a line for the user. No thread starts until the first exchange."""
+        chat_server.http_post_json). saved is the Guard page's choice (state key guard_traces): "off" starts nothing.
+        LP_TRACE_URL wins over it. -> a line for the user. No thread starts until the first exchange."""
         port, why = trace_target(environ)
         if why:
             self.record("info", "traces", why)
             return why
         if not port:
             return "Traces: off (LP_TRACE_URL=off)."
+        if saved == "off":
+            return "Traces: off (switched off on the Guard page)."
         content = trace_content(environ)
         self.exporter = TraceExporter(port, get, post, note=lambda text: self.record("info", "traces", text),
                                       content=content)
@@ -1778,6 +1781,21 @@ def _shown_url(value: str) -> str:
     scheme, sep, rest = value.partition("://") if "://" in value else ("", "", value)
     host, slash, path = rest.partition("/")
     return f"{scheme}{sep}{host.rpartition('@')[2]}{slash}{path}"
+
+
+def traces_view(saved="", environ=None) -> dict:
+    """What the Guard page's "Traces to MLflow" card shows: {"on", "url", "why_off", "content"}. `saved` is the page's
+    choice ("off", or anything else for on). LP_TRACE_URL (off, or refused) wins: why_off then says so in words and the
+    switch cannot turn traces on. A choice of Off made on the page has no why_off: the page knows it made it."""
+    port, why = trace_target(environ)
+    if why:
+        reason = why
+    elif not port:
+        reason = "LP_TRACE_URL=off turns traces off, whatever this switch says. Unset it to use the switch."
+    else:
+        reason = ""
+    return {"on": bool(port) and saved != "off", "url": f"http://127.0.0.1:{port}" if port else None,
+            "why_off": reason, "content": trace_content(environ)}
 
 
 def trace_target(environ=None) -> tuple:

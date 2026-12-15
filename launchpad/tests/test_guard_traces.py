@@ -572,6 +572,29 @@ class TestGuardHook(GuardWithTraces):
             self.assertIn("this computer", g3.start_traces(get, post))
             self.assertIsNone(g3.exporter)
 
+    def test_a_saved_off_starts_nothing_and_the_environment_still_wins(self):
+        get, post = chat_server.http_get, chat_server.http_post_json
+        env = {"LP_TRACE_URL": f"http://127.0.0.1:{self.port}"}
+        self.assertIn("Guard page", self.g.start_traces(get, post, env, saved="off"))
+        self.assertIsNone(self.g.exporter)
+        self.assertIn("off", self.g.start_traces(get, post, {"LP_TRACE_URL": "off"}, saved="on"))
+        self.assertIsNone(self.g.exporter)
+        self.start()                                      # nothing saved: on
+        self.assertIsNotNone(self.g.exporter)
+
+    def test_the_view_for_the_guard_page(self):
+        url = f"http://127.0.0.1:{self.port}"
+        self.assertEqual(guard.traces_view("", {"LP_TRACE_URL": url}), {"on": True, "url": url, "why_off": "", "content": False})
+        self.assertEqual(guard.traces_view("on", {"LP_TRACE_URL": url, "LP_TRACE_CONTENT": "1"})["content"], True)
+        off = guard.traces_view("off", {"LP_TRACE_URL": url})
+        self.assertEqual((off["on"], off["url"], off["why_off"]), (False, url, ""))
+        env_off = guard.traces_view("on", {"LP_TRACE_URL": "off"})
+        self.assertEqual((env_off["on"], env_off["url"]), (False, None))
+        self.assertIn("LP_TRACE_URL", env_off["why_off"])
+        refused = guard.traces_view("on", {"LP_TRACE_URL": "http://10.0.0.2:5055"})
+        self.assertFalse(refused["on"])
+        self.assertIn("this computer", refused["why_off"])
+
     def test_a_reviewed_exchange_becomes_a_trace(self):
         self.ml.experiment = "3"
         with mock.patch.dict(os.environ, {"LP_TRACE_URL": f"http://127.0.0.1:{self.port}"}):

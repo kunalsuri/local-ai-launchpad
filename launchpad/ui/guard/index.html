@@ -267,6 +267,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
   main { max-width: 1040px; margin: 0 auto; padding: 32px 16px 96px; display: grid; gap: 24px; }
   main > .card, .grid2 > .card { border-radius: var(--r-lg); box-shadow: var(--shadow-1); }
   .card h2 { display: flex; align-items: center; gap: 8px; font-size: var(--fs-title); font-weight: 600; }
+  .stack { display: grid; gap: 24px; align-content: start; min-width: 0; }
   .grid2 { display: grid; gap: 24px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
 
   .status { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; border-width: 1px; }
@@ -341,6 +342,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
       <h2>Who is using the model</h2>
       <div id="clients"></div>
     </section>
+    <div class="stack">
     <section class="card">
       <h2>When the guard finds something</h2>
       <div class="tabs" role="group" aria-label="Guard mode">
@@ -350,6 +352,17 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
       <p class="muted"><strong>Log only</strong> reports what it sees and never changes a reply. <strong>Block</strong> does not pass on a tool call that breaks an alert-level rule.</p>
       <p class="muted note" id="mode-note" aria-live="polite"></p>
     </section>
+    <section class="card">
+      <h2>Traces to MLflow</h2>
+      <div class="tabs" role="group" aria-label="Traces to MLflow">
+        <button class="tab" id="traces-on" type="button" aria-pressed="false">On</button>
+        <button class="tab" id="traces-off" type="button" aria-pressed="false">Off</button>
+      </div>
+      <p class="muted" id="traces-where"></p>
+      <p class="muted" id="traces-reason"></p>
+      <p class="muted note" id="traces-note" aria-live="polite"></p>
+    </section>
+    </div>
   </div>
 
   <section class="card">
@@ -786,10 +799,40 @@ async function setMode(mode, button) {
   button.disabled = false;
 }
 
+// The "Traces to MLflow" card (GET /api/guard "traces", POST /api/guard/traces). Every word of it from the server is text.
+function renderTraces(g) {
+  const t = g.traces;
+  if (!t) { $("#traces-where").textContent = ""; $("#traces-reason").textContent = ""; return; }
+  const locked = !!t.why_off;                      // LP_TRACE_URL says off: the switch cannot turn traces on
+  $("#traces-on").setAttribute("aria-pressed", String(!!t.on));
+  $("#traces-off").setAttribute("aria-pressed", String(!t.on));
+  $("#traces-on").disabled = locked; $("#traces-off").disabled = locked;
+  $("#traces-where").textContent = t.url
+    ? "Each exchange is also sent to MLflow at " + t.url + " as a trace: " + (t.content
+      ? "with the start of each prompt and reply and the tool arguments (LP_TRACE_CONTENT=1)."
+      : "metadata only: model, tokens, time, status and tool names, no prompts or replies.")
+    : "No address for traces: nothing is sent.";
+  $("#traces-reason").textContent = t.why_off || "";
+}
+
+async function setTraces(on, button) {
+  button.disabled = true;
+  try {
+    if (!LP.token) LP.token = (await api("/api/state")).token || "";
+    render(await api("/api/guard/traces", { on }));
+    $("#traces-note").textContent = "Saved: traces " + (on ? "on" : "off") + ". It applies to the next request.";
+  } catch (e) {
+    $("#traces-note").textContent = (e && e.status === 409 && e.message) ? e.message
+      : "The choice could not be saved, so traces stay as shown. Try again.";
+  }
+  if (last) renderTraces(last); else button.disabled = false;     // re-enables the buttons unless the server says they are locked
+}
+
 function renderEvents(g) {
   const all = ((g.guard || {}).events || []).slice().reverse();
   const shown = all.filter((e) => filter === "all" || e.severity === filter).slice(0, 200);
-  for (const f of ["all", "alert", "warn"]) $("#ev-" + f).setAttribute("aria-pressed", String(f === filter));
+  for (const o of ["on", "off"]) $("#traces-" + o).onclick = () => setTraces(o === "on", $("#traces-" + o));
+for (const f of ["all", "alert", "warn"]) $("#ev-" + f).setAttribute("aria-pressed", String(f === filter));
   if (!shown.length) return fill("#events", h("p", { class: "muted" }, filter === "all" ? "Nothing recorded yet." : "None."));
   fill("#events", h("ul", { class: "list" }, shown.map((e) => h("li", { class: e.severity },
     h("div", { class: "row" }, badge(e.severity), e.kind === "blocked" ? h("span", { class: "pill bad" }, "Blocked") : null,
@@ -825,7 +868,7 @@ function renderFacts(g) {
 
 function render(g) {
   last = g;
-  renderStatus(g); renderMode(g); renderClients(g); renderNetwork(g); renderModel(g); renderActivity(g); renderElsewhere(g); renderEvents(g); renderVerify(g); renderFacts(g);
+  renderStatus(g); renderMode(g); renderTraces(g); renderClients(g); renderNetwork(g); renderModel(g); renderActivity(g); renderElsewhere(g); renderEvents(g); renderVerify(g); renderFacts(g);
 }
 
 function offline() {

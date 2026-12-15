@@ -156,6 +156,10 @@ it. What it may still connect to is in [its README](../../external-apps/mlflow/R
 The Guard sends each exchange it checked to MLflow as a trace: it connects **out** to `127.0.0.1:5055` (the setting
 `LP_TRACE_URL`; `off` turns it off). This is the only connection the Guard opens besides the one to llama-server.
 
+- **A switch on the Guard page.** The card **Traces to MLflow**, next to **When the guard finds something**, has **On**
+  and **Off** buttons. Traces are **On** by default. The choice applies at once, is remembered across restarts, and is
+  used by `serve` too. `LP_TRACE_URL=off` (or an address that is refused) still wins: the card then says why and its
+  buttons are disabled, because the switch cannot turn traces on against that setting.
 - **This computer only.** `LP_TRACE_URL` must be `http://127.0.0.1:PORT` or `http://localhost:PORT`; any other value
   is refused with a message and nothing is sent. The Guard connects to `127.0.0.1` in both cases.
 - **A check against a wrong port, not proof that it is MLflow.** Before the first trace, and again after any failure,
