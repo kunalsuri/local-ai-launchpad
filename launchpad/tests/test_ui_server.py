@@ -514,6 +514,23 @@ class TestPageScript(unittest.TestCase):
                 self.assertTrue(r["ok"], r["detail"])
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
 
+    def test_speech_page_scenarios(self):
+        """The Speech lab page's real script (tests/speech_harness.js) against a fake setup server and the fake microphone
+        (tests/fake_media.js): each engine card in every state (not installed, no model, not set up, licence before the
+        download, ready, running, failed), Start and Stop with the token, Record with both engines (parts of 16000 bytes,
+        in order, one in flight; device rates 48000 and 44100; the worklet, the script-processor fallback and a worklet
+        that cannot load), the three microphone refusals, results shown as text, busy and failed engines, Stop sending the
+        rest and calling finish, the queue warning, Copy and polling that stops. Its real-browser check is
+        test_browser.TestSpeechPage."""
+        done = subprocess.run(["node", str(HERE / "speech_harness.js"), str(HERE.parent / "ui" / "speech" / "index.html")],
+                              capture_output=True, text=True, encoding="utf-8", timeout=120)
+        results = [json.loads(line) for line in done.stdout.splitlines() if line.startswith("{")]
+        self.assertGreaterEqual(len(results), 39, done.stdout + done.stderr)
+        for r in results:
+            with self.subTest(r["name"]):
+                self.assertTrue(r["ok"], r["detail"])
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
     def test_fake_microphone_scenarios(self):
         """tests/fake_media.js, the fake microphone the Speech lab page's scenarios will use, runs its own scenarios:
         permission outcomes, the context's sample rate, both frame paths (audio worklet and script processor), stop

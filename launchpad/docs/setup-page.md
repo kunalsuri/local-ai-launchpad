@@ -219,7 +219,7 @@ and checks that `whisper-server --help` lists the options the launchpad uses bef
 gives the reason and no button there. Below it are the six models (tiny, base and small, each English only or many
 languages, 78 to 488 MB, MIT licence): **Download** takes one from huggingface.co/ggerganov/whisper.cpp, one at a time,
 and checks it against the SHA-256 Hugging Face publishes. A file in the models folder that is not a whisper.cpp model
-(a GGUF file, say) is listed with the reason. Starting and stopping `whisper-server` is not done here.
+(a GGUF file, say) is listed with the reason. Starting and stopping `whisper-server` is done on the Speech tab.
 
 ## OCR (`/ocr`)
 
@@ -227,6 +227,15 @@ The **OCR** tab in the header. **Start OCR model** starts the OCR engine on 127.
 instead of it), **Stop OCR model** stops it, and closing the setup page stops it too. While it runs, drop a PDF or a
 picture to get its text as Markdown and plain text. Until the engine is set up, the page shows the commands to run once.
 Everything it can say, and what to do: [Read the text of a scan or a photo](guides/ocr.md).
+
+## Speech (`/speech`)
+
+The **Speech** tab in the header. A lab, not a dictation tool: **Start whisper.cpp** and **Start transcribe.cpp**
+start the two speech engines on this computer (each card offers its Start button only when that engine can run, and
+otherwise says what is missing), **Record** sends the same microphone audio to every running engine, and the result
+cards show each engine's text, the time to its first word and its speed. **Stop whisper.cpp**, **Stop transcribe.cpp**
+and closing the setup page stop the engines. Everything it can say, and what to do:
+[Compare speech-to-text engines](guides/speech-lab.md).
 
 ## Behaviour that applies everywhere
 
