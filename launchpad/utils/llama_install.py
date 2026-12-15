@@ -390,12 +390,19 @@ def sha256_of(path: Path) -> str:
     return h.hexdigest()
 
 
-def _run_program(argv: list, args: list, timeout: float) -> tuple:
-    """Run a downloaded program with `args` -> (exit code or None if it could not run, stdout+stderr)."""
-    env = dict(os.environ)
-    libdir = str(Path(argv[0]).parent)              # release builds keep their libraries next to the program
+def program_env(program: str, environ=None) -> dict:
+    """The environment to run a downloaded program in: a copy of environ (default os.environ) with the program's own
+    folder first in LD_LIBRARY_PATH and DYLD_LIBRARY_PATH, because release builds keep their libraries next to it."""
+    env = dict(os.environ if environ is None else environ)
+    libdir = str(Path(program).parent)
     for var in ("LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH"):
         env[var] = libdir + (os.pathsep + env[var] if env.get(var) else "")
+    return env
+
+
+def _run_program(argv: list, args: list, timeout: float) -> tuple:
+    """Run a downloaded program with `args` -> (exit code or None if it could not run, stdout+stderr)."""
+    env = program_env(argv[0])
     try:
         done = subprocess.run(list(argv) + list(args), capture_output=True, text=True, timeout=timeout, env=env,
                               encoding="utf-8", errors="replace")

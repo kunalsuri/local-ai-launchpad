@@ -34,6 +34,7 @@ ALLOWED_IMPORTS = {"__future__", "argparse", "contextlib", "csv", "ctypes", "dat
                    "live_stats",                     # ui_server.py: the Guard page's "This computer now" card (reads only)
                    "engines", "ocr_engine",          # the OCR page: ocr_engine.py reads the
                                                      # engines registry; ui_server.py runs the OCR engine through ocr_engine
+                   "whisper_server",                 # the Speech lab's whisper-server (see its audit test)
                    "external_apps",                  # reuses engines.py's name and host rules
                    "termios", "tty", "select",       # serve.py: arrow-key menus on macOS and Linux (msvcrt does it on Windows)
                    "barometer"}           # barometer.py: what is new on the Hub, rated for this machine (see its audit test)
@@ -232,7 +233,7 @@ class TestSourceAudit(unittest.TestCase):
         """A1b: hub.py is the one door to Hugging Face and Ollama, llama_install.py the one to GitHub. No other module
         contains urlopen(, urllib.request or an opener. http.client is for the modules that talk to a server on
         this computer (llama-server, the guard's proxy, and the OCR engine the setup page started: ocr_engine.py,
-        added on the owner's request for the OCR page), and each connects to 127.0.0.1 only."""
+        added on the owner's request for the OCR page, and whisper_server.py, the Speech lab's whisper-server), and each connects to 127.0.0.1 only."""
         for path in SOURCES:
             if path.name in ("hub.py", "llama_install.py"):
                 continue
@@ -240,7 +241,7 @@ class TestSourceAudit(unittest.TestCase):
             self.assertNotRegex(text, r"(urlopen\(|urllib\.request|from urllib import|build_opener|HTTPSConnection)",
                                 f"{path.name} may not open a connection: go through hub.py")
         with_client = [p.name for p in SOURCES if "http.client" in p.read_text(encoding="utf-8")]
-        self.assertEqual(with_client, ["chat_server.py", "guard.py", "ocr_engine.py"], "loopback servers only, on purpose")
+        self.assertEqual(with_client, ["chat_server.py", "guard.py", "ocr_engine.py", "whisper_server.py"], "loopback servers only, on purpose")
         for name in with_client:
             text = (UTILS / name).read_text(encoding="utf-8")
             self.assertTrue(set(re.findall(r"HTTPConnection\(([^,]*)", text)) <= {'"127.0.0.1"', "HOST"}, name)
@@ -407,7 +408,7 @@ class TestSourceAudit(unittest.TestCase):
                    for p in SOURCES}
         self.assertEqual({k: v for k, v in started.items() if v},
                          {"bench.py": 1, "chat_server.py": 1, "external_apps.py": 2, "hardware.py": 1,
-                          "llama_install.py": 2, "ocr_engine.py": 1, "serve.py": 1},
+                          "llama_install.py": 2, "ocr_engine.py": 1, "serve.py": 1, "whisper_server.py": 1},
                          "a module that starts a program must be listed here, on purpose")
         self.assertNotRegex(text, r"(getpass|gethostname|getlogin|node\(\)|platform\.(node|uname)|os\.environ\.copy|getnode)")
 
@@ -463,6 +464,23 @@ class TestSourceAudit(unittest.TestCase):
         self.assertNotRegex(text, r"https?://(?!127\.0\.0\.1)", "talks only to the engine on this computer")
         self.assertNotRegex(text, r"(?m)^\s*(import|from)\s+(liteparse|onnxruntime|socket)")
         self.assertNotRegex(text, r"(urllib|run_cmd|os\.system|unlink|rmtree|os\.remove)")
+
+    def test_whisper_server_runs_only_the_whisper_server_it_found_and_talks_only_to_it(self):
+        """whisper_server.py (the Speech lab) starts one program: the whisper-server hardware.find_whisper_server found, as a
+        list, with exactly --host 127.0.0.1, --port, -m and --inference-path (never --convert, which runs ffmpeg through
+        system(), and never /load). It writes no file, opens no connection but http.client to 127.0.0.1, and fetches a
+        model only through downloads.run (the published-SHA-256 gate)."""
+        text = (UTILS / "whisper_server.py").read_text(encoding="utf-8")
+        self.assertEqual(text.count("subprocess.Popen("), 1, "one place starts a process: whisper-server")
+        self.assertEqual(re.findall(r"subprocess\.Popen\((\w+)", text), ["argv"])
+        self.assertIn('argv = [program, "--host", "127.0.0.1", "--port", str(port), "-m", str(model_path), "--inference-path", "/inference"]', text)
+        self.assertEqual(re.findall(r"hardware\.find_whisper_server\(\)", text).count("hardware.find_whisper_server()"), 2)
+        self.assertEqual(write_calls(text), [], "it writes nothing: the program's output is kept in memory")
+        self.assertEqual(set(re.findall(r"HTTPConnection\(([^,]*)", text)), {'"127.0.0.1"'})
+        self.assertNotRegex(text, r"https?://(?!127\.0\.0\.1)", "talks only to the program on this computer")
+        self.assertNotRegex(text, r"(urllib|run_cmd|os\.system|unlink|rmtree|os\.remove|hub\.fetch_file|socket)")
+        code = re.sub(r'"""[\s\S]*?"""', "", text)
+        self.assertNotRegex(code, r"--convert|--public|\"/load\"", "no flag or route that runs ffmpeg or loads a path")
 
     def test_compare_starts_servers_only_through_chat_server_and_talks_only_to_them(self):
         text = (UTILS / "compare.py").read_text(encoding="utf-8")

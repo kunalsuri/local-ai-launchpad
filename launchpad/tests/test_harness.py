@@ -1248,6 +1248,7 @@ class TestImportLayers(unittest.TestCase):
         "domain": ["hf_radar", "barometer", "local_models", "router", "downloads", "llama_install",
                    "chat_server", "guard", "clients", "detect_tools", "compare", "bench", "engines",
                    "ocr_engine",      # the OCR page's engine: uses engines and chat_server, used by ui_server
+                   "whisper_server",  # the Speech lab's whisper-server: uses chat_server, downloads, hardware and llama_install
                    "external_apps",   # uses engines and chat_server, used by ui_server and guard_run
                    "live_stats"],     # the Guard page's "This computer now" card: uses hardware, used by ui_server
         "app": ["ui_server", "model_setup", "guard_run", "serve"],
