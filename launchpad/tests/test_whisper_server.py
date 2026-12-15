@@ -270,6 +270,28 @@ class TestStartAndStop(Base):
         self.assertTrue(status["log"], "its output so far is shown")
         self.assertIsNotNone(srv.proc.poll(), "the child was stopped, not left running")
 
+    def test_a_grandchild_that_keeps_the_output_open_does_not_delay_the_failure(self):
+        """Through a shim (cmd.exe on Windows) the program is a grandchild: after the timeout kills the child, the
+        grandchild still holds the output pipe, so the reader never sees the end. The failure must not wait for it."""
+        holder = self.tmp / "holder.py"
+        holder.write_text(
+            "import subprocess, sys, time\n"
+            "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])    # inherits stdout\n"
+            "print('loading the model', flush=True)\n"
+            "time.sleep(60)\n", encoding="utf-8")
+        shim = make_fake_program(self.bin, "whisper-server", holder)
+        patcher = unittest.mock.patch.dict(os.environ, self.environ(shim), clear=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        srv = whisper_server.WhisperServer(base_port=chat_server.free_port(), start_timeout=1.0)
+        self.addCleanup(srv.stop)
+        began = time.monotonic()
+        srv.start(self.model)
+        status = self.wait(srv, "failed", seconds=whisper_server.LAST_WORDS_WAIT + 6)
+        self.assertLess(time.monotonic() - began, whisper_server.LAST_WORDS_WAIT + 5)
+        self.assertIn("1 second", status["error"])
+        self.assertTrue(any("loading the model" in line for line in status["log"]), status["log"])
+
     def test_stop_stops_only_its_own_child(self):
         bystander = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
         self.addCleanup(bystander.kill)

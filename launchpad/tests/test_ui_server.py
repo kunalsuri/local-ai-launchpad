@@ -84,8 +84,8 @@ class UiBase(tms.Base):
             return json.dumps(thd.TestDiscoverCommand.DETAIL[repo])
         raise urllib.error.HTTPError(url, 404, "nf", None, None)
 
-    def fake_download(self, repo, f, size, on_progress=None):
-        path, _ = downloads.local_path(repo, f, size)
+    def fake_download(self, repo, f, size, on_progress=None, prefix=0):
+        path, _ = downloads.local_path(repo, f, size, prefix=prefix or None)     # prefix 0: the name run() would pick
         path.parent.mkdir(parents=True, exist_ok=True)
         # A fake transfer still has the advertised length and digest. Use a sparse file, not GB of test data.
         with path.open("wb") as stream:
@@ -97,12 +97,13 @@ class UiBase(tms.Base):
             on_progress(size)
         return path
 
-    def fake_part(self, repo, f, size, expected, on_progress=None, revision=""):
-        """downloads.download_part's stand-in: one part, `expected` (the published SHA-256) is not looked at."""
-        return self.fake_download(repo, f, size, on_progress)
+    def fake_part(self, repo, f, size, expected, on_progress=None, revision="", *, prefix=0):
+        """downloads.download_part's stand-in: one part, `expected` (the published SHA-256) is not looked at. Same
+        parameters as the real one (TestDoublesMatchTheirOriginals): run() passes `prefix` when the plain name is taken."""
+        return self.fake_download(repo, f, size, on_progress, prefix)
 
     def failing_part(self, code="network"):
-        def part(repo, f, size, expected, on_progress=None, revision=""):
+        def part(repo, f, size, expected, on_progress=None, revision="", *, prefix=0):
             raise downloads.Failed(code)
         return part
 
@@ -975,9 +976,9 @@ class TestInstall(UiBase):
     def test_one_download_at_a_time(self):
         gate = threading.Event()
 
-        def slow(repo, f, size, expected, on_progress=None, revision=""):
+        def slow(repo, f, size, expected, on_progress=None, revision="", *, prefix=0):
             gate.wait(5)
-            return self.fake_download(repo, f, size, on_progress)
+            return self.fake_download(repo, f, size, on_progress, prefix)
         unittest.mock.patch.object(downloads, "download_part", slow).start()
         self.addCleanup(unittest.mock.patch.stopall)
         ids = [m["id"] for m in self.get_json("/api/recommend?use=chat")["models"]]
@@ -998,7 +999,7 @@ class TestInstall(UiBase):
 
     def test_split_model_downloads_every_part(self):
         parts = []
-        unittest.mock.patch.object(downloads, "download_part", lambda repo, f, size, expected, on_progress=None, revision="": parts.append(f) or self.fake_download(repo, f, size, on_progress)).start()
+        unittest.mock.patch.object(downloads, "download_part", lambda repo, f, size, expected, on_progress=None, revision="", *, prefix=0: parts.append(f) or self.fake_download(repo, f, size, on_progress, prefix)).start()
         self.addCleanup(unittest.mock.patch.stopall)
         card = self.app.card({"repo": "o/Big-GGUF", "name": "Big-Q4_K_M", "size": 9, "tps": 20, "mode": "gpu",
                               "files": [("Big-Q4_K_M-00001-of-00002.gguf", 5), ("Big-Q4_K_M-00002-of-00002.gguf", 4)]})
@@ -1243,6 +1244,26 @@ class TestOsAwareHelp(UiBase):
 
 
 FAKE_SERVER = [sys.executable, str(HERE / "fake_llama_server.py")]
+
+
+class TestDoublesMatchTheirOriginals(UiBase):
+    """A test double that drops a parameter of the real function breaks the day run() passes it (the plain file name
+    taken by a .part left behind: run() then passes prefix=)."""
+
+    def test_the_download_doubles_take_what_download_part_takes(self):
+        import inspect
+        real = inspect.signature(downloads.download_part).parameters
+        for double in (self.fake_part, self.failing_part()):
+            got = inspect.signature(double).parameters
+            self.assertEqual([(n, p.kind, p.default) for n, p in got.items()],
+                             [(n, p.kind, p.default) for n, p in real.items()], double)
+
+    def test_the_double_writes_to_the_prefixed_name_it_is_told(self):
+        plain, _ = downloads.local_path("o/R-GGUF", "m.gguf", 4)
+        path = self.fake_part("o/R-GGUF", "m.gguf", 4, "", prefix=1)
+        self.addCleanup(path.unlink, True)
+        self.assertNotEqual(path, plain)
+        self.assertEqual(path.name, "o--R-GGUF--m.gguf")      # downloads._candidate's name for prefix 1
 
 
 class TestChatApi(UiBase):
@@ -2958,8 +2979,8 @@ class TestInstallCancel(UiBase):
 
     def slow_download(self, started):
         """A downloader that writes a .part file and reports progress until it is cancelled (the real one does too)."""
-        def slow(repo, f, size, expected, on_progress=None, revision=""):
-            path, _ = downloads.local_path(repo, f, size)
+        def slow(repo, f, size, expected, on_progress=None, revision="", *, prefix=0):
+            path, _ = downloads.local_path(repo, f, size, prefix=prefix or None)
             part = path.with_name(path.name + ".part")
             part.parent.mkdir(parents=True, exist_ok=True)
             downloads.claim_file(path, repo)

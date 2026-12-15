@@ -476,13 +476,15 @@ class TestFindWhisperServer(unittest.TestCase):
         self.assertEqual(hwmod.find_whisper_server(), "")
 
     def test_a_file_that_is_not_executable_or_missing_is_skipped(self):
-        self.on_path = self.program(self.tmp / "path", executable=os.name == "nt")     # Windows has no execute bit
-        with mock.patch.dict(os.environ, {"WHISPER_SERVER": str(self.tmp / "nope")}):
-            if os.name != "nt":
-                self.assertEqual(hwmod.find_whisper_server(), "")
+        # Whether a file is executable is pinned with a mock, not chmod: Windows has no execute bit (os.access says yes).
+        self.on_path = self.program(self.tmp / "path")
+        executable = {self.on_path: False}
+        with mock.patch.object(hwmod.os, "access", side_effect=lambda p, mode: executable.get(str(p), True)), \
+                mock.patch.dict(os.environ, {"WHISPER_SERVER": str(self.tmp / "nope")}):
+            self.assertEqual(hwmod.find_whisper_server(), "")
             self.assertTrue(all(p for _, p in hwmod.whisper_server_candidates()[:2]))
-        bin_copy = self.program(self.root / "bin" / "whisper")
-        self.assertEqual(hwmod.find_whisper_server(), bin_copy)
+            bin_copy = self.program(self.root / "bin" / "whisper")
+            self.assertEqual(hwmod.find_whisper_server(), bin_copy)
 
     def test_windows_looks_for_the_exe(self):
         with mock.patch.object(hwmod.platform, "system", return_value="Windows"):

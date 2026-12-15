@@ -62,6 +62,7 @@ READ_TIMEOUT = 300.0                 # a long recording on a slow CPU
 START_TIMEOUT = 120.0                # a large model on a slow disk
 WATCH_EVERY = 5                      # seconds between the Guard's network checks while it runs
 POLL = 0.1
+LAST_WORDS_WAIT = 2.0                # how long a failure waits for the program's output to end (see _fail)
 NOT_RUNNING = "whisper-server is not running. Start it first."
 
 
@@ -298,7 +299,9 @@ class WhisperServer:
 
     def _fail(self, proc, why: str, reader=None) -> None:
         if reader is not None:
-            reader.join(10)                                 # report the failure with the program's last words
+            # Report the failure with the program's last words, but not forever: a program started through a shim
+            # (cmd.exe on Windows) leaves a grandchild that keeps the pipe open after the child is killed.
+            reader.join(LAST_WORDS_WAIT)
         self._set(proc, ("starting", "running"), state="failed", error=why + self._tail(), exit_code=proc.poll())
 
     def _watch(self, proc, port: int, reader) -> None:

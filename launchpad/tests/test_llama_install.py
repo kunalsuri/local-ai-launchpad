@@ -1152,7 +1152,9 @@ class TestWhisperProbe(unittest.TestCase):
 
     def test_a_timeout_fails(self):
         slow = self.tmp / "slow.py"
-        slow.write_text("import time\ntime.sleep(30)\n", encoding="utf-8")
+        # Longer than the timeout, short enough that a host which waits for the program's pipes after the kill (Windows,
+        # where the .cmd shim's grandchild keeps them open) is not held up for long.
+        slow.write_text("import time\ntime.sleep(3)\n", encoding="utf-8")
         ok, _ = li.whisper_probe([self.shim(slow)], timeout=0.5)
         self.assertFalse(ok)
 
