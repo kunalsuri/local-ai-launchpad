@@ -7,8 +7,9 @@ Audio is 16 kHz mono float32 (a ctypes array, bytes, bytearray, memoryview, or a
 by one word per 0.5 s of non-silent audio fed. The newest word is tentative until another 0.5 s arrives, then it is
 committed; finalize() commits everything. The module records what was fed: `.fed` (the sample count of each feed) and
 `.finalized` (how many finalize calls). Knobs: words=[...], fail_after=N (the Nth feed raises TranscribeError),
-streaming=False (stream() raises NotImplementedByModel). One open stream per model, else Busy; close() or leaving the
-`with` block frees it.
+streaming=False (stream() raises NotImplementedByModel). One open stream per model, else Busy; reset() or leaving the
+`with` block (whose exit calls reset) frees it, as in the real API, where Stream has no close(). The parameters are
+keyword-only as in transcribe-cpp 0.6.0 (a test compares the signatures).
 """
 import array
 import dataclasses
@@ -70,7 +71,7 @@ def fake_module(words=None, fail_after=None, streaming=True):
             return self.committed + self.tentative
 
     class Model:
-        def __init__(self, path, *args, **kw):
+        def __init__(self, path, *, backend="auto", device=None, no_mmap=False, metadata_only=False):
             self.path = path
             self.capabilities = Capabilities(supports_streaming=streaming)
             self._open_stream = None
@@ -79,10 +80,12 @@ def fake_module(words=None, fail_after=None, streaming=True):
             pass
 
     class Session:
-        def __init__(self, model, n_threads=0, *args, **kw):
+        def __init__(self, model, *, n_threads=0, kv_type="auto", n_ctx=0):
             self.model, self.n_threads = model, n_threads
 
-        def stream(self, task="transcribe", language=None, *args, **kw):
+        def stream(self, *, task="transcribe", language=None, target_language=None, timestamps="none", pnc="default",
+                   itn="default", diarize="default", transcript_style="default", keep_special_tags=False,
+                   commit_policy="auto", stable_prefix_agreement_n=0, family=None, vocabulary=None, prompt=None):
             if not self.model.capabilities.supports_streaming:
                 raise NotImplementedByModel("this model does not support streaming")
             if self.model._open_stream is not None:
@@ -95,26 +98,39 @@ def fake_module(words=None, fail_after=None, streaming=True):
         def __init__(self, model, task, language):
             self._model, self.task, self.language = model, task, language
             self._feeds = 0
-            self.reset()
-
-        def reset(self):
             self._samples = 0
             self._voiced = 0
             self._words = 0
             self._final = False
             self._revision = 0
-            self.state = "idle"
+            self._active = True
+            self._state = "idle"
 
-        def close(self):
+        @property
+        def state(self):
+            self._check()
+            return self._state
+
+        @state.setter
+        def state(self, value):
+            self._state = value
+
+        def _check(self):
+            if not self._active:
+                raise TranscribeError("stream has been reset")
+
+        def reset(self):
+            """Frees the model's stream; the stream is unusable afterwards (a new session.stream() starts over).
+            Idempotent."""
             if self._model._open_stream is self:
                 self._model._open_stream = None
+            self._active = False
 
         def __enter__(self):
             return self
 
         def __exit__(self, *exc):
             self.reset()
-            self.close()
             return False
 
         def _split(self):
@@ -139,6 +155,7 @@ def fake_module(words=None, fail_after=None, streaming=True):
                 committed_changed=committed != before[0], tentative_changed=tentative != before[1])
 
         def feed(self, pcm):
+            self._check()
             if self.state in ("finished", "failed"):
                 raise TranscribeError(f"the stream is {self.state}")
             samples = to_floats(pcm)
@@ -156,6 +173,7 @@ def fake_module(words=None, fail_after=None, streaming=True):
             return self._update(before)
 
         def finalize(self):
+            self._check()
             if self.state == "failed":
                 raise TranscribeError("the stream failed")
             mod.finalized += 1
@@ -165,6 +183,7 @@ def fake_module(words=None, fail_after=None, streaming=True):
             return self._update(before, final=True)
 
         def text(self):
+            self._check()
             committed, tentative = self._split()
             return StreamText(full=committed + tentative, committed=committed, tentative=tentative)
 

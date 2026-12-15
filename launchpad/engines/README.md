@@ -14,6 +14,7 @@ A vision model that llama.cpp runs (a `.gguf` with its `mmproj` projector) is **
 | [engine_server.py](engine_server.py) | The server code every engine shares: 127.0.0.1 only, Host and Origin checks, a size cap, JSON replies. Standard library only |
 | [_template/](_template/README.md) | Copy this folder to add an engine |
 | [ocria/](ocria/README.md) | OCRia-nano: local OCR of PDFs and pictures, run by LiteParse |
+| [transcribe/](transcribe/README.md) | Nemotron 3.5 ASR streaming: speech to text as you speak, run by transcribe.cpp |
 
 `python launchpad/utils/engines.py --list` lists the engines, their licences, the hosts their setup contacts and whether
 each is set up; `--check` fails when one breaks the contract below.

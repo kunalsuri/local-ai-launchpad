@@ -393,30 +393,84 @@ class TestFakeTranscribeCpp(unittest.TestCase):
                 self.assertEqual(stream.feed(pcm).input_received_ms, 500, type(pcm).__name__)
                 self.assertEqual(stream.text().full, "one")
 
-    def test_reset_and_leaving_the_context_start_over(self):
-        _, _, session = self.make()
+    def test_a_stream_that_was_reset_is_unusable_and_a_new_one_starts_from_nothing(self):
+        """The real Stream (transcribe.cpp fcdf11c) sets _active False in reset(), and every later feed, finalize,
+        text or state raises TranscribeError("stream has been reset"). An earlier version of this test fed the same
+        stream again after reset; the real API has no such behaviour, so a new stream is opened instead."""
+        mod, _, session = self.make()
         stream = session.stream()
         stream.feed(self.half_second(2))
         stream.reset()
-        self.assertEqual((stream.state, stream.text().full), ("idle", ""))
-        stream.feed(self.half_second())
-        self.assertEqual(stream.text().full, "one")
+        for call in (lambda: stream.feed(self.half_second()), stream.finalize, stream.text, lambda: stream.state):
+            with self.assertRaises(mod.TranscribeError) as ctx:
+                call()
+            self.assertIn("stream has been reset", str(ctx.exception))
+        stream.reset()                                    # idempotent, as in the real API
+        fresh = session.stream()
+        self.assertEqual((fresh.state, fresh.text().full), ("idle", ""))
+        fresh.feed(self.half_second())
+        self.assertEqual(fresh.text().full, "one")
 
-    def test_a_second_stream_on_one_model_is_busy_until_the_first_is_closed(self):
+    def test_a_second_stream_on_one_model_is_busy_until_the_first_is_reset(self):
         mod, model, session = self.make()
         first = session.stream()
         with self.assertRaises(mod.Busy):
             session.stream()
         with self.assertRaises(mod.Busy):
             mod.Session(model).stream()
-        first.close()
+        first.reset()
+        session.stream()
+
+    # Printed from the real transcribe-cpp 0.6.0 with inspect.signature on 2026-12-15 (Linux x64):
+    # (class, method) -> [(name, kind, default)], "-" for no default.
+    REAL_SIGNATURES = {
+        "Model.__init__": [("self", "POSITIONAL_OR_KEYWORD", "-"), ("path", "POSITIONAL_OR_KEYWORD", "-"),
+                           ("backend", "KEYWORD_ONLY", "auto"), ("device", "KEYWORD_ONLY", None),
+                           ("no_mmap", "KEYWORD_ONLY", False), ("metadata_only", "KEYWORD_ONLY", False)],
+        "Session.__init__": [("self", "POSITIONAL_OR_KEYWORD", "-"), ("model", "POSITIONAL_OR_KEYWORD", "-"),
+                             ("n_threads", "KEYWORD_ONLY", 0), ("kv_type", "KEYWORD_ONLY", "auto"),
+                             ("n_ctx", "KEYWORD_ONLY", 0)],
+        "Session.stream": [("self", "POSITIONAL_OR_KEYWORD", "-"), ("task", "KEYWORD_ONLY", "transcribe"),
+                           ("language", "KEYWORD_ONLY", None), ("target_language", "KEYWORD_ONLY", None),
+                           ("timestamps", "KEYWORD_ONLY", "none"), ("pnc", "KEYWORD_ONLY", "default"),
+                           ("itn", "KEYWORD_ONLY", "default"), ("diarize", "KEYWORD_ONLY", "default"),
+                           ("transcript_style", "KEYWORD_ONLY", "default"),
+                           ("keep_special_tags", "KEYWORD_ONLY", False), ("commit_policy", "KEYWORD_ONLY", "auto"),
+                           ("stable_prefix_agreement_n", "KEYWORD_ONLY", 0), ("family", "KEYWORD_ONLY", None),
+                           ("vocabulary", "KEYWORD_ONLY", None), ("prompt", "KEYWORD_ONLY", None)],
+    }
+
+    def test_the_signatures_are_the_real_ones(self):
+        import inspect
+        mod = ftc.fake_module()
+        for dotted, expected in self.REAL_SIGNATURES.items():
+            cls, method = dotted.split(".")
+            params = inspect.signature(getattr(getattr(mod, cls), method)).parameters.values()
+            got = [(p.name, p.kind.name, "-" if p.default is p.empty else p.default) for p in params]
+            self.assertEqual(got, expected, dotted)
+
+    def test_keyword_only_parameters_cannot_be_given_by_position(self):
+        mod, model, session = self.make()
+        with self.assertRaises(TypeError):
+            mod.Session(model, 4)
+        with self.assertRaises(TypeError):
+            session.stream("transcribe")
+        with self.assertRaises(TypeError):
+            mod.Model("m.gguf", "auto")
+
+    def test_a_stream_has_no_close_and_reset_frees_the_model(self):
+        mod, _, session = self.make()
+        stream = session.stream()
+        self.assertFalse(hasattr(stream, "close"))
+        stream.reset()
         session.stream()
 
     def test_a_context_manager_frees_the_model(self):
-        _, _, session = self.make()
+        mod, _, session = self.make()
         with session.stream() as stream:
             stream.feed(self.half_second())
-        self.assertEqual((stream.state, stream.text().full), ("idle", ""))
+        with self.assertRaises(mod.TranscribeError):      # leaving the block called reset()
+            stream.text()
         session.stream()
 
     def test_a_model_without_streaming_refuses_a_stream(self):

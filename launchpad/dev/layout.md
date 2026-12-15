@@ -78,12 +78,18 @@ local-ai-launchpad/
     │   │   ├── requirements.txt   # Pinned packages with hashes (none for the template)
     │   │   ├── server.py          # Answers POST /v1/run with the size of the body
     │   │   └── README.md          # What to replace, in order
-    │   └── ocria/                 # OCRia-nano through LiteParse: local OCR of PDFs and pictures to Markdown
-    │       ├── engine.json        # Manifest: licence, hosts its setup contacts, routes
-    │       ├── requirements.in    # liteparse, the one package a person names
-    │       ├── requirements.txt   # liteparse pinned with its hashes (made from requirements.in)
-    │       ├── server.py          # --pull, --port (POST /v1/ocr, GET /health), --file
-    │       └── README.md          # Licence, setup by hand, use, what is unchecked
+    │   ├── ocria/                 # OCRia-nano through LiteParse: local OCR of PDFs and pictures to Markdown
+    │   │   ├── engine.json        # Manifest: licence, hosts its setup contacts, routes
+    │   │   ├── requirements.in    # liteparse, the one package a person names
+    │   │   ├── requirements.txt   # liteparse pinned with its hashes (made from requirements.in)
+    │   │   ├── server.py          # --pull, --port (POST /v1/ocr, GET /health), --file
+    │   │   └── README.md          # Licence, setup by hand, use, what is unchecked
+    │   └── transcribe/            # transcribe.cpp with Nvidia's Nemotron 3.5 ASR streaming 0.6B: true streaming speech to text
+    │       ├── engine.json        # Manifest: licence, hosts, the pinned model files (size, SHA-256), routes
+    │       ├── requirements.in    # transcribe-cpp, the one package a person names
+    │       ├── requirements.txt   # transcribe-cpp and its native wheel pinned with their hashes
+    │       ├── server.py          # --pull (checked download), --port (POST /v1/stream/start, feed, finish; GET /health)
+    │       └── README.md          # Licence in plain words, setup by hand on Windows and Linux, use, what is unchecked
     ├── external-apps/             # Recipes of programs that use the model, installed on demand into .external-apps/
     │   ├── README.md              # What an external app is, the app.json fields, how to add one
     │   └── open-webui/            # Open WebUI 0.14.0 from PyPI
