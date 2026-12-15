@@ -9,7 +9,7 @@
 <style>
 /* LP-SHARED:design BEGIN */
 /* ---------------------------------------------------------------------------------------------------------
-   Shared design: tokens and components used by all six pages (setup, barometer, guard, tasks, translation, ocr).
+   Shared design: tokens and components used by all eight pages (setup, barometer, guard, tasks, translation, decisions, ocr, speech).
    MASTER COPY. Never served. `python tools/ui_sync.py` copies it into every page, between the LP-SHARED:design
    markers; edit it here, never inside a page. Page-specific CSS goes outside the markers.
    Light is the default; dark follows the system unless the theme button pins one.
@@ -135,8 +135,12 @@ a.btn, a.nav { text-decoration: none; }
 @media (max-width: 720px) {
   .site-header { padding: 8px 12px; gap: var(--s-2); }
   .site-nav { order: 3; width: 100%; justify-content: space-between; }
-  .nav { padding: 0 9px; gap: 5px; }   /* four links fit a 390px phone without the last one being cut off */
+  .nav { padding: 0 9px; gap: 5px; }
   .theme-btn .label { display: none; }
+}
+@media (max-width: 480px) {
+  .nav { padding: 0 8px; }
+  .nav svg { display: none; }   /* five links with their icons are wider than a 390px phone: the words stay, the icons go */
 }
 
 /* --- Buttons: .btn (outline), .btn.primary, .btn.danger, .btn.small. 40px tall, 36px small: never smaller (tap targets). --- */
@@ -400,7 +404,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
 <script>
 "use strict";
 // LP-SHARED:core BEGIN
-// Shared helpers for all six pages. MASTER COPY: never served. `python tools/ui_sync.py` copies it into every
+// Shared helpers for all eight pages. MASTER COPY: never served. `python tools/ui_sync.py` copies it into every
 // page between the LP-SHARED:core markers; edit it here, never inside a page. Text from a server or a model is only
 // ever inserted as text (createTextNode / textContent), never as HTML.
 const LP = { token: "" };                           // the page token from /api/state; api() sends it on every request

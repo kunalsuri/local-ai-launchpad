@@ -1,0 +1,1127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<meta name="color-scheme" content="light dark">
+<title>Speech lab · local-ai-launchpad</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2318181b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13 2 3 14h9l-1 8 10-12h-9l1-8z'/%3E%3C/svg%3E">
+<style>
+/* LP-SHARED:design BEGIN */
+/* ---------------------------------------------------------------------------------------------------------
+   Shared design: tokens and components used by all eight pages (setup, barometer, guard, tasks, translation, decisions, ocr, speech).
+   MASTER COPY. Never served. `python tools/ui_sync.py` copies it into every page, between the LP-SHARED:design
+   markers; edit it here, never inside a page. Page-specific CSS goes outside the markers.
+   Light is the default; dark follows the system unless the theme button pins one.
+   Fonts are each OS's own UI font (Segoe UI, SF Pro, Cantarell/Ubuntu...), so the page feels native everywhere
+   and nothing is downloaded. Symbols are inline SVG, never emoji: emoji fonts are missing on many Linux setups.
+   --------------------------------------------------------------------------------------------------------- */
+:root {
+  color-scheme: light;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Cantarell, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", "Segoe UI Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+  /* One corner scale (modelled on llama.cpp's Llama UI): controls 8, menus 10, cards 14, big surfaces 16-24; full only for pills. */
+  --r-3xl: 24px; --r-2xl: 16px; --r-lg: 14px; --r: 10px; --r-sm: 8px; --r-full: 999px;
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px;
+  /* Control heights: 36 (small) and 40 (default). Never smaller: tap targets. */
+  --h-sm: 36px; --h-md: 40px;
+  /* Type roles: use these, never a raw px size. */
+  --fs-caption: 12px; --fs-sm: 14px; --fs-body: 16px; --fs-title: 18px; --fs-heading: 24px; --fs-display: 30px;
+
+  /* Greys build the UI. One accent (teal) marks the primary action, the current page and focus; status (good, warn, bad)
+     is the only other colour. Teal, not green, so the accent never reads as "All clear". Every pair clears WCAG AA. */
+  --bg: #fafafa;
+  --surface: #ffffff;
+  --surface-2: #f4f4f5;
+  --surface-3: #e9e9ec;
+  --border: #e4e4e7;
+  --border-strong: #d1d1d6;
+  --text: #0a0a0b;
+  --text-2: #52525b;
+  --text-3: #71717a;
+
+  --accent: #0f766e;
+  --accent-hover: #115e59;
+  --accent-soft: #e6f4f2;
+  --accent-text: #0f766e;
+  --on-accent: #ffffff;
+
+  --good: #15803d; --good-soft: #eaf7ef;
+  --warn: #a16207; --warn-soft: #fbf5e4;
+  --bad: #b91c1c;  --bad-soft: #fbeeee;
+
+  --shadow-1: 0 1px 2px rgb(0 0 0 / .05);
+  --shadow-2: 0 1px 2px rgb(0 0 0 / .06), 0 8px 20px -8px rgb(0 0 0 / .12);
+  --ring: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0f0f10; --surface: #171718; --surface-2: #1f1f21; --surface-3: #29292c;
+    --border: #2a2a2d; --border-strong: #3d3d42;
+    --text: #fafafa; --text-2: #b4b4ba; --text-3: #8a8a93;
+    --accent: #2dd4bf; --accent-hover: #5eead4; --accent-soft: #0f2a28; --accent-text: #5eead4; --on-accent: #042f2e;
+    --good: #4ade80; --good-soft: #10261a; --warn: #fbbf24; --warn-soft: #2a2110; --bad: #f87171; --bad-soft: #2c1414;
+    --shadow-1: 0 1px 2px rgb(0 0 0 / .4); --shadow-2: 0 1px 3px rgb(0 0 0 / .5), 0 8px 20px -8px rgb(0 0 0 / .6);
+    --ring: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f0f10; --surface: #171718; --surface-2: #1f1f21; --surface-3: #29292c;
+  --border: #2a2a2d; --border-strong: #3d3d42;
+  --text: #fafafa; --text-2: #b4b4ba; --text-3: #8a8a93;
+  --accent: #2dd4bf; --accent-hover: #5eead4; --accent-soft: #0f2a28; --accent-text: #5eead4; --on-accent: #042f2e;
+  --good: #4ade80; --good-soft: #10261a; --warn: #fbbf24; --warn-soft: #2a2110; --bad: #f87171; --bad-soft: #2c1414;
+  --shadow-1: 0 1px 2px rgb(0 0 0 / .4); --shadow-2: 0 1px 3px rgb(0 0 0 / .5), 0 8px 20px -8px rgb(0 0 0 / .6);
+  --ring: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+/* --- Base --- */
+* { box-sizing: border-box; }
+html { scrollbar-gutter: stable; -webkit-text-size-adjust: 100%; }   /* no layout jump when Windows scrollbars appear */
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 var(--font); -webkit-font-smoothing: antialiased; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; }
+button:disabled { cursor: default; opacity: .6; }
+h1, h2, h3 { margin: 0; line-height: 1.25; letter-spacing: -.015em; }
+h1:focus { outline: none; }
+p { margin: 6px 0; }
+/* The keyboard focus ring is an outline: component box-shadows (.btn.primary, .card, selected .tab) cannot override it, and it adds no layout. */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.site-nav a:focus-visible { outline-offset: -2px; }   /* .site-nav scrolls, so it clips anything outside the link; a .tab's 2px + 2px fits the 4px padding of .tabs */
+svg { width: 1.1em; height: 1.1em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+code, kbd, pre { font-family: var(--mono); font-size: .92em; }
+kbd { border: 1px solid var(--border-strong); border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; font-size: 11px; color: var(--text-3); background: var(--surface); }
+pre { margin: 6px 0 0; padding: 8px 10px; background: var(--surface-2); border-radius: var(--r-sm); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+[hidden] { display: none !important; }
+.muted { color: var(--text-3); font-size: var(--fs-sm); }
+/* Headings and labels are weight 600 (DESIGN.md rule 5), never the browser's 700 bold; a page may set 500 on its own. */
+h1, h2, h3, h4, b, strong { font-weight: 600; }
+a.btn, a.nav { text-decoration: none; }
+
+/* --- Header: brand, page links, theme. The same markup on every page. Wraps to two rows on phones. --- */
+.site-header {
+  position: sticky; top: 0; z-index: 20;
+  display: flex; align-items: center; gap: var(--s-3) 20px; flex-wrap: wrap;
+  padding: 10px max(16px, calc((100vw - 1120px) / 2));
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: saturate(1.4) blur(12px); -webkit-backdrop-filter: saturate(1.4) blur(12px);
+  border-bottom: 1px solid var(--border);
+}
+/* Brand and header-end share the space either side equally, so the page tabs sit in the middle (Lemonade's top bar). */
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: var(--fs-sm); white-space: nowrap; flex: 1 1 0; }
+.brand-mark { width: 30px; height: 30px; border-radius: var(--r-sm); display: grid; place-items: center; color: var(--on-accent);
+  background: var(--accent); }
+.brand-mark svg { width: 17px; height: 17px; }
+/* The page tabs: one rounded bar (DESIGN.md rule 3 allows --r-full here), the current page tinted with the accent. */
+.site-nav { display: flex; gap: 2px; padding: 4px; border-radius: var(--r-full); background: var(--surface-2); border: 1px solid var(--border);
+  overflow-x: auto; scrollbar-width: none; }
+.site-nav::-webkit-scrollbar { display: none; }
+.nav { display: inline-flex; align-items: center; gap: 7px; min-height: var(--h-sm); padding: 0 14px; border-radius: var(--r-full);
+  color: var(--text-2); font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; transition: background .12s, color .12s; }
+.nav:hover { background: var(--surface-3); color: var(--text); }
+.nav[aria-current="page"] { background: var(--accent-soft); color: var(--accent-text); }   /* the current page: the one tinted state (DESIGN.md rule 2) */
+.nav svg { width: 16px; height: 16px; }
+.header-end { display: flex; align-items: center; justify-content: flex-end; gap: var(--s-2); flex: 1 1 0; }
+/* The Guard's verdict on every page the setup server serves (core.js initGuardPill): a .pill, tall enough to tap. */
+.guard-pill { min-height: var(--h-sm); padding: 0 12px; font-size: var(--fs-sm); white-space: nowrap; text-decoration: none; border-color: var(--border); }
+.guard-pill:hover { border-color: var(--border-strong); }
+.guard-pill svg { width: 15px; height: 15px; }
+.theme-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--h-sm); min-width: var(--h-sm); padding: 0 12px;
+  border-radius: var(--r-sm); border: 1px solid var(--border); color: var(--text-2); font-size: var(--fs-sm); }
+.theme-btn:hover { background: var(--surface-2); color: var(--text); }
+@media (max-width: 720px) {
+  .site-header { padding: 8px 12px; gap: var(--s-2); }
+  .site-nav { order: 3; width: 100%; justify-content: space-between; }
+  .nav { padding: 0 9px; gap: 5px; }
+  .theme-btn .label { display: none; }
+}
+@media (max-width: 480px) {
+  .nav { padding: 0 8px; }
+  .nav svg { display: none; }   /* five links with their icons are wider than a 390px phone: the words stay, the icons go */
+}
+
+/* --- Buttons: .btn (outline), .btn.primary, .btn.danger, .btn.small. 40px tall, 36px small: never smaller (tap targets). --- */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2); min-height: var(--h-md); padding: 0 16px;
+  border-radius: var(--r-sm); border: 1px solid var(--border-strong); background: var(--surface); color: var(--text);
+  font-weight: 500; font-size: var(--fs-sm); white-space: nowrap; transition: background .12s, transform .08s; }
+.btn:hover:not(:disabled) { background: var(--surface-2); }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); box-shadow: var(--shadow-1); }
+.btn.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+.btn.danger { background: var(--bad); border-color: var(--bad); color: var(--on-accent); }
+.btn.danger:hover:not(:disabled) { background: var(--bad); filter: brightness(1.1); }
+.btn.small { min-height: var(--h-sm); padding: 0 12px; font-size: var(--fs-sm); }
+.btn.wrap { white-space: normal; max-width: 100%; height: auto; padding-top: 6px; padding-bottom: 6px; text-align: left; justify-content: flex-start; overflow-wrap: anywhere; }
+.btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); border-color: var(--accent); }
+.link { color: var(--accent-text); font-size: var(--fs-sm); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.link:hover { color: var(--accent); }
+.link svg { margin-right: var(--s-1); vertical-align: -.15em; }   /* an icon before the words ("↗ Licence") keeps a gap */
+
+/* --- Card --- */
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 20px; box-shadow: var(--shadow-1); min-width: 0; }
+.card > h2:first-child { font-size: var(--fs-title); font-weight: 600; margin-bottom: 10px; }
+
+/* --- Tabs: one style for tabs and for segmented choices (aria-selected, aria-pressed or aria-current marks the chosen one) --- */
+.tabs { display: flex; gap: 4px; padding: 4px; width: fit-content; max-width: 100%; border-radius: var(--r); background: var(--surface-2);
+  border: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab { display: inline-flex; align-items: center; gap: 6px; min-height: var(--h-sm); padding: 0 14px; border-radius: var(--r-sm);
+  font-size: var(--fs-sm); font-weight: 500; color: var(--text-2); white-space: nowrap; }
+.tab svg { width: 14px; height: 14px; }
+.tab:hover { color: var(--text); }
+.tab[aria-selected="true"], .tab[aria-pressed="true"], .tab[aria-current="page"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-1); }
+.count { font-size: 11px; padding: 0 7px; border-radius: var(--r-full); background: var(--surface-3); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.tab[aria-selected="true"] .count { background: var(--surface-2); color: var(--text); }
+
+/* --- Workspace: a side panel (views, filters, labels) beside the content, as in Lemonade's rail. The panel holds
+   .rail-label overlines and .rail-list groups of .rail-item (a vertical tablist, or links); the chosen one is a grey
+   fill (DESIGN.md rule 2), with an optional .count. Below 820px the panel goes above the content and scrolls sideways. --- */
+.workspace { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: var(--s-5); align-items: start; }
+/* minmax(0, 1fr) and min-width 0: the panel never grows to its contents' width, so the sideways-scrolling row it
+   becomes on a phone scrolls inside it instead of widening the page. */
+.rail { position: sticky; top: 84px; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); min-width: 0; }
+.rail > * { min-width: 0; }
+.rail-label { margin: 0 0 var(--s-1); padding: 0 12px; font-size: var(--fs-caption); font-weight: 600; letter-spacing: .06em;
+  text-transform: uppercase; color: var(--text-3); }
+.rail-list { display: grid; gap: 2px; }
+.rail-item { display: flex; align-items: center; gap: var(--s-2); width: 100%; min-height: var(--h-md); padding: 6px 12px; border-radius: var(--r-sm);
+  color: var(--text-2); font-size: var(--fs-sm); font-weight: 500; line-height: 1.3; text-align: left; transition: background .12s, color .12s; }
+.rail-item:hover { background: var(--surface-2); color: var(--text); }
+.rail-item[aria-selected="true"], .rail-item[aria-current="page"], .rail-item[aria-pressed="true"] { background: var(--surface-3); color: var(--text); }
+.rail-item svg { width: 16px; height: 16px; flex: none; }
+.rail-item .count { margin-left: auto; flex: none; }
+.rail-item[aria-selected="true"] .count { background: var(--surface); color: var(--text); }
+.workspace-main { display: grid; gap: var(--s-5); min-width: 0; }
+@media (max-width: 820px) {
+  .workspace { grid-template-columns: minmax(0, 1fr); }
+  .rail { position: static; }
+  .rail-list { display: flex; overflow-x: auto; scrollbar-width: none; }
+  .rail-list::-webkit-scrollbar { display: none; }
+  .rail-item { width: auto; white-space: nowrap; }
+}
+
+/* --- Pill: every small label (status, verdict, badge, chip, tag). Variants: good, warn, bad, accent, outline; .dot adds a dot. --- */
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: var(--r-full); border: 1px solid transparent;
+  background: var(--surface-2); color: var(--text-2); font-size: var(--fs-caption); font-weight: 500; line-height: 1.4; }
+.pill svg { width: 13px; height: 13px; }
+.pill.good { background: var(--good-soft); color: var(--good); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+.pill.bad { background: var(--bad-soft); color: var(--bad); }
+.pill.accent { background: var(--surface-3); color: var(--text); }
+.pill.outline { background: transparent; border-color: var(--border-strong); font-weight: 500; }
+.pill.dot::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+button.pill { cursor: pointer; }
+button.pill:hover { background: var(--surface-3); color: var(--text); }
+.pill.toggle { min-height: 34px; padding: 0 12px; background: var(--surface); border-color: var(--border); font-size: 13px; font-weight: 550; }
+.pill.toggle:hover { background: var(--surface); border-color: var(--border-strong); }
+.pill.toggle[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--bg); }
+
+/* --- Notice: info, warn, bad. An icon on the left and the words next to it, never colour alone. --- */
+.notice { display: flex; gap: var(--s-3); align-items: flex-start; padding: 14px 16px; margin: 0 0 20px; border-radius: var(--r);
+  border: 1px solid var(--border); background: var(--surface); font-size: 14px; color: var(--text-2); }
+.notice > svg { margin-top: 2px; width: 18px; height: 18px; }
+.notice.warn { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 30%, transparent); }
+.notice.warn > svg { color: var(--warn); }
+.notice.bad { background: var(--bad-soft); border-color: color-mix(in srgb, var(--bad) 30%, transparent); }
+.notice.bad > svg { color: var(--bad); }
+.notice.info > svg { color: var(--accent); }
+.notice b { color: var(--text); }
+.notice-body { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+
+/* --- Form controls --- */
+input:not([type]), input[type=text], input[type=search], input[type=number], select, textarea {
+  min-height: var(--h-md); padding: 8px 12px; border: 1px solid var(--border-strong); border-radius: var(--r-sm); background: var(--surface); color: var(--text); max-width: 100%; }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; border-color: var(--accent); box-shadow: var(--ring); }   /* fields keep the soft ring: nothing overrides their box-shadow */
+textarea { resize: vertical; }
+input::placeholder, textarea::placeholder { color: var(--text-3); }
+select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b94a7' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center; background-size: 14px; }
+
+/* --- A command the user can run: monospace, selectable in one click, with a Copy button. --- */
+.cmd { display: flex; align-items: center; gap: var(--s-2); padding: 6px 6px 6px 14px; border-radius: var(--r-sm);
+  background: var(--surface-2); border: 1px solid var(--border); }
+.cmd code { flex: 1; min-width: 0; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; font-size: 13px; color: var(--text); }
+.cmd + .cmd { margin-top: 6px; }
+.copy-btn { display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 36px; padding: 0 12px; border-radius: var(--r-sm);
+  background: var(--surface); border: 1px solid var(--border); font-size: 13px; font-weight: 600; color: var(--text-2); }
+.copy-btn:hover { color: var(--text); border-color: var(--border-strong); }
+.copy-btn.ok { color: var(--good); border-color: color-mix(in srgb, var(--good) 40%, transparent); }
+.copy-btn.no { color: var(--warn); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition: none !important; scroll-behavior: auto !important; }
+}
+/* Windows High Contrast / forced colours: keep boundaries and the focus ring visible where backgrounds carry the meaning. */
+@media (forced-colors: active) {
+  .btn, .tab, .pill, .copy-btn, .theme-btn, .card, .notice, .nav[aria-current="page"], .tab[aria-selected="true"], .tab[aria-pressed="true"], .rail-item[aria-selected="true"] { border: 1px solid CanvasText; }
+  :focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
+  input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid Highlight; outline-offset: 0; }   /* box-shadow is dropped here, and the field rule above sets outline: none */
+}
+/* LP-SHARED:design END */
+
+  /* Speech lab only. Everything shared (tokens, header, buttons, tabs, pills, focus ring) is in the block above. */
+  main { max-width: 1040px; margin: 0 auto; padding: var(--s-6) var(--s-4) 96px; display: grid; gap: var(--s-5); }
+  .top h1 { font-size: var(--fs-heading); font-weight: 600; letter-spacing: -.01em; }
+  .section-head { display: flex; align-items: center; gap: var(--s-3); flex-wrap: wrap; }
+  .section-head h2 { font-size: var(--fs-title); font-weight: 600; margin: 0; }
+  .section-head .btn { margin-left: auto; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: var(--s-4); align-items: start; }
+
+  /* An engine's card: the state, the one button that applies, then what is missing or went wrong. */
+  .engine-card h2, .result-card h3 { font-size: var(--fs-title); font-weight: 600; margin: 0; }
+  .engine-card .muted { margin: var(--s-1) 0 var(--s-3); }
+  .engine-row { display: flex; align-items: center; gap: 10px 12px; flex-wrap: wrap; }
+  .engine-row .pill { font-size: var(--fs-sm); padding: 5px 12px; }
+  .engine-row .pill svg { width: 15px; height: 15px; }
+  .engine-title { color: var(--text-3); font-size: var(--fs-sm); overflow-wrap: anywhere; min-width: 0; }
+  .engine-actions { margin-left: auto; display: flex; gap: var(--s-2); flex-wrap: wrap; }
+  .field { display: flex; align-items: center; gap: var(--s-2); margin-top: var(--s-3); flex-wrap: wrap; }
+  .field label { font-size: var(--fs-sm); color: var(--text-2); }
+  .field select { flex: 1 1 180px; min-width: 0; }
+  .engine-card .notice { margin: var(--s-3) 0 0; }
+  .engine-card .notice .cmd { margin-top: var(--s-2); }
+  .engine-card .notice p { margin: 0 0 var(--s-1); }
+  .engine-card details { margin-top: var(--s-3); }
+  .engine-card summary { cursor: pointer; font-size: var(--fs-sm); font-weight: 600; color: var(--text-2); min-height: 28px; }
+  @media (max-width: 640px) { .engine-actions { margin-left: 0; width: 100%; } .engine-actions .btn { flex: 1; } }
+
+  /* Recording. */
+  .record-row { display: flex; align-items: center; gap: var(--s-3); flex-wrap: wrap; }
+  .rec-status { font-size: var(--fs-sm); color: var(--text-2); margin: 0; overflow-wrap: anywhere; }
+  .rec-why { font-size: var(--fs-sm); color: var(--text-3); margin: var(--s-2) 0 0; }
+  #rec-msg .notice, #rec-warn .notice { margin: var(--s-3) 0 0; }
+  .rec-dot { width: 10px; height: 10px; border-radius: var(--r-full); background: var(--bad); }
+  .btn[disabled] { opacity: .5; cursor: default; }
+
+  /* Results: one card per engine in the session. */
+  .result-head { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; margin-bottom: var(--s-2); }
+  .result-actions { margin-left: auto; display: flex; gap: var(--s-2); flex-wrap: wrap; }
+  .output { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); font-size: var(--fs-sm); line-height: 1.6;
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); padding: 12px 14px; min-height: 5em;
+    max-height: 50vh; overflow: auto; margin: 0; }
+  .output:empty::before { content: "No words yet."; color: var(--text-3); font-family: var(--font); }
+  .result-card .notice { margin: var(--s-3) 0 0; }
+  .meta { font-size: var(--fs-caption); color: var(--text-3); margin: var(--s-2) 0 0; }
+  .view-note { font-size: var(--fs-caption); color: var(--text-3); margin: var(--s-2) 0 0; }
+  .hint { margin: 0; font-size: var(--fs-caption); color: var(--text-3); }
+</style>
+</head>
+<body>
+<!-- LP-SHARED:header BEGIN -->
+<a class="sr-only" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="brand"><span class="brand-mark"><svg viewBox="0 0 24 24"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg></span>local-ai-launchpad</div>
+  <nav class="site-nav" aria-label="Pages">
+    <a class="nav" href="/" data-page="setup"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Setup</a>
+    <a class="nav" href="/barometer" data-page="barometer"><svg viewBox="0 0 24 24"><path d="M12 20a8 8 0 1 0-8-8m8 4a4 4 0 1 0-4-4m4 0V4m0 8 5.5-5.5"/></svg>New models</a>
+    <a class="nav" href="/guard" data-page="guard"><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Guard</a>
+    <a class="nav" href="/ocr" data-page="ocr"><svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h4"/></svg>OCR</a>
+    <a class="nav" aria-current="page" href="/speech" data-page="speech"><svg viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg>Speech</a>
+  </nav>
+  <div class="header-end"><a class="pill guard-pill" id="guard-pill" href="/guard" data-level="checking" title="Waiting for the guard's first answer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Guard: checking</a><button class="theme-btn" id="theme-btn" type="button"><svg viewBox="0 0 24 24" id="theme-icon"><path id="theme-path" d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6zm4 15h8m-4-4v4"/></svg><span class="label" id="theme-label">Auto</span></button></div>
+</header>
+<!-- LP-SHARED:header END -->
+
+<main id="main">
+  <section class="card top" aria-labelledby="speech-h">
+    <h1 id="speech-h">Speech lab</h1>
+    <p class="muted">A lab: the same microphone audio goes to each speech engine on this computer. Compare their text and speed. Nothing leaves this computer.</p>
+  </section>
+  <div id="page-msg" role="alert" hidden></div>
+
+  <section aria-labelledby="engines-h">
+    <div class="section-head">
+      <h2 id="engines-h">Engines</h2>
+      <button type="button" class="btn small" id="recheck" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M3 3v5h5M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16M16 16h5v5"/></svg>Check again</button>
+    </div>
+    <div class="cards" style="margin-top: var(--s-3)">
+      <article class="card engine-card" id="w-card" aria-labelledby="w-h">
+        <h2 id="w-h">whisper.cpp</h2>
+        <p class="muted">Whisper models, run by whisper-server on this computer.</p>
+        <div class="engine-row">
+          <span class="pill" id="w-state" role="status"></span>
+          <span class="engine-title" id="w-title"></span>
+          <div class="engine-actions">
+            <button type="button" class="btn primary" id="w-start" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l14 8-14 8z"/></svg>Start whisper.cpp</button>
+            <button type="button" class="btn" id="w-stop" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h12v12H6z"/></svg>Stop whisper.cpp</button>
+          </div>
+        </div>
+        <div class="field" id="w-field" hidden><label for="w-select">Model</label><select id="w-select" hidden></select></div>
+        <div id="w-msg" role="alert" hidden></div>
+        <div id="w-error" hidden></div>
+        <div id="w-missing" hidden></div>
+        <details id="w-log-box" hidden><summary>What whisper-server printed</summary><pre id="w-log-text"></pre></details>
+      </article>
+      <article class="card engine-card" id="t-card" aria-labelledby="t-h">
+        <h2 id="t-h">transcribe.cpp</h2>
+        <p class="muted">Nvidia's Nemotron streaming model, run by the transcribe engine on this computer.</p>
+        <div class="engine-row">
+          <span class="pill" id="t-state" role="status"></span>
+          <span class="engine-title" id="t-title"></span>
+          <div class="engine-actions">
+            <button type="button" class="btn primary" id="t-start" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l14 8-14 8z"/></svg>Start transcribe.cpp</button>
+            <button type="button" class="btn" id="t-stop" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h12v12H6z"/></svg>Stop transcribe.cpp</button>
+          </div>
+        </div>
+        <div id="t-msg" role="alert" hidden></div>
+        <div id="t-error" hidden></div>
+        <div id="t-setup" hidden></div>
+        <div id="t-model" hidden></div>
+        <details id="t-log-box" hidden><summary>What the transcribe engine printed</summary><pre id="t-log-text"></pre></details>
+      </article>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="rec-h">
+    <h2 id="rec-h">Record</h2>
+    <div class="record-row">
+      <button type="button" class="btn primary" id="record" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg>Record</button>
+      <button type="button" class="btn" id="stop-record" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h12v12H6z"/></svg>Stop recording</button>
+      <p class="rec-status" id="rec-status" role="status"></p>
+    </div>
+    <p class="rec-why" id="rec-why"></p>
+    <div id="rec-msg" role="alert" hidden></div>
+    <div id="rec-warn" role="status" hidden></div>
+  </section>
+
+  <section id="results" hidden aria-labelledby="results-h">
+    <div class="section-head"><h2 id="results-h">Results</h2></div>
+    <div class="cards" style="margin-top: var(--s-3)">
+      <article class="card result-card" id="r-w" hidden aria-labelledby="r-w-h">
+        <div class="result-head">
+          <h3 id="r-w-h">whisper.cpp</h3><span class="pill" id="r-w-state"></span>
+          <div class="result-actions"><button type="button" class="btn small" id="r-w-copy" disabled aria-label="Copy the whisper.cpp text"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>Copy</button></div>
+        </div>
+        <pre class="output" id="r-w-text"></pre>
+        <div id="r-w-error" hidden></div>
+        <p class="meta" id="r-w-first"></p>
+        <p class="meta" id="r-w-speed"></p>
+        <p class="view-note">whisper.cpp has no streaming: it re-reads the last 5 seconds every half second, so its text can change.</p>
+      </article>
+      <article class="card result-card" id="r-t" hidden aria-labelledby="r-t-h">
+        <div class="result-head">
+          <h3 id="r-t-h">transcribe.cpp</h3><span class="pill" id="r-t-state"></span>
+          <div class="result-actions"><button type="button" class="btn small" id="r-t-copy" disabled aria-label="Copy the transcribe.cpp text"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>Copy</button></div>
+        </div>
+        <pre class="output" id="r-t-text"></pre>
+        <div id="r-t-error" hidden></div>
+        <p class="meta" id="r-t-first"></p>
+        <p class="meta" id="r-t-speed"></p>
+        <p class="view-note">transcribe.cpp streams: it adds to its text as you speak.</p>
+      </article>
+    </div>
+  </section>
+  <p class="hint">Everything stays on your computer: this page sends the audio to the setup page on this computer, which passes it to the engines on 127.0.0.1. The microphone is used only while you record.</p>
+</main>
+
+<script>
+// LP-SHARED:core BEGIN
+// Shared helpers for all eight pages. MASTER COPY: never served. `python tools/ui_sync.py` copies it into every
+// page between the LP-SHARED:core markers; edit it here, never inside a page. Text from a server or a model is only
+// ever inserted as text (createTextNode / textContent), never as HTML.
+const LP = { token: "" };                           // the page token from /api/state; api() sends it on every request
+
+// A selector, or just "#id" (the fast path). All pages use "#id" so one helper serves them all.
+const $ = (s) => {
+  const m = /^#([\w-]+)$/.exec(s);
+  return m && document.getElementById ? document.getElementById(m[1]) : document.querySelector(s);
+};
+
+// --- Icons: inline SVG, never emoji. Pages add their own with Object.assign(ICONS, {...}). ---
+const ICONS = {
+  sun: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm0-6v2m0 16v2m8.485-14.485-1.414 1.414m-14.142 14.142-1.414 1.414m17.556-8.485h-2m-16 0h-2m14.485 6.485 1.414 1.414m-14.142-14.142 1.414 1.414",
+  moon: "M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z",
+  monitor: "M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6zm4 15h8m-4-4v4",
+  copy: "M8 4v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7.242a2 2 0 0 0-.602-1.43L16.083 2.57A2 2 0 0 0 14.685 2H10a2 2 0 0 0-2 2z M16 18v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h2",
+  check: "M20 6 9 17l-5-5",
+  info: "M12 16v-4m0-4h.01M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z",
+  alert: "M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z",
+  download: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3",
+  refresh: "M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8 M3 3v5h5 M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16 M16 16h5v5",
+  checkCircle: "M22 11.08V12a10 10 0 1 1-5.93-9.14 M22 4 12 14.01l-3-3",
+  xCircle: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z M15 9l-6 6 M9 9l6 6",
+  hourglass: "M5 22h14 M5 2h14 M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22 M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2",
+  key: "m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4",
+  help: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3 M12 17h.01",
+  lock: "M19 11H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2z M7 11V7a5 5 0 0 1 10 0v4",
+  shield: "M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z",
+};
+
+const add = (parent, kid) => (parent.append ? parent.append(kid) : parent.appendChild(kid));
+const toNodes = (kids) => kids.flat().filter((k) => k != null && k !== false)
+  .map((k) => (typeof k === "object" ? k : document.createTextNode(String(k))));
+
+function icon(name, cls) {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  s.setAttribute("viewBox", "0 0 24 24");
+  s.setAttribute("aria-hidden", "true");
+  if (cls) s.setAttribute("class", cls);
+  const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  p.setAttribute("d", ICONS[name] || ICONS.info);
+  add(s, p);
+  return s;
+}
+
+// h("div", { class: "x", onclick: fn, hidden: true }, "text", childNode, [more, kids], null) builds an element.
+// null, undefined and false are skipped (so `cond && node` works); `true` makes an empty attribute (open, readonly).
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) { if (el.addEventListener) el.addEventListener(k.slice(2), v); else el[k] = v; }
+    else el.setAttribute(k, v === true ? "" : String(v));
+  }
+  for (const kid of toNodes(kids)) add(el, kid);
+  return el;
+}
+
+// Replace everything inside an element. fill("#id", ...) takes a selector or an element.
+function setKids(el, ...kids) {
+  const nodes = toNodes(kids);
+  if (el.replaceChildren) { el.replaceChildren(...nodes); return el; }
+  el.textContent = "";
+  for (const n of nodes) add(el, n);
+  return el;
+}
+const fill = (target, ...kids) => setKids(typeof target === "string" ? $(target) : target, ...kids);
+
+const plural = (n, word, many) => n + " " + (n === 1 ? word : many || word + "s");
+
+// Sizes: binary units shown as MB / GB, the way the setup page always has (1 GB here is 1024 MB).
+const fmtSize = (n) => (n >= 1073741824 ? (n / 1073741824).toFixed(1) + " GB" : Math.round(n / 1048576) + " MB");
+
+// "today", "3 days ago", "2 weeks ago", "5 months ago" from a date string; "" when it is not a date.
+function timeAgo(day) {
+  const t = Date.parse(typeof day === "string" ? day : "");
+  if (!isFinite(t)) return "";
+  const d = Math.floor((Date.now() - t) / 86400000);
+  if (d <= 0) return "today";
+  if (d < 14) return plural(d, "day") + " ago";
+  if (d < 60) return plural(Math.floor(d / 7), "week") + " ago";
+  return plural(Math.floor(d / 30), "month") + " ago";
+}
+
+// Talk to the page's own server. The token goes on every request (GETs that ask the network need it too).
+// Answers with the JSON. Throws an Error (.status, .body) on a network failure, an answer that is not JSON, or
+// an HTTP error. With soft = true an HTTP error whose body is JSON is returned instead, so the caller reads its .error.
+async function api(path, body, soft) {
+  const opts = { headers: { "X-LP-Token": LP.token || "" } };
+  if (body) { opts.method = "POST"; opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
+  const r = await fetch(path, opts);
+  let out = null;
+  try { out = await r.json(); } catch (e) { /* not JSON: reported below */ }
+  const isObj = out !== null && typeof out === "object";
+  if (r.ok === false && !(soft && isObj)) {
+    const err = new Error((isObj && typeof out.error === "string" && out.error) || "HTTP " + r.status);
+    err.status = r.status; err.body = out;
+    throw err;
+  }
+  if (!isObj) throw new Error("The server's answer was not JSON");
+  return out;
+}
+const apiSoft = (path, body) => api(path, body, true);
+
+// --- Copying: the Clipboard API, then the old execCommand path, and an honest message when both are blocked. ---
+function legacyCopy(text) {
+  try {
+    const ta = h("textarea", { readonly: true, style: "position:fixed;top:-1000px;opacity:0" });
+    ta.value = text;
+    add(document.body, ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    ta.remove();
+    return !!ok;
+  } catch (e) { return false; }
+}
+
+// Copies `text`; when given a button, shows "Copied" or how to copy by hand for two seconds. opts: { os, say }.
+async function copyText(text, btn, opts) {
+  opts = opts || {};
+  let ok = false;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(text); ok = true; }
+  } catch (e) { /* blocked: the fallback below */ }
+  if (!ok) ok = legacyCopy(text);
+  if (!btn) return ok;
+  const orig = Array.from(btn.childNodes || btn.children || []), cls = btn.className;
+  const mac = opts.os ? opts.os === "mac" : /Mac/.test(navigator.platform || "");
+  const msg = ok ? "Copied" : "Select it and press " + (mac ? "⌘C" : "Ctrl+C");
+  btn.className = cls + " " + (ok ? "ok" : "no");
+  setKids(btn, icon(ok ? "check" : "info"), msg);
+  if (opts.say) opts.say(ok ? "Copied to the clipboard" : "Copying was blocked. Select the command and press " + (mac ? "⌘C" : "Ctrl+C"));
+  setTimeout(() => { btn.className = cls; setKids(btn, ...orig); }, 2200);
+  return ok;
+}
+function copyButton(text, label = "Copy", opts) {
+  return h("button", { class: "copy-btn", type: "button", "aria-label": label + ": " + text, onclick: (e) => copyText(text, e.currentTarget, opts) }, icon("copy"), label);
+}
+
+// --- Theme: Auto (follow the system) -> Dark -> Light. The choice is kept in localStorage under lp_theme. ---
+function initTheme() {
+  const btn = $("#theme-btn");
+  if (!btn) return;
+  const names = { system: "Auto", dark: "Dark", light: "Light" }, glyph = { system: "monitor", dark: "moon", light: "sun" };
+  let cur = "system";
+  try { cur = localStorage.getItem("lp_theme") || "system"; } catch (e) { /* storage blocked: stay on Auto */ }
+  const apply = (theme) => {
+    cur = names[theme] ? theme : "system";
+    try { localStorage.setItem("lp_theme", cur); } catch (e) { /* not kept; still applied */ }
+    const root = document.documentElement;
+    if (root) { if (cur === "system") root.removeAttribute("data-theme"); else root.setAttribute("data-theme", cur); }
+    const p = $("#theme-path"), l = $("#theme-label");
+    if (p) p.setAttribute("d", ICONS[glyph[cur]]);
+    if (l) l.textContent = names[cur];
+    btn.setAttribute("aria-label", "Theme: " + names[cur] + (cur === "system" ? " (follows your system)" : "") + ". Change theme");
+  };
+  btn.onclick = () => apply({ system: "dark", dark: "light", light: "system" }[cur]);
+  apply(cur);
+}
+
+// --- The Guard's verdict: worked out here once, for the Guard page and for the pill in the top bar of every page the
+// setup server serves. "safe" (All clear) needs all three: the guard answered, a model is running, nothing was found.
+function guardVerdict(g) {
+  const c = (g && g.chat) || {}, gd = (g && g.guard) || {}, counts = gd.counts || {};
+  const running = c.state === "running" || c.state === "starting";
+  const alerts = counts.alert || 0, warns = counts.warn || 0;
+  const netBad = ((gd.network || {}).connections || []).some((x) => x.verdict !== "ok");
+  const level = alerts || netBad ? "stop" : warns ? "look" : running ? "safe" : "idle";
+  return { level, running, alerts, warns, netBad };
+}
+function guardDetail(v) {
+  return {
+    stop: [v.alerts ? plural(v.alerts, "alert") : "", v.netBad ? "a connection beyond this computer" : ""].filter(Boolean).join(" and "),
+    look: plural(v.warns, "warning") + ", no alerts",
+    safe: "A model is running and the guard has found nothing",
+    idle: "No model is running",
+  }[v.level];
+}
+
+// The pill: "checking" until the first answer, "lost" when an answer fails or is still awaited at the next poll.
+// Neither is ever green. Icon plus words in every state (never colour alone); the detail is in the tooltip.
+const GUARD_PILL = {
+  checking: ["", "shield", "Guard: checking"], idle: ["", "shield", "Guard: idle"], safe: ["good", "checkCircle", "Guard: all clear"],
+  look: ["warn", "alert", "Guard: take a look"], stop: ["bad", "xCircle", "Guard: stop"], lost: ["warn", "alert", "Guard: no answer"],
+};
+function showGuardPill(level, detail) {
+  const pill = $("#guard-pill");
+  if (!pill || !GUARD_PILL[level]) return;
+  const [tone, glyph, words] = GUARD_PILL[level];
+  pill.className = "pill guard-pill" + (tone ? " " + tone : "");
+  pill.setAttribute("data-level", level);
+  pill.setAttribute("title", detail);
+  pill.setAttribute("aria-label", words + ". " + detail + ". Open the Guard page");
+  setKids(pill, icon(glyph), words);
+}
+// Every page with the pill but the Guard page calls this; the Guard page polls on its own and calls showGuardPill.
+// Every 5 s while the tab is visible: /api/guard asks nothing of the network and its incremental log check is cheap.
+function initGuardPill() {
+  if (!$("#guard-pill")) return;
+  let waiting = false;
+  const hidden = () => typeof document.visibilityState === "string" && document.visibilityState === "hidden";
+  const check = async () => {
+    waiting = true;
+    try { const v = guardVerdict(await api("/api/guard")); showGuardPill(v.level, guardDetail(v)); }
+    catch (e) { showGuardPill("lost", "The setup page did not answer (" + e.message + "): what the guard sees is unknown"); }
+    waiting = false;
+  };
+  const guardPillTick = () => {               // named: the test harnesses keep this timer apart from the page's own
+    if (!hidden() && waiting) showGuardPill("lost", "The last check has not been answered yet: the guard may be busy or stopped");
+    else if (!hidden()) check();
+    setTimeout(guardPillTick, 5000);
+  };
+  // Back on the tab: check at once, so a verdict from before the tab was hidden is not shown as current.
+  if (document.addEventListener) document.addEventListener("visibilitychange", () => { if (!hidden() && !waiting) check(); });
+  guardPillTick();
+}
+// LP-SHARED:core END
+
+(function () {
+  "use strict";
+  var NOT_ANSWERING = "The setup page is not answering. Is the launchpad still running?";
+  var POLL_FAST = 1000, POLL_SLOW = 5000, POLL_RETRY = 3000;   // an engine starting or stopping; one running (is it still alive?); the setup page did not answer
+  var WHISPER = "whisper.cpp", TRANSCRIBE = "transcribe.cpp";
+  var RATE = 16000;                      // what the engines are given: PCM16 little-endian, mono, 16 kHz
+  var PART = RATE / 2;                   // samples in one part: 0.5 s
+  var BEHIND = 4 * RATE;                 // samples waiting to be sent before the page says the engines are behind: 4 s
+  var INSECURE = "This page cannot use the microphone: the browser only allows it on a secure address. Open the setup page as http://127.0.0.1 or http://localhost (with its port), not by the computer's name or its network address.";
+  var DENIED = "The browser did not allow the microphone. Allow it for this page in the browser's site settings, then press Record again.";
+  var NO_DEVICE = "No microphone was found on this computer. Plug one in or turn it on, then press Record again.";
+  var BUSY_MIC = "The microphone could not be opened. Another program may be using it: close that program, then press Record again.";
+  // The audio worklet: copies each 128-sample frame of the microphone to the page. Loaded from a Blob URL so the page stays one file.
+  var WORKLET = "class LPCapture extends AudioWorkletProcessor { process(inputs) { var c = inputs[0] && inputs[0][0]; if (c && c.length) this.port.postMessage(c.slice(0)); return true; } } registerProcessor('lp-capture', LPCapture);";
+  var STATES = ["idle", "starting", "running", "stopping", "stopped", "failed"];
+
+  Object.assign(ICONS, {
+    mic: "M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM19 10v2a7 7 0 0 1-14 0v-2M12 19v3",
+  });
+
+  var W = null, T = null;                // the last answers of GET /api/whisper and GET /api/transcribe
+  var pollFailed = false, pollTimer = null, gen = 0;
+  var acting = { w: false, t: false }, actionError = { w: "", t: "" };
+  var recMessage = "", recWarn = false, recText = "";
+  var rec = { phase: "idle" };           // idle | opening | recording | finishing
+
+  function words(v) { return typeof v === "string" ? v : ""; }
+  function strings(v) { return Array.isArray(v) ? v.filter(function (x) { return typeof x === "string" && x; }) : []; }
+  function stateOf(s) { return s && STATES.indexOf(s.state) !== -1 ? s.state : "idle"; }
+  function baseName(p) { return words(p).split(/[\\/]/).pop(); }
+
+  async function ensureToken() {
+    if (LP.token) return;
+    var s = await api("/api/state");
+    LP.token = typeof s.token === "string" ? s.token : "";
+  }
+
+  // Rebuilds a block only when what it shows has changed, so a Copy button is not reset by every poll. No text, no block.
+  function block(id, sig, build) {
+    var el = $("#" + id);
+    el.hidden = !sig;
+    if (!sig) { el.sig = ""; return; }
+    if (el.sig === sig) return;
+    el.sig = sig;
+    fill(el, build());
+  }
+  function note(kind, iconName, kids) { return h("div", { class: "notice " + kind }, icon(iconName), h("div", { class: "notice-body" }, kids)); }
+  function commands(list) { return list.map(function (c) { return h("div", { class: "cmd" }, h("code", null, c), copyButton(c)); }); }
+  function safeLink(url, label) {
+    return /^https?:\/\//i.test(words(url)) || /^\//.test(words(url))
+      ? h("a", { class: "link", href: url, target: /^\//.test(url) ? null : "_blank", rel: "noopener noreferrer" }, label) : null;
+  }
+
+  // ---- The engine cards ----
+  function whisperView() {
+    var s = W ? W.server || {} : {};
+    var state = W ? stateOf(s) : "";
+    var found = !!(W && W.found);
+    var local = W ? (Array.isArray(W.models) ? W.models : []).filter(function (m) { return m && m.local === true; }) : [];
+    var live = state === "starting" || state === "running" || state === "stopping";
+    return { s: s, state: state, found: found, local: local, live: live, canStart: !!W && found && local.length > 0 && !live,
+             canStop: state === "starting" || state === "running" };
+  }
+  function transcribeView() {
+    var state = T ? stateOf(T) : "";
+    var setUp = !!T && T.set_up === true;
+    var live = state === "starting" || state === "running" || state === "stopping";
+    return { state: state, setUp: setUp, model: T ? T.model_installed : null, live: live,
+             canStart: setUp && T.model_installed === true && !live, canStop: state === "starting" || state === "running" };
+  }
+
+  function setPill(id, p) { $(id).className = "pill " + p[0]; fill(id, icon(p[1]), p[2]); }
+  var UNKNOWN = function () { return pollFailed ? ["bad", "alert", "Status unknown"] : ["accent", "hourglass", "Checking..."]; };
+
+  function paintWhisper() {
+    var v = whisperView(), s = v.s;
+    var pill = !W ? UNKNOWN()
+      : v.state === "starting" ? ["accent", "hourglass", "Starting..."]
+      : v.state === "stopping" ? ["accent", "hourglass", "Stopping..."]
+      : v.state === "running" ? ["good", "checkCircle", "Running"]
+      : !v.found ? ["warn", "alert", "Not installed"]
+      : !v.local.length ? ["warn", "alert", "No model"]
+      : v.state === "failed" ? ["bad", "xCircle", "Failed"]
+      : ["outline", "info", "Not running"];
+    setPill("#w-state", pill);
+    $("#w-title").textContent = v.live ? baseName(s.model) : "";
+
+    // The model choice: only models that are on this computer. It keeps the choice across a poll.
+    var names = v.local.map(function (m) { return m.name; });
+    var sel = $("#w-select"), sig = names.join("|");
+    var show = v.canStart;
+    $("#w-field").hidden = !show; sel.hidden = !show;
+    if (sel.sig !== sig) {
+      var keep = sel.value;
+      sel.sig = sig;
+      fill(sel, v.local.map(function (m) {
+        var o = h("option", { value: m.name }, words(m.label) || m.name);
+        o.value = m.name;
+        return o;
+      }));
+      if (names.indexOf(keep) !== -1) sel.value = keep;
+    }
+
+    $("#w-start").hidden = !v.canStart; $("#w-start").disabled = acting.w;
+    $("#w-stop").hidden = !v.canStop; $("#w-stop").disabled = acting.w || rec.phase !== "idle";
+
+    var msg = actionError.w;
+    block("w-msg", msg, function () { return note("bad", "alert", msg); });
+    block("w-error", v.state === "failed" ? "e:" + words(s.error) + v.canStart : "", function () {
+      return note("bad", "xCircle", [h("b", null, "whisper.cpp failed. "), words(s.error) || "No reason was given.", v.canStart ? " Press Start whisper.cpp to try again." : ""]);
+    });
+    var missing = W && !v.live ? (!v.found ? "install" : !v.local.length ? "model" : "") : "";
+    block("w-missing", missing, function () {
+      return missing === "install"
+        ? note("warn", "alert", [h("p", null, "whisper.cpp is not installed on this computer, so the lab cannot start it."), safeLink("/#tools", "Install it on the setup page")])
+        : note("warn", "alert", [h("p", null, "No whisper model is downloaded yet, so whisper.cpp cannot start. Download one, then press Check again."), safeLink("/#tools", "Download a model on the setup page")]);
+    });
+    var lines = strings(s.log);
+    var showLog = lines.length > 0 && (v.state === "starting" || v.state === "failed");
+    $("#w-log-box").hidden = !showLog;
+    if (showLog) $("#w-log-text").textContent = lines.join("\n");
+  }
+
+  function paintTranscribe() {
+    var v = transcribeView(), s = T || {};
+    var pill = !T ? UNKNOWN()
+      : v.state === "starting" ? ["accent", "hourglass", "Starting..."]
+      : v.state === "stopping" ? ["accent", "hourglass", "Stopping..."]
+      : v.state === "running" ? ["good", "checkCircle", "Running"]
+      : !v.setUp ? ["warn", "alert", "Not set up"]
+      : v.model !== true ? ["warn", "alert", v.model === false ? "No model" : "Model unknown"]
+      : v.state === "failed" ? ["bad", "xCircle", "Failed"]
+      : ["outline", "info", "Not running"];
+    setPill("#t-state", pill);
+    $("#t-title").textContent = v.state === "running" ? words(s.title) : "";
+    $("#t-start").hidden = !v.canStart; $("#t-start").disabled = acting.t;
+    $("#t-stop").hidden = !v.canStop; $("#t-stop").disabled = acting.t || rec.phase !== "idle";
+
+    var msg = actionError.t;
+    block("t-msg", msg, function () { return note("bad", "alert", msg); });
+    block("t-error", v.state === "failed" ? "e:" + words(s.error) + v.canStart : "", function () {
+      return note("bad", "xCircle", [h("b", null, "The transcribe engine failed. "), words(s.error) || "No reason was given.", v.canStart ? " Press Start transcribe.cpp to try again." : ""]);
+    });
+    var problems = strings(s.problems);
+    var steps = strings(s.setup_steps);
+    block("t-setup", T && !v.setUp && !v.live ? "s:" + steps.join("\n") + "|" + words(s.setup_missing) + "|" + problems.join("\n") : "", function () {
+      return note("warn", "alert", [
+        h("p", null, "The transcribe engine is not set up on this computer yet, so it cannot be started."
+          + (steps.length ? " Run " + (steps.length === 1 ? "this command" : "these commands") + " once in a terminal, then press Check again." : "")
+          + " Its README (launchpad/engines/transcribe/README.md) explains each step."),
+        !steps.length && words(s.setup_missing) ? h("p", null, "Where the steps were looked for: " + words(s.setup_missing)) : null,
+        problems.length ? h("p", null, problems.join(" ")) : null
+      ].concat(commands(steps)));
+    });
+    var lic = s.licence && typeof s.licence === "object" ? s.licence : {};
+    var pull = words(s.pull_command);
+    var wantModel = T && v.setUp && !v.live && v.model !== true;
+    block("t-model", wantModel ? "m:" + v.model + "|" + pull + "|" + JSON.stringify(lic) : "", function () {
+      if (v.model === null || v.model === undefined) {
+        return note("warn", "alert", [h("p", null, "The page cannot tell whether the transcribe model is installed, so Start is off. Press Check again.")]);
+      }
+      return note("warn", "alert", [
+        h("p", null, h("b", null, "Licence" + (words(lic.name) ? ": " + words(lic.name) : "") + ". "), words(lic.summary)),
+        h("p", null, "Read the licence before you download the model. ", safeLink(lic.url, "Read the licence")),
+        h("p", null, "The transcribe model is not downloaded yet, so transcribe.cpp cannot start." + (pull ? " Download it once with this command, then press Check again." : ""))
+      ].concat(commands(pull ? [pull] : [])));
+    });
+    var lines = strings(s.log);
+    var showLog = lines.length > 0 && (v.state === "starting" || v.state === "failed");
+    $("#t-log-box").hidden = !showLog;
+    if (showLog) $("#t-log-text").textContent = lines.join("\n");
+  }
+
+  function runningEngines() {
+    var out = [];
+    if (W && stateOf(W.server || {}) === "running") out.push(WHISPER);
+    if (T && stateOf(T) === "running") out.push(TRANSCRIBE);
+    return out;
+  }
+
+  function paintRecord() {
+    var any = runningEngines().length > 0;
+    $("#record").hidden = rec.phase === "recording";
+    $("#record").disabled = !any || rec.phase !== "idle";
+    $("#stop-record").hidden = rec.phase !== "recording";
+    $("#rec-why").textContent = any || rec.phase !== "idle" ? "" : "Start at least one engine above to record.";
+    $("#rec-status").textContent = recText;
+    block("rec-msg", recMessage, function () { return note("bad", "alert", recMessage); });
+    block("rec-warn", recWarn ? "behind" : "", function () {
+      return note("warn", "alert", "The engines are behind: audio is waiting to be sent. Nothing is dropped. Stop recording, or wait for them to catch up.");
+    });
+  }
+
+  function paint() {
+    var pm = pollFailed ? NOT_ANSWERING : "";
+    block("page-msg", pm, function () { return note("bad", "alert", pm); });
+    paintWhisper();
+    paintTranscribe();
+    var wMissing = !!W && (!whisperView().found || !whisperView().local.length);
+    var tMissing = !!T && (!transcribeView().setUp || transcribeView().model !== true) && !transcribeView().live;
+    $("#recheck").hidden = !(wMissing || tMissing || pollFailed);
+    paintRecord();
+  }
+
+  // ---- Polling: the two engines' states. Fast while one starts or stops, slow while one runs, none when nothing runs. ----
+  function nextDelay() {
+    if (pollFailed) return POLL_RETRY;
+    var a = W ? stateOf(W.server || {}) : "", b = T ? stateOf(T) : "";
+    if (a === "starting" || a === "stopping" || b === "starting" || b === "stopping") return POLL_FAST;
+    return a === "running" || b === "running" ? POLL_SLOW : 0;
+  }
+  function schedule(ms) { clearTimeout(pollTimer); pollTimer = ms ? setTimeout(refresh, ms) : null; }
+
+  async function refresh() {
+    var g = ++gen;
+    clearTimeout(pollTimer); pollTimer = null;
+    var failed = false;
+    try { var w = await api("/api/whisper"); if (g !== gen) return; W = w; } catch (e) { if (g !== gen) return; failed = true; }
+    try { var t = await api("/api/transcribe"); if (g !== gen) return; T = t; } catch (e) { if (g !== gen) return; failed = true; }
+    pollFailed = failed;
+    paint();
+    schedule(nextDelay());
+  }
+
+  async function act(who, path, body) {
+    if (acting[who]) return;
+    acting[who] = true; actionError[who] = "";
+    ++gen;
+    clearTimeout(pollTimer); pollTimer = null;
+    paint();
+    try {
+      await ensureToken();
+      await api(path, body || {});
+    } catch (e) {
+      actionError[who] = e && e.name === "TypeError" ? NOT_ANSWERING : words(e && e.message) || NOT_ANSWERING;
+    }
+    acting[who] = false;
+    await refresh();
+  }
+
+  $("#w-start").onclick = function () { actionError.t = ""; act("w", "/api/whisper/start", { model: $("#w-select").value }); };
+  $("#w-stop").onclick = function () { act("w", "/api/whisper/stop"); };
+  $("#t-start").onclick = function () { act("t", "/api/transcribe/start"); };
+  $("#t-stop").onclick = function () { act("t", "/api/transcribe/stop"); };
+  $("#recheck").onclick = function () { actionError.w = ""; actionError.t = ""; refresh(); };
+
+  // ---- The results: one card per engine in the session. Text only ever goes in with textContent. ----
+  var CARDS = { "whisper.cpp": "w", "transcribe.cpp": "t" };
+  function showReport(report) {
+    if (!report || typeof report !== "object" || !report.engines || typeof report.engines !== "object") return;
+    var final = report.final === true;
+    $("#results").hidden = false;
+    Object.keys(report.engines).forEach(function (name) {
+      var k = CARDS[name], e = report.engines[name];
+      if (!k || !e || typeof e !== "object") return;
+      $("#r-" + k).hidden = false;
+      var text = words(e.text);
+      $("#r-" + k + "-text").textContent = text;
+      $("#r-" + k + "-copy").disabled = !text;
+      var state = e.state === "failed" ? ["bad", "xCircle", "Failed"]
+        : e.state === "busy" ? ["warn", "hourglass", "Busy: still working on an earlier part"]
+        : final ? ["good", "checkCircle", "Done"] : ["good", "checkCircle", "Listening"];
+      setPill("#r-" + k + "-state", state);
+      var err = e.state === "failed" ? "e:" + (words(e.error) || "No reason was given.") : "";
+      block("r-" + k + "-error", err, function () { return note("bad", "xCircle", words(e.error) || "No reason was given."); });
+      $("#r-" + k + "-first").textContent = typeof e.first_word_ms === "number" ? "First word after " + Math.round(e.first_word_ms) + " ms" : "No word yet";
+      $("#r-" + k + "-speed").textContent = typeof e.rtf === "number" && e.audio_ms > 0
+        ? "Speed: RTF " + e.rtf.toFixed(2) + " (below 1 is faster than real time)" : "Speed: not measured yet";
+    });
+  }
+  function resetResults() {
+    $("#results").hidden = true;
+    ["w", "t"].forEach(function (k) { $("#r-" + k).hidden = true; $("#r-" + k + "-text").textContent = ""; $("#r-" + k + "-copy").disabled = true; });
+  }
+  ["w", "t"].forEach(function (k) {
+    $("#r-" + k + "-copy").onclick = function (ev) { copyText($("#r-" + k + "-text").textContent, ev.currentTarget); };
+  });
+
+  // ---- The microphone ----
+  function micMessage(e) {
+    var n = e && e.name;
+    if (n === "NotAllowedError" || n === "SecurityError" || n === "PermissionDeniedError") return DENIED;
+    if (n === "NotFoundError" || n === "DevicesNotFoundError" || n === "OverconstrainedError") return NO_DEVICE;
+    if (n === "NotReadableError" || n === "AbortError" || n === "TrackStartError") return BUSY_MIC;
+    return "The microphone could not be opened" + (e && e.message ? ": " + words(e.message) : ".");
+  }
+
+  // Averages the device's samples down to 16 kHz: each output sample is the mean of the input samples in its slot.
+  function makeResampler(rate) {
+    var ratio = rate / RATE, next = ratio, n = 0, sum = 0, cnt = 0, last = 0;
+    return function (frame, emit) {
+      for (var i = 0; i < frame.length; i++) {
+        last = frame[i]; n++; sum += last; cnt++;
+        while (n >= next) { emit(cnt ? sum / cnt : last); sum = 0; cnt = 0; next += ratio; }
+      }
+    };
+  }
+  function toBytes(samples, count) {
+    var out = new Uint8Array(count * 2), view = new DataView(out.buffer);
+    for (var i = 0; i < count; i++) view.setInt16(i * 2, samples[i], true);
+    return out;
+  }
+
+  function release(r) {
+    try { if (r.node) { r.node.disconnect(); if (r.node.port) r.node.port.onmessage = null; r.node.onaudioprocess = null; } } catch (e) { /* already gone */ }
+    try { if (r.src) r.src.disconnect(); } catch (e) { /* already gone */ }
+    try { if (r.stream) r.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) { /* already stopped */ }
+    try { if (r.ctx && r.ctx.close) { var c = r.ctx.close(); if (c && c.catch) c.catch(function () {}); } } catch (e) { /* already closed */ }
+    r.node = r.src = r.stream = r.ctx = null;
+  }
+
+  function queuedSamples(r) { return r.queue.reduce(function (n, p) { return n + p.length / 2; }, 0); }
+  function updateWarn(r) {
+    var behind = queuedSamples(r) > BEHIND;
+    if (behind !== recWarn) { recWarn = behind; paintRecord(); }
+  }
+  function sentText(r) {
+    var s = (r.sent / RATE).toFixed(1);
+    return r.phase === "finishing" ? "Finishing: the engines are reading the last of it." : "Recording. " + s + " s of audio sent.";
+  }
+
+  function settleDrain(r) {
+    if (r.inflight || r.queue.length) return;
+    var w = r.waiters.splice(0);
+    w.forEach(function (f) { f(); });
+  }
+  // The recording ends in words: the microphone is released, what was not sent is dropped (the setup page closes the session on its own).
+  function abort(r, message) {
+    if (r.aborted) return;
+    r.aborted = true; r.capturing = false; r.queue = [];
+    release(r);
+    recMessage = message; recWarn = false; recText = "";
+    if (rec === r) rec = { phase: "idle" };
+    settleDrain(r);
+    paint();
+  }
+
+  async function postPart(r, bytes) {
+    var res = await fetch("/api/speech/feed?session=" + encodeURIComponent(r.session), {
+      method: "POST", headers: { "X-LP-Token": LP.token || "", "Content-Type": "application/octet-stream" }, body: bytes });
+    var out = null;
+    try { out = await res.json(); } catch (e) { /* not JSON */ }
+    if (!res.ok) throw new Error((out && typeof out.error === "string" && out.error) || "HTTP " + res.status);
+    return out;
+  }
+  async function pump(r) {
+    if (r.inflight || r.aborted || !r.queue.length) return;
+    r.inflight = true;
+    var part = r.queue.shift();
+    updateWarn(r);
+    try {
+      var report = await postPart(r, part);
+      r.sent += part.length / 2;
+      r.last = report;
+      if (!r.aborted) { showReport(report); recText = sentText(r); paintRecord(); }
+    } catch (e) {
+      r.inflight = false;
+      abort(r, e && e.name === "TypeError" ? NOT_ANSWERING : words(e && e.message) || NOT_ANSWERING);
+      return;
+    }
+    r.inflight = false;
+    settleDrain(r);
+    pump(r);
+  }
+
+  function onFrame(r, frame) {
+    if (!r.capturing || r.aborted) return;
+    r.resample(frame, function (v) {
+      var x = v < -1 ? -1 : v > 1 ? 1 : v;
+      r.acc[r.fill++] = Math.round(x < 0 ? x * 32768 : x * 32767);
+      if (r.fill === PART) {
+        r.queue.push(toBytes(r.acc, PART));
+        r.fill = 0;
+        updateWarn(r);
+        pump(r);
+      }
+    });
+  }
+
+  // The audio path: an AudioContext (asked for 16 kHz; any rate is accepted and averaged down), then an audio worklet, or
+  // a script processor when the browser has no worklet or the worklet cannot be loaded.
+  async function openAudio(r) {
+    var AC = typeof AudioContext === "function" ? AudioContext : null;
+    if (!AC) throw new Error("this browser has no audio processing");
+    var ctx;
+    try { ctx = new AC({ sampleRate: RATE }); } catch (e) { ctx = new AC(); }
+    r.ctx = ctx;
+    if (ctx.state === "suspended" && ctx.resume) { try { await ctx.resume(); } catch (e) { /* the user gesture started it */ } }
+    r.resample = makeResampler(ctx.sampleRate);
+    r.src = ctx.createMediaStreamSource(r.stream);
+    var done = false;
+    if (ctx.audioWorklet && typeof ctx.audioWorklet.addModule === "function" && typeof AudioWorkletNode === "function") {
+      try {
+        var url = URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" }));
+        try { await ctx.audioWorklet.addModule(url); } finally { URL.revokeObjectURL(url); }
+        var node = new AudioWorkletNode(ctx, "lp-capture", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
+        node.port.onmessage = function (e) { onFrame(r, e.data); };
+        r.src.connect(node);
+        node.connect(ctx.destination);
+        r.node = node; r.path = "worklet";
+        done = true;
+      } catch (e) { /* the worklet could not be loaded: the script processor below does the same job */ }
+    }
+    if (!done) {
+      var proc = ctx.createScriptProcessor(4096, 1, 1);
+      proc.onaudioprocess = function (e) { onFrame(r, e.inputBuffer.getChannelData(0)); };
+      r.src.connect(proc);
+      proc.connect(ctx.destination);
+      r.node = proc; r.path = "script-processor";
+    }
+  }
+
+  async function startRecording() {
+    if (rec.phase !== "idle") return;
+    var engines = runningEngines();
+    if (!engines.length) return;
+    var r = { phase: "opening", queue: [], inflight: false, sent: 0, waiters: [], capturing: false, aborted: false,
+              acc: new Int16Array(PART), fill: 0, session: "", engines: engines };
+    rec = r;
+    recMessage = ""; recWarn = false; recText = "";
+    paint();
+    var md = typeof navigator === "object" && navigator ? navigator.mediaDevices : undefined;
+    if (!md || typeof md.getUserMedia !== "function") return abort(r, INSECURE);
+    try {
+      r.stream = await md.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false } });
+    } catch (e) { return abort(r, micMessage(e)); }
+    try {
+      await ensureToken();
+      var report = await api("/api/speech/start", { engines: engines });
+      r.session = words(report.session);
+      resetResults();
+      showReport(report);
+    } catch (e) { return abort(r, e && e.name === "TypeError" ? NOT_ANSWERING : words(e && e.message) || NOT_ANSWERING); }
+    try {
+      await openAudio(r);
+    } catch (e) {
+      var why = "The microphone could not be used: " + words(e && e.message);
+      abort(r, why);
+      try { await api("/api/speech/finish?session=" + encodeURIComponent(r.session), {}); } catch (x) { /* the setup page closes an idle recording by itself */ }
+      return;
+    }
+    if (r.aborted) return;
+    r.capturing = true; r.phase = "recording";
+    $("#rec-status").setAttribute("data-path", r.path || "");      // which audio path is in use: "worklet" or "script-processor"
+    recText = sentText(r);
+    paint();
+  }
+
+  async function stopRecording() {
+    var r = rec;
+    if (r.phase !== "recording") return;
+    r.phase = "finishing"; r.capturing = false;
+    release(r);                                  // the microphone is off now; what is already heard is still sent
+    if (r.fill > 0) { r.queue.push(toBytes(r.acc, r.fill)); r.fill = 0; }
+    recText = sentText(r);
+    paint();
+    updateWarn(r);
+    pump(r);
+    if (r.inflight || r.queue.length) await new Promise(function (resolve) { r.waiters.push(resolve); });
+    if (r.aborted) return;
+    try {
+      var report = await api("/api/speech/finish?session=" + encodeURIComponent(r.session), {});
+      showReport(report);
+      recText = "Done. " + (r.sent / RATE).toFixed(1) + " s of audio.";
+    } catch (e) {
+      recMessage = e && e.name === "TypeError" ? NOT_ANSWERING : words(e && e.message) || NOT_ANSWERING;
+      recText = "";
+    }
+    recWarn = false;
+    if (rec === r) rec = { phase: "idle" };
+    paint();
+  }
+
+  $("#record").onclick = function () { startRecording(); };
+  $("#stop-record").onclick = function () { stopRecording(); };
+
+  initTheme();
+  initGuardPill();
+  paint();
+  refresh();
+  ensureToken().catch(function () { /* asked for again when a button needs it */ });
+})();
+</script>
+</body>
+</html>

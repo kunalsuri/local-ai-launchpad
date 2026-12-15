@@ -67,6 +67,9 @@ local-ai-launchpad/
     │   ├── router.py              # llama-server router mode preset INI writer (.launchpad-models.ini)
     │   ├── engines.py             # Registry of engines: checks each engine.json, lists them, builds their command lines; reads only
     │   ├── ocr_engine.py          # The OCR page's engine: starts/stops the OCR engine for the setup page, forwards a file to it
+    │   ├── whisper_server.py      # The Speech lab's whisper-server: starts/stops whisper.cpp's whisper-server on 127.0.0.1, sends it a WAV, lists and downloads its ggml models
+    │   ├── transcribe_engine.py   # The Speech lab's engine: starts/stops the transcribe engine for the setup server, passes the stream calls to it, hands its pid to the Guard
+    │   ├── speech_lab.py          # The Speech lab's comparison: one microphone recording in 0.5 s parts to every running speech engine, each one's text, time to first word and speed
     │   ├── external_apps.py       # Registry, install, start and stop of external apps: reads app.json, starts only the installer and the app's own program
     │   ├── clients.py             # Config snippets for OpenAI-API clients, Open WebUI, AnythingLLM, Continue, aider and OpenCode
     │   └── models.catalog         # Curated pipe-delimited catalog of public GGUF models
@@ -78,12 +81,18 @@ local-ai-launchpad/
     │   │   ├── requirements.txt   # Pinned packages with hashes (none for the template)
     │   │   ├── server.py          # Answers POST /v1/run with the size of the body
     │   │   └── README.md          # What to replace, in order
-    │   └── ocria/                 # OCRia-nano through LiteParse: local OCR of PDFs and pictures to Markdown
-    │       ├── engine.json        # Manifest: licence, hosts its setup contacts, routes
-    │       ├── requirements.in    # liteparse, the one package a person names
-    │       ├── requirements.txt   # liteparse pinned with its hashes (made from requirements.in)
-    │       ├── server.py          # --pull, --port (POST /v1/ocr, GET /health), --file
-    │       └── README.md          # Licence, setup by hand, use, what is unchecked
+    │   ├── ocria/                 # OCRia-nano through LiteParse: local OCR of PDFs and pictures to Markdown
+    │   │   ├── engine.json        # Manifest: licence, hosts its setup contacts, routes
+    │   │   ├── requirements.in    # liteparse, the one package a person names
+    │   │   ├── requirements.txt   # liteparse pinned with its hashes (made from requirements.in)
+    │   │   ├── server.py          # --pull, --port (POST /v1/ocr, GET /health), --file
+    │   │   └── README.md          # Licence, setup by hand, use, what is unchecked
+    │   └── transcribe/            # transcribe.cpp with Nvidia's Nemotron 3.5 ASR streaming 0.6B: true streaming speech to text
+    │       ├── engine.json        # Manifest: licence, hosts, the pinned model files (size, SHA-256), routes
+    │       ├── requirements.in    # transcribe-cpp, the one package a person names
+    │       ├── requirements.txt   # transcribe-cpp and its native wheel pinned with their hashes
+    │       ├── server.py          # --pull (checked download), --port (POST /v1/stream/start, feed, finish; GET /health)
+    │       └── README.md          # Licence in plain words, setup by hand on Windows and Linux, use, what is unchecked
     ├── external-apps/             # Recipes of programs that use the model, installed on demand into .external-apps/
     │   ├── README.md              # What an external app is, the app.json fields, how to add one
     │   ├── mlflow/                # MLflow 3.18.1 from PyPI: a local trace server for agents (does not use the model)
@@ -111,7 +120,8 @@ local-ai-launchpad/
     │   ├── decisions/index.html   # Decisions UI: typed questions to a decision model (POST /v1/systemone), answers with probabilities; no image input yet
     │   ├── tasks/index.html       # Summarize, Explain code, Rewrite UI with file drop and browser history
     │   ├── translation/index.html # Translation UI with vous/tu switch and browser history
-    │   └── ocr/index.html         # OCR page (/ocr): start/stop the OCR engine, then a PDF or a picture in, Markdown and plain text out
+    │   ├── ocr/index.html         # OCR page (/ocr): start/stop the OCR engine, then a PDF or a picture in, Markdown and plain text out
+    │   └── speech/index.html      # Speech lab page (/speech): start/stop whisper.cpp and the transcribe engine, record once, compare their text, first word and speed
     ├── docs/                      # User documentation (start at README.md); checked by tests/test_docs.py
     │   ├── README.md              # Documentation home, and the style rules for these pages
     │   ├── getting-started.md     # From nothing to a first reply, on every OS
@@ -123,6 +133,9 @@ local-ai-launchpad/
     │   │   ├── tasks.md           # The Tasks interface
     │   │   ├── translation.md     # The Translation interface
     │   │   ├── ocr.md             # The OCR page: set up the engine, read a scan or a photo
+    │   │   ├── speech-lab.md      # The Speech lab: start whisper.cpp and the transcribe engine, record once, compare their text and speed
+
+    │   │   ├── dictation.md       # Dictation already on Windows, Linux and VS Code: which keeps the voice local
     │   │   ├── other-programs.md  # Use the model from OpenAI-API programs, Open WebUI, Continue, aider, OpenCode
     │   │   ├── external-apps.md   # Install, start, open and remove Open WebUI and MLflow; sending a trace; what each may connect to
     │   │   └── security.md        # The Guard page, how to check it yourself, what it cannot do
@@ -146,9 +159,18 @@ local-ai-launchpad/
         ├── fakes.py               # FakeProbe virtual machine for cross-OS testing without executing host tools
         ├── fake_llama_server.py   # Real localhost subprocess stand-in for llama-server
         ├── fake_ocr_engine.py     # Real localhost subprocess stand-in for the OCR engine (health, /v1/ocr, failure knobs)
+        ├── fake_transcribe_engine.py # Real localhost subprocess stand-in for the transcribe engine (health, /v1/stream/*, failure knobs)
+        ├── fake_whisper_server.py # Real localhost subprocess stand-in for whisper.cpp's whisper-server (health, /inference, /load, failure knobs)
+        ├── fake_transcribe_cpp.py # Stand-in for the transcribe.cpp Python streaming API (fake_module(): tentative and committed text)
+        ├── fake_realtime_server.py # Real localhost subprocess stand-in for llama-server's WebSocket /v1/realtime, plus a test client
+        ├── test_whisper_server.py # whisper_server.py against the fake whisper-server: start, stop, port, watch callback, transcribe, models
+        ├── test_speech_lab.py     # speech_lab.py with fake engines and a fake clock: same audio to both, steps and window, busy and failed engines, finish
+        ├── speech_audio.py        # Audio made in code: silence, tone, speech-like bursts, WAV, chunks, PCM16 to float32
+        ├── test_speech_fakes.py   # Self-tests of the speech doubles and the whisper.cpp release fixture
         ├── barometer_fixture.py   # Builds the barometer snapshot the barometer harness reads
-        ├── fixtures/              # Canned Hugging Face responses, llama.cpp output, GGUF headers, a /proc/meminfo
+        ├── fixtures/              # Canned Hugging Face responses, llama.cpp and whisper.cpp release listings, llama.cpp output, GGUF headers, a /proc/meminfo
         ├── fake_dom.js            # The fake browser the five Node harnesses share (DOM, fetch, timers, scenario runner)
+        ├── fake_media.js          # Fake microphone for the Node harnesses (getUserMedia, AudioContext, worklet and script-processor frames)
         ├── page_harness.js        # Node fake-DOM scenario harness for ui/setup/index.html
         ├── decisions_harness.js   # Node fake-DOM scenario harness for ui/decisions/index.html
         ├── decisions_check.js     # Playwright Chromium check for ui/decisions/index.html
@@ -162,6 +184,8 @@ local-ai-launchpad/
         ├── translation_check.js   # Playwright Chromium check for ui/translation/index.html
         ├── ocr_check.js           # Playwright Chromium check for ui/ocr/index.html against a stand-in for the setup server's /api
         ├── ocr_e2e_check.js       # Playwright: the OCR tab on the real setup server, Start (fake engine), read, Stop
+        ├── speech_harness.js      # Node fake-DOM scenario harness for ui/speech/index.html: engine cards, recording with the fake microphone, results, polling
+        ├── speech_check.js        # Playwright with a fake microphone: the Speech lab on the real setup server and the real fake engines; secure context, getUserMedia, layout
         ├── test_external_apps.py  # External apps: recipe checks, install, start, Guard key (fakes stand in for uv and the app)
         ├── test_guard_traces.py   # The Guard's traces to MLflow (guard.py TraceExporter, build_otlp, LP_TRACE_URL) against a stand-in MLflow
         ├── test_source_audit.py   # Static AST security and sandbox audit over utils/*.py; its rules are its docstrings

@@ -3,6 +3,7 @@ a virtual PATH, canned program output and a record of every program it was asked
 It lets the Windows, macOS and Linux code paths be tested on any host, with nothing real executed.
 """
 import fnmatch
+import os
 import sys
 from pathlib import Path
 
@@ -76,6 +77,34 @@ class PublishesAny(dict):
         return ANY_SHA
 
 
+def make_sparse_file(path, size):
+    """Create (or cut) `path` so it is `size` bytes long without allocating those bytes on any OS.
+
+    `f.truncate(size)` alone is sparse on Linux and macOS, but not on Windows NTFS: there a file is sparse only
+    once it carries the sparse attribute (FSCTL_SET_SPARSE, see Microsoft's documentation of that control code),
+    otherwise extending it allocates the clusters and writes the zeros. That stalled stand-in downloads of GB size
+    and filled the Windows CI disk. So on Windows the attribute is set first; a failure raises OSError and never
+    falls back to writing the data.
+    """
+    with open(path, "wb") as f:
+        if os.name == "nt":
+            import ctypes
+            import msvcrt
+            from ctypes import wintypes
+            FSCTL_SET_SPARSE = 0x000900C4
+            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            kernel32.DeviceIoControl.argtypes = [
+                wintypes.HANDLE, wintypes.DWORD, wintypes.LPVOID, wintypes.DWORD,
+                wintypes.LPVOID, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD), wintypes.LPVOID]
+            kernel32.DeviceIoControl.restype = wintypes.BOOL
+            returned = wintypes.DWORD(0)
+            if not kernel32.DeviceIoControl(msvcrt.get_osfhandle(f.fileno()), FSCTL_SET_SPARSE, None, 0, None, 0,
+                                            ctypes.byref(returned), None):
+                code = ctypes.get_last_error()
+                raise OSError(code, f"FSCTL_SET_SPARSE failed on {path}: {ctypes.FormatError(code)}")
+        f.truncate(size)
+
+
 def fake_fetch(write, digest=ANY_SHA):
     """A stand-in for hub.fetch_file. write(url, part, size) puts the bytes in the .part file; the stand-in then
     hands back what the real one does, the SHA-256 of the whole .part file: `digest`, or (digest=None) the real
@@ -86,3 +115,25 @@ def fake_fetch(write, digest=ANY_SHA):
         write(url, part, size)
         return digest if digest is not None else hashlib.sha256(part.read_bytes()).hexdigest()
     return fetch
+
+
+# --- A fake program found on the PATH ---------------------------------------------------------------------------
+def make_fake_program(folder, name, script, *args):
+    """Write a shim `name` in `folder` that runs the project's Python on `script` with `args`, then the caller's
+    arguments, and return its path: `<name>.cmd` on Windows, an executable `<name>` elsewhere. Put `folder` on a
+    test's PATH and the program is "installed" without anything real being run (rule 2)."""
+    import os
+    import shlex
+    import subprocess
+    py = getattr(sys, "_base_executable", sys.executable)
+    folder = Path(folder)
+    if os.name == "nt":
+        shim = folder / (name + ".cmd")
+        line = subprocess.list2cmdline([py, str(script), *map(str, args)])
+        shim.write_text(f"@{line} %*\r\n", encoding="utf-8")
+    else:
+        shim = folder / name
+        line = " ".join(shlex.quote(str(x)) for x in (py, script, *args))
+        shim.write_text(f'#!/bin/sh\nexec {line} "$@"\n', encoding="utf-8")
+        shim.chmod(0o755)
+    return shim

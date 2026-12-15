@@ -3,8 +3,8 @@
 A model file cannot act by itself: it turns text into more text. What can act is the program that runs it
 (llama-server) and the programs that do what it writes (an agent such as OpenCode). So the guard watches those edges:
 
-  network   llama-server's own sockets, every few seconds, read with the OS's tools (lsof on macOS and Linux, ss on
-            Linux, netstat on Windows). Anything that leaves this computer, or listens where other computers can
+  network   llama-server's own sockets, and whisper-server's while the setup page runs it, every few seconds, read
+            with the OS's tools (lsof on macOS and Linux, ss on Linux, netstat on Windows). Anything that leaves this computer, or listens where other computers can
             reach it, is an alert. A check that could not run is a warning that says where it looked (rule 5).
   agent     AuditProxy: a localhost address that passes requests on to llama-server unchanged and checks every reply
             and tool call against the rules in guard_rules.json. By default (LP_GUARD_MODE=log) it only reports. With
@@ -248,17 +248,19 @@ def connections(pid: int, system: str, which, run) -> tuple:
     return None, looked
 
 
-def judge(c: dict):
-    """-> None when this socket stays on this computer, else (severity, what is wrong in plain words)."""
+def judge(c: dict, program: str = "llama-server"):
+    """-> None when this socket stays on this computer, else (severity, what is wrong in plain words). program: the
+    name the words use (the Guard also watches whisper.cpp's whisper-server; "a model server" stays for llama-server)."""
     if c["remote"]:
         if is_loopback(split_addr(c["remote"])[0]):
             return None
-        return "alert", (f"llama-server has a {c['proto']} connection to {c['remote']} (from {c['local']}). That "
-                         "leaves this computer: a model server has no reason to do this.")
+        why = "a model server" if program == "llama-server" else f"{program}"
+        return "alert", (f"{program} has a {c['proto']} connection to {c['remote']} (from {c['local']}). That "
+                         f"leaves this computer: {why} has no reason to do this.")
     if is_loopback(split_addr(c["local"])[0]):
         return None
     how = "listens on" if c["proto"] == "TCP" else "has a UDP socket open on"
-    return "alert", f"llama-server {how} {c['local']}, which other computers on the network can reach."
+    return "alert", f"{program} {how} {c['local']}, which other computers on the network can reach."
 
 
 # --- Rules -----------------------------------------------------------------------------------------------------
@@ -1526,23 +1528,29 @@ class Guard:
         if fresh:
             self.record(severity, kind, text, **detail)
 
-    def check_network(self, pid: int) -> dict:
+    def check_network(self, pid: int, program: str = "llama-server") -> dict:
+        """Judge every socket of process pid. program names it in the words and on each finding (default llama-server,
+        whose messages stay as they were). Only llama-server's snapshot is the one status() shows as "network"."""
         conns, looked = connections(pid, self.system, self.which, self.run)
         snap = {"pid": pid, "checked": time.time(), "connections": None, "looked": looked}
+        if program != "llama-server":
+            snap["program"] = program
+        extra = {} if program == "llama-server" else {"program": program}
         if conns is None:
             self._once(("unchecked", pid), "warn", "network",
-                       "Could not list llama-server's network connections, so they are not being watched (looked: "
-                       + "; ".join(looked) + "). Install lsof (macOS, Linux) to turn this check on.", pid=pid)
+                       f"Could not list {program}'s network connections, so they are not being watched (looked: "
+                       + "; ".join(looked) + "). Install lsof (macOS, Linux) to turn this check on.", pid=pid, **extra)
         else:
             snap["connections"] = []
             for c in conns:
-                verdict = judge(c)
+                verdict = judge(c) if program == "llama-server" else judge(c, program)
                 snap["connections"].append(dict(c, verdict=verdict[0] if verdict else "ok", note=verdict[1] if verdict else ""))
                 if verdict:
                     self._once((pid, c["proto"], c["local"], c["remote"]), verdict[0], "network", verdict[1],
-                               pid=pid, connection=c)
-        with self.lock:
-            self.network = snap
+                               pid=pid, connection=c, **extra)
+        if program == "llama-server":
+            with self.lock:
+                self.network = snap
         return snap
 
     def clear_model(self, note: str) -> None:
@@ -2448,7 +2456,8 @@ FACTS = [
                                 "(models and llama.cpp releases) and to 127.0.0.1. tests/test_source_audit.py reads "
                                 "the source and fails if that changes; anyone can run it."},
     {"id": "network", "text": "While a model runs, the guard lists llama-server's own network connections every few "
-                              "seconds and raises an alert for any that leaves this computer."},
+                              "seconds and raises an alert for any that leaves this computer. It does the same for "
+                              "whisper.cpp's whisper-server while the Speech lab runs it."},
     {"id": "agent", "text": "Programs that use the guarded address (the OpenCode setup does) have every reply and tool "
                             "call checked against the rules in utils/guard_rules.json. The guard reports and never "
                             "changes a reply. In block mode (LP_GUARD_MODE=block) it also stops a tool call that "

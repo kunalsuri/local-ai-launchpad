@@ -27,7 +27,7 @@ import hub  # noqa: E402
 import model_setup as ms  # noqa: E402
 import state  # noqa: E402
 import term  # noqa: E402
-from fakes import ANY_SHA, PublishesAny, fake_fetch  # noqa: E402
+from fakes import ANY_SHA, PublishesAny, fake_fetch, make_sparse_file  # noqa: E402
 
 FIX = HERE / "fixtures"
 GB = 1073741824
@@ -605,8 +605,7 @@ class TestUpdates(Base):
         def write(url, part, size):
             fetched.append(url)
             part.parent.mkdir(parents=True, exist_ok=True)
-            with open(part, "wb") as f:
-                f.truncate(size)
+            make_sparse_file(part, size)
         with mock.patch.dict(os.environ, {"LP_RAM_MB": "16384"}), mock.patch.object(hwmod, "run_cmd", return_value=""), \
                 mock.patch.object(hub, "fetch_file", fake_fetch(write)), \
                 mock.patch.object(bench, "run_bench", return_value=12) as speed_test:
@@ -1232,8 +1231,7 @@ class TestCli(Base):
         def write(url, part, size):
             self.fetches.append(url)
             part.parent.mkdir(parents=True, exist_ok=True)
-            with open(part, "wb") as f:
-                f.truncate(size)
+            make_sparse_file(part, size)
 
         def fetch(url, part, size, on_progress=None):
             write(url, part, size)

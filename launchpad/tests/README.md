@@ -59,7 +59,8 @@ scripts need Playwright with Chromium (`npm ci && npx playwright install chromiu
 
 | Script | What it checks | Run by | Needs |
 | --- | --- | --- | --- |
-| `fake_dom.js` | Not a check: the fake browser the five Node harnesses share (DOM built from the page's markup, fetch, virtual timers, script extraction, the scenario runner) | the five harnesses below | Node |
+| `fake_dom.js` | Not a check: the fake browser the Node harnesses share (DOM built from the page's markup, fetch, virtual timers, script extraction, the scenario runner) | the Node harnesses below | Node |
+| `fake_media.js` | Not a check: the fake microphone for the Node harnesses (`getUserMedia` with granted, denied, no-device and insecure outcomes, `AudioContext` with a device sample rate, worklet and script-processor frames, synthetic sources, PCM16 helpers). It runs its own scenarios when started | `test_ui_server.py`, `TestPageScript.test_fake_microphone_scenarios` | Node |
 | `page_harness.js` | The setup page's real script under a fake DOM, fetch, timers, clipboard and URL history: screens, polling, Back/Forward, focus. The fake DOM follows the real one where it matters (`append(null)` shows "null") | `test_ui_server.py`, `TestPageScript.test_scenarios` | Node |
 | `decisions_harness.js` | The script of `launchpad/ui/decisions/` with a fake DOM and a fake `/v1/systemone` that answers llama.cpp's README example | `test_ui_server.py`, `TestPageScript.test_decisions_page_scenarios` | Node |
 | `decisions_check.js` | `launchpad/ui/decisions/` in Chromium: the README answers drawn with bars, an error in words, layout at 390, 768 and 1280 px in light and dark | `test_browser.py`, `TestDecisionsPage` | Playwright |
@@ -67,35 +68,53 @@ scripts need Playwright with Chromium (`npm ci && npx playwright install chromiu
 | `guard_harness.js` | The Guard page's script: idle, clean, alerts (model text shown as text, never markup), the event filter, a check that could not run, the setup page gone, Check now with the page token, the one-line verdict, activity grouped by client, the log/block switch and the log export link | `test_ui_server.py`, `TestPageScript.test_guard_page_scenarios` | Node |
 | `barometer_harness.js` | The New models page's script on a snapshot made by the real barometer (`barometer_fixture.py`), and its filters and sorts against `barometer.select` case by case | `test_ui_server.py`, `TestPageScript.test_barometer_page_scenarios` | Node |
 | `ocr_harness.js` | The OCR page's script against a stand-in for `/api/state` and `/api/ocr*`: every engine state (not set up, idle, starting, running, stopping, stopped, failed with its log as text), Start and Stop with the token, model not installed, the setup page not answering, every read error in the server's words, pre-checks that send nothing, Stop waiting, views, Copy, Save, and no runaway polling | `test_ui_server.py`, `TestPageScript.test_ocr_page_scenarios` | Node |
+| `speech_harness.js` | The Speech lab page's script against a stand-in for `/api/whisper`, `/api/transcribe` and `/api/speech/*` and the fake microphone: each engine's card in every state, Start and Stop with the token, Record with both engines (parts of 16000 bytes in order, one in flight, device rates 48000 and 44100, worklet, script-processor fallback), the three microphone refusals, results as text, busy and failed engines, Stop sending the rest then finish, the queue warning, Copy, polling that stops | `test_ui_server.py`, `TestPageScript.test_speech_page_scenarios` | Node |
 | `browser_check.js` | The real setup page and real server in Chromium at 360 / 768 / 1280 px, light and dark: no sideways scrolling, no script errors, no "null"/"undefined" on screen, no unnamed buttons, tap targets of at least 32 px on phones; choose, download, copy, browser history; Start the Model against the fake llama-server | `test_browser.py`, `TestBrowser.test_layout_rendering_and_flows_in_a_real_browser` and `test_start_chatting_in_a_real_browser` | Playwright |
 | `tasks_check.js` | The Tasks page (Summarize, Explain code, Rewrite, History, Open file) in Chromium, against a stand-in for llama-server's `/v1` API | `test_browser.py`, `TestBrowser.test_tasks_page_in_a_real_browser` and `TestPageHistoryAndFiles` (history, open file) | Playwright |
 | `translation_check.js` | The Translation page's History list in Chromium, against the same kind of stand-in | `test_browser.py`, `TestPageHistoryAndFiles.test_translation_history_in_a_real_browser` | Playwright |
 | `ocr_check.js` | The OCR page in Chromium against a stand-in for the setup server: start, read, views, Save download, stop; no script errors, no "null"/"undefined", named buttons, the OCR tab current, no sideways scrolling at 390, 768 and 1280 px in light and dark | `test_browser.py`, `TestOcrPage` | Playwright |
 | `ocr_e2e_check.js` | Nothing stood in for the page: the setup page's OCR tab, `/ocr` under the real server's policy, Start (a real process, `fake_ocr_engine.py`), a read through `/api/ocr/read`, the engine's refusal, Stop | `test_browser.py`, `TestOcrEndToEnd` | Playwright |
-| `shared_check.js` | The six pages share one look: computed `--accent`, body font, the height of a `.btn.primary` (42 px) and the header markup, in light and dark | `test_browser.py`, `TestSharedLook` | Playwright |
+| `speech_check.js` | The Speech lab in Chromium with a fake microphone (`--use-fake-device-for-media-stream`) on the real setup server with `fake_whisper_server.py` and `fake_transcribe_engine.py` as real processes: whether `/speech` is a secure context and `getUserMedia` works (the rows named FACT), which audio path the server's policy allows, Start, a 2 s recording with text from both engines, Stop, the Speech tab current, no sideways scrolling at 390, 768 and 1280 px in light and dark | `test_browser.py`, `TestSpeechPage` | Playwright |
+| `shared_check.js` | The eight pages share one look: computed `--accent`, body font, the height of a `.btn.primary` (42 px) and the header markup, in light and dark | `test_browser.py`, `TestSharedLook` | Playwright |
 
 The Node harnesses are skipped, with a reason, when Node is not installed. The Playwright checks are skipped when
 Playwright or Chromium is absent, so a green run without them does not prove the browser checks. CI runs them on all
 three OSes with `LP_REQUIRE_BROWSER=1`, where a missing browser fails instead of skipping
 (`test_browser.TestBrowserRequired`).
 
-`test_harness.TestSharedUiIsInSync`: the seven pages carry copies of `launchpad/ui/_shared/` (design.css, core.js, history.js, the
+`test_harness.TestSharedUiIsInSync`: the eight pages carry copies of `launchpad/ui/_shared/` (design.css, core.js, history.js, the
 two headers) between `LP-SHARED` markers; `launchpad/tools/ui_sync.py` writes them (`--check` only reports). The test fails with
 "run python launchpad/tools/ui_sync.py" when a page or a master was edited alone.
 
 ## Test doubles and fixtures
 
 - `fakes.py`: `FakeProbe`, a whole fake computer (virtual files, PATH, program output, record of programs run) so
-  Windows, macOS and Linux paths are tested on any host and nothing real is executed.
+  Windows, macOS and Linux paths are tested on any host and nothing real is executed. `make_fake_program(folder, name,
+  script, *args)` writes a shim (`.cmd` on Windows) that runs a fake on the project's Python, so a program is "found on PATH".
 - `fake_llama_server.py`: a stand-in llama-server, run as a real process: `--version`, `--list-devices`, and
   `-m FILE --port N` with a `/health` that answers 503 while "loading", then 200. Start the Model is tested against it
   on every OS (real ports, real start and stop). Failure knobs: `FAKE_LLAMA_EXIT`, `FAKE_LLAMA_VERSION_FAIL`.
 - `fake_ocr_engine.py`: a stand-in OCR engine, run as a real process with `--port N`: `/health` (503 while loading,
   then 200), `POST /v1/ocr` with a fixed reply, the real engine's Host and Origin refusals. Failure knobs: `--exit`,
   `--die-on-read`, `--not-json`, `--no-model`. The setup page's OCR start, stop and read are tested against it.
+- `fake_whisper_server.py`: a stand-in for whisper.cpp's `whisper-server`, run as a real process with `--port N`:
+  `/health` (503 while loading, then 200), `POST /inference` (a multipart WAV in; json, text or verbose_json out; one
+  word per half second of audio, nothing for silence), `POST /load`. `--help` lists the real flags and `--version` is
+  an unknown argument, as in the real program. Knobs: `--load`, `--text`, `--delay`, `--fail-inference`, `--exit`,
+  `--die-on-inference`, `--inference-path`, `--record PATH` (one JSON line per request).
+- `fake_transcribe_cpp.py`: `fake_module()` builds a stand-in for the `transcribe_cpp` streaming API (same names and
+  `StreamUpdate` fields). Text grows by a word per half second; the newest word is tentative, then committed.
+  Knobs: `words`, `fail_after`, `streaming=False`. It records what was fed. Install it with
+  `sys.modules["transcribe_cpp"] = fake_module()`.
+- `fake_realtime_server.py`: a stand-in for llama-server's WebSocket `/v1/realtime` transcription, run as a real
+  process (RFC 6455 server side by hand, plus a small test client: `connect`, `send_text`, `recv_event`). One word
+  delta per half second of audio. Knobs: `--no-realtime` (404, an old llama.cpp), `--drop-after N`, `--record PATH`.
+- `speech_audio.py`: audio made in code (`silence`, `tone`, `speech_like`, `wav`, `chunks`, `pcm16_to_float32`), so no
+  audio file is committed.
 - `fixtures/`: canned Hugging Face responses, a `/proc/meminfo`, benchmark output, and
   `launchpad/tests/fixtures/llama_release_reconstructed.json`, a llama.cpp release listing for the installer's asset matching.
   Asset names follow llama.cpp's `release-publish.yml`; sizes and digests are made up (see its `_provenance`).
+  `whisper_release_reconstructed.json` is the same for whisper.cpp (names from its release workflow, one asset without a digest).
 - `test_release.py`: the project's name and licence: the old name is gone outside the history docs, and the package
   manifests, README and NOTICE all say Apache-2.0.
 - `run.py` (and `conftest.py` for pytest) point `STATE_FILE`, `MODELS_DIR` and `LP_RADAR_DIR` at a temp dir for the

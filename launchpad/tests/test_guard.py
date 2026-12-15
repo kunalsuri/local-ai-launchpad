@@ -623,6 +623,28 @@ class TestGuard(GuardBase):
         self.assertEqual(len(alerts), 2, "the outbound TCP and the open UDP socket, each recorded once")
         self.assertIn("93.184.216.34:443", alerts[0]["text"] + alerts[1]["text"])
 
+    def test_a_speech_programs_outside_connection_names_that_program_and_leaves_the_llama_view_alone(self):
+        which, run, _ = tools(lsof=LSOF)
+        g = guard.Guard(self.log, system="Linux", which=which, run=run)
+        snap = g.check_network(PID, program="whisper-server")
+        self.assertEqual(snap["program"], "whisper-server")
+        alerts = [e for e in g.status()["events"] if e["severity"] == "alert"]
+        self.assertEqual(len(alerts), 2)
+        for e in alerts:
+            self.assertIn("whisper-server", e["text"])
+            self.assertNotIn("llama-server", e["text"])
+            self.assertEqual(e["program"], "whisper-server")
+        self.assertEqual(g.status()["network"], {}, "the page's llama-server view is not replaced by another program's")
+        g.check_network(PID, program="whisper-server")
+        self.assertEqual(len([e for e in g.status()["events"] if e["severity"] == "alert"]), 2, "each is recorded once")
+
+    def test_a_speech_program_that_could_not_be_checked_is_a_warning_naming_it(self):
+        which, run, _ = tools()
+        g = guard.Guard(self.log, system="Linux", which=which, run=run)
+        g.check_network(PID, program="whisper-server")
+        warn = [e for e in g.status()["events"] if e["severity"] == "warn"]
+        self.assertIn("whisper-server's network connections", warn[0]["text"])
+
     def test_a_check_that_could_not_run_is_a_warning_with_where_it_looked(self):
         which, run, _ = tools()
         g = guard.Guard(self.log, system="Linux", which=which, run=run)

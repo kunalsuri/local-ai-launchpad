@@ -9,7 +9,7 @@
 <style>
 /* LP-SHARED:design BEGIN */
 /* ---------------------------------------------------------------------------------------------------------
-   Shared design: tokens and components used by all six pages (setup, barometer, guard, tasks, translation, ocr).
+   Shared design: tokens and components used by all eight pages (setup, barometer, guard, tasks, translation, decisions, ocr, speech).
    MASTER COPY. Never served. `python tools/ui_sync.py` copies it into every page, between the LP-SHARED:design
    markers; edit it here, never inside a page. Page-specific CSS goes outside the markers.
    Light is the default; dark follows the system unless the theme button pins one.
@@ -135,8 +135,12 @@ a.btn, a.nav { text-decoration: none; }
 @media (max-width: 720px) {
   .site-header { padding: 8px 12px; gap: var(--s-2); }
   .site-nav { order: 3; width: 100%; justify-content: space-between; }
-  .nav { padding: 0 9px; gap: 5px; }   /* four links fit a 390px phone without the last one being cut off */
+  .nav { padding: 0 9px; gap: 5px; }
   .theme-btn .label { display: none; }
+}
+@media (max-width: 480px) {
+  .nav { padding: 0 8px; }
+  .nav svg { display: none; }   /* five links with their icons are wider than a 390px phone: the words stay, the icons go */
 }
 
 /* --- Buttons: .btn (outline), .btn.primary, .btn.danger, .btn.small. 40px tall, 36px small: never smaller (tap targets). --- */
@@ -384,6 +388,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
   pre.log { margin: 8px 0 0; max-height: 260px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
     font-size: var(--fs-caption); line-height: 1.5; padding: 10px 12px; border-radius: var(--r-sm); background: var(--surface-2); color: var(--text); }
   ul.looked { margin: 8px 0 0; padding-left: 18px; font-size: var(--fs-sm); color: var(--text-2); }
+  #whisper-card { overflow-wrap: anywhere; }
   #llama-body, #chat-box, #done-next, #warn { overflow-wrap: anywhere; }      /* long paths and URLs must wrap on phones */
   #llama-body .btn, #chat-box .btn, #done-next .btn, #warn .btn { white-space: normal; text-align: center; padding-block: 8px; }
 
@@ -432,6 +437,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
     <a class="nav" href="/barometer" data-page="barometer"><svg viewBox="0 0 24 24"><path d="M12 20a8 8 0 1 0-8-8m8 4a4 4 0 1 0-4-4m4 0V4m0 8 5.5-5.5"/></svg>New models</a>
     <a class="nav" href="/guard" data-page="guard"><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Guard</a>
     <a class="nav" href="/ocr" data-page="ocr"><svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h4"/></svg>OCR</a>
+    <a class="nav" href="/speech" data-page="speech"><svg viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg>Speech</a>
   </nav>
   <div class="header-end"><a class="pill guard-pill" id="guard-pill" href="/guard" data-level="checking" title="Waiting for the guard's first answer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Guard: checking</a><button class="theme-btn" id="theme-btn" type="button"><svg viewBox="0 0 24 24" id="theme-icon"><path id="theme-path" d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6zm4 15h8m-4-4v4"/></svg><span class="label" id="theme-label">Auto</span></button></div>
 </header>
@@ -517,6 +523,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
     </div>
     <div id="tools-list"></div>
     <div id="apps-list" aria-live="polite"></div>
+    <div id="whisper-card" aria-live="polite"></div>
     <p class="center" style="margin-top:22px"><button class="btn" id="tools-recheck"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8 M3 3v5h5 M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16 M16 16h5v5"/></svg>Check again</button></p>
   </section>
 
@@ -543,7 +550,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
 <script>
 "use strict";
 // LP-SHARED:core BEGIN
-// Shared helpers for all six pages. MASTER COPY: never served. `python tools/ui_sync.py` copies it into every
+// Shared helpers for all eight pages. MASTER COPY: never served. `python tools/ui_sync.py` copies it into every
 // page between the LP-SHARED:core markers; edit it here, never inside a page. Text from a server or a model is only
 // ever inserted as text (createTextNode / textContent), never as HTML.
 const LP = { token: "" };                           // the page token from /api/state; api() sends it on every request
@@ -1547,7 +1554,116 @@ async function loadTools() {
     box.replaceChildren(...d.tools.map(toolCard));
   } catch (e) { box.replaceChildren(h("div", { class: "notice warn" }, icon("alert"), h("div", {}, "Could not check: " + e.message))); }
 }
-function openTools() { show("v-tools"); loadTools(); loadApps(); }
+function openTools() { show("v-tools"); loadTools(); loadApps(); pollWhisper(0); }
+// --- whisper.cpp (utils/whisper_server.py, utils/llama_install.py WhisperInstaller): found or installed, and its models.
+// No Start or Stop here: the Speech lab page starts whisper-server. Everything the server says goes in as text.
+const WHISPER_BUSY = ["checking", "downloading", "verifying", "installing"];
+const WHISPER_WHERE = { "the WHISPER_SERVER setting": "from the WHISPER_SERVER setting", "the PATH": "on your PATH",
+  "the project's bin/whisper folder": "in this project's bin/whisper folder" };
+let whisperTimer = null, whisperGen = 0, whisperNote = "";
+
+function whisperInstallPart(W) {
+  const j = W.install || {};
+  const log = j.log && j.log.length ? h("details", { class: "terminal", open: j.state === "failed" ? "" : null },
+    h("summary", {}, icon("terminal"), "Details"), h("pre", { class: "log" }, j.log.join("\n"))) : null;
+  if (WHISPER_BUSY.includes(j.state)) {
+    const sized = j.state === "downloading" && j.total;
+    const pct = sized ? Math.min(100, Math.round((j.done || 0) * 100 / j.total)) : 0;
+    const label = { checking: "Checking the release…", downloading: "Downloading" + (sized ? " " + Math.round((j.done || 0) / 1048576) + " of " + Math.round(j.total / 1048576) + " MB" : "…"),
+      verifying: "Verifying…", installing: "Installing…" }[j.state];
+    return [h("p", {}, h("b", {}, label)),
+      h("div", { class: "progress" + (sized ? "" : " busy"), role: "progressbar", "aria-label": label, "aria-valuemin": "0", "aria-valuemax": "100",
+        "aria-valuenow": sized ? String(pct) : null }, h("i", { style: "width:" + pct + "%" })), log];
+  }
+  if (j.state === "done") {
+    return [h("div", { class: "notice info", role: "status" }, icon("check"), h("div", { class: "notice-body" },
+        h("b", {}, "Installed. "), (j.path || ""))),
+      j.shadowed ? h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, j.shadowed)) : null, log];
+  }
+  if (j.state === "failed") return [h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, j.error || "The install failed.")), log];
+  return [];
+}
+
+function whisperModels(W) {
+  const dl = W.download || {};
+  const busy = dl.state === "downloading";
+  const rows = (W.models || []).map((m) => {
+    const mine = busy && dl.name === m.name;
+    const kids = [h("div", { class: "tool-head" }, h("b", {}, m.label), mine ? h("span", { class: "pill accent" }, "Downloading")
+      : m.local ? h("span", { class: "pill good" }, icon("check"), "Downloaded") : null),
+      h("p", { class: "muted", style: "margin:2px 0 0" }, fmtSize(m.size) + ", licence " + m.licence + " · " + m.name)];
+    if (mine) {
+      const pct = dl.total ? Math.min(100, Math.round((dl.done || 0) * 100 / dl.total)) : 0;
+      kids.push(h("div", { class: "progress", role: "progressbar", "aria-label": "Downloading " + m.name, "aria-valuemin": "0", "aria-valuemax": "100",
+        "aria-valuenow": String(pct) }, h("i", { style: "width:" + pct + "%" })),
+        h("p", { class: "muted" }, Math.round((dl.done || 0) / 1048576) + " of " + Math.round((dl.total || 0) / 1048576) + " MB"));
+    } else if (!m.local) {
+      const button = h("button", { class: "btn small", type: "button", onclick: () => downloadWhisperModel(m.name) }, icon("download"), "Download");
+      button.disabled = busy;                                  // one whisper model downloads at a time
+      kids.push(h("div", { class: "actions" }, button));
+      if (dl.state === "error" && dl.name === m.name && dl.error) kids.push(h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, dl.error)));
+    }
+    return h("div", { class: "card" }, ...kids);
+  });
+  const out = [h("h3", { class: "cmd-label" }, "Models"), ...rows];
+  if (dl.state === "error" && dl.error && !(W.models || []).some((m) => m.name === dl.name && !m.local)) out.push(h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, dl.error)));
+  for (const r of W.refused || []) out.push(h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, h("b", {}, r.name + ": "), r.reason)));
+  out.push(h("p", { class: "muted" }, "Models come from huggingface.co/ggerganov/whisper.cpp; each file is checked against the SHA-256 Hugging Face publishes."));
+  return out;
+}
+
+function renderWhisper(W) {
+  const j = W.install || {};
+  const busy = WHISPER_BUSY.includes(j.state);
+  const o = W.offer || {};
+  const kids = [h("div", { class: "tool-head" }, h("b", {}, "whisper.cpp"),
+      h("span", { class: "pill " + (W.found ? "good" : "") }, W.found ? "Found" : busy ? "Installing" : "Not found")),
+    h("p", { class: "muted" }, "Optional. Speech to text for the Speech lab. Runs on this computer.")];
+  if (W.found) {
+    const at = (W.looked || []).find((x) => x.found && x.path === W.found);
+    kids.push(h("p", {}, icon("check"), " Found: " + W.found + (at ? " (" + (WHISPER_WHERE[at.where] || at.where) + ")" : "")));
+  } else if (!busy) {
+    kids.push(h("p", {}, icon("xCircle"), " Not found. Looked in:"),
+      h("ul", { class: "reasons" }, (W.looked || []).map((x) => h("li", {}, x.where + (x.path ? ": " + x.path : ": nothing to look at")))));
+  }
+  kids.push(...whisperInstallPart(W));
+  if (!W.found && !busy) {
+    if (o.how === "download") kids.push(h("div", { class: "actions" }, h("button", { class: "btn small primary", type: "button", onclick: installWhisper }, icon("download"), "Install whisper.cpp")),
+      h("p", { class: "muted" }, "Downloads the " + (o.kind === "cuda" ? "CUDA (NVIDIA)" : "CPU") + " build from github.com/ggml-org/whisper.cpp releases into " + o.into +
+        ", and checks its SHA-256. Nothing outside that folder changes."));
+    else if (o.reason) kids.push(h("p", {}, icon("alert"), " " + o.reason));
+  }
+  if (whisperNote) kids.push(h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, whisperNote)));
+  $("#whisper-card").replaceChildren(h("div", { class: "card tool" }, ...kids.filter(Boolean)), ...whisperModels(W));
+}
+
+function whisperBusy(W) { return WHISPER_BUSY.includes((W.install || {}).state) || (W.download || {}).state === "downloading"; }
+
+function pollWhisper(delay) {
+  clearTimeout(whisperTimer);
+  const g = ++whisperGen;
+  const tick = async () => {
+    if (g !== whisperGen || view !== "v-tools") return;
+    let W;
+    try { W = await apiSoft("/api/whisper"); } catch (e) { whisperTimer = setTimeout(tick, 2000); return; }
+    if (g !== whisperGen || view !== "v-tools") return;
+    if (!Array.isArray(W.models)) { $("#whisper-card").replaceChildren(h("div", { class: "notice warn" }, icon("alert"), h("div", {}, "Could not check whisper.cpp: " + (W.error || "no answer")))); return; }
+    renderWhisper(W);
+    if (whisperBusy(W)) whisperTimer = setTimeout(tick, 700);
+  };
+  if (delay) whisperTimer = setTimeout(tick, delay); else return tick();
+}
+
+async function whisperPost(path, body) {
+  whisperNote = "";
+  let r;
+  try { r = await apiSoft(path, body); } catch (e) { r = { error: UNREACHABLE }; }
+  if (r.error) { whisperNote = r.error; say(r.error); }
+  return pollWhisper(0);
+}
+const installWhisper = () => whisperPost("/api/whisper/install", { variant: "auto" });
+const downloadWhisperModel = (name) => whisperPost("/api/whisper/model", { name });
+
 
 // --- Apps the launchpad installs and starts (utils/external_apps.py): Open WebUI first --------------------------
 // Pressing Install is the user's consent, so the licence and the internet warning are in the card, never collapsed.
@@ -1861,7 +1977,7 @@ $("#home-btn").onclick = () => navigate("");
 $("#models-btn").onclick = () => navigate("#models");
 $("#models-back").onclick = () => navigate("");
 $("#tools-btn").onclick = () => navigate("#tools");
-$("#tools-recheck").onclick = () => { loadTools(); loadApps(); };
+$("#tools-recheck").onclick = () => { loadTools(); loadApps(); pollWhisper(0); };
 $("#tools-back").onclick = () => navigate("");
 
 // --- Wiring and start-up ---------------------------------------------------------------------------------------

@@ -23,6 +23,9 @@ Each guide does one thing, from start to finish.
 | [Translate text](guides/translation.md) | The **Translation** interface |
 | [Ask a decision model typed questions](guides/decisions.md) | The **Decisions** page: choice, score and true-or-false questions about a text, answered with probabilities |
 | [Read the text of a scan or a photo](guides/ocr.md) | The **OCR** tab of the setup page: start the OCR model, then a PDF or a picture in, Markdown and plain text out |
+| [Compare speech-to-text engines](guides/speech-lab.md) | The **Speech** tab of the setup page: start whisper.cpp and the transcribe engine, record once, and compare their text, time to first word and speed |
+
+| [Dictate with your voice on your own computer](guides/dictation.md) | Windows voice typing and Voice access, VS Code dictation, dictation in web pages: which keep your voice on the computer and the setting that makes sure of it |
 | [Use the model from other programs](guides/other-programs.md) | The values to paste into any OpenAI-API program, Open WebUI, Continue, aider and OpenCode |
 | [Install and run an app: Open WebUI and MLflow](guides/external-apps.md) | Install Open WebUI or MLflow (a trace server for your agents) into the project, start, open and stop it, what it may connect to, and how to remove it |
 | [Watch what the local AI does](guides/security.md) | The **Guard** page: network, model file and agent checks, OpenCode with permission prompts, and how to check it yourself |

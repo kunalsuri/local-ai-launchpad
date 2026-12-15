@@ -1,4 +1,4 @@
-// The seven pages must look like one product: opens each ui/*/index.html in Chromium (Playwright), every request
+// The eight pages must look like one product: opens each ui/*/index.html in Chromium (Playwright), every request
 // answered by this script, and compares what the shared ui/_shared/ source should make identical: the accent colour,
 // the body font, the height of a primary button, the markup of the site header and, with the real keyboard (Tab), the focus ring of a
 // primary button, the active tab, a clickable card and the first nav link. Prints one JSON line per check:
@@ -10,8 +10,8 @@ const path = require("path");
 const { chromium } = require("playwright");
 
 const UI = process.argv[2];
-const PAGES = ["setup", "barometer", "guard", "tasks", "translation", "decisions", "ocr"];
-const APP = ["setup", "barometer", "guard", "ocr"];    // the four that carry the Setup / New models / Guard / OCR links
+const PAGES = ["setup", "barometer", "guard", "tasks", "translation", "decisions", "ocr", "speech"];
+const APP = ["setup", "barometer", "guard", "ocr", "speech"];    // the five that carry the Setup / New models / Guard / OCR / Speech links
 const results = [];
 const check = (name, detail) => results.push({ name, ok: !detail, detail: detail || "" });
 
@@ -170,12 +170,12 @@ async function fieldFocus(browser, page, scheme, forced) {
       for (const page of PAGES) all[page] = await measure(browser, page, scheme);
       for (const key of ["accent", "font"]) {
         const seen = new Set(PAGES.map((p) => all[p][key]));
-        check(`${scheme}: all seven pages share the same ${key}`, seen.size === 1 && !seen.has("") ? "" : JSON.stringify(PAGES.map((p) => [p, all[p][key]])));
+        check(`${scheme}: all eight pages share the same ${key}`, seen.size === 1 && !seen.has("") ? "" : JSON.stringify(PAGES.map((p) => [p, all[p][key]])));
       }
       const heights = PAGES.map((p) => [p, all[p].primary]);
       check(`${scheme}: .btn.primary is 40px high on every page`, heights.every(([, h]) => h === 40) ? "" : JSON.stringify(heights));
       const appHeaders = new Set(APP.map((p) => all[p].header));
-      check(`${scheme}: setup, barometer, guard and ocr have the same header markup`, appHeaders.size === 1 && !appHeaders.has("") ? "" : "the headers differ");
+      check(`${scheme}: setup, barometer, guard, ocr and speech have the same header markup`, appHeaders.size === 1 && !appHeaders.has("") ? "" : "the headers differ");
       const soloHeaders = new Set(["tasks", "translation", "decisions"].map((p) => all[p].header));
       check(`${scheme}: tasks, translation and decisions have the same header markup`, soloHeaders.size === 1 && !soloHeaders.has("") ? "" : "the headers differ");
       for (const page of PAGES) {
@@ -197,9 +197,9 @@ async function fieldFocus(browser, page, scheme, forced) {
         const fields = await fieldFocus(browser, page, scheme, true);
         for (const [name, f] of Object.entries(fields)) check(`forced colours: ${page}: a focused ${name} shows an outline of at least 2px`, f.focused && f.forced && f.style !== "none" && f.width >= 2 ? "" : JSON.stringify(f));
       }
-      const SUB = ["barometer", "guard", "ocr"];            // the pages beside the setup wizard share one frame
+      const SUB = ["barometer", "guard", "ocr", "speech"];            // the pages beside the setup wizard share one frame
       const widths = new Set(SUB.map((p) => all[p].mainWidth));
-      check(`${scheme}: barometer, guard and ocr share one content width`, widths.size === 1 && !widths.has("") && !widths.has("none") ? "" : JSON.stringify(SUB.map((p) => [p, all[p].mainWidth])));
+      check(`${scheme}: barometer, guard, ocr and speech share one content width`, widths.size === 1 && !widths.has("") && !widths.has("none") ? "" : JSON.stringify(SUB.map((p) => [p, all[p].mainWidth])));
       for (const page of SUB) check(`${scheme}: ${page} opens with its title in a card`, all[page].heroCard ? "" : "the first thing in <main> is not a .card holding the <h1>");
       for (const page of PAGES) check(`${scheme}: ${page}: an icon in a .link keeps a gap before its words`, all[page].linkGap >= 3 ? "" : `gap ${all[page].linkGap}px`);
       for (const page of APP) check(`${scheme}: ${page} marks its own link as the current page`, all[page].current.length === 1 && all[page].current[0] === page ? "" : JSON.stringify(all[page].current));

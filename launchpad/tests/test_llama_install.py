@@ -13,6 +13,7 @@ import shutil
 import sys
 import tarfile
 import tempfile
+import threading
 import time
 import unittest
 import unittest.mock
@@ -21,6 +22,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "utils"))
+sys.path.insert(0, str(HERE))
 import llama_install as li  # noqa: E402
 
 RELEASE = json.loads((HERE / "fixtures" / "llama_release_reconstructed.json").read_text(encoding="utf-8"))
@@ -983,6 +985,396 @@ class TestWhyInstall(unittest.TestCase):
         self.assertEqual(li.why_install("/x/llama-server", True, self.hw("nvidia", True)), "")
         self.assertEqual(li.why_install("/x/llama-server", True, self.hw("apple", True)), "")
         self.assertEqual(li.why_install("/x/llama-server", True, self.hw()), "")
+
+
+# --- whisper.cpp ---------------------------------------------------------------------------------------
+WHISPER_LISTING = json.loads((HERE / "fixtures" / "whisper_release_reconstructed.json").read_text(encoding="utf-8"))
+WHISPER_RELEASE = WHISPER_LISTING[0]
+FAKE_WHISPER = str(HERE / "fake_whisper_server.py")
+
+
+class TestWhisperPlan(unittest.TestCase):
+    """Which whisper.cpp archive fits this machine (names from whisper.cpp's release workflow, see the fixture)."""
+
+    def plan(self, system, machine, gpu="none", variant="auto", cuda_max="", release=None):
+        return li.whisper_plan(release or WHISPER_RELEASE, system, machine, gpu, variant, cuda_max)
+
+    def test_linux_gets_the_ubuntu_tarball(self):
+        for machine, expect in (("x86_64", "whisper-bin-ubuntu-x64.tar.gz"), ("aarch64", "whisper-bin-ubuntu-arm64.tar.gz")):
+            p = self.plan("Linux", machine, "nvidia")
+            self.assertEqual((p["kind"], names(p), p["tag"]), ("cpu", [expect], "v1.9.6"))
+
+    def test_windows_x64_without_a_gpu_gets_the_cpu_zip(self):
+        self.assertEqual(names(self.plan("Windows", "AMD64")), ["whisper-bin-x64.zip"])
+
+    def test_windows_nvidia_gets_the_oldest_cuda_build_the_driver_runs(self):
+        """As llama.cpp's plan(): the oldest build at or below the driver's CUDA runs on the most drivers."""
+        for driver, expect in (("12.6", "whisper-bin-win-cuda-11.8.0-x64.zip"), ("12.4", "whisper-bin-win-cuda-11.8.0-x64.zip"),
+                               ("12.0", "whisper-bin-win-cuda-11.8.0-x64.zip"), ("", "whisper-bin-win-cuda-11.8.0-x64.zip")):
+            with self.subTest(driver=driver):
+                p = self.plan("Windows", "AMD64", "nvidia", cuda_max=driver)
+                self.assertEqual((p["kind"], names(p)), ("cuda", [expect]))
+        self.assertIn("not known", self.plan("Windows", "AMD64", "nvidia")["why"])
+
+    def test_a_driver_between_builds_gets_the_one_published_build_it_runs(self):
+        only = dict(WHISPER_RELEASE, assets=[a for a in WHISPER_RELEASE["assets"] if "cuda-11.8.0" not in a["name"]])
+        for driver in ("12.6", "12.4"):          # "12.4" is the same version as "12.4.0"
+            with self.subTest(driver=driver):
+                p = self.plan("Windows", "AMD64", "nvidia", cuda_max=driver, release=only)
+                self.assertEqual((p["kind"], names(p)), ("cuda", ["whisper-bin-win-cuda-12.4.0-x64.zip"]))
+        self.assertEqual(self.plan("Windows", "AMD64", "nvidia", cuda_max="12.0", release=only)["kind"], "cpu")
+
+    def test_a_driver_older_than_every_cuda_build_gets_cpu_and_is_told_why(self):
+        p = self.plan("Windows", "AMD64", "nvidia", cuda_max="11.0")
+        self.assertEqual((p["kind"], names(p)), ("cpu", ["whisper-bin-x64.zip"]))
+        self.assertIn("11.0", p["why"])
+        self.assertIn("11.8.0", p["why"])
+
+    def test_the_cuda_zip_is_one_archive_with_its_dlls(self):
+        self.assertEqual(len(self.plan("Windows", "AMD64", "nvidia", cuda_max="13.0")["assets"]), 1)
+
+    def test_blas_can_be_asked_for_and_cpu_wins_over_nvidia(self):
+        self.assertEqual(names(self.plan("Windows", "AMD64", variant="blas")), ["whisper-blas-bin-x64.zip"])
+        self.assertEqual(self.plan("Windows", "AMD64", "nvidia", variant="cpu")["kind"], "cpu")
+        p = self.plan("Linux", "x86_64", variant="blas")             # no Linux BLAS build: CPU, and it says so
+        self.assertEqual(p["kind"], "cpu")
+        self.assertIn("OpenBLAS", p["why"])
+
+    def test_windows_arm64_gets_cpu_never_adreno_or_cuda(self):
+        for gpu in ("none", "nvidia"):
+            for variant in ("auto", "cuda"):
+                p = self.plan("Windows", "ARM64", gpu, variant, cuda_max="13.5")
+                self.assertEqual(names(p), ["whisper-bin-win-cpu-arm64.zip"], (gpu, variant))
+
+    def test_32_bit_and_unknown_chips_get_no_download(self):
+        for machine in ("x86", "i686", "riscv64", ""):
+            self.assertIn("error", self.plan("Windows", machine), machine)
+        release = dict(WHISPER_RELEASE, assets=[a for a in WHISPER_RELEASE["assets"] if "Win32" in a["name"]])
+        self.assertIn("error", self.plan("Windows", "AMD64", release=release))
+
+    def test_macos_has_no_server_build_and_says_so(self):
+        p = self.plan("Darwin", "arm64", "apple")
+        self.assertIn("macOS: no whisper-server release build", p["error"])
+
+    def test_a_link_outside_the_whisper_download_prefix_is_ignored(self):
+        release = json.loads(json.dumps(WHISPER_RELEASE))
+        for a in release["assets"]:
+            a["browser_download_url"] = a["browser_download_url"].replace("ggml-org/whisper.cpp", "evil/whisper.cpp")
+        self.assertIn("error", self.plan("Linux", "x86_64", release=release))
+
+    def test_each_project_only_accepts_its_own_download_links(self):
+        whisper = "https://github.com/ggml-org/whisper.cpp/releases/download/v1.9.6/whisper-bin-x64.zip"
+        llama = "https://github.com/ggml-org/llama.cpp/releases/download/b7777/llama-b7777-bin-ubuntu-x64.tar.gz"
+        self.assertTrue(li.download_url_ok(whisper, li.WHISPER_DOWNLOAD_PREFIX))
+        self.assertFalse(li.download_url_ok(llama, li.WHISPER_DOWNLOAD_PREFIX))
+        self.assertFalse(li.download_url_ok(whisper))                       # the llama.cpp default
+        self.assertTrue(li.download_url_ok(llama))
+        with self.assertRaises(OSError) as raised:
+            li.fetch_file(llama, Path(tempfile.gettempdir()) / "never", prefix=li.WHISPER_DOWNLOAD_PREFIX)
+        self.assertIn("whisper.cpp", str(raised.exception))
+
+
+class TestFindWhisperRelease(unittest.TestCase):
+    def release(self, tag, **kw):
+        rel = json.loads(json.dumps(WHISPER_RELEASE))
+        rel.update(tag_name=tag, **kw)
+        for a in rel["assets"]:
+            a["browser_download_url"] = a["browser_download_url"].replace("v1.9.6", tag)
+        return rel
+
+    def find(self, listing, system="Linux", machine="x86_64"):
+        asked, said = [], []
+
+        def fetch(url):
+            asked.append(url)
+            return listing
+        found = li.find_whisper_release(fetch, system, machine, "none", say=said.append)
+        return found, asked, said
+
+    def test_takes_the_newest_release_though_every_release_is_a_prerelease(self):
+        listing = [self.release("v1.9.6", prerelease=True), self.release("v1.9.5", prerelease=True)]
+        found, asked, said = self.find(listing)
+        self.assertEqual((found["release"], found["tag"]), ("v1.9.6", "v1.9.6"))
+        self.assertEqual(asked, [li.WHISPER_RELEASES_LIST], "never /releases/latest, which skips prereleases")
+        self.assertNotIn("latest", asked[0].split("?")[0])
+
+    def test_skips_a_draft_and_a_release_without_an_archive_and_logs_each(self):
+        bare = self.release("v1.9.5")
+        bare["assets"] = [a for a in bare["assets"] if "xcframework" in a["name"]]
+        listing = [self.release("v1.9.7", draft=True), bare, self.release("v1.9.4")]
+        found, _, said = self.find(listing)
+        self.assertEqual(found["release"], "v1.9.4")
+        text = "\n".join(said)
+        self.assertIn("v1.9.7: skipped, it is a draft", text)
+        self.assertIn("v1.9.5: skipped", text)
+
+    def test_no_release_with_a_build_is_an_error_naming_the_reason(self):
+        found, _, _ = self.find([self.release("v1.9.6")], system="Darwin", machine="arm64")
+        self.assertIn("macOS", found["error"])
+        self.assertIn("error", self.find([])[0])
+
+
+class TestWhisperProbe(unittest.TestCase):
+    """whisper-server has no --version; --help and an unknown argument both exit 0 (tests/fake_whisper_server.py)."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def shim(self, script, *args):
+        from fakes import make_fake_program
+        return str(make_fake_program(self.tmp, "whisper-server", script, *args))
+
+    def test_passes_when_the_help_names_the_flags_the_launchpad_uses(self):
+        ok, out = li.whisper_probe([self.shim(FAKE_WHISPER)])
+        self.assertTrue(ok, out)
+        self.assertIn("--inference-path", out)
+
+    def test_exit_code_zero_with_no_usage_fails(self):
+        quiet = self.tmp / "quiet.py"
+        quiet.write_text("import sys\nsys.exit(0)\n", encoding="utf-8")
+        ok, _ = li.whisper_probe([self.shim(quiet)])
+        self.assertFalse(ok)
+
+    def test_a_failing_program_fails_even_if_it_printed_the_flags(self):
+        bad = self.tmp / "bad.py"
+        bad.write_text("import sys\nprint('--port --inference-path', file=sys.stderr)\nsys.exit(1)\n", encoding="utf-8")
+        ok, _ = li.whisper_probe([self.shim(bad)])
+        self.assertFalse(ok)
+
+    def test_a_missing_library_fails(self):
+        bad = self.tmp / "bad.py"
+        bad.write_text("import sys\nprint('error while loading shared libraries: libggml.so', file=sys.stderr)\nsys.exit(127)\n",
+                       encoding="utf-8")
+        ok, out = li.whisper_probe([self.shim(bad)])
+        self.assertFalse(ok)
+        self.assertIn("libggml", out)
+
+    def test_a_timeout_fails(self):
+        slow = self.tmp / "slow.py"
+        # Longer than the timeout, short enough that a host which waits for the program's pipes after the kill (Windows,
+        # where the .cmd shim's grandchild keeps them open) is not held up for long.
+        slow.write_text("import time\ntime.sleep(3)\n", encoding="utf-8")
+        ok, _ = li.whisper_probe([self.shim(slow)], timeout=0.5)
+        self.assertFalse(ok)
+
+    def test_a_program_that_cannot_be_started_fails(self):
+        self.assertFalse(li.whisper_probe([str(self.tmp / "nothing-here")])[0])
+
+
+def fake_whisper_probe(argv, timeout=60):
+    """Stands in for `whisper-server --help`: a file starting FAKE-OK works, anything else does not."""
+    try:
+        data = Path(argv[0]).read_bytes()
+    except OSError as e:
+        return False, str(e)
+    if data.startswith(b"FAKE-OK"):
+        return True, "usage: whisper-server [options]\n  --port N\n  --inference-path P"
+    return False, "error while loading shared libraries: libggml.so: cannot open shared object file"
+
+
+class WhisperBase(unittest.TestCase):
+    system, machine, gpu = "Linux", "x86_64", "none"
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.project = self.tmp / "proj"
+        self.bin = self.project / "bin"
+        self.bin.mkdir(parents=True)
+        self.archives = {}
+        self.listing = json.loads(json.dumps(WHISPER_LISTING))
+        self.release = self.listing[0]
+        self.asked = []
+        self.found = ""                  # a copy found earlier in the lookup order (WHISPER_SERVER, PATH)
+        self.inst = self.make()
+
+    def make(self, **kw):
+        args = dict(bin_dir=self.bin, system=self.system, machine=self.machine, gpu_kind=lambda: self.gpu, find=self.find,
+                    fetch_json=self.fetch_json, fetch_file=self.fetch_file, probe=fake_whisper_probe)
+        args.update(kw)
+        return li.WhisperInstaller(**args)
+
+    def find(self):
+        if self.found:
+            return self.found
+        exe = self.bin / "whisper" / ("whisper-server.exe" if self.system == "Windows" else "whisper-server")
+        return str(exe) if exe.is_file() else ""
+
+    def fetch_json(self, url):
+        self.asked.append(url)
+        self.assertEqual(url, li.WHISPER_RELEASES_LIST)
+        return self.listing
+
+    def fetch_file(self, url, dest, on_progress=None):
+        self.downloaded = getattr(self, "downloaded", []) + [url]
+        Path(dest).write_bytes(self.archives[url])
+
+    def serve(self, name, data, digest="auto"):
+        for a in self.release["assets"]:
+            if a["name"] == name:
+                a["size"] = len(data)
+                a["digest"] = ("sha256:" + hashlib.sha256(data).hexdigest()) if digest == "auto" else digest
+                self.archives[a["browser_download_url"]] = data
+                return a
+        raise KeyError(name)
+
+    def wait(self):
+        for _ in range(400):
+            s = self.inst.status()
+            if s["state"] in ("done", "failed"):
+                return s
+            time.sleep(0.02)
+        self.fail(f"install never ended: {self.inst.status()}")
+
+    def run_install(self):
+        self.assertEqual(self.inst.start()[0], 202)
+        return self.wait()
+
+    def snapshot(self):
+        return {str(p.relative_to(self.project)) for p in self.project.rglob("*")}
+
+    def serve_linux(self, **extra):
+        files = {"whisper-server": b"FAKE-OK", "libwhisper.so.1": b"lib", "libggml-cpu.so": b"ggml"}
+        files.update(extra)
+        return self.serve("whisper-bin-ubuntu-x64.tar.gz", tar_bytes("whisper-bin-ubuntu-x64", files))
+
+
+class TestWhisperInstaller(WhisperBase):
+    def test_installs_into_bin_whisper_and_not_into_bin(self):
+        """whisper.cpp's release builds load their ggml-* backend libraries from the program's own folder
+        (GGML_BACKEND_DL=ON). llama.cpp's archives, unpacked flat into bin/, ship ggml libraries of another
+        version. So whisper.cpp must have a folder of its own: flat in bin/ it would load, or replace, the wrong ones."""
+        self.serve_linux()
+        s = self.run_install()
+        self.assertEqual(s["state"], "done", s)
+        self.assertTrue((self.bin / "whisper" / "whisper-server").is_file())
+        self.assertTrue((self.bin / "whisper" / "libggml-cpu.so").is_file())
+        self.assertEqual([p.name for p in self.bin.iterdir()], ["whisper"], "nothing flat in bin/")
+        self.assertFalse((self.bin / "whisper" / li.STAGING).exists())
+        if os.name != "nt":
+            self.assertTrue(os.access(self.bin / "whisper" / "whisper-server", os.X_OK))
+        self.assertEqual((s["kind"], s["checksum"], s["version"], s["tag"]), ("cpu", "verified", "v1.9.6", "v1.9.6"))
+        self.assertFalse(s.get("shadowed"))
+
+    def test_windows_zip_is_unpacked_without_its_release_folder(self):
+        self.system, self.machine = "Windows", "AMD64"
+        self.inst = self.make()
+        self.serve("whisper-bin-x64.zip", zip_bytes({"Release/whisper-server.exe": b"FAKE-OK", "Release/ggml.dll": b"d"}))
+        s = self.run_install()
+        self.assertEqual(s["state"], "done", s)
+        self.assertTrue((self.bin / "whisper" / "whisper-server.exe").is_file())
+        self.assertTrue((self.bin / "whisper" / "ggml.dll").is_file())
+
+    def test_llama_cpp_files_already_in_bin_are_left_alone(self):
+        (self.bin / "llama-server").write_bytes(b"FAKE-OK llama")
+        (self.bin / "libggml-cpu.so").write_bytes(b"llama's ggml")
+        self.serve_linux()
+        s = self.run_install()
+        self.assertEqual(s["state"], "done", s)
+        self.assertEqual((self.bin / "llama-server").read_bytes(), b"FAKE-OK llama")
+        self.assertEqual((self.bin / "libggml-cpu.so").read_bytes(), b"llama's ggml")
+        self.assertEqual((self.bin / "whisper" / "libggml-cpu.so").read_bytes(), b"ggml")
+
+    def test_an_asset_without_a_published_digest_is_refused_before_any_download(self):
+        self.serve_linux()
+        self.serve("whisper-bin-ubuntu-x64.tar.gz", self.archives[next(iter(self.archives))], digest=None)
+        s = self.run_install()
+        self.assertEqual(s["state"], "failed")
+        self.assertIn("no published SHA-256", s["error"])
+        self.assertFalse(getattr(self, "downloaded", []), "not one byte was fetched")
+        self.assertFalse((self.bin / "whisper").exists())
+
+    def test_a_size_mismatch_installs_nothing(self):
+        a = self.serve_linux()
+        a["size"] += 5
+        s = self.run_install()
+        self.assertEqual(s["state"], "failed")
+        self.assertIn("does not match the release listing", s["error"])
+        self.assertFalse((self.bin / "whisper" / "whisper-server").exists())
+
+    def test_a_sha256_mismatch_installs_nothing(self):
+        self.serve_linux()
+        self.serve("whisper-bin-ubuntu-x64.tar.gz", self.archives[next(iter(self.archives))], digest="sha256:" + "0" * 64)
+        s = self.run_install()
+        self.assertEqual(s["state"], "failed")
+        self.assertIn("SHA-256", s["error"])
+        self.assertFalse((self.bin / "whisper" / "whisper-server").exists())
+
+    def test_an_unsafe_archive_is_refused(self):
+        cases = {"outside": tar_bytes("whisper-bin-ubuntu-x64", {"whisper-server": b"FAKE-OK", "../../evil": b"x"}),
+                 "absolute": tar_bytes("", {"/etc/evil": b"x", "whisper-server": b"FAKE-OK"}),
+                 "link out": tar_bytes("whisper-bin-ubuntu-x64", {"whisper-server": b"FAKE-OK"}, links=[("l", "../../evil")])}
+        for label, data in cases.items():
+            with self.subTest(label):
+                self.serve("whisper-bin-ubuntu-x64.tar.gz", data)
+                s = self.run_install()
+                self.assertEqual(s["state"], "failed", s)
+                self.assertIn("unsafe", s["error"])
+                self.assertFalse((self.tmp / "evil").exists())
+                self.assertFalse((self.bin / "whisper" / "whisper-server").exists())
+
+    def test_a_program_that_does_not_start_leaves_bin_whisper_untouched(self):
+        (self.bin / "whisper").mkdir()
+        (self.bin / "whisper" / "whisper-server").write_bytes(b"FAKE-OK old")
+        before = self.snapshot()
+        self.serve_linux(**{"whisper-server": b"broken"})
+        s = self.run_install()
+        self.assertEqual(s["state"], "failed")
+        self.assertIn("did not start", s["error"])
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual((self.bin / "whisper" / "whisper-server").read_bytes(), b"FAKE-OK old")
+
+    def test_an_archive_without_whisper_server_is_refused(self):
+        self.serve("whisper-bin-ubuntu-x64.tar.gz", tar_bytes("whisper-bin-ubuntu-x64", {"README": b"x"}))
+        s = self.run_install()
+        self.assertIn("no whisper-server", s["error"])
+
+    def test_a_copy_found_first_is_reported_with_the_setting_that_picks_the_new_one(self):
+        other = self.tmp / "elsewhere" / "whisper-server"
+        other.parent.mkdir()
+        other.write_bytes(b"FAKE-OK other")
+        self.found = str(other)
+        self.serve_linux()
+        s = self.run_install()
+        self.assertEqual(s["state"], "done", s)
+        self.assertIn(str(other), s["shadowed"])
+        self.assertIn("WHISPER_SERVER=" + str(self.bin / "whisper" / "whisper-server"), s["shadowed"])
+
+    def test_a_second_start_while_running_is_a_409(self):
+        gate = threading.Event()
+
+        def slow(url):
+            gate.wait(5)
+            return self.listing
+        self.serve_linux()
+        self.inst = self.make(fetch_json=slow)
+        self.assertEqual(self.inst.start()[0], 202)
+        self.assertEqual(self.inst.start()[0], 409)
+        gate.set()
+        self.wait()
+
+    def test_no_internet_is_said_in_words(self):
+        def offline(url):
+            raise OSError("no route")
+        self.inst = self.make(fetch_json=offline)
+        s = self.run_install()
+        self.assertIn("could not reach GitHub", s["error"])
+
+    def test_macos_is_not_offered_and_cannot_start(self):
+        self.system, self.machine = "Darwin", "arm64"
+        self.inst = self.make()
+        self.assertEqual(self.inst.offer()["how"], "manual")
+        self.assertIn("macOS: no whisper-server release build", self.inst.offer()["reason"])
+        self.assertEqual(self.inst.start()[0], 409)
+
+    def test_the_offer_names_the_folder_and_asks_nothing_of_the_network(self):
+        o = self.inst.offer()
+        self.assertEqual((o["how"], o["into"]), ("download", str(self.bin / "whisper")))
+        self.assertEqual(self.asked, [])
+
+    def test_the_llama_installer_still_refuses_whisper_links(self):
+        self.assertFalse(li.download_url_ok(self.release["assets"][0]["browser_download_url"]))
 
 
 if __name__ == "__main__":
