@@ -10,7 +10,7 @@ Usage (run with the project's own Python; utils/external_apps.py starts it as an
            or, when the recipe has a `lock` (a requirements file with every package at one version and its hashes,
            next to app.json): uv pip install --python D/<name>/env/... --require-hashes -r <lock>
         4. D/<name>/data/, and D/<name>/key, secret and admin (its sign-in password) when they do not exist yet
-           (kept on a reinstall)
+           (kept on a reinstall); none of the three for a recipe with "uses_model": false (MLflow)
       Each step's exit status ends the install when it is not 0, and is returned (rule 7).
 
 Standard library only. It never uses a Python found on the system for the app: uv puts the one the recipe names under
@@ -133,6 +133,11 @@ def install(name: str, apps: Path, recipes: Path) -> int:
         if code := run(step, argv):
             return code
     (home / "data").mkdir(parents=True, exist_ok=True)
+    if data.get("uses_model", True) is False:            # MLflow: no Guard key, session secret or sign-in to make
+        if os.name != "nt":                              # its traces and settings: this user only (POSIX; on
+            (home / "data").chmod(0o700)                 # Windows the folder keeps the rights it inherits)
+        print(f"{data['title']} is installed.", flush=True)
+        return 0
     try:
         write_once(home / "key", "lp-app-" + secrets.token_urlsafe(18))
         write_once(home / "secret", secrets.token_urlsafe(32))

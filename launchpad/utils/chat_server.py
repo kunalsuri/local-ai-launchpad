@@ -127,11 +127,13 @@ def auth_headers(port: int) -> dict:
     return {"Authorization": f"Bearer {key}"} if key else {}
 
 
-def http_get(port: int, path: str, timeout: float = 1.0):
-    """GET http://127.0.0.1:port/path, directly (never through a proxy) -> (status, headers, body) or None."""
+def http_get(port: int, path: str, timeout: float = 1.0, auth: bool = True):
+    """GET http://127.0.0.1:port/path, directly (never through a proxy) -> (status, headers, body) or None.
+    The body is read up to 64 KB. auth=False: never send the key of a llama-server this process started there (the
+    guard's trace export talks to a program that must not get it)."""
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
     try:
-        conn.request("GET", path, headers=auth_headers(port))
+        conn.request("GET", path, headers=auth_headers(port) if auth else {})
         r = conn.getresponse()
         return r.status, r, r.read(65536)
     except (OSError, http.client.HTTPException):
@@ -140,15 +142,20 @@ def http_get(port: int, path: str, timeout: float = 1.0):
         conn.close()
 
 
-def http_post_json(port: int, path: str, body: dict, timeout: float = 600.0):
+def http_post_json(port: int, path: str, body: dict, timeout: float = 600.0, headers: dict | None = None,
+                   limit: int | None = None, auth: bool = True):
     """POST JSON to http://127.0.0.1:port/path, directly (never through a proxy) -> (status, parsed JSON or None),
-    or None when nothing answered."""
+    or None when nothing answered (or not within `timeout`). headers: more request headers (the guard's trace export
+    names MLflow's experiment in one). limit: read at most this many bytes of the answer (the rest is not read; a cut
+    answer parses as None). auth=False: never send the key of a llama-server this process started on that port."""
     data = json.dumps(body).encode("utf-8")
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
     try:
-        conn.request("POST", path, body=data, headers={"Content-Type": "application/json", **auth_headers(port)})
+        conn.request("POST", path, body=data,
+                     headers={**(headers or {}), "Content-Type": "application/json",
+                              **(auth_headers(port) if auth else {})})
         r = conn.getresponse()
-        raw = r.read()
+        raw = r.read() if limit is None else r.read(limit)
         try:
             return r.status, json.loads(raw)
         except ValueError:

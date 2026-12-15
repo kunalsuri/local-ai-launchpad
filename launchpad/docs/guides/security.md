@@ -129,6 +129,50 @@ guarded address.
 - **The Guard does not watch the app's own connections.** It watches llama-server and the traffic through the guarded
   address. An outgoing-traffic monitor for apps is not built.
 
+**MLflow** (the trace server, see [its section](external-apps.md#mlflow-a-trace-server-for-your-agents)) does not use the
+model: it gets no guarded address, no key and no login, and the Guard does not watch it. The launchpad starts it on
+`127.0.0.1:5055` only, with its telemetry off. **It has no login**, so every program running on this computer can read,
+write and delete its traces. MLflow 3.18.1 itself refuses a request whose Host header is not a local or private address,
+and a change sent by a web page from another site (its `mlflow.server.security_utils` module; both were tried against the running
+server); pages served from `localhost` or `127.0.0.1` on any port are let through. Other user accounts on this computer
+can reach it too.
+
+Such a local page can change MLflow's settings, including its Assistant panel (a settings change sent with the origin
+`http://localhost:3000` was accepted), and ask the Assistant to work. The Assistant can run `claude` or `codex` if one
+is on the PATH (MLflow starts them with their permission prompts off: `--permission-mode bypassPermissions`,
+`--dangerously-bypass-approvals-and-sandbox`, in its `mlflow.assistant.providers` modules), call a model server set up in
+it, and run commands through its own tool. MLflow 3.18.1 has no setting that turns the Assistant off or refuses local
+pages (its `mlflow.environment_variables` and `mlflow.server.security_utils` modules were read). What the launchpad
+closes: MLflow gets only an allow-list of your environment (PATH, language, temp folders, proxy and certificates), so no
+key or token of yours reaches it or what it starts; its home is its data folder, so its Assistant settings stay in
+`.external-apps/mlflow/data/` and a sign-in kept in your home folder is not in the home those programs get; the data
+folder is readable by your user only on macOS and Linux (Windows not checked); and Stop ends every process it started.
+What stays open: a local page can still drive it, and `claude` or `codex` on the PATH with a sign-in kept outside the
+home folder (for example the macOS Keychain; not checked) would run with prompts off. Stop MLflow when you do not use
+it. What it may still connect to is in [its README](../../external-apps/mlflow/README.md#what-it-may-still-connect-to).
+
+### Traces to MLflow
+
+The Guard sends each exchange it checked to MLflow as a trace: it connects **out** to `127.0.0.1:5055` (the setting
+`LP_TRACE_URL`; `off` turns it off). This is the only connection the Guard opens besides the one to llama-server.
+
+- **This computer only.** `LP_TRACE_URL` must be `http://127.0.0.1:PORT` or `http://localhost:PORT`; any other value
+  is refused with a message and nothing is sent. The Guard connects to `127.0.0.1` in both cases.
+- **A check against a wrong port, not proof that it is MLflow.** Before the first trace, and again after any failure,
+  the program on that port must answer `/health` with `OK`, `/version` with a version number, and the experiment
+  lookup in MLflow's JSON shape. A program that answers differently gets no trace. A program that imitates those
+  answers does: on a computer other people or programs share, whatever listens on that port while MLflow does not
+  receives the traces. To rule that out, set `LP_TRACE_URL=off`, or at least leave `LP_TRACE_CONTENT` unset so the
+  traces hold no text.
+- **What a trace holds** without `LP_TRACE_CONTENT`: the model name, token counts, time, status, client, how many
+  findings, whether it was blocked, whether the Guard checked only the start of the reply, and the names of the tools
+  the model asked for. The start of the prompt and of the reply, and the tool arguments, are sent only with
+  `LP_TRACE_CONTENT=1`. That setting is separate from `LP_GUARD_LOG_CONTENT`, which is about the Guard's own log only.
+  The Guard sends no key of its own to the trace port. MLflow has no login: anything running on this computer can read
+  what it stores.
+- **It cannot slow or break a chat.** Traces are sent from a thread of their own after the reply has gone to the
+  program; when MLflow does not answer, the reply and the log line are the same as without it.
+
 ## The setup page's token
 
 Every action of the setup page that changes something (start or stop a chat, download or delete a model, install
@@ -291,7 +335,7 @@ Face account or a GitHub release were taken over, the file and its checksum woul
 ## Which hosts the launchpad contacts
 
 The launchpad's own code connects only to Hugging Face (`huggingface.co`: model lists, file headers and downloads),
-GitHub (`github.com`, `api.github.com`: llama.cpp releases), `127.0.0.1` and `localhost` (this computer: the setup page, the guard and llama-server) and,
+GitHub (`github.com`, `api.github.com`: llama.cpp releases), `127.0.0.1` and `localhost` (this computer: the setup page, the guard, llama-server and, for [traces](#traces-to-mlflow), MLflow) and,
 for the barometer's popularity list, `ollama.com`. That last one is a single read of its library page per barometer
 refresh; nothing is downloaded from it, and `LP_BAROMETER_OLLAMA=0` turns the read off. All of it is over HTTPS: a
 redirect to plain HTTP is refused, and a llama.cpp download may follow redirects only to GitHub's own storage hosts.
