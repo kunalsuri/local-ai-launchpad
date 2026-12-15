@@ -20,6 +20,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import unittest.mock
 import warnings
@@ -644,6 +645,7 @@ class TestProjectOwnPython(OwnPythonCase):
             self.assertRegex(gitignore, rf"(?m)^!{re.escape(folder)}/README\.md$")
             self.assertTrue((REPO / folder / "README.md").is_file(), f"{folder}/README.md is missing")
         self.assertRegex(gitignore, r"(?m)^\.venv/$")
+        self.assertRegex(gitignore, r"(?m)^\.venv\.lock/$")      # the bootstraps' lock while they set up .venv
         ci = source(REPO / ".github" / "workflows" / "ci.yml")
         self.assertGreaterEqual(ci.count("astral-sh/setup-uv@"), 3, "the jobs that run the launchers need uv")
         for line in ci.splitlines():
@@ -666,15 +668,20 @@ class TestBootstrapSh(OwnPythonCase):
                 'echo "$* | INSTALL_DIR=$UV_PYTHON_INSTALL_DIR MANAGED=$UV_MANAGED_PYTHON" >> "$LP_TEST_UV_LOG"\n'
                 'if [ "$1" = venv ]; then\n'
                 '  for last; do :; done\n'                       # the last argument is the folder to create
+                '  rm -rf "$last"\n'                              # --clear: the old venv goes first ...
+                '  [ -n "$LP_TEST_VENV_SLEEP" ] && sleep "$LP_TEST_VENV_SLEEP"\n'      # ... and the new one takes a while
                 '  mkdir -p "$last/bin"\n'
                 '  printf \'#!/bin/sh\\necho 3.14.0\\n\' > "$last/bin/python"; chmod +x "$last/bin/python"\n'
+                'fi\n'
+                'if [ "$1" = pip ] && [ ! -x "$4" ]; then\n'             # uv pip install --python <missing python>
+                '  echo "error: The interpreter is externally managed" >&2; exit 1\n'
                 'fi\n', encoding="utf-8")
             fake.chmod(0o755)
         bare = self.tmp / "bare"
         bare.mkdir(exist_ok=True)
-        for tool in ("dirname", "cat", "mkdir", "chmod"):            # what bootstrap.sh and the fake uv run besides builtins
+        for tool in ("dirname", "cat", "mkdir", "chmod", "rm", "sleep", "rmdir"):            # what bootstrap.sh and the fake uv run besides builtins
             if not (bare / tool).exists():
-                (bare / tool).symlink_to(shutil.which(tool))
+                (bare / tool).symlink_to(shutil.which(tool, path="/usr/bin:/bin") or shutil.which(tool))
         path = f"{self.fakebin}{os.pathsep}{bare}" if with_uv else str(bare)
         return dict(os.environ, PATH=path, LP_TEST_UV_LOG=str(self.log))
 
@@ -719,13 +726,66 @@ class TestBootstrapSh(OwnPythonCase):
         self.assertEqual([c.split(" ")[0] for c in self.log.read_text().splitlines()], ["python", "venv", "pip"])
 
 
+    def start_bootstrap_sh(self, env):
+        script = f'. "{self.root / "launchpad" / "scripts" / "lib" / "bootstrap.sh"}" || exit 1\necho "PY=$PY"\n'
+        return subprocess.Popen([shutil.which("bash"), "-c", script], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                text=True, env=env)
+
+    def test_sh_two_starts_at_once_set_up_the_project_python_once(self):
+        """Seen in CI: two starts in one folder, both found no .venv, the second ran `uv pip install` while the first's
+        `uv venv --clear` had deleted .venv, and uv refused the managed interpreter. The second must wait."""
+        env = dict(self.posix_env(), LP_TEST_VENV_SLEEP="2")
+        first = self.start_bootstrap_sh(env)
+        for _ in range(100):                      # the first one is inside `uv venv` once the log says so
+            if self.log.exists() and "venv --clear" in self.log.read_text():
+                break
+            time.sleep(0.05)
+        second = self.start_bootstrap_sh(env)
+        out1, out2 = first.communicate(timeout=60)[0], second.communicate(timeout=60)[0]
+        self.assertEqual((first.returncode, second.returncode), (0, 0), out1 + out2)
+        calls = [c.split(" ")[0] for c in self.log.read_text().splitlines()]
+        self.assertEqual(calls.count("venv"), 1, calls)
+        self.assertIn("Waiting for another start", out2)
+        self.assertNotIn("Waiting for another start", out1)
+        self.assertFalse((self.root / ".venv.lock").exists(), "the lock is removed when the start ends")
+
+    def test_sh_takes_the_lock_away_when_setup_fails(self):
+        env = self.posix_env()
+        (self.fakebin / "uv").write_text("#!/bin/sh\nexit 1\n")
+        done = self.run_bootstrap_sh(env=env)
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertFalse((self.root / ".venv.lock").exists())
+
+    def test_sh_breaks_a_lock_left_by_a_start_that_is_gone(self):
+        lock = self.root / ".venv.lock"
+        lock.mkdir(parents=True)
+        dead = subprocess.Popen(["true"])
+        dead.wait()
+        (lock / "pid").write_text(f"{dead.pid}\n")
+        done = self.run_bootstrap_sh(env=self.posix_env())
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("left by a start that is no longer running", done.stdout)
+        self.assertFalse(lock.exists())
+
+    def test_sh_gives_up_on_a_lock_that_stays_and_says_how_to_remove_it(self):
+        lock = self.root / ".venv.lock"
+        lock.mkdir(parents=True)
+        (lock / "pid").write_text(f"{os.getpid()}\n")          # a start that is alive: this test
+        done = self.run_bootstrap_sh(env=dict(self.posix_env(), LP_LOCK_TRIES="3"))
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertIn("Waiting for another start", done.stdout)
+        self.assertIn(f"remove the folder {lock}", done.stdout)
+        self.assertTrue(lock.exists(), "a lock that may be a live start is never removed for it")
+        self.assertFalse(self.log.exists(), "uv was not run")
+
+
 
 @unittest.skipUnless(sys.platform == "win32", "cmd.exe: these tests run on the Windows jobs")
 class TestBootstrapBat(OwnPythonCase):
     """scripts/lib/bootstrap.bat against a copy of the project and a fake uv.bat."""
 
     # --- scripts/lib/bootstrap.bat ---------------------------------------------------------------------------------
-    def run_bootstrap_bat(self, with_uv=True):
+    def run_bootstrap_bat(self, with_uv=True, **extra_env):
         if with_uv:
             (self.fakebin / "uv.bat").write_text(
                 '@echo off\r\n'
@@ -734,7 +794,7 @@ class TestBootstrapBat(OwnPythonCase):
                 'exit /b 0\r\n', encoding="ascii")
         system32 = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32"
         path = f"{self.fakebin};{system32}" if with_uv else str(system32)
-        env = dict(os.environ, PATH=path, LP_TEST_UV_LOG=str(self.log))
+        env = dict(os.environ, PATH=path, LP_TEST_UV_LOG=str(self.log), **extra_env)
         for name in ("UV_PYTHON", "VIRTUAL_ENV"):
             env.pop(name, None)
         bat = self.root / "launchpad" / "scripts" / "lib" / "bootstrap.bat"
@@ -756,6 +816,19 @@ class TestBootstrapBat(OwnPythonCase):
         self.assertIn(" --quiet --require-hashes -r ", calls[2])
         for call in calls:      # nothing outside the project: no shim in ~/.local/bin, no registry entry for `py`
             self.assertIn(f"INSTALL_DIR={self.root}\\.python MANAGED=1", call)
+        self.assertFalse((self.root / ".venv.lock").exists(), "the lock is removed when the start ends")
+
+    def test_bat_waits_for_a_lock_then_stops_and_says_how_to_remove_it(self):
+        """The .bat half of the sh race fix (a real two-starts-at-once run needs a slow fake uv; this checks the wait,
+        the limit and that a lock it did not take is left alone). Verified only by the Windows CI jobs."""
+        lock = self.root / ".venv.lock"
+        lock.mkdir(parents=True)
+        done = self.run_bootstrap_bat(LP_LOCK_MAX="2")
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertIn("Waiting for another start", done.stdout)
+        self.assertIn(f"remove the folder {lock}", done.stdout)
+        self.assertTrue(lock.exists())
+        self.assertFalse(self.log.exists(), "uv was not run")
 
 
 
