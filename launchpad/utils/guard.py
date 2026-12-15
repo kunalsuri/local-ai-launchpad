@@ -25,6 +25,9 @@ file it continues, so the chain runs across the files (verify_chain).
 Limits, said plainly on the page too: the guard cannot see inside the model's weights, it matches known patterns,
 and programs that talk to llama-server directly (not through the guarded address) are not checked.
 
+Each exchange through the audit proxy can also go to a local MLflow as an OpenTelemetry trace (TraceExporter,
+LP_TRACE_URL; text only with LP_GUARD_LOG_CONTENT=1), through the HTTP functions the caller hands it.
+
 Python standard library only. It runs no program itself: which() and run() are given to it by the caller.
 It writes its log (and renames it to the numbered older files when it is full), and talks only to 127.0.0.1.
 """
@@ -1202,6 +1205,7 @@ class Guard:
         self.counts = {s: 0 for s in SEVERITIES}
         self.seen = set()                   # what was already reported, so a lasting problem is one event
         self.network, self.model, self.log_error = {}, {}, ""
+        self.exporter = None                # TraceExporter (start_traces): each exchange as a trace for MLflow
 
     @property
     def system(self) -> str:
@@ -1650,15 +1654,64 @@ class Guard:
                 self.record(f["severity"], "agent", f"{f['what']}, in {where}.", finding=f, model=model)
         for f in blocked or ():
             self.record(BLOCK_AT, "blocked", blocked_text(f), finding=f, model=model)
-        self._log_request(act, request, reply, text, streamed, status, started)
+        fields = self._log_request(act, request, reply, text, streamed, status, started)
         with self.lock:                     # last: an activity entry means its events are already recorded
             self.activity.append(act)
+        self._trace(act, fields, request, text)   # after the log and the page: the exporter can change neither
         return act
 
-    def _log_request(self, act: dict, request: bytes, reply: bytes, text: str, streamed: bool, status: int, started) -> None:
+    def _trace(self, act: dict, fields: dict, request: bytes, text: str) -> None:
+        """Hand the finished exchange to the trace exporter (start_traces), if there is one. Text goes along only
+        when the exporter was asked for it (LP_TRACE_CONTENT=1), whatever the log keeps. Never raises: a broken
+        exporter must not change what the client got or what the log holds."""
+        exporter = self.exporter
+        if exporter is None:
+            return
+        try:
+            exchange = {k: v for k, v in fields.items() if k not in ("prompt_text", "reply_text")}
+            exchange.update(time=act["time"], path=act["path"], tools=act["tools"], truncated=act["truncated"])
+            if getattr(exporter, "content", False):
+                exchange.update(prompt_text=request.decode("utf-8", "replace")[:CONTENT_CHARS],
+                                reply_text=text[:CONTENT_CHARS])
+            exporter.submit(exchange)
+        except Exception:                                       # noqa: BLE001 - tracing is never worth a failed exchange
+            pass
+
+    def start_traces(self, get, post, environ=None) -> str:
+        """Send each reviewed exchange to MLflow as a trace (LP_TRACE_URL; trace_target; text only with
+        LP_TRACE_CONTENT=1). get and post are the caller's loopback HTTP functions (chat_server.http_get,
+        chat_server.http_post_json). -> a line for the user. No thread starts until the first exchange."""
+        port, why = trace_target(environ)
+        if why:
+            self.record("info", "traces", why)
+            return why
+        if not port:
+            return "Traces: off (LP_TRACE_URL=off)."
+        content = trace_content(environ)
+        self.exporter = TraceExporter(port, get, post, note=lambda text: self.record("info", "traces", text),
+                                      content=content)
+        what = ("with the start of each prompt and reply and the tool arguments (LP_TRACE_CONTENT=1)" if content else
+                "metadata only: model, tokens, time, status, tool names (LP_TRACE_CONTENT=1 adds the start of each "
+                "prompt and reply and the tool arguments)")
+        return (f"Traces: each exchange is also sent to MLflow at http://127.0.0.1:{port} (experiment "
+                f"\"{TRACE_EXPERIMENT}\") while it runs there, {what}. LP_TRACE_URL=off turns this off.")
+
+    def stop_traces(self) -> str:
+        """Stop the exporter (a short flush first). -> what it did, also left in the log when it did anything."""
+        exporter, self.exporter = self.exporter, None
+        if exporter is None:
+            return ""
+        st = exporter.stop(TRACE_FLUSH)
+        text = trace_summary(st)
+        if st["sent"] or st["missed"] or st["dropped"] or st["queued"] or st["sending"]:
+            self.record("info", "traces", text)
+        return text
+
+    def _log_request(self, act: dict, request: bytes, reply: bytes, text: str, streamed: bool, status: int, started) -> dict:
         """The one metadata line an exchange leaves in the log, whether or not anything was found: what was asked of
         which model, how many tokens, how long, with what status. What was said (the start of the prompt and of the
-        reply) is kept only when LP_GUARD_LOG_CONTENT=1. It goes to the log, not to the page's list of events."""
+        reply) is kept only when LP_GUARD_LOG_CONTENT=1. It goes to the log, not to the page's list of events.
+        -> the line's fields (the trace export reuses them)."""
         tokens_in, tokens_out = parse_usage(reply, streamed)
         fields = {"gen_ai.operation.name": operation_of(act["path"]), "gen_ai.provider.name": "llama.cpp",
                   "gen_ai.request.model": act["model"],
@@ -1672,6 +1725,7 @@ class Guard:
                  **{k: v for k, v in fields.items() if v is not None and v != ""}}
         with self.lock:
             self._write(event)
+        return {k: v for k, v in fields.items() if v is not None and v != ""}
 
     def status(self) -> dict:
         with self.lock:
@@ -1679,6 +1733,353 @@ class Guard:
                     "network": dict(self.network), "model": dict(self.model), "log": str(self.log_file),
                     "log_error": self.log_error, "mode": self.mode,
                     "rules": [{k: r[k] for k in ("id", "severity", "what", "where")} for r in self.rules]}
+
+
+# --- Traces: each exchange as an OpenTelemetry trace for a local MLflow server --------------------------------------
+# The exchange the Guard reviewed (its log line's fields, plus time, path and the tool calls the model asked for) is
+# turned into one OTLP/HTTP JSON trace and POSTed to MLflow's /v1/traces route on this computer. Read in MLflow 3.18.1:
+# the route needs the header x-mlflow-experiment-id (mlflow.server.otel_api), JSON ids are hex (32 and 16 characters),
+# gen_ai.* attributes give the span type, model and token counts (mlflow.tracing.otel.translation.genai_semconv), and
+# mlflow.spanInputs / mlflow.spanOutputs / mlflow.spanType are MLflow's own attribute names (mlflow.tracing.constant).
+# Text (the start of the prompt and of the reply, tool arguments) is sent only when LP_TRACE_CONTENT=1, its own switch:
+# LP_GUARD_LOG_CONTENT is about the Guard's own log only. Only this computer is ever a target (trace_target). Before
+# the first trace the program on the port must answer like MLflow (/health OK, /version a version number, the
+# experiment lookup in MLflow's JSON shape). That is a sanity check against a wrong port, not proof: another program on
+# this computer that imitates those answers gets the traces.
+TRACE_DEFAULT_PORT = 5055         # the MLflow recipe's port (external-apps/mlflow/app.json)
+TRACE_EXPERIMENT = "launchpad"    # the MLflow experiment the traces go into, made when it is missing
+TRACE_HEADER = "x-mlflow-experiment-id"
+TRACE_TIMEOUT = 2.0               # seconds for /health and the experiment lookup
+TRACE_SEND_TIMEOUT = 15.0         # seconds for one trace: MLflow's first one after it started took over 5 s (measured)
+TRACE_QUEUE = 100                 # exchanges that wait while MLflow does not answer; the oldest is dropped after that
+TRACE_BACKOFF = (1, 2, 4, 8, 15, 30, 60)   # seconds before the next try after 1, 2, 3, ... misses in a row
+TRACE_FLUSH = 1.0                 # seconds stop() gives what is still waiting
+TRACE_TOOLS = 50                  # tool calls of one reply that become spans; the rest are counted
+TRACE_NAME = 200                  # characters kept of each free-text attribute (model, client, path, tool name)
+TRACE_ANSWER = 65536              # bytes read of any answer from the trace target
+_TRACE_HOST = re.compile(r"(127\.0\.0\.1|localhost)(?::(\d{1,5}))?/?", re.I)   # what follows "http://"
+_MLFLOW_VERSION = re.compile(rb"\d+\.\d+\.\d+[0-9A-Za-z.+-]{0,40}")             # what MLflow's /version answers
+
+
+def trace_content(environ=None) -> bool:
+    """LP_TRACE_CONTENT=1 (exactly): traces carry the start of each prompt and reply and the tool arguments. Separate
+    from LP_GUARD_LOG_CONTENT, which is about the Guard's own log only."""
+    env = os.environ if environ is None else environ
+    return (env.get("LP_TRACE_CONTENT") or "").strip() == "1"
+
+
+def _shown_url(value: str) -> str:
+    """A URL as it may be shown in the log: without user:password@, query or fragment."""
+    value = value.split("#", 1)[0].split("?", 1)[0]
+    scheme, sep, rest = value.partition("://") if "://" in value else ("", "", value)
+    host, slash, path = rest.partition("/")
+    return f"{scheme}{sep}{host.rpartition('@')[2]}{slash}{path}"
+
+
+def trace_target(environ=None) -> tuple:
+    """LP_TRACE_URL -> (port, refusal). (port, "") to send traces to 127.0.0.1:port (unset or empty: the MLflow
+    recipe's 5055); (0, "") for `off`; (0, why) for anything that is not http on this computer (127.0.0.1 or
+    localhost, no path): prompts must not leave it. ::1 is refused too: the guard connects to 127.0.0.1 only."""
+    env = os.environ if environ is None else environ
+    value = (env.get("LP_TRACE_URL") or "").strip()
+    if not value:
+        return TRACE_DEFAULT_PORT, ""
+    if value.lower() == "off":
+        return 0, ""
+    scheme, _, rest = value.partition("://")
+    m = _TRACE_HOST.fullmatch(rest) if scheme.lower() == "http" else None
+    port = int(m.group(2) or 80) if m else 0
+    if not 0 < port < 65536:
+        return 0, (f"LP_TRACE_URL={_shown_url(value)!r} is not used, so no traces are sent: traces go only to a "
+                   "program on this computer, written as http://127.0.0.1:PORT or http://localhost:PORT (no path), so "
+                   "what they hold never leaves it. LP_TRACE_URL=off turns traces off.")
+    return port, ""
+
+
+def _attr(key: str, value) -> dict:
+    """One OTLP attribute (a bool before an int: True is an int in Python)."""
+    if isinstance(value, bool):
+        return {"key": key, "value": {"boolValue": value}}
+    if isinstance(value, int):
+        return {"key": key, "value": {"intValue": str(value)}}
+    return {"key": key, "value": {"stringValue": str(value)}}
+
+
+def _unix_nanos(seconds) -> int:
+    """time.time() seconds -> whole nanoseconds, without the float rounding of seconds * 1e9."""
+    whole = int(seconds)
+    return whole * 1_000_000_000 + round((seconds - whole) * 1e9)
+
+
+# Fields of the Guard's log line -> span attribute names (the gen_ai.* ones are the OpenTelemetry GenAI names already).
+TRACE_FIELDS = (("gen_ai.operation.name", "gen_ai.operation.name"), ("gen_ai.provider.name", "gen_ai.provider.name"),
+                ("gen_ai.request.model", "gen_ai.request.model"),
+                ("gen_ai.usage.input_tokens", "gen_ai.usage.input_tokens"),
+                ("gen_ai.usage.output_tokens", "gen_ai.usage.output_tokens"),
+                ("http.response.status_code", "http.response.status_code"), ("client", "launchpad.client"),
+                ("findings", "launchpad.findings"), ("blocked", "launchpad.blocked"))
+
+
+def build_otlp(exchange: dict, content: bool = False) -> dict:
+    """One exchange -> an OTLP ExportTraceServiceRequest (JSON form) holding one trace: a root span "<operation>
+    <model>" of kind CLIENT with the gen_ai.* attributes, ERROR when the HTTP status is 400 or more or the guard blocked
+    the reply, and one child span (type TOOL) per tool call the model asked for. Free-text attributes are cut to
+    TRACE_NAME characters. content: put the prompt and reply text the exchange carries (LP_TRACE_CONTENT=1) and the tool
+    arguments into the spans; otherwise none is sent."""
+    end = _unix_nanos(exchange["time"])
+    ms = exchange.get("duration_ms")
+    start = end - ms * 1_000_000 if type(ms) is int and ms >= 0 else end
+    trace_id, root_id = secrets.token_hex(16), secrets.token_hex(8)
+    op = str(exchange.get("gen_ai.operation.name") or "")[:TRACE_NAME]
+    model = str(exchange.get("gen_ai.request.model") or "")[:TRACE_NAME]
+    path = str(exchange.get("path") or "").partition("?")[0][:TRACE_NAME]
+    attributes = []
+    for key, name in TRACE_FIELDS:
+        value = exchange.get(key)
+        if value is not None:
+            attributes.append(_attr(name, value if isinstance(value, (bool, int)) else str(value)[:TRACE_NAME]))
+    attributes.append(_attr("url.path", path))
+    if exchange.get("truncated"):
+        attributes.append(_attr("launchpad.truncated", True))       # the guard checked only the start of the reply
+    tools = exchange.get("tools") or []
+    if len(tools) > TRACE_TOOLS:
+        attributes.append(_attr("launchpad.tool_calls_not_traced", len(tools) - TRACE_TOOLS))
+    if content and exchange.get("prompt_text") is not None:
+        attributes.append(_attr("mlflow.spanInputs", exchange["prompt_text"]))
+    if content and exchange.get("reply_text") is not None:
+        attributes.append(_attr("mlflow.spanOutputs", exchange["reply_text"]))
+    code = exchange.get("http.response.status_code")
+    status = ({"code": 2, "message": "The guard blocked this reply's tool call."} if exchange.get("blocked") else
+              {"code": 2, "message": f"HTTP {code}"} if type(code) is int and code >= 400 else {"code": 1})
+    spans = [{"traceId": trace_id, "spanId": root_id, "kind": 3, "status": status,
+              "name": f"{op} {model}".strip() if op else f"POST {path}",
+              "startTimeUnixNano": str(start), "endTimeUnixNano": str(end), "attributes": attributes}]
+    for call in tools[:TRACE_TOOLS]:
+        name = str(call.get("name") or "tool")[:TRACE_NAME]
+        kid = [_attr("mlflow.spanType", "TOOL"), _attr("gen_ai.tool.name", name)]
+        if content:
+            kid.append(_attr("mlflow.spanInputs", str(call.get("args") or "")[:CONTENT_CHARS]))
+        spans.append({"traceId": trace_id, "spanId": secrets.token_hex(8), "parentSpanId": root_id, "kind": 1,
+                      "name": name, "status": {"code": 1}, "startTimeUnixNano": str(end),
+                      "endTimeUnixNano": str(end), "attributes": kid})
+    return {"resourceSpans": [{"resource": {"attributes": [_attr("service.name", "local-ai-launchpad")]},
+                               "scopeSpans": [{"scope": {"name": "local-ai-launchpad.guard"}, "spans": spans}]}]}
+
+
+def _json_of(raw):
+    try:
+        return json.loads(raw)
+    except (ValueError, TypeError, RecursionError):
+        return None
+
+
+def trace_summary(st: dict) -> str:
+    """TraceExporter.status() -> one line for the user."""
+    left = st.get("queued", 0) + st.get("sending", 0)
+    unsent = f" {left} not sent when the guard stopped." if left else ""
+    last = f" Last problem: {st['last_error']}." if st.get("last_error") else ""
+    return (f"Traces to MLflow at {st['target']}: {st['sent']} sent, {st['dropped']} dropped, "
+            f"{st['missed']} failed tries.{unsent}{last}")
+
+
+class TraceExporter:
+    """Sends exchanges to MLflow on 127.0.0.1:port, one trace per exchange, from one daemon thread started at the
+    first submit(). submit() never waits for the network and never raises: up to queue_max exchanges wait, then the
+    oldest is dropped (counted). Before the first trace, and again after any failure, the target must answer like
+    MLflow (_prepare: a sanity check, not proof) and the experiment "launchpad" is looked up (made when missing). A
+    failed try is counted with its reason and time (rule 5), the exchange goes back to the front of the queue, and the
+    next try waits (backoff, growing); a trace MLflow refuses as bad (HTTP 4xx) or an exchange that cannot be made into
+    a trace is dropped (counted) instead. The first failure of a run and the recovery after it are passed to note()
+    (the Guard puts them in its log). get and post: chat_server.http_get / http_post_json, called without the
+    launchpad's own key and reading at most TRACE_ANSWER bytes."""
+
+    def __init__(self, port: int, get, post, note=None, content: bool = False, queue_max: int = TRACE_QUEUE,
+                 backoff=TRACE_BACKOFF, timeout: float = TRACE_TIMEOUT, send_timeout: float = TRACE_SEND_TIMEOUT):
+        self.port, self.get, self.post, self.note, self.content = port, get, post, note, content
+        self.queue_max, self.backoff = max(1, queue_max), tuple(backoff) or (1,)
+        self.timeout, self.send_timeout = timeout, send_timeout
+        self._cond = threading.Condition()
+        self._queue = collections.deque()
+        self._thread = None
+        self._stopping, self._flush_until, self._retry_at = False, 0.0, 0.0
+        self.experiment = ""                # MLflow's id of the experiment, once looked up
+        self.sent = self.missed = self.dropped = self.streak = self._sending = 0
+        self.last_error, self.last_error_at = "", None
+
+    @property
+    def where(self) -> str:
+        return f"127.0.0.1:{self.port}"
+
+    def alive(self) -> bool:
+        t = self._thread
+        return t is not None and t.is_alive()
+
+    def submit(self, exchange) -> bool:
+        """Queue one exchange. -> False when it was not taken (stopped, or something broke). Never raises."""
+        try:
+            with self._cond:
+                if self._stopping:
+                    return False
+                if len(self._queue) >= self.queue_max:
+                    self._queue.popleft()
+                    self.dropped += 1
+                self._queue.append(exchange)
+                if self._thread is None:
+                    self._thread = threading.Thread(target=self._run, name="launchpad-traces", daemon=True)
+                    self._thread.start()
+                self._cond.notify()
+            return True
+        except Exception:                                       # noqa: BLE001 - see the docstring
+            return False
+
+    def stop(self, flush: float = TRACE_FLUSH) -> dict:
+        """Give what is waiting up to `flush` seconds (not while a back-off runs), then end the thread. -> status()."""
+        flush = max(float(flush), 0.0)
+        with self._cond:
+            self._stopping = True
+            self._flush_until = time.monotonic() + flush
+            self._cond.notify_all()
+            thread = self._thread
+        if thread is not None:
+            thread.join(flush + 0.5)        # a send still running past that ends with the daemon thread
+        return self.status()
+
+    def status(self) -> dict:
+        with self._cond:
+            return {"target": f"http://{self.where}", "experiment": self.experiment, "sent": self.sent,
+                    "missed": self.missed, "dropped": self.dropped, "queued": len(self._queue),
+                    "sending": self._sending, "last_error": self.last_error, "last_error_at": self.last_error_at}
+
+    def _run(self) -> None:
+        while True:
+            with self._cond:
+                while True:
+                    now = time.monotonic()
+                    if self._stopping:
+                        if not self._queue or now >= self._flush_until or now < self._retry_at:
+                            self.dropped += len(self._queue)        # left unsent: counted, not kept
+                            self._queue.clear()
+                            return
+                        break
+                    if self._queue and now >= self._retry_at:
+                        break
+                    self._cond.wait(self._retry_at - now if self._queue else None)
+                item = self._queue.popleft()
+                self._sending = 1
+            try:
+                try:
+                    body = build_otlp(item, self.content)
+                except Exception as e:                          # noqa: BLE001 - a bad exchange must not end the thread
+                    self._drop(f"an exchange could not be made into a trace ({e.__class__.__name__})")
+                    continue
+                why, keep = self._send(body)
+                if why:
+                    self._miss(why, item if keep else None)
+                else:
+                    self._hit()
+            except Exception as e:                              # noqa: BLE001 - the thread outlives any one failure
+                self._miss(f"sending a trace failed ({e.__class__.__name__})", item)
+            finally:
+                with self._cond:
+                    self._sending = 0
+
+    def _send(self, body) -> tuple:
+        """One trace -> ("", True) when MLflow took it, else (why, keep: whether to try this exchange again)."""
+        if not self.experiment:
+            why = self._prepare()
+            if why:
+                return why, True
+        began = time.monotonic()
+        answer = self.post(self.port, "/v1/traces", body, timeout=self.send_timeout,
+                           headers={TRACE_HEADER: self.experiment}, limit=TRACE_ANSWER, auth=False)
+        if answer is None:
+            waited = time.monotonic() - began >= self.send_timeout * 0.9
+            return (f"MLflow at {self.where} did not answer within {self.send_timeout:g} s" if waited else
+                    f"nothing answered at {self.where} (is MLflow running?)"), True
+        if answer[0] != 200:
+            # 4xx: MLflow judged this trace bad, and the same trace would be refused again; 5xx and others: try again
+            return f"MLflow at {self.where} refused a trace (HTTP {answer[0]})", not 400 <= answer[0] < 500
+        return "", True
+
+    def _prepare(self) -> str:
+        """Check the target answers like MLflow and find the experiment. -> why not ("" when ready). A sanity check
+        against a wrong port, not proof: a program that imitates these answers passes it."""
+        got = self.get(self.port, "/health", timeout=self.timeout, auth=False)
+        if got is None:
+            return f"nothing answered at {self.where} (is MLflow running?)"
+        not_mlflow = "so it may not be MLflow; it was sent no trace"
+        if got[0] != 200 or (got[2] or b"").strip() != b"OK":
+            return f"the program at {self.where} did not answer /health with OK, {not_mlflow}"
+        got = self.get(self.port, "/version", timeout=self.timeout, auth=False)
+        if got is None or got[0] != 200 or not _MLFLOW_VERSION.fullmatch((got[2] or b"").strip()):
+            return f"the program at {self.where} did not answer /version with a version number, {not_mlflow}"
+        got = self.get(self.port, f"/api/2.0/mlflow/experiments/get-by-name?experiment_name={TRACE_EXPERIMENT}",
+                       timeout=self.timeout, auth=False)
+        if got is None:
+            return f"MLflow at {self.where} did not answer the experiment lookup"
+        data = _json_of(got[2])
+        found = data.get("experiment") if isinstance(data, dict) else None
+        if got[0] == 200:
+            if not (isinstance(found, dict) and found.get("name") == TRACE_EXPERIMENT
+                    and found.get("lifecycle_stage") in ("active", "deleted")):
+                return f"the program at {self.where} answered the experiment lookup not as MLflow does, {not_mlflow}"
+            if found["lifecycle_stage"] == "deleted":
+                return (f"the MLflow experiment \"{TRACE_EXPERIMENT}\" is deleted; restore it in MLflow (or delete it "
+                        "for good) and traces go there again")
+            experiment = found.get("experiment_id")
+        elif got[0] == 404 and isinstance(data, dict) and data.get("error_code") == "RESOURCE_DOES_NOT_EXIST":
+            made = self.post(self.port, "/api/2.0/mlflow/experiments/create", {"name": TRACE_EXPERIMENT},
+                             timeout=self.timeout, limit=TRACE_ANSWER, auth=False)
+            if made is None or made[0] != 200 or not isinstance(made[1], dict):
+                return f"MLflow at {self.where} did not make the experiment \"{TRACE_EXPERIMENT}\""
+            experiment = made[1].get("experiment_id")
+        else:
+            return f"the program at {self.where} answered the experiment lookup with HTTP {got[0]} not as MLflow does"
+        if not (isinstance(experiment, str) and experiment.isdigit()):
+            return f"the program at {self.where} gave no MLflow experiment id, {not_mlflow}"
+        self.experiment = experiment
+        return ""
+
+    def _say(self, text: str) -> None:
+        if self.note is not None:
+            try:
+                self.note(text)
+            except Exception:                                   # noqa: BLE001 - a note is never worth the thread
+                pass
+
+    def _drop(self, why: str) -> None:
+        """An exchange that can never become a trace: counted as dropped, not tried again."""
+        with self._cond:
+            self.dropped += 1
+            self.last_error, self.last_error_at = why, time.time()
+
+    def _miss(self, why: str, item=None) -> None:
+        """A failed try. item: the exchange to try again (back to the front of the queue); None: drop it (counted)."""
+        with self._cond:
+            self.missed += 1
+            self.last_error, self.last_error_at = why, time.time()
+            if item is None:
+                self.dropped += 1
+            elif len(self._queue) < self.queue_max:
+                self._queue.appendleft(item)
+            else:
+                self.dropped += 1           # the queue filled up while this one was being sent: it is the oldest
+            self.experiment = ""            # checked again before the next trace: the program on the port may change
+            self.streak += 1
+            self._retry_at = time.monotonic() + self.backoff[min(self.streak, len(self.backoff)) - 1]
+            first = self.streak == 1
+        if first:
+            self._say(f"Traces are not reaching MLflow: {why}. Traces wait while it does not answer (at most "
+                      f"{self.queue_max}, then the oldest are dropped) and the next try comes later; the counts are in "
+                      "the log when the guard stops.")
+
+    def _hit(self) -> None:
+        with self._cond:
+            self.sent += 1
+            was, self.streak, self._retry_at = self.streak, 0, 0.0
+            missed, dropped = self.missed, self.dropped
+        if was:
+            self._say(f"Traces reach MLflow at {self.where} again ({missed} failed tries, {dropped} dropped so far).")
 
 
 # --- The audit proxy: a guarded address in front of llama-server ---------------------------------------------------

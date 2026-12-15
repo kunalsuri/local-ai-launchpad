@@ -1,0 +1,30 @@
+{
+  "name": "mlflow",
+  "title": "MLflow",
+  "summary": "A trace server in your browser: your agents send it a record of each run (their steps, tool calls and model calls) and you read them there; experiments and the model registry are there too. It does not call the model, so it starts without a chat. It has no login: any program on this computer can read and write its traces. Installed into this project folder from PyPI; its code is not part of this project.",
+  "version": "3.18.1",
+  "package": "mlflow==3.18.1",
+  "python": "3.14",
+  "lock": "requirements.lock",
+  "uses_model": false,
+  "port": 5055,
+  "program": "mlflow",
+  "args": ["server", "--host", "127.0.0.1", "--port", "{port}", "--backend-store-uri", "sqlite:///mlflow.db",
+           "--artifacts-destination", "artifacts", "--workers", "1"],
+  "health": "/health",
+  "install_hosts": ["pypi.org", "files.pythonhosted.org", "github.com"],
+  "network": [
+    {"what": "Features you set up in its pages (the AI Gateway, LLM judges, the Playground, webhooks) contact the services and addresses you enter there.", "host": "the services you choose"},
+    {"what": "Its Assistant panel, if it is used, runs a coding-agent program it finds on your PATH (claude or codex) or calls a model server set up in it (MLflow AI Gateway or Ollama); those make their own connections. Any web page served from this computer can change its settings and use it.", "host": "whatever that program or server contacts"}
+  ],
+  "licence": {
+    "name": "Apache License 2.0",
+    "url": "https://github.com/mlflow/mlflow/blob/v3.18.1/LICENSE.txt",
+    "summary": "Free to use, change and share, also commercially. If you pass it on, include the licence, keep its copyright notices (Copyright 2018 Databricks, Inc.) and mark the files you changed. Its contributors grant a patent licence, which ends for anyone who sues over a patent in it. No warranty. It gives no right to use the MLflow name or marks beyond saying where the code comes from.",
+    "branding": "The launchpad shows it under its own name, MLflow, changes none of its code, name or marks, and does not ship it: it is downloaded from PyPI on your computer."
+  },
+  "env": {
+    "MLFLOW_DISABLE_TELEMETRY": "true",
+    "MLFLOW_DISABLE_AGENT_HINT": "1"
+  }
+}

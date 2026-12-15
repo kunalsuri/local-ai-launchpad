@@ -583,6 +583,60 @@ class TestRealRun(unittest.TestCase):
         proc.send_signal(signal.SIGTERM if sys.platform != "win32" else signal.CTRL_BREAK_EVENT)
         proc.wait(20)
 
+    def test_a_chat_becomes_a_trace_in_a_local_mlflow_and_the_counts_are_printed(self):
+        """LP_TRACE_URL: guard_run hands each exchange to the trace exporter. A stand-in plays MLflow's routes."""
+        from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
+        seen = []
+
+        class Mlflow(BaseHTTPRequestHandler):
+            def log_message(self, *_a):
+                pass
+
+            def answer(self, body):
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_GET(self):
+                seen.append(self.path)
+                self.answer(b"OK" if self.path == "/health" else b"3.18.1" if self.path == "/version" else
+                            b'{"experiment": {"experiment_id": "4", "name": "launchpad", "lifecycle_stage": "active"}}')
+
+            def do_POST(self):
+                seen.append((self.path, self.headers.get("x-mlflow-experiment-id"),
+                             self.rfile.read(int(self.headers.get("Content-Length") or 0))))
+                self.answer(b"{}")
+
+        class Quick(ThreadingHTTPServer):
+            def server_bind(self):
+                super(HTTPServer, self).server_bind()
+                self.server_name, self.server_port = "127.0.0.1", self.server_address[1]
+        ml = Quick(("127.0.0.1", 0), Mlflow)
+        threading.Thread(target=ml.serve_forever, daemon=True).start()
+        self.addCleanup(ml.server_close)
+        self.addCleanup(ml.shutdown)
+        proc = self.start(LP_TRACE_URL=f"http://127.0.0.1:{ml.server_address[1]}", LP_GUARD_LOG_CONTENT="1")
+        self.private_port()
+        self.reader.wait_for(r"main: server is listening")
+        self.assertIn(f"MLflow at http://127.0.0.1:{ml.server_address[1]}", self.reader.wait_for(r"^Traces: "))
+        self.assertEqual(self.call(self.port, body={"model": "m", "messages": [{"role": "user", "content": "a secret prompt"}]})[0], 200)
+        end = time.monotonic() + 10
+        while not any(isinstance(s, tuple) for s in seen) and time.monotonic() < end:
+            time.sleep(0.05)
+        self.stop(proc)
+        posts = [s for s in seen if isinstance(s, tuple)]
+        self.assertEqual([(p, e) for p, e, _b in posts], [("/v1/traces", "4")])
+        self.assertEqual(seen[0], "/health", "MLflow is checked before it gets anything")
+        self.assertNotIn(b"a secret prompt", posts[0][2], "no text unless LP_TRACE_CONTENT=1, whatever the log keeps")
+        self.assertIn("1 sent, 0 dropped", self.reader.wait_for(r"Traces to MLflow at "))
+
+    def test_traces_are_off_when_asked(self):
+        proc = self.start(LP_TRACE_URL="off")
+        line = self.reader.wait_for(r"^Traces: ")
+        self.stop(proc)
+        self.assertIn("off", line)
+
     def test_it_prints_the_guard_mode_and_where_it_came_from(self):
         self.state.write_text("guard_mode=log\n", encoding="utf-8")    # chosen on the Guard page
         proc = self.start(LP_GUARD_MODE="block")

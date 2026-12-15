@@ -341,6 +341,9 @@ class App:
                                  run=lambda args, timeout=20: self.probe.run(args, timeout),
                                  mode=mode)
         self.follow = guard.Follow(self.guard)               # the chat server's llama-server: its audit address and pid
+        # Each exchange through the guarded address also goes to a local MLflow as a trace (LP_TRACE_URL); no thread
+        # starts before the first one. serve() prints the line.
+        self.trace_text = self.guard.start_traces(chat_server.http_get, chat_server.http_post_json)
         self.guard_lock = threading.Lock()
         self.guard_chain = None                              # the last full check of all the log files (guard_status(full=True))
         # External apps: Open WebUI and others, installed into the project and pointed at the guarded address.
@@ -473,6 +476,7 @@ class App:
         self.ocr.stop()
         self.transcribe.stop()
         self.guard_tick()
+        self.guard.stop_traces()                             # what was sent and missed goes to the guard log
 
     # --- the OCR page (ocr_engine.py): its engine is a child of this server; files reach it only through here ---
     def ocr_status(self) -> tuple:
@@ -1674,7 +1678,8 @@ def serve(ms, port: int = 8765, open_browser: bool = True, initial_hash: str = "
     url = f"http://127.0.0.1:{server.server_address[1]}/{target}"
     print(f"\n  local-ai-launchpad setup page: {url}\n  Only this computer can open it. Press Ctrl+C to stop.\n")
     print(f"  Guard (what the local AI does): http://127.0.0.1:{server.server_address[1]}/guard")
-    print(f"  {guard.mode_choice(os.environ, state.get('guard_mode'))[1]}\n")
+    print(f"  {guard.mode_choice(os.environ, state.get('guard_mode'))[1]}")
+    print(f"  {getattr(app, 'trace_text', '')}\n")
     if open_browser:
         threading.Timer(0.6, webbrowser.open, [url]).start()
 
