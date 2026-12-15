@@ -6,3 +6,70 @@ looks wrong; propose a superseding entry to the owner instead. This is v0.1: the
 
 The first entry is `## D-01: title`, followed by `Status:` (`accepted` or `superseded`), `Decided:` (a date, YYYY-MM-DD)
 and `Why:` lines.
+
+## D-01: Speech-to-text is a learning lab, not a daily dictation tool
+Status: accepted
+Decided: 2026-12-15
+Why: The project exists to learn new local-AI tools. Windows Voice Access and the VS Code Speech extension already type
+into any app, and VS Code Speech runs on the device; a web page cannot type into other apps. So the launchpad ships a
+guide to the built-in dictation tools (which keep the voice local, and which settings make sure of it) and a Speech lab
+page that sends the same microphone audio to several local engines and shows their text, time to first word and speed,
+side by side. It does not try to replace the system's dictation. Scope: Windows and Linux first; macOS is a backlog row.
+
+## D-02: whisper.cpp is an optional component, installed into bin/ only on the user's click
+Status: accepted
+Decided: 2026-12-15
+Why: Nobody is made to install anything. The setup page first looks for an existing `whisper-server` (the
+`WHISPER_SERVER` setting, then PATH) and only offers an Install button when none is found. There is no winget package
+for whisper.cpp (microsoft/winget-pkgs searched 2026-12-15), and the Homebrew formula is built with
+`-DWHISPER_BUILD_SERVER=OFF`, so it has no `whisper-server`. The install therefore downloads the official
+ggml-org/whisper.cpp release (Windows zip: CPU, BLAS or CUDA; Linux tar.gz: x64 or arm64) with the same SHA-256 and
+redirect checks as the llama.cpp installer, into `bin/`. Whisper model files are whisper.cpp's own ggml `.bin` format,
+not GGUF (src/whisper.cpp checks GGML_FILE_MAGIC); the Model Radar lists them as such. `whisper-server` has no streaming
+endpoint (only `/inference` on a whole file), so the lab shows Whisper's "imitated streaming": re-transcribing a sliding
+window, as whisper.cpp's own `whisper-stream` example does. That contrast is the lesson.
+
+## D-03: transcribe.cpp runs as an engine, with Nvidia's Nemotron streaming model
+Status: accepted
+Decided: 2026-12-15
+Why: transcribe.cpp (MIT, handy-computer/transcribe.cpp) runs 16 speech families from GGUF, true streaming included,
+but ships no server program and no release binaries. It does ship a PyPI package, `transcribe-cpp` (0.6.0, MIT; native
+wheels for Windows x64 and Linux x64/arm64) with a streaming API (`Stream.feed`). That is exactly the engine contract in
+launchpad/engines/README.md: its own environment in `.engines/`, hash-pinned requirements, a 127.0.0.1 server through
+engine_server.py, a fake model in its test. The first model is nvidia/nemotron-3.5-asr-streaming-0.6b as GGUF
+(handy-computer/nemotron-3.5-asr-streaming-0.6b-gguf), the model VS Code Speech uses on the device. Its licence is
+OpenMDW-1.1: the page shows the licence before the download. Downloads go to `models/engines/`.
+
+## D-04: The Guard watches speech programs' network only, not their audio or text
+Status: accepted
+Decided: 2026-12-15
+Why: Audio-to-text programs cannot run tools, so the owner does not want them behind the AuditProxy. What matters is
+that nothing leaves the computer: the Guard's network check runs on the `whisper-server` and speech-engine processes and
+alerts on any connection beyond the computer. A transcript that is sent to the chat is checked there, by the chat's
+own Guard path. A speech page reaches its engines only through the setup server, with the page token.
+
+## D-05: Decision (Jev, System-1) models: only the ones llama-server runs natively
+Status: accepted
+Decided: 2026-12-15
+Why: llama-server serves typed decision models at `POST /v1/systemone` (the TypeSafe System One API) when the GGUF
+carries `<arch>.decision.type` metadata, and reports `output_modalities: ["decisions"]` in `/v1/models`
+(ggml-org/llama.cpp tools/server/server-decision.cpp, README read 2026-12-15). Those need no new runtime. Models whose
+answer is read outside the server (a separate head file, a custom reader, LoRA plus pointer head, DM-JEPA) need PyTorch
+and are left out. The Radar shows each model's licence: several (OpenJev, StartLux) are CC-BY-NC-4.0.
+
+## D-06: MLflow is an optional trace sink, standard library only
+Status: accepted
+Decided: 2026-12-15
+Why: MLflow's server accepts OTLP traces as JSON at `/v1/traces` with an `x-mlflow-experiment-id` header (mlflow 3.18.1,
+mlflow/server/otel_api.py), so `utils/` can send traces with urllib and no new runtime package. Traces are sent only when
+an MLflow address is set; by default they carry times, counts and Guard verdicts, not prompts, audio or transcripts.
+MLflow itself is an external app, installed on demand. The Guard's HMAC-chained log stays the record that shows
+tampering; MLflow is a view of it.
+
+## D-07: The llama.cpp installer into bin/ stays as it is, for now
+Status: accepted
+Decided: 2026-12-15
+Why: The owner first asked to drop `bin/` and rely on system packages (winget, Homebrew, Nix), then kept it while the
+speech work is done. Facts for when this is reopened: winget's `ggml.llamacpp` ships only the Vulkan build (no CUDA);
+llama.cpp is found on PATH or the `LLAMA_SERVER` setting before `bin/` (hardware.find_llama_server), so a winget install
+already wins.
