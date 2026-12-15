@@ -58,6 +58,8 @@ SPEECH_PAGE = Path(__file__).resolve().parent.parent / "ui" / "speech" / "index.
 TRANSCRIBE_PROGRAM = "transcribe engine"      # how the Guard names the speech engine's process in what it reports
 GUARD_EVERY = guard.EVERY                    # seconds between the guard's checks of the running llama-server
 USES = ("chat", "coding", "translation", "fast")
+DECISION_NOTE = ("This is a decision model: llama-server answers typed questions about a text at /v1/systemone, "
+                 "and it has no chat. The chat, Translation and Tasks pages need a model that writes text.")
 SEARCH_FOR_USE = {"coding": "coder"}            # extra Hub search text per use
 MAX_BODY = 4096
 RAW_MAX_BODY = ocr_engine.MAX_BODY              # a file for a raw=True route (/api/ocr/read): the engine's own cap
@@ -689,17 +691,31 @@ class App:
                 else:
                     c["url"], c["guard_error"] = None, NO_GUARD_ADDRESS
         c["pages"] = self._chat_pages(c)
+        if c.get("decision_only"):          # rule 3: no chat link and no page for a model that cannot chat
+            c["url"], c["pages"], c["decision_note"] = None, self._decision_pages(c), DECISION_NOTE
+            c.pop("guard_error", None)
         return c
 
     def _chat_pages(self, c: dict) -> list:
         """What to do with the running model, each on the guarded address: llama.cpp's own chat, then this project's
-        pages the guarded address serves (guard.AuditProxy.pages). None while nothing runs or there is no address."""
+        pages the guarded address serves (guard.AuditProxy.pages). None while nothing runs or there is no address.
+        The Decisions page only for a model that reports "decisions" (a text model has no /v1/systemone)."""
         proxy = self.guard_proxy
         if c.get("state") != "running" or not c.get("url") or proxy is None:
             return []
         base = f"http://127.0.0.1:{proxy.port}/"
+        has_decisions = "decisions" in (c.get("output_modalities") or [])
         pages = [{"id": "chat", "url": base}]
-        return pages + [{"id": name, "url": f"{base}{name}/"} for name in guard.PAGE_NAMES if name in proxy.pages]
+        return pages + [{"id": name, "url": f"{base}{name}/"} for name in guard.PAGE_NAMES
+                        if name in proxy.pages and (name != "decisions" or has_decisions)]
+
+    def _decision_pages(self, c: dict) -> list:
+        """A decision-only model has no chat, Translation or Tasks (they need text): only the Decisions page, and only
+        while the guarded address is up (rule 3)."""
+        proxy = self.guard_proxy
+        if c.get("state") != "running" or proxy is None or not getattr(proxy, "port", 0) or "decisions" not in proxy.pages:
+            return []
+        return [{"id": "decisions", "url": f"http://127.0.0.1:{proxy.port}/decisions/"}]
 
     def guard_status(self, full: bool = False) -> dict:
         """The Guard page's answer. The 2 s poll checks the current log file, incrementally (cheap). full=True (page

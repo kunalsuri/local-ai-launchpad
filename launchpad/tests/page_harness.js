@@ -1191,6 +1191,63 @@ const scenarios = {
     if (!p.button("chat-box", "Stop")) return "no Stop";
   },
 
+  async "a running decision-only model says it has no chat and offers no chat link"() {
+    const note = "This is a decision model: llama-server answers typed questions about a text at /v1/systemone, and it has no chat.";
+    const DECISION = { ...RUNNING, url: null, pages: [], decision_only: true, decision_note: note };
+    const p = makePage({ routes: chatRoutes({ chats: [IDLE_CHAT, DECISION, DECISION, DECISION] }) });
+    await p.start();
+    await p.advance(1000);
+    p.button("done-next", "Start the Model").click(); await p.settle();
+    await p.advance(3000);
+    const box = p.el("chat-box");
+    if (findEl(box, (e) => e.getAttribute && e.getAttribute("href") && /Open the chat/.test(e.text()))) return "an Open the chat link was offered";
+    if (findEl(box, (e) => e.getAttribute && e.getAttribute("data-page"))) return "a page was offered";
+    if (!/decision model/i.test(p.text("chat-box")) || !p.text("chat-box").includes("/v1/systemone")) return "not said in words: " + p.text("chat-box");
+    if (p.text("chat-box").includes("has no address")) return "the guard-missing message was shown: " + p.text("chat-box");
+    if (!p.button("chat-box", "Stop")) return "no Stop";
+  },
+
+  async "a running decision-only model is offered Open Decisions and no chat link, and the note stays"() {
+    const note = "This is a decision model: llama-server answers typed questions about a text at /v1/systemone, and it has no chat.";
+    const base = RUNNING.url;
+    const DECISION = { ...RUNNING, url: null, output_modalities: ["decisions"], pages: [{ id: "decisions", url: base + "decisions/" }],
+      decision_only: true, decision_note: note };
+    const p = makePage({ routes: chatRoutes({ chats: [IDLE_CHAT, DECISION, DECISION, DECISION] }) });
+    await p.start();
+    await p.advance(1000);
+    p.button("done-next", "Start the Model").click(); await p.settle();
+    await p.advance(3000);
+    const box = p.el("chat-box");
+    const link = findEl(box, (e) => e.getAttribute && e.getAttribute("data-page") === "decisions" && /Decisions/.test(e.text()));
+    if (!link) return "no Open Decisions link: " + p.text("chat-box");
+    if (link.getAttribute("href") !== base + "decisions/") return "goes to " + link.getAttribute("href");
+    if (link.getAttribute("rel") !== "noopener noreferrer" || link.getAttribute("target") !== "_blank") return "must open a new tab without access to this page";
+    if (!/Open Decisions/.test(p.text("chat-box"))) return "the link does not say Open Decisions: " + p.text("chat-box");
+    if (findEl(box, (e) => e.getAttribute && e.getAttribute("href") === base)) return "a link to the chat was offered";
+    if (/Open the chat/.test(p.text("chat-box"))) return "Open the chat is offered: " + p.text("chat-box");
+    if (!/decision model/i.test(p.text("chat-box")) || !p.text("chat-box").includes("/v1/systemone")) return "the note is gone: " + p.text("chat-box");
+    if (!p.button("chat-box", "Stop")) return "no Stop";
+  },
+
+  async "a model that writes text and decides shows the chat and Open Decisions; a text model shows no Decisions link"() {
+    const base = RUNNING.url;
+    const BOTH = { ...RUNNING, output_modalities: ["text", "decisions"], pages: [{ id: "chat", url: base }, { id: "translation", url: base + "translation/" },
+      { id: "tasks", url: base + "tasks/" }, { id: "decisions", url: base + "decisions/" }] };
+    const TEXT = { ...RUNNING, pages: [{ id: "chat", url: base }, { id: "translation", url: base + "translation/" }, { id: "tasks", url: base + "tasks/" }] };
+    for (const [name, chat, wantDecisions] of [["text and decisions", BOTH, true], ["text", TEXT, false]]) {
+      const p = makePage({ routes: chatRoutes({ chats: [IDLE_CHAT, chat, chat, chat] }) });
+      await p.start();
+      await p.advance(1000);
+      p.button("done-next", "Start the Model").click(); await p.settle();
+      await p.advance(3000);
+      const box = p.el("chat-box");
+      const dec = findEl(box, (e) => e.getAttribute && e.getAttribute("data-page") === "decisions");
+      if (!!dec !== wantDecisions) return name + ": Decisions link " + (dec ? "offered" : "missing");
+      if (!findEl(box, (e) => e.getAttribute && e.getAttribute("href") === base && /Open the chat/.test(e.text()))) return name + ": no chat link";
+      if (/Decisions/.test(p.text("chat-box")) !== wantDecisions) return name + ": Decisions in the words: " + p.text("chat-box");
+    }
+  },
+
   async "a failed start shows why and llama-server's own output"() {
     const failed = { state: "failed", error: "llama-server stopped before it was ready (exit code 1).", cmd: PREVIEW.cmd,
       log: ["fake llama-server args", "error: failed to load model 'm.gguf'"], model: "M" };

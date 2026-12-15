@@ -773,7 +773,9 @@ def _call_text(call: dict) -> str:
 # Development status: names may change. prompt_text and reply_text (LP_GUARD_LOG_CONTENT=1) are this project's own
 # names, not the spec's structured gen_ai.input.messages / gen_ai.output.messages.
 OPERATIONS = {"chat": ("/chat/completions",), "text_completion": ("/completion", "/completions"),
-              "embeddings": ("/embedding", "/embeddings")}
+              "embeddings": ("/embedding", "/embeddings"),
+              # llama-server's native decision models (POST /v1/systemone): typed answers, no chat and no text
+              "decision": ("/systemone",)}
 
 
 def operation_of(path: str) -> str:
@@ -793,8 +795,10 @@ def _usage_of(data) -> tuple:
         return None, None
     usage, timings = (data[k] if isinstance(data.get(k), dict) else {} for k in ("usage", "timings"))
     pick = lambda *values: next((v for v in values if v is not None), None)         # noqa: E731
-    return (pick(_count(usage.get("prompt_tokens")), _count(data.get("tokens_evaluated")), _count(timings.get("prompt_n"))),
-            pick(_count(usage.get("completion_tokens")), _count(data.get("tokens_predicted")), _count(timings.get("predicted_n"))))
+    return (pick(_count(usage.get("prompt_tokens")), _count(usage.get("input_tokens")), _count(data.get("tokens_evaluated")),
+                 _count(timings.get("prompt_n"))),
+            pick(_count(usage.get("completion_tokens")), _count(usage.get("output_tokens")), _count(data.get("tokens_predicted")),
+                 _count(timings.get("predicted_n"))))
 
 
 def parse_usage(body: bytes, streamed: bool) -> tuple:
@@ -2104,7 +2108,7 @@ class _Server(ThreadingHTTPServer):
 # This project's pages the guarded address serves itself (pages = {name: index.html}), at /<name>/: they talk to the
 # model through the guard, on the same address as llama.cpp's own chat. The same policy as the setup page's
 # (ui_server.CSP_TEMPLATE): only the page's own scripts (a fresh nonce), no other site, not in a frame.
-PAGE_NAMES = ("translation", "tasks")
+PAGE_NAMES = ("translation", "tasks", "decisions")
 PAGE_CSP = ("default-src 'none'; script-src 'nonce-{nonce}'; style-src 'unsafe-inline'; img-src data:; "
             "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 

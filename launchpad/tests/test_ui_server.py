@@ -302,7 +302,7 @@ class TestPage(UiBase):
         self.assertEqual(re.findall(r"fetch\(([^,)]*)", text), ["path"])        # one place talks to the server
 
     def test_subpages_load_nothing_from_elsewhere(self):
-        for folder in ("tasks", "translation"):
+        for folder in ("tasks", "translation", "decisions"):
             text = (HERE.parent / "ui" / folder / "index.html").read_text(encoding="utf-8")
             self.assertNotRegex(text, r'(src|href)\s*=\s*"https?://', folder)
             self.assertNotRegex(text, r"@import|url\(\s*[\"']?https?:", folder)
@@ -433,7 +433,7 @@ class TestPageScript(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
 
     def test_tasks_and_translation_scripts_are_valid_javascript(self):
-        for folder in ("tasks", "translation"):
+        for folder in ("tasks", "translation", "decisions"):
             text = (HERE.parent / "ui" / folder / "index.html").read_text(encoding="utf-8")
             script = text[text.index("<script>") + 8:text.index("</script>")]
             done = subprocess.run(["node", "--check", "-"], input=script, capture_output=True, text=True, encoding="utf-8", timeout=30)
@@ -553,6 +553,19 @@ class TestPageScript(unittest.TestCase):
             with self.subTest(r["name"]):
                 self.assertTrue(r["ok"], r["detail"])
 
+
+    def test_decisions_page_scenarios(self):
+        """The Decisions page's real script (tests/decisions_harness.js): building choice, score and noul questions, the
+        exact body posted to /v1/systemone, the README's example response, 400, 501 and a network failure said in
+        words, markup shown as text, Remove, Decide disabled without a state or a question, the licence line."""
+        done = subprocess.run(["node", str(HERE / "decisions_harness.js"), str(HERE.parent / "ui" / "decisions" / "index.html")],
+                              capture_output=True, text=True, encoding="utf-8", timeout=120)
+        results = [json.loads(line) for line in done.stdout.splitlines() if line.startswith("{")]
+        self.assertGreaterEqual(len(results), 15, done.stdout + done.stderr)
+        for r in results:
+            with self.subTest(r["name"]):
+                self.assertTrue(r["ok"], r["detail"])
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
 
 class TestGuards(UiBase):
     def test_get_routes_with_side_effects_need_the_token(self):
@@ -1722,6 +1735,76 @@ class TestChatApi(UiBase):
         c = self.get_json("/api/state")["chat"]
         self.assertEqual(c["url"], f"http://127.0.0.1:{self.app.guard_proxy.port}/")
         self.assertNotIn("guard_error", c)
+
+    def test_a_decision_only_model_has_no_chat_link_and_the_page_is_told_why(self):
+        """A native decision model (output_modalities ["decisions"] in GET /v1/models) is answered at /v1/systemone and
+        cannot chat: rule 3, no chat url and no text page (chat, Translation, Tasks) is offered, and the reason is said in words.
+        The Decisions page, which it can answer, is the only one that may be offered."""
+        self.addCleanup(self.app.close)
+        self.download()
+        with unittest.mock.patch.dict(os.environ, {"FAKE_LLAMA_MODALITIES": "decisions"}):
+            self.assertEqual(self.post("/api/chat/start", {"id": self.top["id"]})[0], 202)
+            self.wait_chat("running")
+        self.app.guard_tick()           # the guard round runs on its own timer too: run it now, so the pages are certain
+        c = self.get_json("/api/state")["chat"]
+        self.assertTrue(c["decision_only"])
+        self.assertIsNone(c["url"])
+        self.assertEqual([p["id"] for p in c["pages"]], ["decisions"], "no chat, Translation or Tasks page")
+        self.assertNotIn("guard_error", c)
+        self.assertIn("decision model", c["decision_note"])
+        self.assertIn("/v1/systemone", c["decision_note"])
+        self.assertIn("no chat", c["decision_note"])
+
+    def test_a_decision_only_model_with_a_guarded_address_is_offered_the_decisions_page_and_nothing_else(self):
+        """With the guard up, a decision-only model gets one page, Decisions, on the guarded address (it posts to
+        /v1/systemone there); still no chat url, no Translation and no Tasks (they need text)."""
+        self.addCleanup(self.app.close)
+        self.download()
+        with unittest.mock.patch.dict(os.environ, {"FAKE_LLAMA_MODALITIES": "decisions"}):
+            self.assertEqual(self.post("/api/chat/start", {"id": self.top["id"]})[0], 202)
+            self.wait_chat("running")
+        self.app.guard_tick()
+        port = self.app.guard_proxy.port
+        c = self.get_json("/api/state")["chat"]
+        self.assertIsNone(c["url"])
+        self.assertEqual([(p["id"], p["url"]) for p in c["pages"]], [("decisions", f"http://127.0.0.1:{port}/decisions/")])
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        conn.request("GET", "/decisions/", headers={"Host": f"127.0.0.1:{port}"})
+        r = conn.getresponse()
+        self.assertEqual(r.status, 200)
+        self.assertIn(b"/v1/systemone", r.read())
+        conn.close()
+
+    def test_a_model_that_does_text_and_decisions_is_offered_the_decisions_page_after_its_text_pages(self):
+        self.addCleanup(self.app.close)
+        self.download()
+        with unittest.mock.patch.dict(os.environ, {"FAKE_LLAMA_MODALITIES": "text,decisions"}):
+            self.assertEqual(self.post("/api/chat/start", {"id": self.top["id"]})[0], 202)
+            self.wait_chat("running")
+        self.app.guard_tick()
+        c = self.get_json("/api/state")["chat"]
+        self.assertEqual([p["id"] for p in c["pages"]], ["chat", "translation", "tasks", "decisions"])
+
+    def test_a_text_model_is_not_offered_the_decisions_page(self):
+        self.addCleanup(self.app.close)
+        self.download()
+        with unittest.mock.patch.dict(os.environ, {"FAKE_LLAMA_MODALITIES": "text"}):
+            self.assertEqual(self.post("/api/chat/start", {"id": self.top["id"]})[0], 202)
+            self.wait_chat("running")
+        self.app.guard_tick()
+        c = self.get_json("/api/state")["chat"]
+        self.assertEqual([p["id"] for p in c["pages"]], ["chat", "translation", "tasks"])
+
+    def test_a_model_that_does_text_and_decisions_keeps_its_chat_link(self):
+        self.addCleanup(self.app.close)
+        self.download()
+        with unittest.mock.patch.dict(os.environ, {"FAKE_LLAMA_MODALITIES": "text,decisions"}):
+            self.assertEqual(self.post("/api/chat/start", {"id": self.top["id"]})[0], 202)
+            self.wait_chat("running")
+        c = self.get_json("/api/state")["chat"]
+        self.assertNotIn("decision_only", c)
+        self.assertTrue(c["url"])
+        self.assertTrue(any(p["id"] == "chat" for p in c["pages"]))
 
     def test_opencode_settings_asked_for_before_the_next_guard_round_still_use_the_guard(self):
         """A small model can be running before the watch thread's next round: the page asks for the settings at

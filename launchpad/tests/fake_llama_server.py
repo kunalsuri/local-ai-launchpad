@@ -9,6 +9,7 @@ It behaves like the real program where the launchpad depends on it:
   -m FILE --port N    listens on 127.0.0.1:N; /health answers 503 "Loading model" for FAKE_LLAMA_LOAD_S seconds
                       (default 0.3), then 200 {"status": "ok"}; /props names the model. Prints its arguments first,
                       so tests can see exactly what it was started with. A busy port: prints an error, exits 1.
+GET /v1/models lists the model; FAKE_LLAMA_MODALITIES=text,decisions sets its architecture.output_modalities.
 Failure knobs (environment): FAKE_LLAMA_EXIT=<code> prints an error and exits with that code before listening;
 FAKE_LLAMA_VERSION_FAIL=1 makes --version fail; FAKE_LLAMA_CONNECT=HOST:PORT opens and holds an outbound TCP connection
 once listening (a server that phones home, for the guard). Standard library only.
@@ -74,6 +75,14 @@ def main():
                 return self.answer(200 if ok else 503, body)
             if self.path == "/props":
                 return self.answer(200, {"model_path": model})
+            if self.path == "/v1/models":
+                # FAKE_LLAMA_MODALITIES="decisions" or "text,decisions": the architecture object a build that has it
+                # reports (ggml-org/llama.cpp tools/server/README.md, GET /v1/models). Unset: an older build, no architecture.
+                entry = {"id": os.path.basename(model), "object": "model"}
+                if os.environ.get("FAKE_LLAMA_MODALITIES"):
+                    entry["architecture"] = {"input_modalities": ["text"],
+                                             "output_modalities": os.environ["FAKE_LLAMA_MODALITIES"].split(",")}
+                return self.answer(200, {"object": "list", "data": [entry]})
             return self.answer(404, {"error": "not found"})
 
         def do_POST(self):

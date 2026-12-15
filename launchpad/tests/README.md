@@ -62,6 +62,8 @@ scripts need Playwright with Chromium (`npm ci && npx playwright install chromiu
 | `fake_dom.js` | Not a check: the fake browser the Node harnesses share (DOM built from the page's markup, fetch, virtual timers, script extraction, the scenario runner) | the Node harnesses below | Node |
 | `fake_media.js` | Not a check: the fake microphone for the Node harnesses (`getUserMedia` with granted, denied, no-device and insecure outcomes, `AudioContext` with a device sample rate, worklet and script-processor frames, synthetic sources, PCM16 helpers). It runs its own scenarios when started | `test_ui_server.py`, `TestPageScript.test_fake_microphone_scenarios` | Node |
 | `page_harness.js` | The setup page's real script under a fake DOM, fetch, timers, clipboard and URL history: screens, polling, Back/Forward, focus. The fake DOM follows the real one where it matters (`append(null)` shows "null") | `test_ui_server.py`, `TestPageScript.test_scenarios` | Node |
+| `decisions_harness.js` | The script of `launchpad/ui/decisions/` with a fake DOM and a fake `/v1/systemone` that answers llama.cpp's README example | `test_ui_server.py`, `TestPageScript.test_decisions_page_scenarios` | Node |
+| `decisions_check.js` | `launchpad/ui/decisions/` in Chromium: the README answers drawn with bars, an error in words, layout at 390, 768 and 1280 px in light and dark | `test_browser.py`, `TestDecisionsPage` | Playwright |
 | `subpages_harness.js` | The scripts of `launchpad/ui/tasks/` and `launchpad/ui/translation/` with a fake DOM, fetch and `localStorage` | `test_ui_server.py`, `TestPageScript.test_tasks_and_translation_scenarios` | Node |
 | `guard_harness.js` | The Guard page's script: idle, clean, alerts (model text shown as text, never markup), the event filter, a check that could not run, the setup page gone, Check now with the page token, the one-line verdict, activity grouped by client, the log/block switch and the log export link | `test_ui_server.py`, `TestPageScript.test_guard_page_scenarios` | Node |
 | `barometer_harness.js` | The New models page's script on a snapshot made by the real barometer (`barometer_fixture.py`), and its filters and sorts against `barometer.select` case by case | `test_ui_server.py`, `TestPageScript.test_barometer_page_scenarios` | Node |
@@ -73,14 +75,14 @@ scripts need Playwright with Chromium (`npm ci && npx playwright install chromiu
 | `ocr_check.js` | The OCR page in Chromium against a stand-in for the setup server: start, read, views, Save download, stop; no script errors, no "null"/"undefined", named buttons, the OCR tab current, no sideways scrolling at 390, 768 and 1280 px in light and dark | `test_browser.py`, `TestOcrPage` | Playwright |
 | `ocr_e2e_check.js` | Nothing stood in for the page: the setup page's OCR tab, `/ocr` under the real server's policy, Start (a real process, `fake_ocr_engine.py`), a read through `/api/ocr/read`, the engine's refusal, Stop | `test_browser.py`, `TestOcrEndToEnd` | Playwright |
 | `speech_check.js` | The Speech lab in Chromium with a fake microphone (`--use-fake-device-for-media-stream`) on the real setup server with `fake_whisper_server.py` and `fake_transcribe_engine.py` as real processes: whether `/speech` is a secure context and `getUserMedia` works (the rows named FACT), which audio path the server's policy allows, Start, a 2 s recording with text from both engines, Stop, the Speech tab current, no sideways scrolling at 390, 768 and 1280 px in light and dark | `test_browser.py`, `TestSpeechPage` | Playwright |
-| `shared_check.js` | The seven pages share one look: computed `--accent`, body font, the height of a `.btn.primary` (42 px) and the header markup, in light and dark | `test_browser.py`, `TestSharedLook` | Playwright |
+| `shared_check.js` | The eight pages share one look: computed `--accent`, body font, the height of a `.btn.primary` (42 px) and the header markup, in light and dark | `test_browser.py`, `TestSharedLook` | Playwright |
 
 The Node harnesses are skipped, with a reason, when Node is not installed. The Playwright checks are skipped when
 Playwright or Chromium is absent, so a green run without them does not prove the browser checks. CI runs them on all
 three OSes with `LP_REQUIRE_BROWSER=1`, where a missing browser fails instead of skipping
 (`test_browser.TestBrowserRequired`).
 
-`test_harness.TestSharedUiIsInSync`: the seven pages carry copies of `launchpad/ui/_shared/` (design.css, core.js, history.js, the
+`test_harness.TestSharedUiIsInSync`: the eight pages carry copies of `launchpad/ui/_shared/` (design.css, core.js, history.js, the
 two headers) between `LP-SHARED` markers; `launchpad/tools/ui_sync.py` writes them (`--check` only reports). The test fails with
 "run python launchpad/tools/ui_sync.py" when a page or a master was edited alone.
 

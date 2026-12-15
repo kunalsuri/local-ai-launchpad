@@ -166,6 +166,22 @@ def http_post_json(port: int, path: str, body: dict, timeout: float = 600.0, hea
         conn.close()
 
 
+def output_modalities(body):
+    """GET /v1/models (parsed) -> the model's `architecture.output_modalities` as a list of strings, or None when the
+    server does not say (an older build has no `architecture`: the caller keeps the old behaviour). Values it does not
+    know are kept, and non-strings dropped: llama.cpp's README says to check membership and tolerate new values."""
+    data = body.get("data") if isinstance(body, dict) else None
+    entry = data[0] if isinstance(data, list) and data else None
+    arch = entry.get("architecture") if isinstance(entry, dict) else None
+    mods = arch.get("output_modalities") if isinstance(arch, dict) else None
+    return [m for m in mods if isinstance(m, str)] if isinstance(mods, list) else None
+
+
+def is_decision_only(mods) -> bool:
+    """A native decision model that cannot write text: it is answered at /v1/systemone and has no chat."""
+    return bool(mods) and "decisions" in mods and "text" not in mods
+
+
 def http_probe(port: int) -> tuple:
     """What answers HTTP on the port? -> (description or "", what was checked, for the log)."""
     where = f"HTTP on 127.0.0.1:{port}"
@@ -843,8 +859,19 @@ class ChatServer:
             if state == "starting":
                 answer = http_get(port, ready)
                 if answer and answer[0] == 200:
-                    self._set(proc, state, state="running")
+                    self._set(proc, state, state="running", **self._modalities(port))
             time.sleep(0.25)
+
+    def _modalities(self, port: int) -> dict:
+        """What the running llama-server says it produces (GET /v1/models), as job fields; nothing when it does not say."""
+        answer = http_get(port, "/v1/models", timeout=3.0)
+        try:
+            mods = output_modalities(json.loads(answer[2])) if answer and answer[0] == 200 else None
+        except ValueError:
+            mods = None
+        if mods is None:
+            return {}
+        return {"output_modalities": mods, **({"decision_only": True} if is_decision_only(mods) else {})}
 
     def stop(self) -> dict:
         with self.lifecycle:

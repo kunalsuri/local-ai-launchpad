@@ -1206,7 +1206,7 @@ class TestDesignSpec(unittest.TestCase):
 
 
 class TestSharedUiIsInSync(unittest.TestCase):
-    """The seven pages share ui/_shared/ by copy (tools/ui_sync.py); a stale copy is a failing test."""
+    """The eight pages share ui/_shared/ by copy (tools/ui_sync.py); a stale copy is a failing test."""
 
     def test_every_page_folder_is_synced(self):
         """A page folder ui_sync.py does not know would keep an old copy of the look forever, with no test failing."""
@@ -1228,7 +1228,8 @@ class TestSharedUiIsInSync(unittest.TestCase):
         want = {
             "setup": ["design", "core", "header"], "barometer": ["design", "core", "header"],
             "guard": ["design", "core", "header"], "tasks": ["design", "core", "history", "header"],
-            "translation": ["design", "core", "history", "header"], "ocr": ["design", "core", "header"],
+            "translation": ["design", "core", "history", "header"],
+            "decisions": ["design", "core", "header"], "ocr": ["design", "core", "header"],
             "speech": ["design", "core", "header"],
         }
         for page, names in want.items():

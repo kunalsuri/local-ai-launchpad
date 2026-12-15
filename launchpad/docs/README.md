@@ -21,6 +21,7 @@ Each guide does one thing, from start to finish.
 | [Run a model from the terminal](guides/serve.md) | The `serve` menus, what it passes to llama-server, and running it from a script |
 | [Summarize, explain code, rewrite](guides/tasks.md) | The **Tasks** interface |
 | [Translate text](guides/translation.md) | The **Translation** interface |
+| [Ask a decision model typed questions](guides/decisions.md) | The **Decisions** page: choice, score and true-or-false questions about a text, answered with probabilities |
 | [Read the text of a scan or a photo](guides/ocr.md) | The **OCR** tab of the setup page: start the OCR model, then a PDF or a picture in, Markdown and plain text out |
 | [Compare speech-to-text engines](guides/speech-lab.md) | The **Speech** tab of the setup page: start whisper.cpp and the transcribe engine, record once, and compare their text, time to first word and speed |
 

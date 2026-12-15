@@ -24,21 +24,39 @@ OVERHEAD_MB = 600                # compute buffers and runtime
 DEFAULT_CTX = 4096               # context length the memory estimate assumes
 USABLE_TPS = 5                   # at or above this is "usable"
 
-# Architectures (general.architecture) llama.cpp could run when this list was written. A newer one is not an
-# error: it is shown as "unverified" because it may need a newer llama.cpp build.
+# Architectures (general.architecture) llama-server can load as a text or decision model. The list follows llama.cpp's
+# src/llama-arch.cpp at ggml-org/llama.cpp fdbe493 (LLM_ARCH_NAMES), minus the names in NOT_CHAT_ARCHS and minus a few
+# whose use there is not clear (t5, the diffusion models dream, llada, llada-moe, rnd1, and inkling2_loop). A newer name is
+# not an error: it is shown as "unverified" because it may need a newer llama.cpp build. "solar" is no longer in llama.cpp,
+# but an older build may still load it, so it stays. Native decision models (clef, clef-omni, clef2, vllm-decision2,
+# graniteswitch, lfm3, ...) are in the list: llama-server serves them at /v1/systemone.
 KNOWN_ARCHS = frozenset("""
-llama llama4 deci falcon falcon-h1 baichuan grok gpt2 gptj gptneox mpt starcoder starcoder2 refact bloom stablelm
-qwen qwen2 qwen2moe qwen2vl qwen3 qwen3moe qwen3vl phi2 phi3 phimoe plamo plamo2 codeshell orion internlm2 minicpm
-minicpm3 gemma gemma2 gemma3 gemma3n mamba mamba2 xverse command-r cohere2 dbrx olmo olmo2 olmoe openelm arctic
-deepseek deepseek2 chatglm glm4 glm4moe bitnet jais nemotron nemotron_h exaone exaone4 rwkv6 rwkv7 arwkv7 granite
-granitemoe granitehybrid chameleon solar smollm3 hunyuan-moe hunyuan-dense lfm2 ernie4_5 ernie4_5-moe gpt-oss
-seed_oss smallthinker dots1 plm mistral3 apertus bailingmoe bailingmoe2 afmoe jamba
+afmoe apertus arcee arctic arwkv7 baichuan bailingmoe bailingmoe2 bailingmoe3 beam bienenelfe1 bitnet bloom chameleon
+chatglm clef clef-omni clef2 clover_moe codeshell cogvlm cohere2 cohere2moe command-r dbrx deci deepseek deepseek2
+deepseek2-ocr deepseek32 deepseek4 deepseek41 domynedge dots1 dots3note ergo ernie4_5 ernie4_5-moe exaone exaone-moe
+exaone4 falcon falcon-h1 flint gemma gemma2 gemma3 gemma3n gemma4 glm-dsa glm4 glm4moe glm5-next gpt-oss gpt2 gptj
+gptneox granite granite_swa granitehybrid granitemoe graniteswitch grok grovemoe hrm_text hunyuan-dense hunyuan-moe
+hunyuan_vl hy_v3 hy_v4 hy_v4_flash inkling2 internlm2 jais jais2 jamba k2-horizon kimi-k3 kimi-k31 kimi-linear
+kolibri1 laguna lfm2 lfm2moe lfm3 limite llama llama4 maincoder maion-coder mamba mamba2 maple mellum metis16 mimo2
+minicpm minicpm3 minicpm5_moe minimax-01 minimax-m2 minimax-m3 mistral-large4 mistral3 mistral4 mpt muse-glimmer muse-spark
+nanbeige nemotron nemotron_h nemotron_h_moe olmo olmo2 olmoe openelm orion paddleocr pangu-embedded phi2 phi3
+phimoe plamo plamo2 plamo3 plm qwen qwen2 qwen2moe qwen2vl qwen3 qwen35 qwen35moe qwen3moe qwen3next qwen3vl
+qwen3vlmoe qwen4exp raon1 refact ricursive rwkv6 rwkv6qwen2 rwkv7 seed_oss sensenova_u1 smallthinker smollm3 spark2_5
+stablelm starcoder starcoder2 step35 talkie vllm-decision2 xing4_0 xverse zaya1 solar
 """.split())
 COMPAT_NOTE = "A new kind of model: it may need a newer llama.cpp. Update llama.cpp first if it will not load."
 UNKNOWN_ARCH_NOTE = "The model type is not listed on Hugging Face, so it was not checked against llama.cpp."
 # Embedding, vision and speech files: llama.cpp can load some of them, but they are not chat models.
 NOT_CHAT_ARCHS = frozenset({"clip", "bert", "nomic-bert", "nomic-bert-moe", "jina-bert-v2", "neo-bert",
-                            "modern-bert", "t5encoder", "wavtokenizer-dec", "mmproj"})
+                            "modern-bert", "t5encoder", "wavtokenizer-dec", "mmproj",
+                            # more of llama.cpp's names at fdbe493, each read in its source: BERT-family encoders
+                            # (llama-model.cpp, with bert: no KV cache), embedding models (gemma-embedding*, llama-embed),
+                            # speech (models/cohere-asr-v2.cpp transcribes; kokoro, tiny-voca, moshi, zonos3, pockettts
+                            # and qwen3tts are text-to-speech or speech backbones with their head in the mmproj) and
+                            # draft heads that need the target model's context (llama-context.cpp: ctx_other)
+                            "eurobert", "jina-bert-v3", "gemma-embedding", "gemma-embedding2", "llama-embed",
+                            "cohere_asr_v2", "kokoro", "tiny-voca", "moshi", "zonos3", "pockettts", "qwen3tts",
+                            "eagle3", "dflash", "gemma4-assistant"})
 
 
 # --- Names: parameter counts and quantizations ----------------------------------------------------
