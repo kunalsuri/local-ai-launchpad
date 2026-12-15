@@ -1206,7 +1206,7 @@ class TestDesignSpec(unittest.TestCase):
 
 
 class TestSharedUiIsInSync(unittest.TestCase):
-    """The six pages share ui/_shared/ by copy (tools/ui_sync.py); a stale copy is a failing test."""
+    """The seven pages share ui/_shared/ by copy (tools/ui_sync.py); a stale copy is a failing test."""
 
     def test_every_page_folder_is_synced(self):
         """A page folder ui_sync.py does not know would keep an old copy of the look forever, with no test failing."""
@@ -1229,6 +1229,7 @@ class TestSharedUiIsInSync(unittest.TestCase):
             "setup": ["design", "core", "header"], "barometer": ["design", "core", "header"],
             "guard": ["design", "core", "header"], "tasks": ["design", "core", "history", "header"],
             "translation": ["design", "core", "history", "header"], "ocr": ["design", "core", "header"],
+            "speech": ["design", "core", "header"],
         }
         for page, names in want.items():
             text = source(ROOT / "ui" / page / "index.html")
@@ -1248,6 +1249,9 @@ class TestImportLayers(unittest.TestCase):
         "domain": ["hf_radar", "barometer", "local_models", "router", "downloads", "llama_install",
                    "chat_server", "guard", "clients", "detect_tools", "compare", "bench", "engines",
                    "ocr_engine",      # the OCR page's engine: uses engines and chat_server, used by ui_server
+                   "whisper_server",  # the Speech lab's whisper-server: uses chat_server, downloads, hardware and llama_install
+                   "transcribe_engine",   # the Speech lab's engine: same pattern; borrows ocr_engine's setup-step helpers
+                   "speech_lab",      # the Speech lab's comparison: stdlib only, takes the two hosts as arguments
                    "external_apps",   # uses engines and chat_server, used by ui_server and guard_run
                    "live_stats"],     # the Guard page's "This computer now" card: uses hardware, used by ui_server
         "app": ["ui_server", "model_setup", "guard_run", "serve"],

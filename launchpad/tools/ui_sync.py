@@ -2,8 +2,8 @@
 """Copy the shared UI source into each page. A developer tool: standard library only, no build step at runtime.
 
 Every page in ui/ is one self-contained file (AGENTS.md: no build, no CDN, and no static-file route: the setup, barometer,
-guard and OCR pages are served by utils/ui_server.py, the tasks and translation pages by llama-server from their own
-folder). So the CSS, the helper JavaScript and the page header that all six pages
+guard, OCR and Speech pages are served by utils/ui_server.py, the tasks and translation pages by llama-server from their own
+folder). So the CSS, the helper JavaScript and the page header that all seven pages
 share cannot be a served file. Instead they live once, in ui/_shared/ (never served), and this tool copies them into every page between markers:
 
     /* LP-SHARED:design BEGIN */ ... /* LP-SHARED:design END */      ui/_shared/design.css      inside <style>
@@ -43,6 +43,7 @@ PAGES = {
     "tasks": ("design", "core", "history", "header:solo"),
     "translation": ("design", "core", "history", "header:solo"),
     "ocr": ("design", "core", "header:app"),             # served by the setup server; it starts and stops the OCR engine and relays files to it
+    "speech": ("design", "core", "header:app"),          # served by the setup server; it starts and stops the speech engines and relays the microphone audio to them
 }
 
 

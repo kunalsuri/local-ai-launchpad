@@ -84,8 +84,8 @@ class UiBase(tms.Base):
             return json.dumps(thd.TestDiscoverCommand.DETAIL[repo])
         raise urllib.error.HTTPError(url, 404, "nf", None, None)
 
-    def fake_download(self, repo, f, size, on_progress=None):
-        path, _ = downloads.local_path(repo, f, size)
+    def fake_download(self, repo, f, size, on_progress=None, prefix=0):
+        path, _ = downloads.local_path(repo, f, size, prefix=prefix or None)     # prefix 0: the name run() would pick
         path.parent.mkdir(parents=True, exist_ok=True)
         # A fake transfer still has the advertised length and digest. Use a sparse file, not GB of test data.
         make_sparse_file(path, size)
@@ -96,12 +96,13 @@ class UiBase(tms.Base):
             on_progress(size)
         return path
 
-    def fake_part(self, repo, f, size, expected, on_progress=None, revision=""):
-        """downloads.download_part's stand-in: one part, `expected` (the published SHA-256) is not looked at."""
-        return self.fake_download(repo, f, size, on_progress)
+    def fake_part(self, repo, f, size, expected, on_progress=None, revision="", *, prefix=0):
+        """downloads.download_part's stand-in: one part, `expected` (the published SHA-256) is not looked at. Same
+        parameters as the real one (TestDoublesMatchTheirOriginals): run() passes `prefix` when the plain name is taken."""
+        return self.fake_download(repo, f, size, on_progress, prefix)
 
     def failing_part(self, code="network"):
-        def part(repo, f, size, expected, on_progress=None, revision=""):
+        def part(repo, f, size, expected, on_progress=None, revision="", *, prefix=0):
             raise downloads.Failed(code)
         return part
 
@@ -425,7 +426,7 @@ class TestPageScript(unittest.TestCase):
         done = subprocess.run(["node", str(HERE / "page_harness.js"), str(ui_server.PAGE)],
                               capture_output=True, text=True, encoding="utf-8", timeout=120)
         results = [json.loads(line) for line in done.stdout.splitlines() if line.startswith("{")]
-        self.assertGreaterEqual(len(results), 12, done.stdout + done.stderr)
+        self.assertGreaterEqual(len(results), 100, done.stdout + done.stderr)
         for r in results:
             with self.subTest(r["name"]):
                 self.assertTrue(r["ok"], r["detail"])
@@ -507,6 +508,36 @@ class TestPageScript(unittest.TestCase):
                               capture_output=True, text=True, encoding="utf-8", timeout=120)
         results = [json.loads(line) for line in done.stdout.splitlines() if line.startswith("{")]
         self.assertGreaterEqual(len(results), 38, done.stdout + done.stderr)
+        for r in results:
+            with self.subTest(r["name"]):
+                self.assertTrue(r["ok"], r["detail"])
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+    def test_speech_page_scenarios(self):
+        """The Speech lab page's real script (tests/speech_harness.js) against a fake setup server and the fake microphone
+        (tests/fake_media.js): each engine card in every state (not installed, no model, not set up, licence before the
+        download, ready, running, failed), Start and Stop with the token, Record with both engines (parts of 16000 bytes,
+        in order, one in flight; device rates 48000 and 44100; the worklet, the script-processor fallback and a worklet
+        that cannot load), the three microphone refusals, results shown as text, busy and failed engines, Stop sending the
+        rest and calling finish, the queue warning, Copy and polling that stops. Its real-browser check is
+        test_browser.TestSpeechPage."""
+        done = subprocess.run(["node", str(HERE / "speech_harness.js"), str(HERE.parent / "ui" / "speech" / "index.html")],
+                              capture_output=True, text=True, encoding="utf-8", timeout=120)
+        results = [json.loads(line) for line in done.stdout.splitlines() if line.startswith("{")]
+        self.assertGreaterEqual(len(results), 39, done.stdout + done.stderr)
+        for r in results:
+            with self.subTest(r["name"]):
+                self.assertTrue(r["ok"], r["detail"])
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+    def test_fake_microphone_scenarios(self):
+        """tests/fake_media.js, the fake microphone the Speech lab page's scenarios will use, runs its own scenarios:
+        permission outcomes, the context's sample rate, both frame paths (audio worklet and script processor), stop
+        and close records, the sources and the PCM16 helpers. It checks the fake behaves like the browser parts."""
+        done = subprocess.run(["node", str(HERE / "fake_media.js")],
+                              capture_output=True, text=True, encoding="utf-8", timeout=120)
+        results = [json.loads(line) for line in done.stdout.splitlines() if line.startswith("{")]
+        self.assertGreaterEqual(len(results), 14, done.stdout + done.stderr)
         for r in results:
             with self.subTest(r["name"]):
                 self.assertTrue(r["ok"], r["detail"])
@@ -961,9 +992,9 @@ class TestInstall(UiBase):
     def test_one_download_at_a_time(self):
         gate = threading.Event()
 
-        def slow(repo, f, size, expected, on_progress=None, revision=""):
+        def slow(repo, f, size, expected, on_progress=None, revision="", *, prefix=0):
             gate.wait(5)
-            return self.fake_download(repo, f, size, on_progress)
+            return self.fake_download(repo, f, size, on_progress, prefix)
         unittest.mock.patch.object(downloads, "download_part", slow).start()
         self.addCleanup(unittest.mock.patch.stopall)
         ids = [m["id"] for m in self.get_json("/api/recommend?use=chat")["models"]]
@@ -984,7 +1015,7 @@ class TestInstall(UiBase):
 
     def test_split_model_downloads_every_part(self):
         parts = []
-        unittest.mock.patch.object(downloads, "download_part", lambda repo, f, size, expected, on_progress=None, revision="": parts.append(f) or self.fake_download(repo, f, size, on_progress)).start()
+        unittest.mock.patch.object(downloads, "download_part", lambda repo, f, size, expected, on_progress=None, revision="", *, prefix=0: parts.append(f) or self.fake_download(repo, f, size, on_progress, prefix)).start()
         self.addCleanup(unittest.mock.patch.stopall)
         card = self.app.card({"repo": "o/Big-GGUF", "name": "Big-Q4_K_M", "size": 9, "tps": 20, "mode": "gpu",
                               "files": [("Big-Q4_K_M-00001-of-00002.gguf", 5), ("Big-Q4_K_M-00002-of-00002.gguf", 4)]})
@@ -1229,6 +1260,26 @@ class TestOsAwareHelp(UiBase):
 
 
 FAKE_SERVER = [sys.executable, str(HERE / "fake_llama_server.py")]
+
+
+class TestDoublesMatchTheirOriginals(UiBase):
+    """A test double that drops a parameter of the real function breaks the day run() passes it (the plain file name
+    taken by a .part left behind: run() then passes prefix=)."""
+
+    def test_the_download_doubles_take_what_download_part_takes(self):
+        import inspect
+        real = inspect.signature(downloads.download_part).parameters
+        for double in (self.fake_part, self.failing_part()):
+            got = inspect.signature(double).parameters
+            self.assertEqual([(n, p.kind, p.default) for n, p in got.items()],
+                             [(n, p.kind, p.default) for n, p in real.items()], double)
+
+    def test_the_double_writes_to_the_prefixed_name_it_is_told(self):
+        plain, _ = downloads.local_path("o/R-GGUF", "m.gguf", 4)
+        path = self.fake_part("o/R-GGUF", "m.gguf", 4, "", prefix=1)
+        self.addCleanup(path.unlink, True)
+        self.assertNotEqual(path, plain)
+        self.assertEqual(path.name, "o--R-GGUF--m.gguf")      # downloads._candidate's name for prefix 1
 
 
 class TestChatApi(UiBase):
@@ -2944,8 +2995,8 @@ class TestInstallCancel(UiBase):
 
     def slow_download(self, started):
         """A downloader that writes a .part file and reports progress until it is cancelled (the real one does too)."""
-        def slow(repo, f, size, expected, on_progress=None, revision=""):
-            path, _ = downloads.local_path(repo, f, size)
+        def slow(repo, f, size, expected, on_progress=None, revision="", *, prefix=0):
+            path, _ = downloads.local_path(repo, f, size, prefix=prefix or None)
             part = path.with_name(path.name + ".part")
             part.parent.mkdir(parents=True, exist_ok=True)
             downloads.claim_file(path, repo)
@@ -3471,6 +3522,699 @@ class TestOcrApi(UiBase):
         self.app.close()
         self.assertIsNotNone(proc.poll())
         self.assertEqual(self.app.ocr.status()["state"], "stopped")
+
+
+class TestWhisperApi(UiBase):
+    """whisper.cpp through the setup server: GET /api/whisper and the POSTs /api/whisper/install, /model, /start, /stop
+    and /transcribe (a WAV as the body). whisper-server is tests/fake_whisper_server.py behind a shim that WHISPER_SERVER
+    names; GitHub and Hugging Face are never asked (fake fetchers, downloads.run replaced); PATH and the OS are pinned
+    (rule 2)."""
+
+    def setUp(self):
+        super().setUp()
+        import speech_audio
+        import test_llama_install as tli
+        import whisper_server
+        from fakes import make_fake_program
+        self.ws, self.tli, self.speech_audio, self.make_fake_program = whisper_server, tli, speech_audio, make_fake_program
+        self.bin = self.tmp / "proj" / "bin"
+        self.bin.mkdir(parents=True)
+        self.app.bin_dir = self.bin
+        self.shim_dir = self.bin / "whisper"
+        self.environ = {k: v for k, v in os.environ.items() if k not in ("WHISPER_SERVER", "PATH")}
+        self.environ["PATH"] = str(self.tmp / "nothing-here")
+        patcher = unittest.mock.patch.dict(os.environ, self.environ, clear=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.app.whisper.base_port = ui_server.chat_server.free_port()
+        self.app.whisper.watch_every = 0.05
+        self.addCleanup(self.app.whisper.stop)
+        self.models = ms.models_dir()
+        self.models.mkdir(parents=True, exist_ok=True)
+
+    def install_shim(self, *knobs):
+        self.shim_dir.mkdir(parents=True, exist_ok=True)
+        shim = self.make_fake_program(self.shim_dir, "whisper-server", HERE / "fake_whisper_server.py", *knobs)
+        os.environ["WHISPER_SERVER"] = str(shim)
+        return shim
+
+    def put_model(self, name="ggml-tiny.en.bin", head=b"lmgg"):
+        path = self.models / name
+        path.write_bytes(head + bytes(range(256)) * 4)
+        return path
+
+    def raw_post(self, path, data: bytes, token=True, headers=None):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
+        try:
+            conn.putrequest("POST", path, skip_host=True)
+            conn.putheader("Host", f"127.0.0.1:{self.port}")
+            conn.putheader("Content-Type", "audio/wav")
+            if token:
+                conn.putheader("X-LP-Token", self.app.token)
+            for k, v in (headers or {}).items():
+                conn.putheader(k, v)
+            conn.putheader("Content-Length", str(len(data)))
+            conn.endheaders()
+            for start in range(0, len(data), 64 * 1024):
+                conn.send(data[start:start + 64 * 1024])
+            reply = conn.getresponse()
+            return reply.status, json.loads(reply.read())
+        finally:
+            conn.close()
+
+    def wait_state(self, *states):
+        for _ in range(400):
+            s = self.get_json("/api/whisper", token=False)
+            if s["server"]["state"] in states:
+                return s
+            time.sleep(0.05)
+        self.fail(f"whisper-server never reached {states}: {self.app.whisper.status()}")
+
+    def start_running(self):
+        self.install_shim()
+        self.put_model()
+        status, body = self.post("/api/whisper/start", {"model": "ggml-tiny.en.bin"})
+        self.assertEqual(status, 202, body)
+        return self.wait_state("running", "failed")
+
+    # --- GET ---
+    def test_the_status_with_nothing_found_lists_every_place_looked_and_the_offer(self):
+        self.app.probe = FakeProbe("Linux")
+        s = self.get_json("/api/whisper", token=False)
+        self.assertEqual(s["found"], "")
+        self.assertEqual([p["where"] for p in s["looked"]],
+                         ["the WHISPER_SERVER setting", "the PATH", "the project's bin/whisper folder"])
+        self.assertTrue(all(not p["found"] for p in s["looked"]))
+        self.assertEqual(s["offer"]["how"], "download")
+        self.assertEqual(s["install"]["state"], "idle")
+        self.assertEqual(s["server"]["state"], "idle")
+        self.assertEqual(s["download"]["state"], "idle")
+        self.assertEqual([m["name"] for m in s["models"]], [m["name"] for m in self.ws.MODELS])
+        for m in s["models"]:
+            for key in ("name", "label", "size", "licence", "local"):
+                self.assertIn(key, m)
+            self.assertFalse(m["local"])
+        self.assertEqual(s["refused"], [])
+        self.assertEqual(self.call("GET", "/api/whisper", host="evil.example:80")[0], 403)
+
+    def test_the_offer_follows_the_pinned_computer(self):
+        self.app.probe = FakeProbe("Darwin")
+        self.assertEqual(self.get_json("/api/whisper", token=False)["offer"]["how"], "manual")
+
+    def test_a_model_on_disk_is_local_and_a_gguf_named_bin_is_refused_with_its_reason(self):
+        self.put_model("ggml-tiny.en.bin")
+        self.put_model("ggml-base.bin", head=b"GGUF")
+        s = self.get_json("/api/whisper", token=False)
+        local = {m["name"]: m["local"] for m in s["models"]}
+        self.assertTrue(local["ggml-tiny.en.bin"])
+        self.assertFalse(local["ggml-base.bin"])
+        self.assertEqual([r["name"] for r in s["refused"]], ["ggml-base.bin"])
+        self.assertIn("GGUF", s["refused"][0]["reason"])
+
+    # --- the token ---
+    def test_every_whisper_post_needs_the_token_host_and_origin_and_reads_the_body_first(self):
+        small = json.dumps({"model": "ggml-tiny.en.bin", "pad": "x" * 3000}).encode()
+        wav = self.speech_audio.wav(self.speech_audio.speech_like(1.0))
+        for path, data in (("/api/whisper/install", small), ("/api/whisper/model", small),
+                           ("/api/whisper/start", small), ("/api/whisper/stop", small),
+                           ("/api/whisper/transcribe", wav)):
+            with self.subTest(path=path):
+                self.assertEqual(self.raw_post(path, data, token=False)[0], 403)
+                self.assertEqual(self.raw_post(path, data, token=False, headers={"X-LP-Token": "wrong"})[0], 403)
+                self.assertEqual(self.raw_post(path, data, headers={"Origin": "http://evil.example"})[0], 403)
+                self.assertEqual(self.post(path, {}, token=False)[0], 403)
+        self.assertIsNone(self.app.whisper.proc, "nothing was started")
+
+    # --- install ---
+    def test_install_runs_as_a_job_and_ends_done(self):
+        tli = self.tli
+        listing = json.loads(json.dumps(tli.WHISPER_LISTING))
+        archives = {}
+        data = tli.tar_bytes("whisper-bin-ubuntu-x64", {"whisper-server": b"FAKE-OK", "libggml-cpu.so": b"ggml"})
+        for a in listing[0]["assets"]:
+            if a["name"] == "whisper-bin-ubuntu-x64.tar.gz":
+                a["size"] = len(data)
+                a["digest"] = "sha256:" + hashlib.sha256(data).hexdigest()
+                archives[a["browser_download_url"]] = data
+
+        def fetch_file(url, dest, on_progress=None):
+            Path(dest).write_bytes(archives[url])
+        self.app.whisper_installer = self.app.make_whisper_installer(
+            fetch_json=lambda url: listing, fetch_file=fetch_file, probe=tli.fake_whisper_probe,
+            find=lambda: str(self.bin / "whisper" / "whisper-server") if (self.bin / "whisper" / "whisper-server").is_file() else "")
+        status, body = self.post("/api/whisper/install", {"variant": "cpu"})
+        self.assertEqual(status, 202, body)
+        for _ in range(400):
+            s = self.get_json("/api/whisper", token=False)["install"]
+            if s["state"] in ("done", "failed"):
+                break
+            time.sleep(0.02)
+        self.assertEqual(s["state"], "done", s)
+        self.assertTrue((self.bin / "whisper" / "whisper-server").is_file())
+
+    def test_install_refuses_an_unknown_variant(self):
+        for variant in ("gpu", 5, None, "../x"):
+            with self.subTest(variant=variant):
+                self.assertEqual(self.post("/api/whisper/install", {"variant": variant})[0], 400)
+        self.assertEqual(self.app.whisper_installer.status()["state"], "idle")
+
+    def test_install_is_refused_in_words_while_whisper_server_runs_from_bin_whisper(self):
+        s = self.start_running()
+        self.assertEqual(s["server"]["state"], "running", s)
+        status, body = self.post("/api/whisper/install", {})
+        self.assertEqual(status, 409)
+        self.assertIn("Stop whisper-server", body["error"])
+        self.assertEqual(self.app.whisper_installer.status()["state"], "idle")
+
+    def test_install_is_not_refused_for_a_whisper_server_that_runs_from_elsewhere(self):
+        other = self.tmp / "elsewhere"
+        other.mkdir()
+        shim = self.make_fake_program(other, "whisper-server", HERE / "fake_whisper_server.py")
+        os.environ["WHISPER_SERVER"] = str(shim)
+        self.put_model()
+        self.assertEqual(self.post("/api/whisper/start", {"model": "ggml-tiny.en.bin"})[0], 202)
+        self.wait_state("running")
+        self.assertEqual(self.app.why_busy("whisper_install"), "")
+
+    def test_install_is_refused_while_a_whisper_model_downloads(self):
+        self.app.whisper_dl.replace({"state": "downloading", "name": "ggml-tiny.en.bin", "done": 1, "total": 2})
+        status, body = self.post("/api/whisper/install", {})
+        self.assertEqual(status, 409)
+        self.assertIn("downloading", body["error"])
+
+    # --- the model download ---
+    def fake_run(self, release, fail=""):
+        def run(repo, files, *, progress=None, cancelled=None, track=None, **kw):
+            name, size = files[0]
+            self.assertEqual(repo, "ggerganov/whisper.cpp")
+            if progress:
+                progress(size // 2, name)
+            release.wait(10)
+            if fail:
+                return downloads.Result([], fail, name)
+            self.put_model(name)
+            return downloads.Result([self.models / name], "", "")
+        return run
+
+    def wait_download(self, *states):
+        for _ in range(400):
+            s = self.get_json("/api/whisper", token=False)
+            if s["download"]["state"] in states:
+                return s
+            time.sleep(0.02)
+        self.fail(self.app.whisper_dl.snapshot())
+
+    def test_a_model_download_runs_as_a_job_with_progress_then_the_model_is_local(self):
+        release = threading.Event()
+        with unittest.mock.patch.object(downloads, "run", self.fake_run(release)):
+            status, body = self.post("/api/whisper/model", {"name": "ggml-tiny.en.bin"})
+            self.assertEqual(status, 202, body)
+            s = self.wait_download("downloading")
+            self.assertEqual(s["download"]["name"], "ggml-tiny.en.bin")
+            for _ in range(200):
+                s = self.get_json("/api/whisper", token=False)
+                if s["download"].get("done"):
+                    break
+                time.sleep(0.02)
+            self.assertEqual((s["download"]["done"], s["download"]["total"]), (77704715 // 2, 77704715))
+            self.assertEqual(self.post("/api/whisper/model", {"name": "ggml-base.bin"})[0], 409, "one at a time")
+            release.set()
+            s = self.wait_download("done", "error")
+        self.assertEqual(s["download"]["state"], "done", s["download"])
+        self.assertTrue(next(m for m in s["models"] if m["name"] == "ggml-tiny.en.bin")["local"])
+
+    def test_a_failed_model_download_says_why_in_words(self):
+        release = threading.Event()
+        release.set()
+        with unittest.mock.patch.object(downloads, "run", self.fake_run(release, fail="network")):
+            self.assertEqual(self.post("/api/whisper/model", {"name": "ggml-tiny.en.bin"})[0], 202)
+            s = self.wait_download("error")
+        self.assertIn("connection", s["download"]["error"])
+
+    def test_a_model_download_is_refused_while_another_download_runs(self):
+        self.app.job = {"state": "downloading"}
+        status, body = self.post("/api/whisper/model", {"name": "ggml-tiny.en.bin"})
+        self.assertEqual((status, body["error"]), (409, "Another download is running."))
+
+    def test_a_model_download_with_an_unknown_name_or_a_path_is_400_and_fetches_nothing(self):
+        with unittest.mock.patch.object(downloads, "run") as run:
+            for name in ("ggml-huge.bin", "../ggml-tiny.en.bin", "/etc/passwd", 7, None, ""):
+                with self.subTest(name=name):
+                    status, body = self.post("/api/whisper/model", {"name": name})
+                    self.assertEqual(status, 400)
+                    self.assertIn("ggml-tiny.en.bin", body["error"], "the words name the models it offers")
+            self.assertEqual(self.post("/api/whisper/model", {})[0], 400)
+        run.assert_not_called()
+
+    # --- start, transcribe, stop ---
+    def test_start_with_a_local_model_runs_whisper_server_and_transcribes_a_wav(self):
+        s = self.start_running()
+        self.assertEqual(s["server"]["state"], "running", s)
+        self.assertEqual(s["server"]["model"], str(self.models / "ggml-tiny.en.bin"))
+        wav = self.speech_audio.wav(self.speech_audio.speech_like(1.0))
+        status, body = self.raw_post("/api/whisper/transcribe", wav)
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body["text"], "one two")
+        self.assertIn("ms", body)
+
+    def test_start_refuses_a_path_an_unknown_name_and_a_model_that_is_not_on_disk(self):
+        self.install_shim()
+        self.put_model()
+        for model in (str(self.models / "ggml-tiny.en.bin"), "../models/ggml-tiny.en.bin", "ggml-huge.bin", 3, None):
+            with self.subTest(model=model):
+                status, body = self.post("/api/whisper/start", {"model": model})
+                self.assertEqual(status, 400, body)
+                self.assertIn("error", body)
+        status, body = self.post("/api/whisper/start", {"model": "ggml-small.bin"})
+        self.assertEqual(status, 400, "a name that is offered but not downloaded")
+        self.assertIn("not downloaded", body["error"])
+        self.assertIsNone(self.app.whisper.proc)
+
+    def test_start_without_a_program_is_409_and_lists_the_places_looked(self):
+        self.put_model()
+        status, body = self.post("/api/whisper/start", {"model": "ggml-tiny.en.bin"})
+        self.assertEqual(status, 409)
+        self.assertIn("the PATH", body["error"])
+
+    def test_transcribe_while_stopped_is_409(self):
+        wav = self.speech_audio.wav(self.speech_audio.speech_like(1.0))
+        status, body = self.raw_post("/api/whisper/transcribe", wav)
+        self.assertEqual((status, body), (409, {"error": self.ws.NOT_RUNNING}))
+
+    def test_a_recording_over_the_cap_is_413_after_its_body_was_read_not_a_reset(self):
+        big = b"\0" * (self.ws.MAX_BODY + 1)
+        status, body = self.raw_post("/api/whisper/transcribe", big)
+        self.assertEqual(status, 413)
+        self.assertIn("64 MB", body["error"])
+        self.assertEqual(self.raw_post("/api/whisper/transcribe", big, token=False)[0], 403, "refused, still not a reset")
+
+    def test_a_recording_without_a_length_is_refused_in_words(self):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        conn.putrequest("POST", "/api/whisper/transcribe", skip_host=True)
+        conn.putheader("Host", f"127.0.0.1:{self.port}")
+        conn.putheader("X-LP-Token", self.app.token)
+        conn.putheader("Transfer-Encoding", "chunked")
+        conn.endheaders()
+        reply = conn.getresponse()
+        self.assertEqual(reply.status, 411)
+        conn.close()
+
+    def test_the_ocr_route_keeps_its_own_32_mb_cap(self):
+        self.assertEqual(ui_server.ROUTES[("POST", "/api/ocr/read")].limit, None)
+        self.assertEqual(ui_server.ROUTES[("POST", "/api/whisper/transcribe")].limit[0], self.ws.MAX_BODY)
+
+    def test_stop_stops_the_child_and_a_second_stop_is_harmless(self):
+        self.start_running()
+        proc = self.app.whisper.proc
+        status, body = self.post("/api/whisper/stop", {})
+        self.assertEqual((status, body["state"]), (200, "idle"))
+        self.assertIsNotNone(proc.poll())
+        self.assertEqual(self.post("/api/whisper/stop", {})[0], 200)
+
+    def test_closing_the_setup_server_stops_whisper_server(self):
+        self.start_running()
+        proc = self.app.whisper.proc
+        self.app.close()
+        self.assertIsNotNone(proc.poll())
+        self.assertEqual(self.app.whisper.status()["state"], "idle")
+
+    def test_start_is_refused_while_whisper_cpp_is_being_installed(self):
+        self.install_shim()
+        self.put_model()
+        with unittest.mock.patch.object(self.app.whisper_installer, "status", lambda: {"state": "installing"}):
+            status, body = self.post("/api/whisper/start", {"model": "ggml-tiny.en.bin"})
+        self.assertEqual(status, 409)
+        self.assertIn("installed", body["error"])
+
+    # --- the Guard ---
+    def test_the_network_check_of_the_running_program_reaches_the_guard_with_its_name(self):
+        seen = []
+        with unittest.mock.patch.object(self.app.guard, "check_network",
+                                        lambda pid, program="llama-server": seen.append((pid, program)) or {}):
+            self.start_running()
+            pid = self.app.whisper.proc.pid
+            for _ in range(200):
+                if seen:
+                    break
+                time.sleep(0.02)
+        self.assertTrue(seen, "the watch callback never reached the Guard")
+        self.assertEqual(seen[0], (pid, "whisper-server"))
+
+    def test_the_guards_facts_say_it_also_watches_whisper_server(self):
+        text = next(f["text"] for f in guard.FACTS if f["id"] == "network")
+        self.assertIn("llama-server", text)
+        self.assertIn("whisper-server", text)
+
+class TestTranscribeApi(UiBase):
+    """The speech engine's API: GET /api/transcribe (status) and the POSTs /api/transcribe/start, /stop,
+    /stream/start, /stream/feed?stream=ID (raw PCM16) and /stream/finish?stream=ID. The engine is
+    tests/fake_transcribe_engine.py, a real process; the setup server's own TranscribeEngine is pointed at it
+    (its own Python is a placeholder in a temporary folder, the OS and environment are pinned: rule 2)."""
+
+    HALF_SECOND = b"\x01\x00" * 8000
+
+    raw_post = TestOcrApi.raw_post
+
+    def setUp(self):
+        super().setUp()
+        import engines
+        import test_transcribe_engine as tte
+        env_root = self.tmp / "engines-env"
+        python = engines.env_python("transcribe", env_root, windows=False)
+        python.parent.mkdir(parents=True)
+        python.write_bytes(b"")
+        eng = self.app.transcribe
+        eng._system, eng.environ, eng.env_root = "Linux", tte.pinned_environ(), env_root
+        eng.model_dir, eng.base_port = self.tmp / "models-engines", ui_server.chat_server.free_port()
+        eng.command = lambda port: [sys.executable, str(tte.FAKE), "--port", str(port)]
+        self.addCleanup(eng.stop)
+
+    def wait_engine(self, *states):
+        for _ in range(300):
+            s = self.get_json("/api/transcribe", token=False)
+            if s["state"] in states:
+                return s
+            time.sleep(0.05)
+        self.fail(f"the transcribe engine never reached {states}: {self.app.transcribe.status()}")
+
+    def start_engine(self):
+        self.assertEqual(self.post("/api/transcribe/start", {})[0], 202)
+        self.assertEqual(self.wait_engine("running", "failed")["state"], "running")
+
+    POSTS = ("/api/transcribe/start", "/api/transcribe/stop", "/api/transcribe/stream/start",
+             "/api/transcribe/stream/feed?stream=fake1", "/api/transcribe/stream/finish?stream=fake1")
+
+    def test_the_status_needs_no_token_and_says_what_the_page_shows(self):
+        s = self.get_json("/api/transcribe", token=False)
+        for key in ("engine", "title", "licence", "set_up", "setup_steps", "model_installed", "pull_command",
+                    "state", "port", "log"):
+            self.assertIn(key, s)
+        self.assertEqual((s["engine"], s["state"], s["set_up"]), ("transcribe", "idle", True))
+        self.assertTrue(s["licence"]["url"].startswith("https://"))
+        self.assertEqual(self.call("GET", "/api/transcribe", host="evil.example:80")[0], 403)
+
+    def test_every_transcribe_post_needs_the_token_host_and_origin_and_reads_the_body_first(self):
+        small = json.dumps({"pad": "x" * 3000}).encode()          # under MAX_BODY, as for the JSON routes of TestOcrApi
+        for path in self.POSTS:
+            data = self.HALF_SECOND * 20 if "/feed" in path else small
+            with self.subTest(path=path):
+                self.assertEqual(self.raw_post(path, data, token=False)[0], 403)
+                self.assertEqual(self.raw_post(path, data, token=False, headers={"X-LP-Token": "wrong"})[0], 403)
+                self.assertEqual(self.raw_post(path, data, host="evil.example:80")[0], 403)
+                self.assertEqual(self.raw_post(path, data, headers={"Origin": "http://evil.example"})[0], 403)
+                self.assertEqual(self.post(path, {}, token=False)[0], 403)
+        self.assertIsNone(self.app.transcribe.proc, "nothing was started")
+
+    def test_every_transcribe_post_is_a_token_route(self):
+        for path in self.POSTS:
+            route = ui_server.ROUTES[("POST", path.split("?")[0])]
+            self.assertIs(route.token, True, path)
+        self.assertIs(ui_server.ROUTES[("GET", "/api/transcribe")].token, False)
+        self.assertTrue(ui_server.ROUTES[("POST", "/api/transcribe/stream/feed")].raw)
+
+    def test_the_stream_goes_through_the_setup_server_end_to_end(self):
+        self.start_engine()
+        self.assertEqual(self.post("/api/transcribe/start", {})[0], 409)
+        status, data = self.post("/api/transcribe/stream/start", {"language": "en"})
+        self.assertEqual((status, data), (200, {"stream": "fake1"}))
+        shown = []
+        for _ in range(3):
+            status, data = self.raw_post("/api/transcribe/stream/feed?stream=fake1", self.HALF_SECOND)
+            self.assertEqual(status, 200, data)
+            shown.append(data["display"])
+        self.assertEqual(shown, ["w1", "w1 w2", "w1 w2 w3"])
+        status, data = self.post("/api/transcribe/stream/finish?stream=fake1", {})
+        self.assertEqual((status, data["display"], data["is_final"]), (200, "w1 w2 w3", True))
+        proc = self.app.transcribe.proc
+        status, body = self.post("/api/transcribe/stop", {})
+        self.assertEqual((status, body["state"]), (200, "stopped"))
+        self.assertIsNotNone(proc.poll())
+
+    def test_no_model_is_the_engines_503_in_words(self):
+        import test_transcribe_engine as tte
+        self.app.transcribe.command = lambda port: [sys.executable, str(tte.FAKE), "--port", str(port), "--no-model"]
+        self.start_engine()
+        status, data = self.post("/api/transcribe/stream/start", {})
+        self.assertEqual(status, 503)
+        self.assertIn("--pull", data["error"])
+
+    def test_a_bad_stream_id_is_400_and_nothing_is_forwarded(self):
+        self.start_engine()
+        for path in ("/api/transcribe/stream/feed?stream=a%20b", "/api/transcribe/stream/feed?stream=..%2Fx",
+                     "/api/transcribe/stream/feed", "/api/transcribe/stream/feed?stream=" + "a" * 65):
+            with self.subTest(path=path):
+                status, data = self.raw_post(path, self.HALF_SECOND)
+                self.assertEqual(status, 400)
+                self.assertIn("stream id", data["error"])
+        self.assertEqual(self.post("/api/transcribe/stream/finish?stream=a%20b", {})[0], 400)
+
+    def test_audio_over_4_mb_is_413_not_a_reset_and_the_body_is_read_first(self):
+        big = b"\0" * (4 * 1024 * 1024 + 2)
+        status, data = self.raw_post("/api/transcribe/stream/feed?stream=fake1", big)
+        self.assertEqual((status, data), (413, {"error": "The audio is larger than 4 MB in one piece."}))
+        self.assertEqual(self.raw_post("/api/transcribe/stream/feed?stream=fake1", big, token=False)[0], 403)
+
+    def test_the_ocr_route_keeps_its_own_cap_and_wording(self):
+        status, data = self.raw_post("/api/ocr/read", b"\0" * (4 * 1024 * 1024 + 2))
+        self.assertEqual(status, 409, "4 MB is fine for a file: only the engine not running refuses it")
+        self.assertEqual(data, {"error": "The OCR engine is not running. Press Start first."})
+
+    def test_feeding_with_no_engine_running_is_409(self):
+        self.assertEqual(self.raw_post("/api/transcribe/stream/feed?stream=fake1", self.HALF_SECOND),
+                         (409, {"error": "The transcribe engine is not running. Press Start first."}))
+
+    def test_closing_the_setup_server_stops_the_engine(self):
+        self.start_engine()
+        proc = self.app.transcribe.proc
+        self.app.close()
+        self.assertIsNotNone(proc.poll())
+        self.assertEqual(self.app.transcribe.status()["state"], "stopped")
+
+    def test_the_guard_watches_the_engines_network_under_its_own_name(self):
+        calls = []
+        self.app.transcribe.watch_every = 0.1
+        with unittest.mock.patch.object(self.app.guard, "check_network",
+                                        lambda pid, program="llama-server": calls.append((pid, program))):
+            self.start_engine()
+            for _ in range(200):
+                if calls:
+                    break
+                time.sleep(0.05)
+            pid = self.app.transcribe.proc.pid
+        self.assertTrue(calls, "the Guard was never asked")
+        self.assertEqual(set(calls), {(pid, "transcribe engine")})
+
+
+class TestSpeechApi(UiBase):
+    """The Speech lab's comparison: GET /api/speech and the POSTs /api/speech/start, /feed?session=ID (raw PCM16) and
+    /finish?session=ID, over both real fake programs: tests/fake_whisper_server.py (behind a shim that WHISPER_SERVER
+    names, recording every request) and tests/fake_transcribe_engine.py (the engine's command hook). PATH, OS and
+    environment are pinned (rule 2)."""
+
+    PART = b"\x01\x00" * 8000           # 0.5 s of PCM16 mono 16 kHz
+    raw_post = TestOcrApi.raw_post
+    POSTS = ("/api/speech/start", "/api/speech/feed?session=abc", "/api/speech/finish?session=abc")
+
+    def setUp(self):
+        super().setUp()
+        import engines
+        import test_transcribe_engine as tte
+        from fakes import make_fake_program
+        self.make_fake_program = make_fake_program
+        self.bin = self.tmp / "proj" / "bin"
+        self.bin.mkdir(parents=True)
+        self.app.bin_dir = self.bin
+        environ = {k: v for k, v in os.environ.items() if k not in ("WHISPER_SERVER", "PATH")}
+        environ["PATH"] = str(self.tmp / "nothing-here")
+        patcher = unittest.mock.patch.dict(os.environ, environ, clear=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.app.whisper.base_port = ui_server.chat_server.free_port()
+        self.app.whisper.watch_every = 0.05
+        self.addCleanup(self.app.whisper.stop)
+        self.models = ms.models_dir()
+        self.models.mkdir(parents=True, exist_ok=True)
+        self.record = self.tmp / "whisper-record.jsonl"
+        env_root = self.tmp / "engines-env"
+        python = engines.env_python("transcribe", env_root, windows=False)
+        python.parent.mkdir(parents=True)
+        python.write_bytes(b"")
+        eng = self.app.transcribe
+        eng._system, eng.environ, eng.env_root = "Linux", tte.pinned_environ(), env_root
+        eng.model_dir, eng.base_port = self.tmp / "models-engines", ui_server.chat_server.free_port()
+        eng.command = lambda port: [sys.executable, str(tte.FAKE), "--port", str(port)]
+        self.addCleanup(eng.stop)
+
+    def start_whisper(self, *knobs):
+        shim_dir = self.bin / "whisper"
+        shim_dir.mkdir(parents=True, exist_ok=True)
+        shim = self.make_fake_program(shim_dir, "whisper-server", HERE / "fake_whisper_server.py",
+                                      "--record", str(self.record), *knobs)
+        os.environ["WHISPER_SERVER"] = str(shim)
+        (self.models / "ggml-tiny.en.bin").write_bytes(b"lmgg" + bytes(range(256)) * 4)
+        self.assertEqual(self.post("/api/whisper/start", {"model": "ggml-tiny.en.bin"})[0], 202)
+        for _ in range(400):
+            if self.get_json("/api/whisper", token=False)["server"]["state"] in ("running", "failed"):
+                break
+            time.sleep(0.05)
+        self.assertEqual(self.app.whisper.status()["state"], "running", self.app.whisper.status())
+
+    def start_transcribe(self):
+        self.assertEqual(self.post("/api/transcribe/start", {})[0], 202)
+        for _ in range(300):
+            if self.get_json("/api/transcribe", token=False)["state"] in ("running", "failed"):
+                break
+            time.sleep(0.05)
+        self.assertEqual(self.app.transcribe.status()["state"], "running")
+
+    def start_both(self, *whisper_knobs):
+        self.start_whisper(*whisper_knobs)
+        self.start_transcribe()
+
+    def begin(self, engines=("whisper.cpp", "transcribe.cpp")):
+        status, body = self.post("/api/speech/start", {"engines": list(engines)})
+        self.assertEqual(status, 200, body)
+        return body["session"]
+
+    def feed(self, sid, part=None):
+        status, body = self.raw_post(f"/api/speech/feed?session={sid}", part or self.PART)
+        self.assertEqual(status, 200, body)
+        return body
+
+    def whisper_windows(self):
+        rows = [json.loads(line) for line in self.record.read_text(encoding="utf-8").splitlines()]
+        return [r["file_bytes"] for r in rows if r["method"] == "POST" and r["path"] == "/inference"]
+
+    # --- the routes ---
+    def test_the_status_needs_no_token_and_lists_the_engines(self):
+        s = self.get_json("/api/speech", token=False)
+        self.assertEqual({e["name"]: e["running"] for e in s["engines"]}, {"whisper.cpp": False, "transcribe.cpp": False})
+        self.assertIsNone(s["session"])
+        self.assertEqual(self.call("GET", "/api/speech", host="evil.example:80")[0], 403)
+
+    def test_every_speech_post_is_a_token_route_and_the_feed_is_raw_with_its_own_limit(self):
+        for path in self.POSTS:
+            self.assertIs(ui_server.ROUTES[("POST", path.split("?")[0])].token, True, path)
+        self.assertIs(ui_server.ROUTES[("GET", "/api/speech")].token, False)
+        route = ui_server.ROUTES[("POST", "/api/speech/feed")]
+        self.assertTrue(route.raw)
+        self.assertGreaterEqual(route.limit[0], 32000)
+        self.assertLess(route.limit[0], 64 * 1024)
+
+    def test_every_speech_post_needs_the_token_host_and_origin_and_reads_the_body_first(self):
+        small = json.dumps({"pad": "x" * 3000}).encode()
+        for path in self.POSTS:
+            data = self.PART * 3 if "/feed" in path else small
+            with self.subTest(path=path):
+                self.assertEqual(self.raw_post(path, data, token=False)[0], 403)
+                self.assertEqual(self.raw_post(path, data, token=False, headers={"X-LP-Token": "wrong"})[0], 403)
+                self.assertEqual(self.raw_post(path, data, host="evil.example:80")[0], 403)
+                self.assertEqual(self.raw_post(path, data, headers={"Origin": "http://evil.example"})[0], 403)
+                self.assertEqual(self.post(path, {}, token=False)[0], 403)
+        self.assertIsNone(self.app.speech.session)
+
+    def test_a_part_over_the_limit_is_413_in_words_and_the_body_is_read_first(self):
+        big = b"\0" * (40 * 1024)
+        status, data = self.raw_post("/api/speech/feed?session=abc", big)
+        self.assertEqual(status, 413)
+        self.assertIn("1 second", data["error"])
+        self.assertEqual(self.raw_post("/api/speech/feed?session=abc", big, token=False)[0], 403)
+
+    def test_a_bad_or_unknown_session_and_bad_parts_are_words(self):
+        for path in ("/api/speech/feed?session=a%20b", "/api/speech/feed", "/api/speech/feed?session=" + "a" * 65):
+            with self.subTest(path=path):
+                status, data = self.raw_post(path, self.PART)
+                self.assertEqual(status, 400)
+                self.assertIn("session id", data["error"])
+        self.assertEqual(self.raw_post("/api/speech/feed?session=nosuch", self.PART)[0], 404)
+        self.assertEqual(self.post("/api/speech/finish?session=nosuch", {})[0], 404)
+        self.assertEqual(self.post("/api/speech/finish?session=a%20b", {})[0], 400)
+
+    def test_an_engine_that_is_not_running_is_refused_in_words(self):
+        self.start_transcribe()
+        status, data = self.post("/api/speech/start", {"engines": ["whisper.cpp", "transcribe.cpp"]})
+        self.assertEqual(status, 409)
+        self.assertIn("whisper.cpp is not running", data["error"])
+        self.assertIn("Start it", data["error"])
+        self.assertEqual(self.post("/api/speech/start", {"engines": "whisper.cpp"})[0], 400)
+        self.assertEqual(self.post("/api/speech/start", {})[0], 400)
+
+    # --- end to end ---
+    def test_both_engines_hear_the_same_audio_and_the_text_grows(self):
+        import speech_audio
+        self.start_both()
+        sid = self.begin()
+        parts = [speech_audio.speech_like(0.5, seed=i) for i in range(14)]          # 7 s
+        reports = [self.feed(sid, p) for p in parts]
+        first, last = reports[0]["engines"], reports[-1]["engines"]
+        self.assertEqual(first["transcribe.cpp"]["text"], "w1")
+        self.assertEqual(last["transcribe.cpp"]["text"], "w1 w2 w3 w4 w5 w6 w7 w8 w9 w10 w11 w12 w13 w14")
+        self.assertEqual(first["whisper.cpp"]["text"], "one")
+        self.assertEqual(last["whisper.cpp"]["text"], "one two three four five six seven eight nine ten",
+                         "a window of 5 s is 10 words")
+        sizes = self.whisper_windows()
+        self.assertEqual(len(sizes), 14, "once per 0.5 s part")
+        self.assertEqual(sizes[:3], [44 + 16000 * k for k in (1, 2, 3)])
+        self.assertEqual(max(sizes), 44 + 5 * 32000, "never a window over 5 s")
+        for engine in last.values():
+            self.assertEqual((engine["state"], engine["audio_ms"]), ("ok", 7000))
+            self.assertGreaterEqual(engine["work_ms"], 0)
+        for name in ("whisper.cpp", "transcribe.cpp"):
+            self.assertIsNotNone(first[name]["first_word_ms"])
+            self.assertEqual({r["engines"][name]["first_word_ms"] for r in reports}, {first[name]["first_word_ms"]},
+                             "first_word_ms is set once and never changes")
+        status, final = self.post(f"/api/speech/finish?session={sid}", {})
+        self.assertEqual(status, 200)
+        self.assertTrue(final["final"])
+        self.assertEqual(final["engines"]["transcribe.cpp"]["text"], last["transcribe.cpp"]["text"])
+        self.assertEqual(len(self.whisper_windows()), 15, "one last pass")
+        self.assertIsNone(self.get_json("/api/speech", token=False)["session"])
+        self.assertEqual(self.raw_post(f"/api/speech/feed?session={sid}", self.PART)[0], 404)
+
+    def test_a_second_start_while_one_is_open_is_409(self):
+        self.start_both()
+        sid = self.begin()
+        status, data = self.post("/api/speech/start", {"engines": ["whisper.cpp"]})
+        self.assertEqual(status, 409)
+        self.assertIn("already open", data["error"])
+        self.assertEqual(self.get_json("/api/speech", token=False)["session"]["session"], sid)
+
+    def test_a_slow_whisper_is_busy_and_transcribe_text_still_comes(self):
+        self.start_both("--delay", "1.5")
+        self.app.speech.read_timeout = 0.3
+        sid = self.begin()
+        report = self.feed(sid)["engines"]
+        self.assertEqual(report["whisper.cpp"]["state"], "busy")
+        self.assertEqual((report["transcribe.cpp"]["state"], report["transcribe.cpp"]["text"]), ("ok", "w1"))
+        self.assertEqual(self.feed(sid)["engines"]["transcribe.cpp"]["text"], "w1 w2")
+        self.app.speech.finish_timeout = 10
+        self.assertEqual(self.post(f"/api/speech/finish?session={sid}", {})[0], 200)
+
+    def test_a_failing_whisper_is_failed_in_words_while_transcribe_goes_on(self):
+        self.start_both("--fail-inference")
+        sid = self.begin()
+        report = self.feed(sid)["engines"]
+        self.assertEqual(report["whisper.cpp"]["state"], "failed")
+        self.assertIn("whisper.cpp:", report["whisper.cpp"]["error"])
+        self.assertIn("500", report["whisper.cpp"]["error"])
+        self.assertEqual(report["transcribe.cpp"]["state"], "ok")
+        self.assertEqual(self.feed(sid)["engines"]["transcribe.cpp"]["text"], "w1 w2")
+        self.assertEqual(self.post(f"/api/speech/finish?session={sid}", {})[0], 200)
+
+    def test_a_part_of_the_wrong_size_is_400_in_words(self):
+        self.start_both()
+        sid = self.begin()
+        for bad in (b"\x01" * 15, b"\x00\x00" * 16001):
+            status, data = self.raw_post(f"/api/speech/feed?session={sid}", bad)
+            self.assertEqual(status, 400)
+            self.assertIn("error", data)
+        self.assertEqual(self.get_json("/api/speech", token=False)["session"]["audio_ms"], 0)
+
+    def test_closing_the_setup_server_leaves_no_session_to_resume(self):
+        self.start_both()
+        self.begin()
+        self.app.close()
+        self.assertEqual(self.app.transcribe.status()["state"], "stopped")
 
 
 if __name__ == "__main__":

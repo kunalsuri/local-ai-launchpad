@@ -70,8 +70,8 @@ keeps the voice on the computer, if `dictation.experimental.llmCleanup` is off.
 
 ## Compare the speech models yourself
 
-The launchpad's Speech lab page is being built. It sends the same microphone audio to several local speech engines, and
-shows their text and speed side by side. This guide will link to it when it ships.
+The launchpad's **Speech** page sends the same microphone audio to several local speech engines, and shows their text
+and speed side by side. How to use it: [Compare speech-to-text engines](speech-lab.md).
 
 ## If it does not work
 

@@ -114,7 +114,7 @@ class TestBrowser(tui.UiBase):
 
 @NEEDS_BROWSER
 class TestSharedLook(unittest.TestCase):
-    def test_the_six_pages_share_accent_font_button_height_and_header(self):
+    def test_the_seven_pages_share_accent_font_button_height_and_header(self):
         """tests/shared_check.js: one source (ui/_shared/) means one look, in light and in dark."""
         done = subprocess.run(["node", str(HERE / "shared_check.js"), str(ROOT / "ui")],
                               cwd=str(ROOT), env=node_env(), capture_output=True, text=True, timeout=300)
@@ -201,6 +201,62 @@ class TestOcrEndToEnd(tui.UiBase):
         self.assertEqual(failed, [], "\n".join(failed))
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(self.app.ocr.status()["state"], "stopped")
+
+
+@NEEDS_BROWSER
+class TestSpeechPage(tui.UiBase):
+    """tests/speech_check.js: the Speech lab in real Chromium with a fake microphone (--use-fake-device-for-media-stream),
+    against the real setup server and real processes: tests/fake_whisper_server.py behind a whisper-server shim (WHISPER_SERVER
+    names it) and tests/fake_transcribe_engine.py as the engine. It also reports whether /speech on 127.0.0.1 is a secure
+    context and whether getUserMedia works there. PATH, OS and environment are pinned (rule 2)."""
+
+    def setUp(self):
+        super().setUp()
+        import engines
+        import test_transcribe_engine as tte
+        from fakes import make_fake_program
+        self.node, self.node_env = shutil.which("node"), node_env()          # found before PATH is pinned below
+        bin_dir = self.tmp / "proj" / "bin"
+        (bin_dir / "whisper").mkdir(parents=True)
+        self.app.bin_dir = bin_dir
+        shim = make_fake_program(bin_dir / "whisper", "whisper-server", HERE / "fake_whisper_server.py")
+        environ = {k: v for k, v in os.environ.items() if k not in ("WHISPER_SERVER", "PATH")}
+        environ.update({"PATH": str(self.tmp / "nothing-here"), "WHISPER_SERVER": str(shim)})
+        patcher = unittest.mock.patch.dict(os.environ, environ, clear=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.app.whisper.base_port = tui.ui_server.chat_server.free_port()
+        self.app.whisper.watch_every = 0.05
+        self.addCleanup(self.app.whisper.stop)
+        models = ms.models_dir()
+        models.mkdir(parents=True, exist_ok=True)
+        (models / "ggml-tiny.en.bin").write_bytes(b"lmgg" + bytes(range(256)) * 4)       # a file that passes whisper's magic check
+        env_root = self.tmp / "engines-env"
+        python = engines.env_python("transcribe", env_root, windows=False)
+        python.parent.mkdir(parents=True)
+        python.write_bytes(b"")                                                          # "set up": the engine's own Python is there
+        eng = self.app.transcribe
+        eng._system, eng.environ, eng.env_root = "Linux", tte.pinned_environ(), env_root
+        eng.model_dir, eng.base_port = self.tmp / "models-engines", tui.ui_server.chat_server.free_port()
+        eng.command = lambda port: [sys.executable, str(tte.FAKE), "--port", str(port)]
+        self.addCleanup(eng.stop)
+        manifest, _ = eng.manifest()
+        (eng.model_dir / "transcribe").mkdir(parents=True)                               # and its model, so Start is offered
+        (eng.model_dir / "transcribe" / manifest["model"]["files"][0]["name"]).write_bytes(b"gguf")
+
+    def test_speech_lab_records_through_both_real_engines_in_a_real_browser(self):
+        done = subprocess.run([self.node, str(HERE / "speech_check.js"), str(self.port)], cwd=str(ROOT), env=self.node_env,
+                              capture_output=True, text=True, timeout=600)
+        rows = [json.loads(line) for line in done.stdout.splitlines() if line.startswith("{")]
+        self.assertGreaterEqual(len(rows), 30, done.stdout + done.stderr)
+        for row in rows:
+            if row["name"].startswith("FACT"):
+                print(row["name"])                                  # the secure-context and getUserMedia answer, in the run's output
+        failed = [f"{r['name']}: {r['detail']}" for r in rows if not r["ok"]]
+        self.assertEqual(failed, [], "\n".join(failed))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn(self.app.whisper.status()["state"], ("idle", "stopped"))
+        self.assertEqual(self.app.transcribe.status()["state"], "stopped")
 
 
 class TestBrowserRequired(unittest.TestCase):

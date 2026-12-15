@@ -210,12 +210,33 @@ there ([Get llama.cpp](#get-llamacpp-llama)). Below the tools, **Apps you can in
 trace server, which starts without a chat) can be installed, started, opened in a new tab with **Open MLflow** or **Open WebUI**, and stopped
 ([Install and run an app](guides/external-apps.md)).
 
+The **whisper.cpp** card is optional: it is the program the Speech lab uses to turn speech into text, on this computer.
+It looks for `whisper-server` in the `WHISPER_SERVER` setting, on your PATH, then in `bin/whisper/`, and lists every
+place it looked when it finds none. **Install whisper.cpp** downloads the official release for Windows or Linux from
+github.com/ggml-org/whisper.cpp (the CUDA build for an NVIDIA card, else the CPU build) into `bin/whisper/`, its own
+folder because its libraries would clash with llama.cpp's in `bin/`. It checks the size and the SHA-256 of every file,
+and checks that `whisper-server --help` lists the options the launchpad uses before anything is moved; if another
+`whisper-server` comes first on your PATH, the card says so. macOS has no release build of `whisper-server`, so the card
+gives the reason and no button there. Below it are the six models (tiny, base and small, each English only or many
+languages, 78 to 488 MB, MIT licence): **Download** takes one from huggingface.co/ggerganov/whisper.cpp, one at a time,
+and checks it against the SHA-256 Hugging Face publishes. A file in the models folder that is not a whisper.cpp model
+(a GGUF file, say) is listed with the reason. Starting and stopping `whisper-server` is done on the Speech tab.
+
 ## OCR (`/ocr`)
 
 The **OCR** tab in the header. **Start OCR model** starts the OCR engine on 127.0.0.1 (beside the chat model, not
 instead of it), **Stop OCR model** stops it, and closing the setup page stops it too. While it runs, drop a PDF or a
 picture to get its text as Markdown and plain text. Until the engine is set up, the page shows the commands to run once.
 Everything it can say, and what to do: [Read the text of a scan or a photo](guides/ocr.md).
+
+## Speech (`/speech`)
+
+The **Speech** tab in the header. A lab, not a dictation tool: **Start whisper.cpp** and **Start transcribe.cpp**
+start the two speech engines on this computer (each card offers its Start button only when that engine can run, and
+otherwise says what is missing), **Record** sends the same microphone audio to every running engine, and the result
+cards show each engine's text, the time to its first word and its speed. **Stop whisper.cpp**, **Stop transcribe.cpp**
+and closing the setup page stop the engines. Everything it can say, and what to do:
+[Compare speech-to-text engines](guides/speech-lab.md).
 
 ## Behaviour that applies everywhere
 

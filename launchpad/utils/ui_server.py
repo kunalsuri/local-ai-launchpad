@@ -44,19 +44,28 @@ import live_stats
 import llama_install
 import local_models
 import ocr_engine
+import speech_lab
+import transcribe_engine
 import router
 import state
+import whisper_server
 
 PAGE = Path(__file__).resolve().parent.parent / "ui" / "setup" / "index.html"
 GUARD_PAGE = Path(__file__).resolve().parent.parent / "ui" / "guard" / "index.html"
 BAROMETER_PAGE = Path(__file__).resolve().parent.parent / "ui" / "barometer" / "index.html"
 OCR_PAGE = Path(__file__).resolve().parent.parent / "ui" / "ocr" / "index.html"
+SPEECH_PAGE = Path(__file__).resolve().parent.parent / "ui" / "speech" / "index.html"
+TRANSCRIBE_PROGRAM = "transcribe engine"      # how the Guard names the speech engine's process in what it reports
 GUARD_EVERY = guard.EVERY                    # seconds between the guard's checks of the running llama-server
 USES = ("chat", "coding", "translation", "fast")
 SEARCH_FOR_USE = {"coding": "coder"}            # extra Hub search text per use
 MAX_BODY = 4096
 RAW_MAX_BODY = ocr_engine.MAX_BODY              # a file for a raw=True route (/api/ocr/read): the engine's own cap
-RAW_DRAIN = 2 * RAW_MAX_BODY                    # an over-cap body up to this is read and dropped, so the 413 arrives
+WHISPER_TOO_LARGE = f"The recording is larger than {whisper_server.MAX_BODY // (1024 * 1024)} MB."
+WHISPER_LIMIT = (whisper_server.MAX_BODY, WHISPER_TOO_LARGE)     # /api/whisper/transcribe's own cap (Route.limit)
+SPEECH_FEED_LIMIT = (speech_lab.MAX_PART + 1024,
+                     "A part of audio is larger than 1 second: send parts of 0.5 s.")      # /api/speech/feed (Route.limit)
+WHISPER_VARIANTS = ("auto", "cpu", "blas", "cuda")
 CHUNK = 64 * 1024                               # replies are written in pieces (rule 9)
 LLAMA_RELEASES = "github.com/ggml-org/llama.cpp/releases"
 MAX_IDS = 200                                    # models one delete request may name
@@ -214,9 +223,11 @@ class Job:
 # ONE table of what may not start while something else is busy. action -> {busy job: the 409 message}; the first busy
 # job in the action's list is the one the page is told about, so the order matters. Actions: chat (start the chat),
 # router (serve all models), compare, llama_install, vision (image support download), download (a model download),
-# delete (delete or clean up files). Busy jobs: chat (any), router (a chat serving all models), install (llama.cpp
+# delete (delete or clean up files), whisper_install (whisper.cpp's release into bin/whisper), whisper_download (a
+# whisper model). Busy jobs: chat (any), router (a chat serving all models), install (llama.cpp
 # being installed), compare, download (a model download, also while its speed is tested), vision, terminal (a download
-# started in a terminal). App.why_busy(action) looks them up; tests/test_ui_server.py TestConflictMatrix enumerates it.
+# started in a terminal), whisper_dl (a whisper model download), whisper_run (whisper-server running from the folder an
+# install replaces). App.why_busy(action) looks them up; tests/test_ui_server.py TestConflictMatrix enumerates it.
 CONFLICTS = {
     "chat": {"install": "llama.cpp is being installed. Start the chat when the install has finished.",
              "compare": "A model comparison is running (My models). Start the chat when it has finished."},
@@ -232,6 +243,11 @@ CONFLICTS = {
     "vision": {"vision": "Image support is already downloading.",
                "download": "A model download is running. Add image support when it has finished."},
     "download": {"download": "Another download is running.", "vision": "Another download is running."},
+    "whisper_install": {"whisper_dl": "A whisper model is downloading. Install whisper.cpp when it has finished.",
+                        "whisper_run": "Stop whisper-server first: it cannot be replaced while it is running."},
+    "whisper_download": {"download": "Another download is running.", "vision": "Another download is running.",
+                         "terminal": "Another download is running.",
+                         "whisper_dl": "A whisper model is already downloading."},
     "delete": {"download": DELETE_BLOCKS["download"], "vision": DELETE_BLOCKS["download"],
                "terminal": DELETE_BLOCKS["download"], "compare": DELETE_BLOCKS["compare"],
                "router": DELETE_BLOCKS["router"]},
@@ -320,11 +336,24 @@ class App:
             gpu_usable=lambda: self.hw.gpu_usable)
         # The OCR page's engine: started with the engine's own Python, reached only through /api/ocr/read.
         self.ocr = ocr_engine.OcrEngine(system=lambda: self.probe.system)
+        # The Speech lab's whisper-server (whisper.cpp): a child of this server, reached only through /api/whisper*. Its
+        # network is watched by the same Guard as llama-server's (self.guard, made below; read when the check runs).
+        self.whisper = whisper_server.WhisperServer(
+            watch=lambda pid: self.guard.check_network(pid, program="whisper-server"))
+        self.whisper_dl = Job(self.lock)        # the whisper model download this page runs
+
+        # The Speech lab's engine: same way, and the Guard watches its network while it runs (decision: speech
+        # programs' network only, reached only through this server with the page token).
+        self.transcribe = transcribe_engine.TranscribeEngine(
+            system=lambda: self.probe.system,
+            watch=lambda pid: self.guard.check_network(pid, program=TRANSCRIBE_PROGRAM))
+        self.speech = speech_lab.Lab(self.whisper, self.transcribe)     # the same audio to both, side by side
         # Installing llama.cpp: into the project's bin/ (Windows, Linux) or with Homebrew (macOS, if found).
         self.bin_dir = detect_tools.ROOT / "bin"
         self.llama_version = llama_install.server_version       # `llama-server --version`: does the copy found run?
         self._version_cache = None      # (key, result) of the last `--version` run: see _server_version
         self.installer = self.make_installer()
+        self.whisper_installer = self.make_whisper_installer()
         # Starting a chat and installing llama.cpp exclude each other: an install replaces the files a chat runs.
         self.run_lock = threading.Lock()
         # The guard (guard.py): watches the llama-server this page runs, and puts an audit address in front of it.
@@ -381,6 +410,10 @@ class App:
             return self.model_dl.is_in(("downloading", "testing"))
         if kind == "vision":
             return self.vision_dl.is_in(("downloading",))
+        if kind == "whisper_dl":
+            return self.whisper_dl.is_in(("downloading",))
+        if kind == "whisper_run":
+            return self._whisper_runs_from_install()
         st = state.progress()
         return st.get("dl_active") == "1" or st.get("dl_state") == "testing"
 
@@ -400,6 +433,26 @@ class App:
                     on_done=self._after_install)
         args.update(kw)
         return llama_install.Installer(**args)
+
+    def make_whisper_installer(self, **kw):
+        args = dict(bin_dir=lambda: self.bin_dir, system=lambda: self.probe.system, machine=lambda: self.probe.machine,
+                    gpu_kind=self._install_gpu_kind, cuda_max=lambda: getattr(self.hw, "cuda_version", ""),
+                    find=lambda: hardware.find_whisper_server())
+        args.update(kw)
+        return llama_install.WhisperInstaller(**args)
+
+    def _whisper_runs_from_install(self) -> bool:
+        """Is whisper-server (starting, running or stopping) the copy inside bin/whisper, the folder an install replaces?"""
+        if self.whisper.status()["state"] not in ("starting", "running", "stopping"):
+            return False
+        found = hardware.find_whisper_server()
+        if not found:
+            return False
+        try:
+            Path(found).resolve().relative_to(self.whisper_installer.dest.resolve())
+        except ValueError:
+            return False
+        return True
 
     def _install_gpu_kind(self) -> str:
         """Which build to install: an AMD / Intel Arc card (hw.other_gpu) wants the Vulkan build, like a GPU set by
@@ -468,6 +521,9 @@ class App:
         self.apps.close()
         self.chat.stop()
         self.ocr.stop()
+        self.whisper.stop()
+
+        self.transcribe.stop()
         self.guard_tick()
         self.guard.stop_traces()                             # what was sent and missed goes to the guard log
 
@@ -483,6 +539,111 @@ class App:
 
     def ocr_read(self, data: bytes) -> tuple:
         return self.ocr.read(data)
+
+    # --- the Speech lab's whisper.cpp (whisper_server.py): its program is a child of this server ---------------
+    def whisper_local(self) -> tuple:
+        """-> ({a MODELS name: the path of the file on disk}, whisper_server.local_models' answer). A file the download
+        put under the repo's name in front (ggerganov--whisper.cpp--ggml-tiny.bin) counts for its model; a file that
+        is not a whisper.cpp model is not here, it is in the answer's "refused"."""
+        found = whisper_server.local_models(self.ms.models_dir())
+        paths = {}
+        for entry in found["models"]:
+            for model in whisper_server.MODELS:
+                if entry["name"] == model["name"] or entry["name"].endswith("--" + model["name"]):
+                    paths.setdefault(model["name"], entry["path"])
+        return paths, found
+
+    def whisper_status(self) -> dict:
+        paths, found = self.whisper_local()
+        server = self.whisper.status()
+        return {"found": server["found"], "looked": server["looked"], "offer": self.whisper_installer.offer(),
+                "install": self.whisper_installer.status(), "server": server,
+                "models": [{"name": m["name"], "label": m["label"], "size": m["size"], "licence": m["licence"],
+                            "repo": m["repo"], "local": m["name"] in paths} for m in whisper_server.MODELS],
+                "refused": found["refused"], "looked_for_models": found["looked"],
+                "download": self.whisper_dl.snapshot()}
+
+    def whisper_install(self, body: dict) -> tuple:
+        variant = body.get("variant", "auto")
+        if not isinstance(variant, str) or variant not in WHISPER_VARIANTS:
+            return 400, {"error": "variant must be one of: " + ", ".join(WHISPER_VARIANTS) + "."}
+        with self.lock:
+            why = self.why_busy("whisper_install")
+            if why:
+                return 409, {"error": why}
+            return self.whisper_installer.start(variant)
+
+    def whisper_model(self, body: dict) -> tuple:
+        name = body.get("name")
+        model = next((m for m in whisper_server.MODELS if isinstance(name, str) and m["name"] == name), None)
+        if model is None:
+            return 400, {"error": "Name one of the whisper models this page offers: "
+                                  + ", ".join(m["name"] for m in whisper_server.MODELS) + "."}
+        with self.lock:
+            why = self.why_busy("whisper_download")
+            if why:
+                return 409, {"error": why}
+            self.whisper_dl.replace({"state": "downloading", "name": name, "done": 0, "total": model["size"],
+                                     "error": ""})
+        self.whisper_dl.start(self._whisper_download, name)
+        return 202, {"ok": True, "download": self.whisper_dl.snapshot()}
+
+    def _whisper_download(self, name: str) -> None:
+        """The thread of a whisper model download. downloads.run owns the checksum gate; state's download lock keeps it
+        from running beside a model download of another process (a terminal's)."""
+        try:
+            with state.download_lock() as acquired:
+                if not acquired:
+                    self.whisper_dl.set(state="error", error="Another download is running.")
+                    return
+                got = whisper_server.download(name, progress=lambda done, file: self.whisper_dl.set(done=done))
+            if got.error:
+                self.whisper_dl.set(state="error", error=download_error(got))
+            else:
+                self.whisper_dl.set(state="done", done=self.whisper_dl.snapshot().get("total", 0))
+        except Exception as e:                              # noqa: BLE001 - always end in a state the page can show
+            self.whisper_dl.set(state="error", error=f"The download stopped: {e}")
+
+    def whisper_start(self, body: dict) -> tuple:
+        name = body.get("model")
+        if not isinstance(name, str) or name not in {m["name"] for m in whisper_server.MODELS}:
+            return 400, {"error": "Name one of the whisper models by its name (for example ggml-tiny.en.bin), "
+                                  "never by a path: " + ", ".join(m["name"] for m in whisper_server.MODELS) + "."}
+        path = self.whisper_local()[0].get(name)
+        if path is None:
+            return 400, {"error": f"{name} is not downloaded yet (or is not a whisper.cpp model file). Download it first."}
+        if self.whisper_installer.status().get("state") in INSTALL_BUSY:
+            return 409, {"error": "whisper.cpp is being installed. Start whisper-server when the install has finished."}
+        return self.whisper.start(path)
+
+    # --- the Speech lab's comparison (speech_lab.py): the same audio to every running engine ---------------------
+    def speech_start(self, body: dict) -> tuple:
+        return self.speech.start(body.get("engines"))
+
+    def speech_feed(self, q: dict, pcm: bytes) -> tuple:
+        return self.speech.feed((q.get("session") or [""])[0], pcm)
+
+    def speech_finish(self, q: dict) -> tuple:
+        return self.speech.finish((q.get("session") or [""])[0])
+
+    # --- the Speech lab's transcribe engine (transcribe_engine.py): a child of this server; audio reaches it only here ---
+    def transcribe_status(self) -> tuple:
+        return 200, self.transcribe.status()
+
+    def transcribe_start(self) -> tuple:
+        return self.transcribe.start()
+
+    def transcribe_stop(self) -> tuple:
+        return 200, self.transcribe.stop()
+
+    def transcribe_stream_start(self, body: dict) -> tuple:
+        return self.transcribe.stream_start(body)
+
+    def transcribe_stream_feed(self, q: dict, pcm: bytes) -> tuple:
+        return self.transcribe.stream_feed((q.get("stream") or [""])[0], pcm)
+
+    def transcribe_stream_finish(self, q: dict) -> tuple:
+        return self.transcribe.stream_finish((q.get("stream") or [""])[0])
 
     # --- the guard (guard.py) ---------------------------------------------------------------------------------
     def guard_tick(self) -> None:
@@ -1346,12 +1507,13 @@ class App:
             self._set(state="error", error=f"Something went wrong: {e}")
 
 
-Route = namedtuple("Route", "fn token effects raw", defaults=(False, False))
+Route = namedtuple("Route", "fn token effects raw limit", defaults=(False, False, None))
 Route.__doc__ = """One URL the setup server answers.
 
 fn(app, q, body) returns (status, object) for JSON, or a Raw for a page or a download. q is the parsed query,
 body the parsed JSON object (empty for a GET), or, for a POST marked raw=True, the request's bytes as they came
-(a file, up to RAW_MAX_BODY: see Handler.post_raw).
+(a file, up to RAW_MAX_BODY: see Handler.post_raw); q is then still the query (?stream=ID).
+limit, for a raw route, is (largest body in bytes, the 413 message in words); None means the file cap and its wording.
 token is required, on purpose, with no default: True = X-LP-Token must match, False = open, or a function of the
 query that says so, for a route that is open until a query asks for the expensive form (/api/guard?full=1).
 effects marks a GET that asks the network or writes a cache: it must not be open, because a web page can fire a GET
@@ -1427,6 +1589,7 @@ ROUTES = {
     ("GET", "/guard"): Route(_page(GUARD_PAGE, "guard"), token=False),
     ("GET", "/barometer"): Route(_page(BAROMETER_PAGE, "barometer"), token=False),
     ("GET", "/ocr"): Route(_page(OCR_PAGE, "ocr"), token=False),
+    ("GET", "/speech"): Route(_page(SPEECH_PAGE, "speech"), token=False),
     ("GET", "/api/ocr"): Route(lambda app, q, body: app.ocr_status(), token=False),
     ("GET", "/api/barometer"): Route(_barometer, token=False),
     ("GET", "/api/now"): Route(lambda app, q, body: (200, app.now_status()), token=False),
@@ -1475,7 +1638,26 @@ ROUTES = {
     ("POST", "/api/models/delete"): Route(lambda app, q, body: app.delete_model(body), token=True),
     ("POST", "/api/ocr/start"): Route(lambda app, q, body: app.ocr_start(), token=True),
     ("POST", "/api/ocr/stop"): Route(lambda app, q, body: app.ocr_stop(), token=True),
+    ("GET", "/api/transcribe"): Route(lambda app, q, body: app.transcribe_status(), token=False),
+    ("POST", "/api/transcribe/start"): Route(lambda app, q, body: app.transcribe_start(), token=True),
+    ("POST", "/api/transcribe/stop"): Route(lambda app, q, body: app.transcribe_stop(), token=True),
+    ("POST", "/api/transcribe/stream/start"): Route(lambda app, q, body: app.transcribe_stream_start(body), token=True),
+    ("POST", "/api/transcribe/stream/feed"): Route(lambda app, q, body: app.transcribe_stream_feed(q, body), token=True,
+                                                   raw=True, limit=(transcribe_engine.MAX_FEED, transcribe_engine.TOO_LARGE)),
+    ("POST", "/api/transcribe/stream/finish"): Route(lambda app, q, body: app.transcribe_stream_finish(q), token=True),
+    ("GET", "/api/speech"): Route(lambda app, q, body: (200, app.speech.status()), token=False),
+    ("POST", "/api/speech/start"): Route(lambda app, q, body: app.speech_start(body), token=True),
+    ("POST", "/api/speech/feed"): Route(lambda app, q, body: app.speech_feed(q, body), token=True, raw=True,
+                                        limit=SPEECH_FEED_LIMIT),
+    ("POST", "/api/speech/finish"): Route(lambda app, q, body: app.speech_finish(q), token=True),
     ("POST", "/api/ocr/read"): Route(lambda app, q, body: app.ocr_read(body), token=True, raw=True),
+    ("GET", "/api/whisper"): Route(lambda app, q, body: (200, app.whisper_status()), token=False),
+    ("POST", "/api/whisper/install"): Route(lambda app, q, body: app.whisper_install(body), token=True),
+    ("POST", "/api/whisper/model"): Route(lambda app, q, body: app.whisper_model(body), token=True),
+    ("POST", "/api/whisper/start"): Route(lambda app, q, body: app.whisper_start(body), token=True),
+    ("POST", "/api/whisper/stop"): Route(lambda app, q, body: (200, app.whisper.stop()), token=True),
+    ("POST", "/api/whisper/transcribe"): Route(lambda app, q, body: app.whisper.transcribe(body), token=True, raw=True,
+                                               limit=WHISPER_LIMIT),
 }
 
 
@@ -1548,22 +1730,23 @@ def make_handler(app: App):
 
         def post_raw(self, route) -> None:
             """A POST whose body is a file (raw=True: /api/ocr/read), not JSON. Its whole body is read before any
-            refusal (rule 8). A body over RAW_MAX_BODY is read and dropped up to RAW_DRAIN, then answered 413; past
+            refusal (rule 8). A body over the route's cap (RAW_MAX_BODY, or its limit) is read and dropped up to twice the cap, then answered 413; past
             that, or without a Content-Length (chunked), the connection is closed after the answer."""
+            cap, too_large = route.limit or (RAW_MAX_BODY, ocr_engine.TOO_LARGE)
             chunked = bool(self.headers.get("Transfer-Encoding"))
             try:
                 length = -1 if chunked else int(self.headers.get("Content-Length") or 0)
             except ValueError:
                 length = -1
-            parts, left = [], min(length, RAW_DRAIN)
+            parts, left = [], min(length, 2 * cap)
             while left > 0:
                 piece = self.rfile.read(min(CHUNK, left))
                 if not piece:
                     break
                 left -= len(piece)
-                if length <= RAW_MAX_BODY:
+                if length <= cap:
                     parts.append(piece)
-            if length < 0 or length > RAW_MAX_BODY:
+            if length < 0 or length > cap:
                 self.close_connection = True
             if self.refusal():
                 return
@@ -1571,9 +1754,9 @@ def make_handler(app: App):
                 return self.reply(411, {"error": "Send the file with a Content-Length."})
             if length < 0:
                 return self.reply(400, {"error": "Content-Length is not a number."})
-            if length > RAW_MAX_BODY:
-                return self.reply(413, {"error": ocr_engine.TOO_LARGE})
-            self.answer(route, {}, b"".join(parts))
+            if length > cap:
+                return self.reply(413, {"error": too_large})
+            self.answer(route, parse_qs(urlparse(self.path).query), b"".join(parts))
 
         def do_POST(self):
             route = ROUTES.get(("POST", urlparse(self.path).path))
@@ -1607,7 +1790,7 @@ def make_handler(app: App):
             route = ROUTES.get(("POST", urlparse(self.path).path))
             if route is None:
                 return self.reply(404, {"error": "not found"})
-            self.answer(route, {}, body)
+            self.answer(route, parse_qs(urlparse(self.path).query), body)      # ?stream=ID of the speech routes
 
     return Handler
 

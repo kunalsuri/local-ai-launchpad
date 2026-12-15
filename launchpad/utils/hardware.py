@@ -17,6 +17,7 @@ Settings (optional environment variables):
   LP_RAM_MB, LP_VRAM_MB   override detected memory (if detection is wrong)
   LP_GPU_USABLE           1/0 = force "the llama.cpp build can use the GPU"
   LLAMA_SERVER            path to llama-server (default: auto-detected)
+  WHISPER_SERVER          path to whisper.cpp's whisper-server (default: auto-detected)
 """
 from __future__ import annotations
 
@@ -108,6 +109,23 @@ def find_llama_server() -> str:
              str(ROOT / "bin" / "llama-server"), str(ROOT / "bin" / "llama-server.exe"),
              str(Path.home() / "llama.cpp" / "build" / "bin" / "llama-server")]
     for c in cands:
+        if c and os.path.isfile(c) and os.access(c, os.X_OK):
+            return c
+    return ""
+
+
+def whisper_server_candidates() -> list:
+    """Where whisper-server is looked for, in order -> [(where, path)]. A place with nothing to try has path "".
+    The setup page shows these when none is found (rule 5)."""
+    exe = "whisper-server.exe" if platform.system() == "Windows" else "whisper-server"
+    return [("the WHISPER_SERVER setting", os.environ.get("WHISPER_SERVER", "")),
+            ("the PATH", shutil.which("whisper-server") or ""),
+            ("the project's bin/whisper folder", str(ROOT / "bin" / "whisper" / exe))]
+
+
+def find_whisper_server() -> str:
+    """The first of whisper_server_candidates() that is a file and executable, else ""."""
+    for _where, c in whisper_server_candidates():
         if c and os.path.isfile(c) and os.access(c, os.X_OK):
             return c
     return ""

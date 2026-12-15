@@ -58,6 +58,15 @@ class TestEngineServer(unittest.TestCase):
         options.update(kw)
         return Running(self, engine_server.make_server(0, **options))
 
+    def test_a_route_that_asks_for_the_query_gets_it_parsed_and_others_do_not(self):
+        def named(body, query):
+            return 200, {"stream": query.get("stream", [""])[0], "size": len(body)}
+        named.wants_query = True
+        run = self.start(post_routes={"/echo": echo, "/named": named})
+        self.assertEqual(run.call("POST", "/named?stream=abc&x=1", body=b"hi")[:2], (200, {"stream": "abc", "size": 2}))
+        self.assertEqual(run.call("POST", "/named", body=b"")[1], {"stream": "", "size": 0})
+        self.assertEqual(run.call("POST", "/echo?stream=abc", body=b"hi")[:2], (200, {"size": 2}))
+
     def test_listens_on_this_computer_only_and_does_not_share_a_port(self):
         run = self.start()
         self.assertEqual(run.server.server_address[0], "127.0.0.1")
