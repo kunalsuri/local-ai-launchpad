@@ -3,8 +3,8 @@
 A model file cannot act by itself: it turns text into more text. What can act is the program that runs it
 (llama-server) and the programs that do what it writes (an agent such as OpenCode). So the guard watches those edges:
 
-  network   llama-server's own sockets, every few seconds, read with the OS's tools (lsof on macOS and Linux, ss on
-            Linux, netstat on Windows). Anything that leaves this computer, or listens where other computers can
+  network   llama-server's own sockets, and whisper-server's while the setup page runs it, every few seconds, read
+            with the OS's tools (lsof on macOS and Linux, ss on Linux, netstat on Windows). Anything that leaves this computer, or listens where other computers can
             reach it, is an alert. A check that could not run is a warning that says where it looked (rule 5).
   agent     AuditProxy: a localhost address that passes requests on to llama-server unchanged and checks every reply
             and tool call against the rules in guard_rules.json. By default (LP_GUARD_MODE=log) it only reports. With
@@ -2051,7 +2051,8 @@ FACTS = [
                                 "(models and llama.cpp releases) and to 127.0.0.1. tests/test_source_audit.py reads "
                                 "the source and fails if that changes; anyone can run it."},
     {"id": "network", "text": "While a model runs, the guard lists llama-server's own network connections every few "
-                              "seconds and raises an alert for any that leaves this computer."},
+                              "seconds and raises an alert for any that leaves this computer. It does the same for "
+                              "whisper.cpp's whisper-server while the Speech lab runs it."},
     {"id": "agent", "text": "Programs that use the guarded address (the OpenCode setup does) have every reply and tool "
                             "call checked against the rules in utils/guard_rules.json. The guard reports and never "
                             "changes a reply. In block mode (LP_GUARD_MODE=block) it also stops a tool call that "

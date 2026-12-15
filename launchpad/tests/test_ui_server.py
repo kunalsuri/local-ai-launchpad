@@ -3487,5 +3487,347 @@ class TestOcrApi(UiBase):
         self.assertEqual(self.app.ocr.status()["state"], "stopped")
 
 
+class TestWhisperApi(UiBase):
+    """whisper.cpp through the setup server: GET /api/whisper and the POSTs /api/whisper/install, /model, /start, /stop
+    and /transcribe (a WAV as the body). whisper-server is tests/fake_whisper_server.py behind a shim that WHISPER_SERVER
+    names; GitHub and Hugging Face are never asked (fake fetchers, downloads.run replaced); PATH and the OS are pinned
+    (rule 2)."""
+
+    def setUp(self):
+        super().setUp()
+        import speech_audio
+        import test_llama_install as tli
+        import whisper_server
+        from fakes import make_fake_program
+        self.ws, self.tli, self.speech_audio, self.make_fake_program = whisper_server, tli, speech_audio, make_fake_program
+        self.bin = self.tmp / "proj" / "bin"
+        self.bin.mkdir(parents=True)
+        self.app.bin_dir = self.bin
+        self.shim_dir = self.bin / "whisper"
+        self.environ = {k: v for k, v in os.environ.items() if k not in ("WHISPER_SERVER", "PATH")}
+        self.environ["PATH"] = str(self.tmp / "nothing-here")
+        patcher = unittest.mock.patch.dict(os.environ, self.environ, clear=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.app.whisper.base_port = ui_server.chat_server.free_port()
+        self.app.whisper.watch_every = 0.05
+        self.addCleanup(self.app.whisper.stop)
+        self.models = ms.models_dir()
+        self.models.mkdir(parents=True, exist_ok=True)
+
+    def install_shim(self, *knobs):
+        self.shim_dir.mkdir(parents=True, exist_ok=True)
+        shim = self.make_fake_program(self.shim_dir, "whisper-server", HERE / "fake_whisper_server.py", *knobs)
+        os.environ["WHISPER_SERVER"] = str(shim)
+        return shim
+
+    def put_model(self, name="ggml-tiny.en.bin", head=b"lmgg"):
+        path = self.models / name
+        path.write_bytes(head + bytes(range(256)) * 4)
+        return path
+
+    def raw_post(self, path, data: bytes, token=True, headers=None):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
+        try:
+            conn.putrequest("POST", path, skip_host=True)
+            conn.putheader("Host", f"127.0.0.1:{self.port}")
+            conn.putheader("Content-Type", "audio/wav")
+            if token:
+                conn.putheader("X-LP-Token", self.app.token)
+            for k, v in (headers or {}).items():
+                conn.putheader(k, v)
+            conn.putheader("Content-Length", str(len(data)))
+            conn.endheaders()
+            for start in range(0, len(data), 64 * 1024):
+                conn.send(data[start:start + 64 * 1024])
+            reply = conn.getresponse()
+            return reply.status, json.loads(reply.read())
+        finally:
+            conn.close()
+
+    def wait_state(self, *states):
+        for _ in range(400):
+            s = self.get_json("/api/whisper", token=False)
+            if s["server"]["state"] in states:
+                return s
+            time.sleep(0.05)
+        self.fail(f"whisper-server never reached {states}: {self.app.whisper.status()}")
+
+    def start_running(self):
+        self.install_shim()
+        self.put_model()
+        status, body = self.post("/api/whisper/start", {"model": "ggml-tiny.en.bin"})
+        self.assertEqual(status, 202, body)
+        return self.wait_state("running", "failed")
+
+    # --- GET ---
+    def test_the_status_with_nothing_found_lists_every_place_looked_and_the_offer(self):
+        self.app.probe = FakeProbe("Linux")
+        s = self.get_json("/api/whisper", token=False)
+        self.assertEqual(s["found"], "")
+        self.assertEqual([p["where"] for p in s["looked"]],
+                         ["the WHISPER_SERVER setting", "the PATH", "the project's bin/whisper folder"])
+        self.assertTrue(all(not p["found"] for p in s["looked"]))
+        self.assertEqual(s["offer"]["how"], "download")
+        self.assertEqual(s["install"]["state"], "idle")
+        self.assertEqual(s["server"]["state"], "idle")
+        self.assertEqual(s["download"]["state"], "idle")
+        self.assertEqual([m["name"] for m in s["models"]], [m["name"] for m in self.ws.MODELS])
+        for m in s["models"]:
+            for key in ("name", "label", "size", "licence", "local"):
+                self.assertIn(key, m)
+            self.assertFalse(m["local"])
+        self.assertEqual(s["refused"], [])
+        self.assertEqual(self.call("GET", "/api/whisper", host="evil.example:80")[0], 403)
+
+    def test_the_offer_follows_the_pinned_computer(self):
+        self.app.probe = FakeProbe("Darwin")
+        self.assertEqual(self.get_json("/api/whisper", token=False)["offer"]["how"], "manual")
+
+    def test_a_model_on_disk_is_local_and_a_gguf_named_bin_is_refused_with_its_reason(self):
+        self.put_model("ggml-tiny.en.bin")
+        self.put_model("ggml-base.bin", head=b"GGUF")
+        s = self.get_json("/api/whisper", token=False)
+        local = {m["name"]: m["local"] for m in s["models"]}
+        self.assertTrue(local["ggml-tiny.en.bin"])
+        self.assertFalse(local["ggml-base.bin"])
+        self.assertEqual([r["name"] for r in s["refused"]], ["ggml-base.bin"])
+        self.assertIn("GGUF", s["refused"][0]["reason"])
+
+    # --- the token ---
+    def test_every_whisper_post_needs_the_token_host_and_origin_and_reads_the_body_first(self):
+        small = json.dumps({"model": "ggml-tiny.en.bin", "pad": "x" * 3000}).encode()
+        wav = self.speech_audio.wav(self.speech_audio.speech_like(1.0))
+        for path, data in (("/api/whisper/install", small), ("/api/whisper/model", small),
+                           ("/api/whisper/start", small), ("/api/whisper/stop", small),
+                           ("/api/whisper/transcribe", wav)):
+            with self.subTest(path=path):
+                self.assertEqual(self.raw_post(path, data, token=False)[0], 403)
+                self.assertEqual(self.raw_post(path, data, token=False, headers={"X-LP-Token": "wrong"})[0], 403)
+                self.assertEqual(self.raw_post(path, data, headers={"Origin": "http://evil.example"})[0], 403)
+                self.assertEqual(self.post(path, {}, token=False)[0], 403)
+        self.assertIsNone(self.app.whisper.proc, "nothing was started")
+
+    # --- install ---
+    def test_install_runs_as_a_job_and_ends_done(self):
+        tli = self.tli
+        listing = json.loads(json.dumps(tli.WHISPER_LISTING))
+        archives = {}
+        data = tli.tar_bytes("whisper-bin-ubuntu-x64", {"whisper-server": b"FAKE-OK", "libggml-cpu.so": b"ggml"})
+        for a in listing[0]["assets"]:
+            if a["name"] == "whisper-bin-ubuntu-x64.tar.gz":
+                a["size"] = len(data)
+                a["digest"] = "sha256:" + hashlib.sha256(data).hexdigest()
+                archives[a["browser_download_url"]] = data
+
+        def fetch_file(url, dest, on_progress=None):
+            Path(dest).write_bytes(archives[url])
+        self.app.whisper_installer = self.app.make_whisper_installer(
+            fetch_json=lambda url: listing, fetch_file=fetch_file, probe=tli.fake_whisper_probe,
+            find=lambda: str(self.bin / "whisper" / "whisper-server") if (self.bin / "whisper" / "whisper-server").is_file() else "")
+        status, body = self.post("/api/whisper/install", {"variant": "cpu"})
+        self.assertEqual(status, 202, body)
+        for _ in range(400):
+            s = self.get_json("/api/whisper", token=False)["install"]
+            if s["state"] in ("done", "failed"):
+                break
+            time.sleep(0.02)
+        self.assertEqual(s["state"], "done", s)
+        self.assertTrue((self.bin / "whisper" / "whisper-server").is_file())
+
+    def test_install_refuses_an_unknown_variant(self):
+        for variant in ("gpu", 5, None, "../x"):
+            with self.subTest(variant=variant):
+                self.assertEqual(self.post("/api/whisper/install", {"variant": variant})[0], 400)
+        self.assertEqual(self.app.whisper_installer.status()["state"], "idle")
+
+    def test_install_is_refused_in_words_while_whisper_server_runs_from_bin_whisper(self):
+        s = self.start_running()
+        self.assertEqual(s["server"]["state"], "running", s)
+        status, body = self.post("/api/whisper/install", {})
+        self.assertEqual(status, 409)
+        self.assertIn("Stop whisper-server", body["error"])
+        self.assertEqual(self.app.whisper_installer.status()["state"], "idle")
+
+    def test_install_is_not_refused_for_a_whisper_server_that_runs_from_elsewhere(self):
+        other = self.tmp / "elsewhere"
+        other.mkdir()
+        shim = self.make_fake_program(other, "whisper-server", HERE / "fake_whisper_server.py")
+        os.environ["WHISPER_SERVER"] = str(shim)
+        self.put_model()
+        self.assertEqual(self.post("/api/whisper/start", {"model": "ggml-tiny.en.bin"})[0], 202)
+        self.wait_state("running")
+        self.assertEqual(self.app.why_busy("whisper_install"), "")
+
+    def test_install_is_refused_while_a_whisper_model_downloads(self):
+        self.app.whisper_dl.replace({"state": "downloading", "name": "ggml-tiny.en.bin", "done": 1, "total": 2})
+        status, body = self.post("/api/whisper/install", {})
+        self.assertEqual(status, 409)
+        self.assertIn("downloading", body["error"])
+
+    # --- the model download ---
+    def fake_run(self, release, fail=""):
+        def run(repo, files, *, progress=None, cancelled=None, track=None, **kw):
+            name, size = files[0]
+            self.assertEqual(repo, "ggerganov/whisper.cpp")
+            if progress:
+                progress(size // 2, name)
+            release.wait(10)
+            if fail:
+                return downloads.Result([], fail, name)
+            self.put_model(name)
+            return downloads.Result([self.models / name], "", "")
+        return run
+
+    def wait_download(self, *states):
+        for _ in range(400):
+            s = self.get_json("/api/whisper", token=False)
+            if s["download"]["state"] in states:
+                return s
+            time.sleep(0.02)
+        self.fail(self.app.whisper_dl.snapshot())
+
+    def test_a_model_download_runs_as_a_job_with_progress_then_the_model_is_local(self):
+        release = threading.Event()
+        with unittest.mock.patch.object(downloads, "run", self.fake_run(release)):
+            status, body = self.post("/api/whisper/model", {"name": "ggml-tiny.en.bin"})
+            self.assertEqual(status, 202, body)
+            s = self.wait_download("downloading")
+            self.assertEqual(s["download"]["name"], "ggml-tiny.en.bin")
+            for _ in range(200):
+                s = self.get_json("/api/whisper", token=False)
+                if s["download"].get("done"):
+                    break
+                time.sleep(0.02)
+            self.assertEqual((s["download"]["done"], s["download"]["total"]), (77704715 // 2, 77704715))
+            self.assertEqual(self.post("/api/whisper/model", {"name": "ggml-base.bin"})[0], 409, "one at a time")
+            release.set()
+            s = self.wait_download("done", "error")
+        self.assertEqual(s["download"]["state"], "done", s["download"])
+        self.assertTrue(next(m for m in s["models"] if m["name"] == "ggml-tiny.en.bin")["local"])
+
+    def test_a_failed_model_download_says_why_in_words(self):
+        release = threading.Event()
+        release.set()
+        with unittest.mock.patch.object(downloads, "run", self.fake_run(release, fail="network")):
+            self.assertEqual(self.post("/api/whisper/model", {"name": "ggml-tiny.en.bin"})[0], 202)
+            s = self.wait_download("error")
+        self.assertIn("connection", s["download"]["error"])
+
+    def test_a_model_download_is_refused_while_another_download_runs(self):
+        self.app.job = {"state": "downloading"}
+        status, body = self.post("/api/whisper/model", {"name": "ggml-tiny.en.bin"})
+        self.assertEqual((status, body["error"]), (409, "Another download is running."))
+
+    def test_a_model_download_with_an_unknown_name_or_a_path_is_400_and_fetches_nothing(self):
+        with unittest.mock.patch.object(downloads, "run") as run:
+            for name in ("ggml-huge.bin", "../ggml-tiny.en.bin", "/etc/passwd", 7, None, ""):
+                with self.subTest(name=name):
+                    status, body = self.post("/api/whisper/model", {"name": name})
+                    self.assertEqual(status, 400)
+                    self.assertIn("ggml-tiny.en.bin", body["error"], "the words name the models it offers")
+            self.assertEqual(self.post("/api/whisper/model", {})[0], 400)
+        run.assert_not_called()
+
+    # --- start, transcribe, stop ---
+    def test_start_with_a_local_model_runs_whisper_server_and_transcribes_a_wav(self):
+        s = self.start_running()
+        self.assertEqual(s["server"]["state"], "running", s)
+        self.assertEqual(s["server"]["model"], str(self.models / "ggml-tiny.en.bin"))
+        wav = self.speech_audio.wav(self.speech_audio.speech_like(1.0))
+        status, body = self.raw_post("/api/whisper/transcribe", wav)
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body["text"], "one two")
+        self.assertIn("ms", body)
+
+    def test_start_refuses_a_path_an_unknown_name_and_a_model_that_is_not_on_disk(self):
+        self.install_shim()
+        self.put_model()
+        for model in (str(self.models / "ggml-tiny.en.bin"), "../models/ggml-tiny.en.bin", "ggml-huge.bin", 3, None):
+            with self.subTest(model=model):
+                status, body = self.post("/api/whisper/start", {"model": model})
+                self.assertEqual(status, 400, body)
+                self.assertIn("error", body)
+        status, body = self.post("/api/whisper/start", {"model": "ggml-small.bin"})
+        self.assertEqual(status, 400, "a name that is offered but not downloaded")
+        self.assertIn("not downloaded", body["error"])
+        self.assertIsNone(self.app.whisper.proc)
+
+    def test_start_without_a_program_is_409_and_lists_the_places_looked(self):
+        self.put_model()
+        status, body = self.post("/api/whisper/start", {"model": "ggml-tiny.en.bin"})
+        self.assertEqual(status, 409)
+        self.assertIn("the PATH", body["error"])
+
+    def test_transcribe_while_stopped_is_409(self):
+        wav = self.speech_audio.wav(self.speech_audio.speech_like(1.0))
+        status, body = self.raw_post("/api/whisper/transcribe", wav)
+        self.assertEqual((status, body), (409, {"error": self.ws.NOT_RUNNING}))
+
+    def test_a_recording_over_the_cap_is_413_after_its_body_was_read_not_a_reset(self):
+        big = b"\0" * (self.ws.MAX_BODY + 1)
+        status, body = self.raw_post("/api/whisper/transcribe", big)
+        self.assertEqual(status, 413)
+        self.assertIn("64 MB", body["error"])
+        self.assertEqual(self.raw_post("/api/whisper/transcribe", big, token=False)[0], 403, "refused, still not a reset")
+
+    def test_a_recording_without_a_length_is_refused_in_words(self):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        conn.putrequest("POST", "/api/whisper/transcribe", skip_host=True)
+        conn.putheader("Host", f"127.0.0.1:{self.port}")
+        conn.putheader("X-LP-Token", self.app.token)
+        conn.putheader("Transfer-Encoding", "chunked")
+        conn.endheaders()
+        reply = conn.getresponse()
+        self.assertEqual(reply.status, 411)
+        conn.close()
+
+    def test_the_ocr_route_keeps_its_own_32_mb_cap(self):
+        self.assertEqual(ui_server.ROUTES[("POST", "/api/ocr/read")].limit, None)
+        self.assertEqual(ui_server.ROUTES[("POST", "/api/whisper/transcribe")].limit[0], self.ws.MAX_BODY)
+
+    def test_stop_stops_the_child_and_a_second_stop_is_harmless(self):
+        self.start_running()
+        proc = self.app.whisper.proc
+        status, body = self.post("/api/whisper/stop", {})
+        self.assertEqual((status, body["state"]), (200, "idle"))
+        self.assertIsNotNone(proc.poll())
+        self.assertEqual(self.post("/api/whisper/stop", {})[0], 200)
+
+    def test_closing_the_setup_server_stops_whisper_server(self):
+        self.start_running()
+        proc = self.app.whisper.proc
+        self.app.close()
+        self.assertIsNotNone(proc.poll())
+        self.assertEqual(self.app.whisper.status()["state"], "idle")
+
+    def test_start_is_refused_while_whisper_cpp_is_being_installed(self):
+        self.install_shim()
+        self.put_model()
+        with unittest.mock.patch.object(self.app.whisper_installer, "status", lambda: {"state": "installing"}):
+            status, body = self.post("/api/whisper/start", {"model": "ggml-tiny.en.bin"})
+        self.assertEqual(status, 409)
+        self.assertIn("installed", body["error"])
+
+    # --- the Guard ---
+    def test_the_network_check_of_the_running_program_reaches_the_guard_with_its_name(self):
+        seen = []
+        with unittest.mock.patch.object(self.app.guard, "check_network",
+                                        lambda pid, program="llama-server": seen.append((pid, program)) or {}):
+            self.start_running()
+            pid = self.app.whisper.proc.pid
+            for _ in range(200):
+                if seen:
+                    break
+                time.sleep(0.02)
+        self.assertTrue(seen, "the watch callback never reached the Guard")
+        self.assertEqual(seen[0], (pid, "whisper-server"))
+
+    def test_the_guards_facts_say_it_also_watches_whisper_server(self):
+        text = next(f["text"] for f in guard.FACTS if f["id"] == "network")
+        self.assertIn("llama-server", text)
+        self.assertIn("whisper-server", text)
+
+
 if __name__ == "__main__":
     unittest.main()
