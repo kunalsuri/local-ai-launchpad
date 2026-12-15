@@ -1568,5 +1568,34 @@ class TestCiSpendsNoTimeOnStaleRuns(unittest.TestCase):
                 self.assertRegex(block, r"\n    timeout-minutes: \d+", block.split(":", 1)[0])
 
 
+class TestSparseFile(unittest.TestCase):
+    """A stand-in download has the advertised length without the bytes (fakes.make_sparse_file)."""
+    GB3 = 3 * 1024 ** 3
+
+    def test_a_3_gb_file_takes_no_disk_and_reads_as_zeros(self):
+        sys.path.insert(0, str(HERE))
+        from fakes import make_sparse_file
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "model.gguf"
+            make_sparse_file(path, self.GB3)
+            info = path.stat()
+            self.assertEqual(info.st_size, self.GB3)
+            if os.name != "nt":      # st_blocks exists on POSIX only; on Windows only CI can say
+                self.assertLess(info.st_blocks * 512, 1024 * 1024)
+            with open(path, "rb") as f:
+                self.assertEqual(f.read(4096), b"\0" * 4096)
+                f.seek(self.GB3 - 4096)
+                self.assertEqual(f.read(), b"\0" * 4096)
+
+    def test_an_existing_file_is_cut_to_the_new_size(self):
+        sys.path.insert(0, str(HERE))
+        from fakes import make_sparse_file
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "x"
+            path.write_bytes(b"abc" * 100)
+            make_sparse_file(path, 10)
+            self.assertEqual(path.read_bytes(), b"\0" * 10)
+
+
 if __name__ == "__main__":
     unittest.main()

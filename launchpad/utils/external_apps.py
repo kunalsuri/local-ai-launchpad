@@ -1,24 +1,27 @@
-"""local-ai-launchpad: external apps, programs that use the model the launchpad runs. Open WebUI is the first.
+"""local-ai-launchpad: external apps, programs that work with the model the launchpad runs: Open WebUI and MLflow.
 
-An engine (engines.py) runs a model; an external app talks to one. Each app is:
+An engine (engines.py) runs a model; an external app talks to one, or (with "uses_model": false, MLflow) stores
+what the programs that use one did. Each app is:
   a recipe in git     launchpad/external-apps/<name>/app.json (what this module checks) and README.md
   an install          <LP_APPS_DIR>/<name>/ (default .external-apps/, git-ignored): env/ (its own environment, built
-                      from the Python its package needs), data/ (its chats and settings), key (the label the Guard
-                      names it by; not a secret), secret (its session secret) and admin (the password of its
-                      one sign-in: login stays on, see OURS)
+                      from the Python its package needs), data/ (its chats, traces and settings), and for an app
+                      that uses the model: key (the label the Guard names it by; not a secret), secret (its session
+                      secret) and admin (the password of its one sign-in: login stays on, see OURS)
 
 What this module may start, and nothing else (test_source_audit pins it):
   - the installer, launchpad/scripts/lib/app_install.py, with this Python, as an argument list. Only the installer
     and the bootstrap name the package tool; this module asks the installer (`--probe`) whether that tool was found.
   - the app's own program from its env/, with the arguments in its recipe ({port} filled in), in its data/ folder,
-    with the environment start_env() builds: pointed at the guarded address with its key, nothing else.
+    with the environment start_env() builds: pointed at the guarded address with its key, nothing else (an app that
+    does not use the model gets no address at all).
 It writes no file: the installer makes env/, data/, key, secret and admin.
 
 Python standard library only.
   python launchpad/utils/external_apps.py list [--check | --json]   every recipe, installed or not, its licence
   python launchpad/utils/external_apps.py install <name> [--yes]    show the licence and the warning, ask, install
   python launchpad/utils/external_apps.py start <name> [--port N]   run it in this terminal (Ctrl+C stops it); N is
-                                                                    the guarded address (8080 for `serve`)
+                                                                    the guarded address (8080 for `serve`), unused
+                                                                    by an app that does not use the model
 """
 from __future__ import annotations
 
@@ -27,6 +30,7 @@ import collections
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import threading
@@ -56,17 +60,37 @@ OURS = ("DATA_DIR", "WEBUI_SECRET_KEY", "OPENAI_API_BASE_URLS", "OPENAI_API_KEYS
         "CORS_ALLOW_ORIGIN", "WEBUI_ADMIN_EMAIL", "WEBUI_ADMIN_PASSWORD", "WEBUI_ADMIN_NAME")
 ADMIN_EMAIL = "you@launchpad.local"              # the sign-in name of the one account (not a real address)
 # Taken out of the environment the app inherits, so a setting meant for something else cannot point it elsewhere
-# (a cloud key, another server, Open WebUI's branding and licence calls to api.openwebui.com). See start_env().
+# (a cloud key, another server, Open WebUI's branding and licence calls to api.openwebui.com, an MLflow tracking URI
+# or telemetry setting meant for the user's own work). See start_env().
 DROP_PREFIXES = ("OPENAI_", "OLLAMA_", "WEBUI_", "ENABLE_", "RAG_", "EMBEDDING_", "RERANKING_", "AUDIO_", "IMAGES_",
-                 "IMAGE_", "WHISPER_")
+                 "IMAGE_", "WHISPER_", "MLFLOW_", "_MLFLOW_")
+# prometheus_multiproc_dir: read by `mlflow server` (mlflow/server/constants.py, 3.18.1), lower-case on purpose
 DROP_NAMES = ("CUSTOM_NAME", "LICENSE_KEY", "DATA_DIR", "DATABASE_URL", "PORT", "HOST", "CORS_ALLOW_ORIGIN",
-              "OFFLINE_MODE")
+              "OFFLINE_MODE", "PROMETHEUS_MULTIPROC_DIR")
+# An app that does not use the model (MLflow) gets only these from the user's environment (names compared in upper
+# case), then its recipe's env, then a home of its own (OWN_HOME): no API key, token or web-server setting of the
+# user's reaches it, and a proxy and its certificates still work. LC_* (the locale) passes too.
+KEEP_NAMES = ("PATH", "PATHEXT", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "TEMP", "TMP", "TMPDIR", "LANG",
+              "LANGUAGE", "TZ", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY", "SSL_CERT_FILE", "SSL_CERT_DIR",
+              "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE")
+# Its home is its data folder: MLflow keeps its Assistant settings under ~/.mlflow (mlflow/assistant/config.py), and
+# the coding-agent programs the Assistant can run (claude, codex) look for their sign-in under the home they are given.
+OWN_HOME = ("HOME", "USERPROFILE")
+STOP_WAIT = 15.0                                  # seconds a stopped app gets to end before it is killed
+DRAIN_WAIT = 5.0                                  # of those, how long its workers get once the app itself ended
+SIGKILL = getattr(signal, "SIGKILL", 9)           # (Windows has none; the Windows stop does not use it)
 PROBE_TTL = 30.0                                  # seconds a "was the package tool found?" answer is kept
 NO_TOOL = ("uv was not found on your PATH (the installer, launchpad/scripts/lib/app_install.py, looked for it). "
            "It is the tool the launchpad already uses for its own Python: install it as the launchpad's start "
            "message says, then reload this page.")
 NO_CHAT = ("Start a chat first: {title} reaches the model through the guarded address, which exists only while a "
            "chat started from this page is running.")
+
+
+def uses_model(app: dict) -> bool:
+    """False only for a recipe that says `"uses_model": false` (MLflow): it does not call the model, so it starts
+    without a chat and gets no guarded address, key or sign-in (OURS are Open WebUI's settings)."""
+    return app.get("uses_model", True) is not False
 
 
 def apps_dir(environ=None) -> Path:
@@ -94,6 +118,35 @@ def lock_file_problems(data: dict, folder: Path) -> list:
     return found
 
 
+SERVER_OPTS = ("--uvicorn-opts", "--gunicorn-opts", "--waitress-opts")   # `mlflow server`: options for the server below
+
+
+def bind_problems(args: list) -> list:
+    """The address the app listens on, in every spelling (--host X, -h X, --host=X), must be 127.0.0.1, and no
+    option may hand settings to the web server underneath (it could listen elsewhere)."""
+    found = []
+    for i, a in enumerate(args):
+        value = args[i + 1:i + 2] if a in ("--host", "-h") else [a[7:]] if a.startswith("--host=") else None
+        if value is not None and value != ["127.0.0.1"]:
+            found.append("`args` must make the app listen on 127.0.0.1 only (--host 127.0.0.1)")
+        if a.split("=", 1)[0] in SERVER_OPTS:
+            found.append(f"`args` may not pass options to the web server underneath ({a.split('=', 1)[0]}): they "
+                         f"could make it listen on another address")
+    return list(dict.fromkeys(found))
+
+
+def clashes(found) -> dict:
+    """{recipe folder name: problem} for every recipe whose `port` another recipe has too: the two could not run at
+    once, and the second would find the first's page there. `found` is discover()'s list."""
+    names = collections.defaultdict(list)
+    for data, folder in found:
+        port = data.get("port") if isinstance(data, dict) else None
+        if isinstance(port, int) and not isinstance(port, bool):
+            names[port].append(Path(folder).name)
+    return {n: f"{n}/: port {port} is also the port of {', '.join(o for o in same if o != n)}: each app needs its own"
+            for port, same in names.items() if len(same) > 1 for n in same}
+
+
 def problems(data, folder: Path) -> list:
     """What is wrong with one app's recipe, in words; [] when it keeps the contract."""
     if not isinstance(data, dict):
@@ -114,6 +167,8 @@ def problems(data, folder: Path) -> list:
         found.append("`python` must be a Python version such as \"3.12\"")
     if "lock" in data:
         found.extend(lock_file_problems(data, folder))
+    if "uses_model" in data and not isinstance(data["uses_model"], bool):
+        found.append("`uses_model` must be true or false")
     port = data.get("port")
     if "port" in data and not (isinstance(port, int) and not isinstance(port, bool) and 1024 <= port <= 65535):
         found.append("`port` must be a port number from 1024 to 65535")
@@ -123,8 +178,8 @@ def problems(data, folder: Path) -> list:
     if "args" in data:
         if not (isinstance(args, list) and all(isinstance(a, str) and ARG.fullmatch(a) for a in args)):
             found.append("`args` must be a list of plain words such as [\"serve\", \"--port\", \"{port}\"]")
-        elif "--host" in args and args[args.index("--host") + 1:args.index("--host") + 2] != ["127.0.0.1"]:
-            found.append("`args` must make the app listen on 127.0.0.1 only (--host 127.0.0.1)")
+        else:
+            found.extend(bind_problems(args))
     if "health" in data and not (isinstance(data["health"], str) and data["health"].startswith("/")):
         found.append("`health` must be a path such as /health")
     hosts = data.get("install_hosts")
@@ -236,8 +291,14 @@ def start_env(app: dict, guarded: int, key: str, secret: str, data_dir: Path, ad
     proxy the user set) without anything that could point it somewhere else, then the recipe's fixed settings, then
     ours (OURS), last so nothing can loosen them: its data folder, its secret, the guarded address with its key as
     the one and only model connection, login on with one account and no sign-up, and only its own address as a web
-    origin."""
+    origin. An app that does not use the model gets no address, key or sign-in: only KEEP_NAMES (and LC_*) of the
+    user's environment, its recipe's settings, and its data folder as its home (OWN_HOME), last."""
     base = os.environ if base is None else base
+    if not uses_model(app):
+        env = {k: v for k, v in base.items() if k.upper() in KEEP_NAMES or k.upper().startswith("LC_")}
+        env.update({k: v for k, v in (app.get("env") or {}).items() if k not in OURS})
+        env.update({k: str(data_dir) for k in OWN_HOME})
+        return env
     env = {k: v for k, v in base.items()
            if not k.upper().startswith(DROP_PREFIXES) and k.upper() not in DROP_NAMES}
     env.update({k: v for k, v in (app.get("env") or {}).items() if k not in OURS})
@@ -250,15 +311,133 @@ def start_env(app: dict, guarded: int, key: str, secret: str, data_dir: Path, ad
     return env
 
 
+# --- stopping an app and every process it started ----------------------------------------------------------------
+# `mlflow server` starts uvicorn, a job runner and about 8 huey_consumer workers. Ending only the top process leaves
+# them running, holding the port. POSIX: the app starts in a session of its own (start_new_session), so one process
+# group holds all of them and os.killpg reaches every one. Windows has no such group: the tree is walked by parent id.
+# (uv's mlflow.exe launcher puts its child in a job object that lets that child's own children break away silently:
+# uv-trampoline bounce.rs and uv-windows job.rs, read on uv's main branch; so the job does not end the workers.)
+def descendants(root: int, table) -> list:
+    """`root` and every process whose parent chain leads to it, parents before their children. `table` is
+    [(pid, parent pid)]; an id that is its own parent (Windows' System Idle, 0) and loops are skipped."""
+    children = collections.defaultdict(list)
+    for pid, parent in table:
+        if pid != parent:
+            children[parent].append(pid)
+    order, seen = [root], {root}
+    for pid in order:                               # the list grows while it is read: breadth first
+        for child in children.get(pid, ()):
+            if child not in seen:
+                seen.add(child)
+                order.append(child)
+    return order
+
+
+def _windows_processes() -> list:
+    """[(pid, parent pid)] of every process now, from a Toolhelp snapshot (Windows, through ctypes); [] if unread."""
+    import ctypes
+    from ctypes import wintypes
+
+    class Entry(ctypes.Structure):                  # PROCESSENTRY32W
+        _fields_ = [("size", wintypes.DWORD), ("usage", wintypes.DWORD), ("pid", wintypes.DWORD),
+                    ("heap", ctypes.c_size_t), ("module", wintypes.DWORD), ("threads", wintypes.DWORD),
+                    ("parent", wintypes.DWORD), ("priority", ctypes.c_long), ("flags", wintypes.DWORD),
+                    ("exe", ctypes.c_wchar * 260)]
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    k32.CreateToolhelp32Snapshot.argtypes = (wintypes.DWORD, wintypes.DWORD)
+    k32.Process32FirstW.argtypes = k32.Process32NextW.argtypes = (wintypes.HANDLE, ctypes.POINTER(Entry))
+    k32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    snap = k32.CreateToolhelp32Snapshot(0x2, 0)    # TH32CS_SNAPPROCESS
+    if not snap or snap == wintypes.HANDLE(-1).value:
+        return []
+    table = []
+    try:
+        entry = Entry()
+        entry.size = ctypes.sizeof(Entry)
+        ok = k32.Process32FirstW(snap, ctypes.byref(entry))
+        while ok:
+            table.append((int(entry.pid), int(entry.parent)))
+            ok = k32.Process32NextW(snap, ctypes.byref(entry))
+    finally:
+        k32.CloseHandle(snap)
+    return table
+
+
+def _windows_kill_tree(pid: int) -> None:
+    """End `pid` and every process under it (Windows): TerminateProcess on each, parents first."""
+    import ctypes
+    from ctypes import wintypes
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.OpenProcess.restype = wintypes.HANDLE
+    k32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    k32.TerminateProcess.argtypes = (wintypes.HANDLE, wintypes.UINT)
+    k32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    for each in descendants(int(pid), _windows_processes()):
+        handle = k32.OpenProcess(0x0001, False, each)   # PROCESS_TERMINATE
+        if handle:
+            try:
+                k32.TerminateProcess(handle, 1)
+            finally:
+                k32.CloseHandle(handle)
+
+
+def _reap(proc) -> None:
+    try:
+        proc.wait(10)
+    except subprocess.TimeoutExpired:
+        pass
+
+
+def stop_tree(proc, windows=None, killpg=None, kill_tree=None, wait=STOP_WAIT, drain=DRAIN_WAIT) -> None:
+    """End an app and every process it started. POSIX: TERM to its process group; `wait` seconds for the app, then up
+    to `drain` more (within `wait`) for its workers; then KILL to whatever of the group is left, so the fall-back
+    reaches the workers too. Windows: every process under it is ended (kill_tree), then the app."""
+    windows = os.name == "nt" if windows is None else windows
+    if windows:
+        try:
+            (kill_tree or _windows_kill_tree)(proc.pid)
+        except OSError:
+            pass
+        if proc.poll() is None:
+            proc.kill()
+        _reap(proc)
+        return
+    killpg = killpg or os.killpg
+
+    def send(sig) -> bool:
+        try:
+            killpg(proc.pid, sig)
+            return True
+        except (ProcessLookupError, PermissionError):   # the group is gone (macOS says EPERM when only zombies are)
+            return False
+    start = time.monotonic()
+    send(signal.SIGTERM)
+    try:
+        proc.wait(wait)
+    except subprocess.TimeoutExpired:
+        pass
+    end = min(start + wait, time.monotonic() + drain)
+    while time.monotonic() < end and send(0):
+        time.sleep(0.1)
+    send(SIGKILL)
+    if proc.poll() is None:
+        proc.kill()
+    _reap(proc)
+
+
 class Runner:
     """One app: installs it (through the installer), starts it, stops it, and says its state for the setup page.
     Only what this Runner started is ever stopped."""
 
     def __init__(self, app: dict, folder: Path, root: Path | None = None, python: str | None = None,
-                 popen=None, probe=None, health=None, echo=None, recipes: Path | None = None):
+                 popen=None, probe=None, health=None, echo=None, recipes: Path | None = None,
+                 windows: bool | None = None, killpg=None, kill_tree=None):
         self.app, self.folder, self.root = app, Path(folder), Path(root or apps_dir())
         self.python, self.recipes = python or sys.executable, recipes
         self.popen = popen or subprocess.Popen
+        self.windows = os.name == "nt" if windows is None else windows
+        self.killpg, self.kill_tree = killpg or getattr(os, "killpg", None), kill_tree or _windows_kill_tree
         self.probe = probe or (lambda: probe_installer(self.python))
         self.health = health or (lambda port, path: http_get(port, path))
         self.echo = echo
@@ -286,7 +465,7 @@ class Runner:
         return self._probe.get("found") or ""
 
     def blocked(self, guarded: int) -> str:
-        return "" if guarded else NO_CHAT.format(title=self.app["title"])
+        return "" if guarded or not uses_model(self.app) else NO_CHAT.format(title=self.app["title"])
 
     def status(self, guarded: int = 0) -> dict:
         with self.lock:
@@ -305,7 +484,8 @@ class Runner:
                 "licence": a["licence"], "network": a["network"], "install_hosts": a["install_hosts"],
                 "state": state, "missing": missing,
                 "blocked": self.blocked(guarded) if state == "installed" else "",
-                "sign_in": ADMIN_EMAIL if state in ("installed", "starting", "running") else "",   # never the password
+                "sign_in": (ADMIN_EMAIL if uses_model(a) and state in ("installed", "starting", "running")
+                            else ""),                                                     # never the password
                 "url": f"http://127.0.0.1:{int(a['port'])}", "log": log, "error": job.get("error", "")}
 
     # --- install ---
@@ -338,17 +518,19 @@ class Runner:
         if not self.installed():
             return refuse(409, f"{self.app['title']} is not installed: press Install, or run "
                                f"`launchpad app install {self.name}`.")
-        if not guarded:
+        if self.blocked(guarded):
             return refuse(409, self.blocked(guarded))
         if port_in_use(int(self.app["port"])):
             return refuse(409, f"Port {self.app['port']} is already in use by another program, so "
                                f"{self.app['title']} cannot start. Stop that program and try again.")
-        key, secret, admin = (_read_text(self.home() / n) for n in ("key", "secret", "admin"))
-        if not (key and secret and admin):
+        key, secret, admin = ((_read_text(self.home() / n) for n in ("key", "secret", "admin")) if uses_model(self.app)
+                              else ("", "", ""))                       # none is made for an app without the model
+        if uses_model(self.app) and not (key and secret and admin):
             return refuse(409, self.incomplete())
         env = start_env(self.app, guarded, key, secret, self.home() / "data", admin)
-        return self._spawn("app", start_command(self.app, self.root), {"cwd": str(self.home() / "data"), "env": env},
-                           mask=(key, secret, admin))
+        group = {} if self.windows else {"start_new_session": True}       # its workers in one group (stop_tree)
+        return self._spawn("app", start_command(self.app, self.root),
+                           {"cwd": str(self.home() / "data"), "env": env, **group}, mask=(key, secret, admin))
 
     def incomplete(self) -> str:
         return (f"The install of {self.app['title']} is incomplete (no key, secret or admin password in "
@@ -357,6 +539,9 @@ class Runner:
     def credentials(self) -> tuple:
         """The sign-in the installer made (POST /api/apps/credentials, which needs the page token). Never in status():
         GET /api/apps answers without the token."""
+        if not uses_model(self.app):
+            return 409, {"error": f"{self.app['title']} has no sign-in: the launchpad starts it without a login, "
+                                  f"on 127.0.0.1 only."}
         admin = _read_text(self.home() / "admin")
         if not admin:
             return 409, {"error": self.incomplete()}
@@ -406,8 +591,10 @@ class Runner:
             with self.lock:
                 if proc is not self.proc:
                     return
-                state = self.job["state"]
+                state, kind = self.job["state"], self.kind
             if code is not None:
+                if kind == "app":                           # its workers would keep the port and the output open
+                    self._end_rest(proc)
                 reader.join(10)                             # report with the program's last words
                 if state == "installing":
                     if code != 0:
@@ -440,16 +627,20 @@ class Runner:
             running = proc is not None and self.kind == "app" and self.job["state"] in ("starting", "running")
             if running:
                 self.job = {"state": "stopping"}
-        if running:
-            if proc.poll() is None:
-                proc.terminate()
-                try:
-                    proc.wait(15)
-                except subprocess.TimeoutExpired:
-                    proc.kill()
-                    proc.wait(10)
+        if running:                                 # even when its own process has ended: its workers may still run
+            stop_tree(proc, self.windows, self.killpg, self.kill_tree)
             self._set(proc, "stopping", state="idle")
         return self.status(0)
+
+    def _end_rest(self, proc) -> None:
+        """The app's own process ended (a crash, or a kill from outside): end what is left of what it started."""
+        try:
+            if self.windows:
+                self.kill_tree(proc.pid)
+            else:
+                self.killpg(proc.pid, SIGKILL)
+        except OSError:                             # ProcessLookupError, PermissionError: nothing is left
+            pass
 
 
 class Apps:
@@ -457,9 +648,11 @@ class Apps:
 
     def __init__(self, recipes: Path | None = None, root: Path | None = None, python: str | None = None, **kw):
         found, self.misses = discover(recipes)
+        clash = clashes(found)
+        self.misses += list(clash.values())
         self.root = Path(root or apps_dir())
         self.runners = {d["name"]: Runner(d, f, self.root, python, recipes=recipes, **kw)
-                        for d, f in found if not problems(d, f)}
+                        for d, f in found if not problems(d, f) and Path(f).name not in clash}
 
     def _get(self, name):
         return self.runners.get(name) if isinstance(name, str) else None
@@ -501,9 +694,11 @@ def _describe(app: dict) -> list:
 
 def _cmd_list(args, found, misses) -> int:
     root = Path(args.apps_dir) if args.apps_dir else apps_dir()
+    clash = clashes(found)
     rows = [{"name": d.get("name"), "title": d.get("title"), "folder": str(f),
              "licence": (d.get("licence") or {}).get("name") if isinstance(d.get("licence"), dict) else None,
-             "installed": not problems(d, f) and program_path(d, root).is_file(), "problems": problems(d, f)}
+             "installed": not problems(d, f) and program_path(d, root).is_file(),
+             "problems": problems(d, f) + ([clash[Path(f).name]] if Path(f).name in clash else [])}
             for d, f in found]
     bad = [r for r in rows if r["problems"]]
     if args.json:
@@ -532,7 +727,7 @@ def main(argv: list | None = None) -> int:
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--recipes", help=argparse.SUPPRESS)       # the tests point these at temporary folders
     common.add_argument("--apps-dir", help=argparse.SUPPRESS)
-    parser = argparse.ArgumentParser(description="External apps that use the model: Open WebUI first.")
+    parser = argparse.ArgumentParser(description="External apps that work with the model: Open WebUI and MLflow.")
     sub = parser.add_subparsers(dest="cmd", required=True)
     p_list = sub.add_parser("list", parents=[common], help="every app, installed or not, its licence")
     p_list.add_argument("--check", action="store_true", help="exit 1 when a recipe breaks the contract")
@@ -543,7 +738,8 @@ def main(argv: list | None = None) -> int:
     p_start = sub.add_parser("start", parents=[common], help="run it here; Ctrl+C stops it")
     p_start.add_argument("name")
     p_start.add_argument("--port", type=int, default=8080,
-                         help="the guarded address it talks to (default 8080, where `serve` answers)")
+                         help="the guarded address it talks to (default 8080, where `serve` answers); "
+                              "unused by an app that does not use the model (MLflow)")
     args = parser.parse_args(argv)
     recipes = Path(args.recipes) if args.recipes else None
     root = Path(args.apps_dir) if args.apps_dir else apps_dir()
@@ -570,7 +766,7 @@ def main(argv: list | None = None) -> int:
     if not runner.installed():
         print(f"{app['title']} is not installed. Install it first: launchpad app install {app['name']}")
         return 1
-    if not port_in_use(args.port):
+    if uses_model(app) and not port_in_use(args.port):
         print(f"Nothing answers on 127.0.0.1:{args.port}, the guarded address {app['title']} talks to. Start the "
               "model first (launchpad serve), or give its address with --port.")
         return 1
@@ -583,8 +779,11 @@ def main(argv: list | None = None) -> int:
         while (s := runner.status(args.port))["state"] in ("starting", "running"):
             if s["state"] == "running" and not shown:
                 print(f"{app['title']} is running: {s['url']} (Ctrl+C stops it)")
-                _, who = runner.credentials()
-                print(f"Sign in as {who.get('email')} with the password in {runner.home() / 'admin'}")
+                if uses_model(app):
+                    _, who = runner.credentials()
+                    print(f"Sign in as {who.get('email')} with the password in {runner.home() / 'admin'}")
+                else:
+                    print(f"It has no login: any program on this computer can reach it at {s['url']}.")
                 shown = True
             time.sleep(0.5)
     except KeyboardInterrupt:
