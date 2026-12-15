@@ -1,0 +1,29 @@
+{
+  "name": "mlflow",
+  "title": "MLflow",
+  "summary": "A tracking server with a web page that shows the traces the Guard sends it (one span per reviewed model request, no prompts or replies). Optional: the Guard works without it. Installed into this project folder from PyPI; its code is not part of this project.",
+  "version": "3.18.1",
+  "package": "mlflow==3.18.1",
+  "python": "3.12",
+  "lock": "requirements.lock",
+  "uses_model": false,
+  "port": 5050,
+  "program": "mlflow",
+  "args": ["server", "--host", "127.0.0.1", "--port", "{port}", "--backend-store-uri", "sqlite:///{data}/mlflow.db", "--artifacts-destination", "{data}/artifacts"],
+  "health": "/health",
+  "install_hosts": ["pypi.org", "files.pythonhosted.org", "github.com"],
+  "network": [
+    {"what": "Nothing at start, once its telemetry is off (the recipe turns it off). With telemetry on, MLflow would fetch a settings file from config.mlflow-telemetry.io and send usage events; its web page would fetch one from d139nb52glx00z.cloudfront.net.", "host": "none while telemetry is off"},
+    {"what": "Features you use in its pages or code (for example a model gateway or a judge that calls a model provider) contact the services you choose there. Not checked.", "host": "the services you choose"}
+  ],
+  "licence": {
+    "name": "Apache-2.0",
+    "url": "https://github.com/mlflow/mlflow/blob/v3.18.1/LICENSE.txt",
+    "summary": "Free to use, change and share, including for work. If you share it, you keep its licence and copyright notices and say what you changed. It comes with no warranty.",
+    "branding": "The launchpad never changes MLflow's name or logo."
+  },
+  "env": {
+    "MLFLOW_DISABLE_TELEMETRY": "true",
+    "DO_NOT_TRACK": "true"
+  }
+}

@@ -86,3 +86,20 @@ Chats and settings are in `.external-apps/open-webui/data/`. Stop Open WebUI, th
 | **Install failed** | Read the message; the install needs the hosts named under Install. Check your connection and try again. Other causes: unchecked. |
 
 To run Open WebUI yourself instead, see [Use the model from other programs](other-programs.md#open-webui).
+
+## MLflow (optional)
+
+MLflow is a tracking server with a web page. The Guard can send it one trace for each model request it reviewed, so you
+can look at times, token counts and verdicts. It does not use the model, so it needs no chat running, and it has no
+sign-in. The Guard works without it. What the recipe reads from MLflow's source is in
+[its README](../../external-apps/mlflow/README.md).
+
+```bash
+./launchpad.sh app install mlflow      # shows the licence (Apache-2.0) and asks y/N
+./launchpad.sh app start mlflow        # http://127.0.0.1:5050, Ctrl+C stops it
+```
+
+Then start the setup page or `serve` with `LP_MLFLOW_URL=http://127.0.0.1:5050` (and `LP_MLFLOW_EXPERIMENT`, default `0`).
+What is sent and what is never sent: [Send the Guard's traces to MLflow](security.md#send-the-guards-traces-to-mlflow-optional).
+MLflow listens on `127.0.0.1:5050` only, keeps its data in `.external-apps/mlflow/data/` (delete `.external-apps/mlflow/`
+to remove it) and has its usage telemetry turned off. The install is large (92 locked packages); size not measured.

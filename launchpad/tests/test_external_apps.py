@@ -27,6 +27,7 @@ from engines import lock_problems  # noqa: E402
 REPO = HERE.parents[1]
 INSTALLER = HERE.parent / "scripts" / "lib" / "app_install.py"
 OPEN_WEBUI = HERE.parent / "external-apps" / "open-webui"
+MLFLOW = HERE.parent / "external-apps" / "mlflow"
 
 GOOD = {
     "name": "demo",
@@ -179,6 +180,93 @@ class TestRecipeContract(Base):
         self.assertEqual([d["name"] for d, _ in found], ["demo"])
         self.assertEqual(misses, ["stray/ has no app.json: not an external app"])
         self.assertEqual(external_apps.discover(self.tmp / "nope")[1], [f"no external-apps folder at {self.tmp / 'nope'}"])
+
+
+class TestMlflowRecipe(Base):
+    """The MLflow recipe: a tracking server that does not use the model. Facts read in MLflow v3.18.1 (see its README)."""
+
+    def data(self):
+        return json.loads((MLFLOW / "app.json").read_text(encoding="utf-8"))
+
+    def test_the_shipped_recipe_keeps_the_contract_and_is_hash_locked(self):
+        data, found = external_apps.load(MLFLOW)
+        self.assertEqual(found, [])
+        self.assertEqual(data["package"], "mlflow==3.18.1")
+        self.assertEqual(data["python"], "3.12")
+        self.assertEqual(data["lock"], "requirements.lock")
+        text = (MLFLOW / "requirements.lock").read_text(encoding="utf-8")
+        self.assertEqual(lock_problems(text), [])
+        self.assertIn("--python-version 3.12", text.splitlines()[1])
+        self.assertEqual((MLFLOW / "requirements.in").read_text(encoding="utf-8").strip(), data["package"])
+        self.assertTrue((MLFLOW / "README.md").is_file())
+
+    def test_it_listens_on_loopback_only_and_keeps_its_data_in_the_apps_data_folder(self):
+        args = self.data()["args"]
+        self.assertEqual(args[0], "server")
+        self.assertEqual(args[args.index("--host") + 1], "127.0.0.1")
+        self.assertIn("--port", args)
+        self.assertIn("sqlite:///{data}/mlflow.db", args, "the run store is under .external-apps/mlflow/data")
+        self.assertEqual(args[args.index("--artifacts-destination") + 1], "{data}/artifacts")
+        self.assertNotIn("--allowed-hosts", args)
+        self.assertNotIn("--disable-security-middleware", args)
+        self.assertNotIn(self.data()["port"], (3000, 8080, 8765))
+
+    def test_telemetry_is_off_by_both_variables_the_source_reads_and_the_recipe_says_what_is_left(self):
+        data = self.data()
+        self.assertEqual(data["env"]["MLFLOW_DISABLE_TELEMETRY"], "true")
+        self.assertEqual(data["env"]["DO_NOT_TRACK"], "true")
+        self.assertEqual(data["health"], "/health")
+        self.assertIs(data["uses_model"], False)
+        self.assertEqual(data["licence"]["name"], "Apache-2.0")
+        self.assertTrue(data["licence"]["url"].startswith("https://"))
+        self.assertTrue(data["network"])
+
+    def test_data_placeholder_is_filled_in_the_start_command_with_forward_slashes(self):
+        data = self.data()
+        cmd = external_apps.start_command(data, self.apps, windows=False)
+        uri = cmd[cmd.index("--backend-store-uri") + 1]
+        self.assertEqual(uri, "sqlite:///" + (self.apps / "mlflow" / "data").as_posix() + "/mlflow.db")
+        self.assertNotIn("{data}", " ".join(cmd))
+        self.assertNotIn("{port}", " ".join(cmd))
+
+    def test_uses_model_must_be_true_or_false(self):
+        self.assertTrue(any("uses_model" in p for p in external_apps.problems(dict(GOOD, uses_model="no"), Path("demo"))))
+        self.assertEqual(external_apps.problems(dict(GOOD, uses_model=False), Path("demo")), [])
+
+    def test_a_start_without_a_model_has_no_model_connection_and_drops_mlflow_settings_of_the_user(self):
+        env = external_apps.start_env(self.data(), 0, key="", secret="", data_dir=self.tmp / "data", admin="",
+                                      base={"PATH": "/bin", "MLFLOW_TRACKING_URI": "https://x", "MLFLOW_HOST": "0.0.0.0",
+                                            "MLFLOW_SERVER_ALLOWED_HOSTS": "*", "DO_NOT_TRACK": "false"})
+        self.assertEqual(env["PATH"], "/bin")
+        self.assertFalse([k for k in env if k.startswith(("OPENAI_", "WEBUI_", "DATA_DIR"))], env)
+        self.assertEqual({k: v for k, v in env.items() if k.startswith("MLFLOW_")}, {"MLFLOW_DISABLE_TELEMETRY": "true"})
+        self.assertEqual(env["DO_NOT_TRACK"], "true")
+
+    def test_it_installs_and_starts_without_a_chat_a_key_or_a_sign_in(self):
+        data = dict(self.data())
+        del data["lock"]
+        folder = self.recipe(name="mlflow", manifest=data)
+        calls = []
+        r = external_apps.Runner(data, folder, self.apps, python="/p/python",
+                                 popen=lambda argv, **kw: (calls.append((argv, kw)) or FakeProc(["up"])),
+                                 probe=lambda: {"found": "/usr/bin/uv"}, health=lambda port, path: (200, b"OK"))
+        prog = external_apps.program_path(data, self.apps)
+        prog.parent.mkdir(parents=True)
+        prog.write_text("", encoding="utf-8")
+        s = r.status(0)
+        self.assertEqual((s["state"], s["blocked"], s["sign_in"]), ("installed", "", ""))
+        code, _ = r.start(0)
+        self.assertEqual(code, 202)
+        argv, kw = calls[-1]
+        self.assertIn("sqlite:///" + (self.apps / "mlflow" / "data").as_posix() + "/mlflow.db", argv)
+        self.assertEqual(kw["cwd"], str(self.apps / "mlflow" / "data"))
+        self.assertNotIn("OPENAI_API_KEYS", kw["env"])
+        self.assertEqual(r.credentials()[0], 409, "there is no sign-in to give")
+        for _ in range(200):
+            if r.status(0)["state"] == "running":
+                break
+            time.sleep(0.01)
+        self.assertEqual(r.status(0)["state"], "running")
 
 
 class TestPlaces(Base):
@@ -612,6 +700,17 @@ class TestInstaller(Base):
         self.assertTrue(20 < len(admin) < 72, "a random password bcrypt accepts whole (72 bytes at most)")
         self.assertEqual(len({key, secret, admin}), 3)
         self.assertTrue((self.apps / "demo" / "data").is_dir())
+
+    def test_an_app_that_does_not_use_the_model_gets_no_key_secret_or_password(self):
+        """MLflow: the Guard never names it, and it has no sign-in, so the installer writes none of the three."""
+        (self.recipes / "quiet").mkdir()
+        (self.recipes / "quiet" / "app.json").write_text(
+            json.dumps(dict(GOOD, name="quiet", uses_model=False)), encoding="utf-8")
+        done = self.run_installer("quiet", "--apps-dir", str(self.apps))
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        for name in ("key", "secret", "admin"):
+            self.assertFalse((self.apps / "quiet" / name).exists(), name)
+        self.assertTrue((self.apps / "quiet" / "data").is_dir())
 
     def test_a_recipe_with_a_lock_installs_from_it_with_hashes_required(self):
         folder = self.recipes / "locked"

@@ -10,7 +10,7 @@ Usage (run with the project's own Python; utils/external_apps.py starts it as an
            or, when the recipe has a `lock` (a requirements file with every package at one version and its hashes,
            next to app.json): uv pip install --python D/<name>/env/... --require-hashes -r <lock>
         4. D/<name>/data/, and D/<name>/key, secret and admin (its sign-in password) when they do not exist yet
-           (kept on a reinstall)
+           (kept on a reinstall); not those three when the recipe has `"uses_model": false`
       Each step's exit status ends the install when it is not 0, and is returned (rule 7).
 
 Standard library only. It never uses a Python found on the system for the app: uv puts the one the recipe names under
@@ -134,9 +134,10 @@ def install(name: str, apps: Path, recipes: Path) -> int:
             return code
     (home / "data").mkdir(parents=True, exist_ok=True)
     try:
-        write_once(home / "key", "lp-app-" + secrets.token_urlsafe(18))
-        write_once(home / "secret", secrets.token_urlsafe(32))
-        write_once(home / "admin", secrets.token_urlsafe(24))   # the app's one sign-in (login stays on)
+        if data.get("uses_model", True) is not False:   # an app that does not use the model (MLflow) has none of these
+            write_once(home / "key", "lp-app-" + secrets.token_urlsafe(18))
+            write_once(home / "secret", secrets.token_urlsafe(32))
+            write_once(home / "admin", secrets.token_urlsafe(24))   # the app's one sign-in (login stays on)
     except OSError as e:
         print(f"Could not prepare credentials for {name}: {e}", flush=True)
         return 1

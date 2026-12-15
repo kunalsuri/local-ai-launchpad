@@ -87,11 +87,16 @@ local-ai-launchpad/
     │       └── README.md          # Licence, setup by hand, use, what is unchecked
     ├── external-apps/             # Recipes of programs that use the model, installed on demand into .external-apps/
     │   ├── README.md              # What an external app is, the app.json fields, how to add one
-    │   └── open-webui/            # Open WebUI 0.14.0 from PyPI
-    │       ├── app.json           # The recipe: package, lock, Python, port, licence, hosts, environment
-    │       ├── requirements.in    # The one package a person names (open-webui==0.14.0)
+    │   ├── open-webui/            # Open WebUI 0.14.0 from PyPI
+    │   │   ├── app.json           # The recipe: package, lock, Python, port, licence, hosts, environment
+    │   │   ├── requirements.in    # The one package a person names (open-webui==0.14.0)
+    │   │   ├── requirements.lock  # Made from requirements.in by uv pip compile: every package it needs, pinned with hashes
+    │   │   └── README.md          # Licence in plain words, install and start, environment, what it may connect to, what is not checked
+    │   └── mlflow/                # MLflow 3.18.1 from PyPI: the optional trace sink's server (does not use the model)
+    │       ├── app.json           # The recipe: package, lock, Python, port, data under the app's folder, telemetry off, licence
+    │       ├── requirements.in    # The one package a person names (mlflow==3.18.1)
     │       ├── requirements.lock  # Made from requirements.in by uv pip compile: every package it needs, pinned with hashes
-    │       └── README.md          # Licence in plain words, install and start, environment, what it may connect to, what is not checked
+    │       └── README.md          # Licence in plain words, install and start, how the Guard's traces reach it, what was read in its source
     ├── lab/                       # Experiments: never shipped or started by the launchers
     │   └── README.md              # The lab's rules, and how an experiment becomes an engine
     ├── ui/                        # Single-file vanilla HTML/CSS/JS interfaces (no build step, no external CDNs)

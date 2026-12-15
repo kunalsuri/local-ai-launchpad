@@ -58,7 +58,7 @@ ADMIN_EMAIL = "you@launchpad.local"              # the sign-in name of the one a
 # Taken out of the environment the app inherits, so a setting meant for something else cannot point it elsewhere
 # (a cloud key, another server, Open WebUI's branding and licence calls to api.openwebui.com). See start_env().
 DROP_PREFIXES = ("OPENAI_", "OLLAMA_", "WEBUI_", "ENABLE_", "RAG_", "EMBEDDING_", "RERANKING_", "AUDIO_", "IMAGES_",
-                 "IMAGE_", "WHISPER_")
+                 "IMAGE_", "WHISPER_", "MLFLOW_", "_MLFLOW_")
 DROP_NAMES = ("CUSTOM_NAME", "LICENSE_KEY", "DATA_DIR", "DATABASE_URL", "PORT", "HOST", "CORS_ALLOW_ORIGIN",
               "OFFLINE_MODE")
 PROBE_TTL = 30.0                                  # seconds a "was the package tool found?" answer is kept
@@ -67,6 +67,12 @@ NO_TOOL = ("uv was not found on your PATH (the installer, launchpad/scripts/lib/
            "message says, then reload this page.")
 NO_CHAT = ("Start a chat first: {title} reaches the model through the guarded address, which exists only while a "
            "chat started from this page is running.")
+
+
+def uses_model(app: dict) -> bool:
+    """Whether the app talks to the model through the Guard (the default). An app with `"uses_model": false` (MLflow:
+    a tracking server the Guard sends traces to) needs no chat running, gets no model address, key or sign-in."""
+    return app.get("uses_model", True) is not False
 
 
 def apps_dir(environ=None) -> Path:
@@ -112,6 +118,8 @@ def problems(data, folder: Path) -> list:
         found.append("`package` must be pinned to one version (name==version)")
     if "python" in data and not (isinstance(data["python"], str) and PYTHON.fullmatch(data["python"])):
         found.append("`python` must be a Python version such as \"3.12\"")
+    if "uses_model" in data and not isinstance(data["uses_model"], bool):
+        found.append("`uses_model` must be true or false")
     if "lock" in data:
         found.extend(lock_file_problems(data, folder))
     port = data.get("port")
@@ -189,8 +197,11 @@ def program_path(app: dict, root: Path | None = None, windows: bool | None = Non
 
 
 def start_command(app: dict, root: Path | None = None, windows: bool | None = None) -> list:
-    """The argument list that runs the app (no shell): its program, then its recipe's args with {port} filled in."""
-    return [str(program_path(app, root, windows))] + [a.replace("{port}", str(int(app["port"]))) for a in app["args"]]
+    """The argument list that runs the app (no shell): its program, then its recipe's args with {port} filled in and
+    {data} (the app's data folder, with forward slashes so it also fits a database address) too."""
+    data = (Path(root or apps_dir()) / app["name"] / "data").as_posix()
+    return [str(program_path(app, root, windows))] + [a.replace("{port}", str(int(app["port"]))).replace("{data}", data)
+                                                      for a in app["args"]]
 
 
 def install_command(name: str, root: Path | None = None, python: str | None = None, recipes: Path | None = None) -> list:
@@ -241,6 +252,8 @@ def start_env(app: dict, guarded: int, key: str, secret: str, data_dir: Path, ad
     env = {k: v for k, v in base.items()
            if not k.upper().startswith(DROP_PREFIXES) and k.upper() not in DROP_NAMES}
     env.update({k: v for k, v in (app.get("env") or {}).items() if k not in OURS})
+    if not uses_model(app):
+        return env                                  # no model address, key, secret or sign-in: it has none
     port = int(app["port"])
     env.update({"DATA_DIR": str(data_dir), "WEBUI_SECRET_KEY": secret,
                 "OPENAI_API_BASE_URLS": f"http://127.0.0.1:{int(guarded)}/v1", "OPENAI_API_KEYS": key,
@@ -286,7 +299,7 @@ class Runner:
         return self._probe.get("found") or ""
 
     def blocked(self, guarded: int) -> str:
-        return "" if guarded else NO_CHAT.format(title=self.app["title"])
+        return "" if guarded or not uses_model(self.app) else NO_CHAT.format(title=self.app["title"])
 
     def status(self, guarded: int = 0) -> dict:
         with self.lock:
@@ -305,7 +318,7 @@ class Runner:
                 "licence": a["licence"], "network": a["network"], "install_hosts": a["install_hosts"],
                 "state": state, "missing": missing,
                 "blocked": self.blocked(guarded) if state == "installed" else "",
-                "sign_in": ADMIN_EMAIL if state in ("installed", "starting", "running") else "",   # never the password
+                "sign_in": (ADMIN_EMAIL if uses_model(a) and state in ("installed", "starting", "running") else ""),   # never the password
                 "url": f"http://127.0.0.1:{int(a['port'])}", "log": log, "error": job.get("error", "")}
 
     # --- install ---
@@ -338,14 +351,16 @@ class Runner:
         if not self.installed():
             return refuse(409, f"{self.app['title']} is not installed: press Install, or run "
                                f"`launchpad app install {self.name}`.")
-        if not guarded:
+        if self.blocked(guarded):
             return refuse(409, self.blocked(guarded))
         if port_in_use(int(self.app["port"])):
             return refuse(409, f"Port {self.app['port']} is already in use by another program, so "
                                f"{self.app['title']} cannot start. Stop that program and try again.")
-        key, secret, admin = (_read_text(self.home() / n) for n in ("key", "secret", "admin"))
-        if not (key and secret and admin):
-            return refuse(409, self.incomplete())
+        key = secret = admin = ""
+        if uses_model(self.app):
+            key, secret, admin = (_read_text(self.home() / n) for n in ("key", "secret", "admin"))
+            if not (key and secret and admin):
+                return refuse(409, self.incomplete())
         env = start_env(self.app, guarded, key, secret, self.home() / "data", admin)
         return self._spawn("app", start_command(self.app, self.root), {"cwd": str(self.home() / "data"), "env": env},
                            mask=(key, secret, admin))
@@ -357,7 +372,9 @@ class Runner:
     def credentials(self) -> tuple:
         """The sign-in the installer made (POST /api/apps/credentials, which needs the page token). Never in status():
         GET /api/apps answers without the token."""
-        admin = _read_text(self.home() / "admin")
+        admin = _read_text(self.home() / "admin") if uses_model(self.app) else ""
+        if not uses_model(self.app):
+            return 409, {"error": f"{self.app['title']} has no sign-in."}
         if not admin:
             return 409, {"error": self.incomplete()}
         return 200, {"email": ADMIN_EMAIL, "password": admin}
@@ -570,7 +587,7 @@ def main(argv: list | None = None) -> int:
     if not runner.installed():
         print(f"{app['title']} is not installed. Install it first: launchpad app install {app['name']}")
         return 1
-    if not port_in_use(args.port):
+    if uses_model(app) and not port_in_use(args.port):
         print(f"Nothing answers on 127.0.0.1:{args.port}, the guarded address {app['title']} talks to. Start the "
               "model first (launchpad serve), or give its address with --port.")
         return 1
@@ -583,8 +600,9 @@ def main(argv: list | None = None) -> int:
         while (s := runner.status(args.port))["state"] in ("starting", "running"):
             if s["state"] == "running" and not shown:
                 print(f"{app['title']} is running: {s['url']} (Ctrl+C stops it)")
-                _, who = runner.credentials()
-                print(f"Sign in as {who.get('email')} with the password in {runner.home() / 'admin'}")
+                if uses_model(app):
+                    _, who = runner.credentials()
+                    print(f"Sign in as {who.get('email')} with the password in {runner.home() / 'admin'}")
                 shown = True
             time.sleep(0.5)
     except KeyboardInterrupt:

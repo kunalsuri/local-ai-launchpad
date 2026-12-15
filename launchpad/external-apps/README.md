@@ -20,6 +20,7 @@ recipe shows that licence in plain words before anything is installed.
 | Path | What it is |
 | --- | --- |
 | [open-webui/](open-webui/README.md) | Open WebUI: a chat app in your browser, with conversation history and document upload |
+| [mlflow/](mlflow/README.md) | MLflow: a tracking server and web page that shows the traces the Guard sends it (optional; it does not use the model) |
 
 `launchpad app list` lists the recipes and whether each is installed; `launchpad app list --check` fails when a recipe
 breaks the rules below.
@@ -45,9 +46,10 @@ delete its folder there.
 | `package` | What is installed, pinned to one version (`name==version`) |
 | `lock` | Optional. A file next to `app.json` that lists every package the app needs, each pinned to one version with its sha256 hashes. When it is set, the installer installs from it with `--require-hashes` and nothing else is fetched. It must pin `package` itself |
 | `python` | The Python the app needs. The installer puts it into `.python/` and builds `env` from it, so it can differ from the project's own (3.14) |
+| `uses_model` | Optional, `true` by default. `false` for an app that does not talk to the model (MLflow): it then needs no chat running, gets no model address or key, and the installer makes no `key`, `secret` or `admin` for it |
 | `port` | The port the app listens on, always on 127.0.0.1 |
 | `program` | The program started from `env` |
-| `args` | Its arguments; `{port}` is replaced by `port` |
+| `args` | Its arguments; `{port}` is replaced by `port`, and `{data}` by the app's data folder (`.external-apps/<name>/data`, with forward slashes) |
 | `health` | The path that answers when the app is up |
 | `install_hosts` | Every host the install contacts |
 | `network` | A list of `{what, host}`: what the app may connect to while it runs, from its own source |
