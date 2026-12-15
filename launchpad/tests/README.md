@@ -61,6 +61,8 @@ scripts need Playwright with Chromium (`npm ci && npx playwright install chromiu
 | --- | --- | --- | --- |
 | `fake_dom.js` | Not a check: the fake browser the five Node harnesses share (DOM built from the page's markup, fetch, virtual timers, script extraction, the scenario runner) | the five harnesses below | Node |
 | `page_harness.js` | The setup page's real script under a fake DOM, fetch, timers, clipboard and URL history: screens, polling, Back/Forward, focus. The fake DOM follows the real one where it matters (`append(null)` shows "null") | `test_ui_server.py`, `TestPageScript.test_scenarios` | Node |
+| `decisions_harness.js` | The script of `launchpad/ui/decisions/` with a fake DOM and a fake `/v1/systemone` that answers llama.cpp's README example | `test_ui_server.py`, `TestPageScript.test_decisions_page_scenarios` | Node |
+| `decisions_check.js` | `launchpad/ui/decisions/` in Chromium: the README answers drawn with bars, an error in words, layout at 390, 768 and 1280 px in light and dark | `test_browser.py`, `TestDecisionsPage` | Playwright |
 | `subpages_harness.js` | The scripts of `launchpad/ui/tasks/` and `launchpad/ui/translation/` with a fake DOM, fetch and `localStorage` | `test_ui_server.py`, `TestPageScript.test_tasks_and_translation_scenarios` | Node |
 | `guard_harness.js` | The Guard page's script: idle, clean, alerts (model text shown as text, never markup), the event filter, a check that could not run, the setup page gone, Check now with the page token, the one-line verdict, activity grouped by client, the log/block switch and the log export link | `test_ui_server.py`, `TestPageScript.test_guard_page_scenarios` | Node |
 | `barometer_harness.js` | The New models page's script on a snapshot made by the real barometer (`barometer_fixture.py`), and its filters and sorts against `barometer.select` case by case | `test_ui_server.py`, `TestPageScript.test_barometer_page_scenarios` | Node |
@@ -77,7 +79,7 @@ Playwright or Chromium is absent, so a green run without them does not prove the
 three OSes with `LP_REQUIRE_BROWSER=1`, where a missing browser fails instead of skipping
 (`test_browser.TestBrowserRequired`).
 
-`test_harness.TestSharedUiIsInSync`: the six pages carry copies of `launchpad/ui/_shared/` (design.css, core.js, history.js, the
+`test_harness.TestSharedUiIsInSync`: the seven pages carry copies of `launchpad/ui/_shared/` (design.css, core.js, history.js, the
 two headers) between `LP-SHARED` markers; `launchpad/tools/ui_sync.py` writes them (`--check` only reports). The test fails with
 "run python launchpad/tools/ui_sync.py" when a page or a master was edited alone.
 

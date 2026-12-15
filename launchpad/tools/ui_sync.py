@@ -3,7 +3,7 @@
 
 Every page in ui/ is one self-contained file (AGENTS.md: no build, no CDN, and no static-file route: the setup, barometer,
 guard and OCR pages are served by utils/ui_server.py, the tasks and translation pages by llama-server from their own
-folder). So the CSS, the helper JavaScript and the page header that all six pages
+folder). So the CSS, the helper JavaScript and the page header that all seven pages
 share cannot be a served file. Instead they live once, in ui/_shared/ (never served), and this tool copies them into every page between markers:
 
     /* LP-SHARED:design BEGIN */ ... /* LP-SHARED:design END */      ui/_shared/design.css      inside <style>
@@ -35,13 +35,14 @@ MARKERS = {
 MASTERS = {"design": "design.css", "core": "core.js", "history": "history.js"}
 
 # page folder -> the shared blocks it carries. "header" is header-app.html (the four pages the setup server serves,
-# with links to each other) or header-solo.html (the two llama-server pages: other origins, so no links across).
+# with links to each other) or header-solo.html (the pages the guarded address serves: other origins, so no links across).
 PAGES = {
     "setup": ("design", "core", "header:app"),
     "barometer": ("design", "core", "header:app"),
     "guard": ("design", "core", "header:app"),
     "tasks": ("design", "core", "history", "header:solo"),
     "translation": ("design", "core", "history", "header:solo"),
+    "decisions": ("design", "core", "header:solo"),     # served on the guarded address like tasks and translation; no history: nothing is kept
     "ocr": ("design", "core", "header:app"),             # served by the setup server; it starts and stops the OCR engine and relays files to it
 }
 

@@ -21,6 +21,7 @@ Each guide does one thing, from start to finish.
 | [Run a model from the terminal](guides/serve.md) | The `serve` menus, what it passes to llama-server, and running it from a script |
 | [Summarize, explain code, rewrite](guides/tasks.md) | The **Tasks** interface |
 | [Translate text](guides/translation.md) | The **Translation** interface |
+| [Ask a decision model typed questions](guides/decisions.md) | The **Decisions** page: choice, score and true-or-false questions about a text, answered with probabilities |
 | [Read the text of a scan or a photo](guides/ocr.md) | The **OCR** tab of the setup page: start the OCR model, then a PDF or a picture in, Markdown and plain text out |
 | [Use the model from other programs](guides/other-programs.md) | The values to paste into any OpenAI-API program, Open WebUI, Continue, aider and OpenCode |
 | [Install and run an app: Open WebUI](guides/external-apps.md) | Install Open WebUI into the project, start it behind the Guard, what it may connect to, and how to remove it |

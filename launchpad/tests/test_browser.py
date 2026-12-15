@@ -114,7 +114,7 @@ class TestBrowser(tui.UiBase):
 
 @NEEDS_BROWSER
 class TestSharedLook(unittest.TestCase):
-    def test_the_six_pages_share_accent_font_button_height_and_header(self):
+    def test_the_seven_pages_share_accent_font_button_height_and_header(self):
         """tests/shared_check.js: one source (ui/_shared/) means one look, in light and in dark."""
         done = subprocess.run(["node", str(HERE / "shared_check.js"), str(ROOT / "ui")],
                               cwd=str(ROOT), env=node_env(), capture_output=True, text=True, timeout=300)
@@ -153,6 +153,20 @@ class TestPageHistoryAndFiles(unittest.TestCase):
     def test_translation_history_in_a_real_browser(self):
         rows, done = run_page_check("translation_check.js", "translation")
         self.check_rows(rows, done, 27)
+
+
+@NEEDS_BROWSER
+class TestDecisionsPage(unittest.TestCase):
+    """ui/decisions/index.html in real Chromium (tests/decisions_check.js), against a stand-in for POST /v1/systemone that
+    answers with the example of llama.cpp's README: the answers drawn with bars, an error in words, the layout at phone,
+    tablet and desktop widths in light and dark, no script errors."""
+
+    def test_decisions_page_in_a_real_browser(self):
+        rows, done = run_page_check("decisions_check.js", "decisions")
+        self.assertGreaterEqual(len(rows), 10, done.stdout + done.stderr)
+        failed = [f"{r['name']}: {r['detail']}" for r in rows if not r["ok"]]
+        self.assertEqual(failed, [], "\n".join(failed))
+        self.assertEqual(done.returncode, 0, done.stderr)
 
 
 @NEEDS_BROWSER

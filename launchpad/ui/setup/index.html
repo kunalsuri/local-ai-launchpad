@@ -1745,12 +1745,13 @@ function clientsPanel() {
   return h("details", { class: "explain" }, h("summary", {}, icon("layers"), "Use it from other programs"), body);
 }
 // What to do with the running model. The server lists the pages (c.pages): llama.cpp's own chat, then this project's
-// Translation and Tasks pages, all on the guarded address, so each talks to this model through the guard. Only pages the
+// Translation, Tasks and (for a model that reports decisions) Decisions pages, all on the guarded address, so each talks to this model through the guard. Only pages the
 // server listed are shown (rule 3): none while the chat starts, or when there is no guarded address.
 const NEXT = {
   chat: ["chat", "Open the chat", "Ask anything in llama.cpp's own chat page"],
   translation: ["translation", "Translate", "Between languages, formal or informal"],
   tasks: ["layers", "Tasks", "Summarize, explain code or rewrite; drop a file in"],
+  decisions: ["checkCircle", "Open Decisions", "Typed questions about a text, answered with probabilities"],
 };
 // The use picked on the first screen comes first (Translation -> Translate); the others stay, in the server's order.
 const FIRST_FOR_USE = { translation: "translation" };

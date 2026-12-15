@@ -1228,7 +1228,8 @@ class TestSharedUiIsInSync(unittest.TestCase):
         want = {
             "setup": ["design", "core", "header"], "barometer": ["design", "core", "header"],
             "guard": ["design", "core", "header"], "tasks": ["design", "core", "history", "header"],
-            "translation": ["design", "core", "history", "header"], "ocr": ["design", "core", "header"],
+            "translation": ["design", "core", "history", "header"],
+            "decisions": ["design", "core", "header"], "ocr": ["design", "core", "header"],
         }
         for page, names in want.items():
             text = source(ROOT / "ui" / page / "index.html")

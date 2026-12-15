@@ -1699,7 +1699,7 @@ class _Server(ThreadingHTTPServer):
 # This project's pages the guarded address serves itself (pages = {name: index.html}), at /<name>/: they talk to the
 # model through the guard, on the same address as llama.cpp's own chat. The same policy as the setup page's
 # (ui_server.CSP_TEMPLATE): only the page's own scripts (a fresh nonce), no other site, not in a frame.
-PAGE_NAMES = ("translation", "tasks")
+PAGE_NAMES = ("translation", "tasks", "decisions")
 PAGE_CSP = ("default-src 'none'; script-src 'nonce-{nonce}'; style-src 'unsafe-inline'; img-src data:; "
             "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 

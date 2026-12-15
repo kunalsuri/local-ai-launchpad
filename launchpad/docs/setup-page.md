@@ -126,7 +126,9 @@ you choose what to do with it (below). If you picked *Translation* on the first 
   through the Guard. The banner at the top of the first screen offers the same links while the chat runs.
 - A native **decision model** (llama-server reports `decisions` and no `text` for it) is *running* too, but the page
   says "A decision model, not a chat": it answers typed questions at `/v1/systemone` and has no chat, so no
-  **Open the chat**, **Translate** or **Tasks** link is offered. A model that does both text and decisions keeps the links.
+  **Open the chat**, **Translate** or **Tasks** link is offered. Instead it offers **Open Decisions**
+  ([ask typed questions](guides/decisions.md)), on the guarded address, and only while that address is up. A model that
+  does both text and decisions keeps the links and gets **Open Decisions** too; a model that only writes text has none.
 - **Stop** on the setup page stops only the chat this page started; so does stopping the setup page itself (Ctrl+C in its terminal). Closing
   the browser tab does not.
 - If port 8080 is taken, the page says which program holds it and offers the next free port.

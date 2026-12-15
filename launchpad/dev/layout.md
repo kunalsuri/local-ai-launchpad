@@ -99,6 +99,7 @@ local-ai-launchpad/
     │   ├── barometer/index.html   # New models page (/barometer): views, filter bar, labels, Refresh now, download via the setup flow
     │   ├── setup/index.html       # Setup: Get a model, My models (Compare, Router), Tools, Get llama.cpp, Chat launcher
     │   ├── guard/index.html       # Guard page (/guard): verdict, clients, log/block mode, connections, agent activity, runs started elsewhere (terminal), events, log export
+    │   ├── decisions/index.html   # Decisions UI: typed questions to a decision model (POST /v1/systemone), answers with probabilities; no image input yet
     │   ├── tasks/index.html       # Summarize, Explain code, Rewrite UI with file drop and browser history
     │   ├── translation/index.html # Translation UI with vous/tu switch and browser history
     │   └── ocr/index.html         # OCR page (/ocr): start/stop the OCR engine, then a PDF or a picture in, Markdown and plain text out
@@ -109,6 +110,7 @@ local-ai-launchpad/
     │   ├── reference.md           # Commands, every setting (Configuration), fixes
     │   ├── guides/                # One task each
     │   │   ├── serve.md           # Run a model from the terminal
+    │   │   ├── decisions.md       # The Decisions page
     │   │   ├── tasks.md           # The Tasks interface
     │   │   ├── translation.md     # The Translation interface
     │   │   ├── ocr.md             # The OCR page: set up the engine, read a scan or a photo
@@ -126,7 +128,7 @@ local-ai-launchpad/
     │   │   └── app_install.py     # The external apps' installer: the only code besides the bootstrap that names uv
     │   └── dev-setup.ps1          # Windows developer setup: runs the bootstrap, then checks llama.cpp, Ollama and LM Studio
     ├── tools/                     # Developer tools, not part of the app
-    │   ├── ui_sync.py             # Copies ui/_shared/ into the six pages between LP-SHARED markers (--check fails on drift)
+    │   ├── ui_sync.py             # Copies ui/_shared/ into the seven pages between LP-SHARED markers (--check fails on drift)
     │   └── docs-media/            # Real-program screenshot/GIF/video capture & manifest validation (capture.py); README.md: how the pictures are made
     └── tests/                     # Offline test suite, AST source audit, harness checks, fakes, and JS harnesses
         ├── README.md              # Test runner flags, doubles, harnesses, what each test file guards
@@ -139,12 +141,14 @@ local-ai-launchpad/
         ├── fixtures/              # Canned Hugging Face responses, llama.cpp output, GGUF headers, a /proc/meminfo
         ├── fake_dom.js            # The fake browser the five Node harnesses share (DOM, fetch, timers, scenario runner)
         ├── page_harness.js        # Node fake-DOM scenario harness for ui/setup/index.html
+        ├── decisions_harness.js   # Node fake-DOM scenario harness for ui/decisions/index.html
+        ├── decisions_check.js     # Playwright Chromium check for ui/decisions/index.html
         ├── subpages_harness.js    # Node fake-DOM scenario harness for ui/tasks/index.html & ui/translation/index.html
         ├── guard_harness.js       # Node fake-DOM scenario harness for ui/guard/index.html
         ├── barometer_harness.js   # Node fake-DOM scenario harness for ui/barometer/index.html (snapshot from tests/barometer_fixture.py; filters checked against barometer.select)
         ├── ocr_harness.js         # Node fake-DOM scenario harness for ui/ocr/index.html against a stand-in for /api/state and /api/ocr*
         ├── browser_check.js       # Playwright Chromium layout/flow check for setup page (run via test_browser.py)
-        ├── shared_check.js        # Playwright check: the six pages share accent, font, .btn.primary height and header markup
+        ├── shared_check.js        # Playwright check: the seven pages share accent, font, .btn.primary height and header markup
         ├── tasks_check.js         # Playwright Chromium check for ui/tasks/index.html
         ├── translation_check.js   # Playwright Chromium check for ui/translation/index.html
         ├── ocr_check.js           # Playwright Chromium check for ui/ocr/index.html against a stand-in for the setup server's /api
