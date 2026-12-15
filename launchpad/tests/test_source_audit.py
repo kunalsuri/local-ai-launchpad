@@ -32,7 +32,7 @@ ALLOWED_IMPORTS = {"__future__", "argparse", "contextlib", "csv", "ctypes", "dat
                    "chat_server", "llama_install", "gguf", "local_models", "compare", "router",
                    "clients", "guard", "guard_run",
                    "live_stats",                     # ui_server.py: the Guard page's "This computer now" card (reads only)
-                   "engines", "ocr_engine", "transcribe_engine",   # the OCR page: ocr_engine.py reads the
+                   "engines", "ocr_engine", "transcribe_engine", "speech_lab",   # the OCR page: ocr_engine.py reads the
                                                      # engines registry; ui_server.py runs the OCR engine through ocr_engine
                    "whisper_server",                 # the Speech lab's whisper-server (see its audit test)
                    "external_apps",                  # reuses engines.py's name and host rules

@@ -3989,5 +3989,217 @@ class TestTranscribeApi(UiBase):
         self.assertEqual(set(calls), {(pid, "transcribe engine")})
 
 
+class TestSpeechApi(UiBase):
+    """The Speech lab's comparison: GET /api/speech and the POSTs /api/speech/start, /feed?session=ID (raw PCM16) and
+    /finish?session=ID, over both real fake programs: tests/fake_whisper_server.py (behind a shim that WHISPER_SERVER
+    names, recording every request) and tests/fake_transcribe_engine.py (the engine's command hook). PATH, OS and
+    environment are pinned (rule 2)."""
+
+    PART = b"\x01\x00" * 8000           # 0.5 s of PCM16 mono 16 kHz
+    raw_post = TestOcrApi.raw_post
+    POSTS = ("/api/speech/start", "/api/speech/feed?session=abc", "/api/speech/finish?session=abc")
+
+    def setUp(self):
+        super().setUp()
+        import engines
+        import test_transcribe_engine as tte
+        from fakes import make_fake_program
+        self.make_fake_program = make_fake_program
+        self.bin = self.tmp / "proj" / "bin"
+        self.bin.mkdir(parents=True)
+        self.app.bin_dir = self.bin
+        environ = {k: v for k, v in os.environ.items() if k not in ("WHISPER_SERVER", "PATH")}
+        environ["PATH"] = str(self.tmp / "nothing-here")
+        patcher = unittest.mock.patch.dict(os.environ, environ, clear=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.app.whisper.base_port = ui_server.chat_server.free_port()
+        self.app.whisper.watch_every = 0.05
+        self.addCleanup(self.app.whisper.stop)
+        self.models = ms.models_dir()
+        self.models.mkdir(parents=True, exist_ok=True)
+        self.record = self.tmp / "whisper-record.jsonl"
+        env_root = self.tmp / "engines-env"
+        python = engines.env_python("transcribe", env_root, windows=False)
+        python.parent.mkdir(parents=True)
+        python.write_bytes(b"")
+        eng = self.app.transcribe
+        eng._system, eng.environ, eng.env_root = "Linux", tte.pinned_environ(), env_root
+        eng.model_dir, eng.base_port = self.tmp / "models-engines", ui_server.chat_server.free_port()
+        eng.command = lambda port: [sys.executable, str(tte.FAKE), "--port", str(port)]
+        self.addCleanup(eng.stop)
+
+    def start_whisper(self, *knobs):
+        shim_dir = self.bin / "whisper"
+        shim_dir.mkdir(parents=True, exist_ok=True)
+        shim = self.make_fake_program(shim_dir, "whisper-server", HERE / "fake_whisper_server.py",
+                                      "--record", str(self.record), *knobs)
+        os.environ["WHISPER_SERVER"] = str(shim)
+        (self.models / "ggml-tiny.en.bin").write_bytes(b"lmgg" + bytes(range(256)) * 4)
+        self.assertEqual(self.post("/api/whisper/start", {"model": "ggml-tiny.en.bin"})[0], 202)
+        for _ in range(400):
+            if self.get_json("/api/whisper", token=False)["server"]["state"] in ("running", "failed"):
+                break
+            time.sleep(0.05)
+        self.assertEqual(self.app.whisper.status()["state"], "running", self.app.whisper.status())
+
+    def start_transcribe(self):
+        self.assertEqual(self.post("/api/transcribe/start", {})[0], 202)
+        for _ in range(300):
+            if self.get_json("/api/transcribe", token=False)["state"] in ("running", "failed"):
+                break
+            time.sleep(0.05)
+        self.assertEqual(self.app.transcribe.status()["state"], "running")
+
+    def start_both(self, *whisper_knobs):
+        self.start_whisper(*whisper_knobs)
+        self.start_transcribe()
+
+    def begin(self, engines=("whisper.cpp", "transcribe.cpp")):
+        status, body = self.post("/api/speech/start", {"engines": list(engines)})
+        self.assertEqual(status, 200, body)
+        return body["session"]
+
+    def feed(self, sid, part=None):
+        status, body = self.raw_post(f"/api/speech/feed?session={sid}", part or self.PART)
+        self.assertEqual(status, 200, body)
+        return body
+
+    def whisper_windows(self):
+        rows = [json.loads(line) for line in self.record.read_text(encoding="utf-8").splitlines()]
+        return [r["file_bytes"] for r in rows if r["method"] == "POST" and r["path"] == "/inference"]
+
+    # --- the routes ---
+    def test_the_status_needs_no_token_and_lists_the_engines(self):
+        s = self.get_json("/api/speech", token=False)
+        self.assertEqual({e["name"]: e["running"] for e in s["engines"]}, {"whisper.cpp": False, "transcribe.cpp": False})
+        self.assertIsNone(s["session"])
+        self.assertEqual(self.call("GET", "/api/speech", host="evil.example:80")[0], 403)
+
+    def test_every_speech_post_is_a_token_route_and_the_feed_is_raw_with_its_own_limit(self):
+        for path in self.POSTS:
+            self.assertIs(ui_server.ROUTES[("POST", path.split("?")[0])].token, True, path)
+        self.assertIs(ui_server.ROUTES[("GET", "/api/speech")].token, False)
+        route = ui_server.ROUTES[("POST", "/api/speech/feed")]
+        self.assertTrue(route.raw)
+        self.assertGreaterEqual(route.limit[0], 32000)
+        self.assertLess(route.limit[0], 64 * 1024)
+
+    def test_every_speech_post_needs_the_token_host_and_origin_and_reads_the_body_first(self):
+        small = json.dumps({"pad": "x" * 3000}).encode()
+        for path in self.POSTS:
+            data = self.PART * 3 if "/feed" in path else small
+            with self.subTest(path=path):
+                self.assertEqual(self.raw_post(path, data, token=False)[0], 403)
+                self.assertEqual(self.raw_post(path, data, token=False, headers={"X-LP-Token": "wrong"})[0], 403)
+                self.assertEqual(self.raw_post(path, data, host="evil.example:80")[0], 403)
+                self.assertEqual(self.raw_post(path, data, headers={"Origin": "http://evil.example"})[0], 403)
+                self.assertEqual(self.post(path, {}, token=False)[0], 403)
+        self.assertIsNone(self.app.speech.session)
+
+    def test_a_part_over_the_limit_is_413_in_words_and_the_body_is_read_first(self):
+        big = b"\0" * (40 * 1024)
+        status, data = self.raw_post("/api/speech/feed?session=abc", big)
+        self.assertEqual(status, 413)
+        self.assertIn("1 second", data["error"])
+        self.assertEqual(self.raw_post("/api/speech/feed?session=abc", big, token=False)[0], 403)
+
+    def test_a_bad_or_unknown_session_and_bad_parts_are_words(self):
+        for path in ("/api/speech/feed?session=a%20b", "/api/speech/feed", "/api/speech/feed?session=" + "a" * 65):
+            with self.subTest(path=path):
+                status, data = self.raw_post(path, self.PART)
+                self.assertEqual(status, 400)
+                self.assertIn("session id", data["error"])
+        self.assertEqual(self.raw_post("/api/speech/feed?session=nosuch", self.PART)[0], 404)
+        self.assertEqual(self.post("/api/speech/finish?session=nosuch", {})[0], 404)
+        self.assertEqual(self.post("/api/speech/finish?session=a%20b", {})[0], 400)
+
+    def test_an_engine_that_is_not_running_is_refused_in_words(self):
+        self.start_transcribe()
+        status, data = self.post("/api/speech/start", {"engines": ["whisper.cpp", "transcribe.cpp"]})
+        self.assertEqual(status, 409)
+        self.assertIn("whisper.cpp is not running", data["error"])
+        self.assertIn("Start it", data["error"])
+        self.assertEqual(self.post("/api/speech/start", {"engines": "whisper.cpp"})[0], 400)
+        self.assertEqual(self.post("/api/speech/start", {})[0], 400)
+
+    # --- end to end ---
+    def test_both_engines_hear_the_same_audio_and_the_text_grows(self):
+        import speech_audio
+        self.start_both()
+        sid = self.begin()
+        parts = [speech_audio.speech_like(0.5, seed=i) for i in range(14)]          # 7 s
+        reports = [self.feed(sid, p) for p in parts]
+        first, last = reports[0]["engines"], reports[-1]["engines"]
+        self.assertEqual(first["transcribe.cpp"]["text"], "w1")
+        self.assertEqual(last["transcribe.cpp"]["text"], "w1 w2 w3 w4 w5 w6 w7 w8 w9 w10 w11 w12 w13 w14")
+        self.assertEqual(first["whisper.cpp"]["text"], "one")
+        self.assertEqual(last["whisper.cpp"]["text"], "one two three four five six seven eight nine ten",
+                         "a window of 5 s is 10 words")
+        sizes = self.whisper_windows()
+        self.assertEqual(len(sizes), 14, "once per 0.5 s part")
+        self.assertEqual(sizes[:3], [44 + 16000 * k for k in (1, 2, 3)])
+        self.assertEqual(max(sizes), 44 + 5 * 32000, "never a window over 5 s")
+        for engine in last.values():
+            self.assertEqual((engine["state"], engine["audio_ms"]), ("ok", 7000))
+            self.assertGreaterEqual(engine["work_ms"], 0)
+        for name in ("whisper.cpp", "transcribe.cpp"):
+            self.assertIsNotNone(first[name]["first_word_ms"])
+            self.assertEqual({r["engines"][name]["first_word_ms"] for r in reports}, {first[name]["first_word_ms"]},
+                             "first_word_ms is set once and never changes")
+        status, final = self.post(f"/api/speech/finish?session={sid}", {})
+        self.assertEqual(status, 200)
+        self.assertTrue(final["final"])
+        self.assertEqual(final["engines"]["transcribe.cpp"]["text"], last["transcribe.cpp"]["text"])
+        self.assertEqual(len(self.whisper_windows()), 15, "one last pass")
+        self.assertIsNone(self.get_json("/api/speech", token=False)["session"])
+        self.assertEqual(self.raw_post(f"/api/speech/feed?session={sid}", self.PART)[0], 404)
+
+    def test_a_second_start_while_one_is_open_is_409(self):
+        self.start_both()
+        sid = self.begin()
+        status, data = self.post("/api/speech/start", {"engines": ["whisper.cpp"]})
+        self.assertEqual(status, 409)
+        self.assertIn("already open", data["error"])
+        self.assertEqual(self.get_json("/api/speech", token=False)["session"]["session"], sid)
+
+    def test_a_slow_whisper_is_busy_and_transcribe_text_still_comes(self):
+        self.start_both("--delay", "1.5")
+        self.app.speech.read_timeout = 0.3
+        sid = self.begin()
+        report = self.feed(sid)["engines"]
+        self.assertEqual(report["whisper.cpp"]["state"], "busy")
+        self.assertEqual((report["transcribe.cpp"]["state"], report["transcribe.cpp"]["text"]), ("ok", "w1"))
+        self.assertEqual(self.feed(sid)["engines"]["transcribe.cpp"]["text"], "w1 w2")
+        self.app.speech.finish_timeout = 10
+        self.assertEqual(self.post(f"/api/speech/finish?session={sid}", {})[0], 200)
+
+    def test_a_failing_whisper_is_failed_in_words_while_transcribe_goes_on(self):
+        self.start_both("--fail-inference")
+        sid = self.begin()
+        report = self.feed(sid)["engines"]
+        self.assertEqual(report["whisper.cpp"]["state"], "failed")
+        self.assertIn("whisper.cpp:", report["whisper.cpp"]["error"])
+        self.assertIn("500", report["whisper.cpp"]["error"])
+        self.assertEqual(report["transcribe.cpp"]["state"], "ok")
+        self.assertEqual(self.feed(sid)["engines"]["transcribe.cpp"]["text"], "w1 w2")
+        self.assertEqual(self.post(f"/api/speech/finish?session={sid}", {})[0], 200)
+
+    def test_a_part_of_the_wrong_size_is_400_in_words(self):
+        self.start_both()
+        sid = self.begin()
+        for bad in (b"\x01" * 15, b"\x00\x00" * 16001):
+            status, data = self.raw_post(f"/api/speech/feed?session={sid}", bad)
+            self.assertEqual(status, 400)
+            self.assertIn("error", data)
+        self.assertEqual(self.get_json("/api/speech", token=False)["session"]["audio_ms"], 0)
+
+    def test_closing_the_setup_server_leaves_no_session_to_resume(self):
+        self.start_both()
+        self.begin()
+        self.app.close()
+        self.assertEqual(self.app.transcribe.status()["state"], "stopped")
+
+
 if __name__ == "__main__":
     unittest.main()

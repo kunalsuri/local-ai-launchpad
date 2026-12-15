@@ -44,6 +44,7 @@ import live_stats
 import llama_install
 import local_models
 import ocr_engine
+import speech_lab
 import transcribe_engine
 import router
 import state
@@ -61,6 +62,8 @@ MAX_BODY = 4096
 RAW_MAX_BODY = ocr_engine.MAX_BODY              # a file for a raw=True route (/api/ocr/read): the engine's own cap
 WHISPER_TOO_LARGE = f"The recording is larger than {whisper_server.MAX_BODY // (1024 * 1024)} MB."
 WHISPER_LIMIT = (whisper_server.MAX_BODY, WHISPER_TOO_LARGE)     # /api/whisper/transcribe's own cap (Route.limit)
+SPEECH_FEED_LIMIT = (speech_lab.MAX_PART + 1024,
+                     "A part of audio is larger than 1 second: send parts of 0.5 s.")      # /api/speech/feed (Route.limit)
 WHISPER_VARIANTS = ("auto", "cpu", "blas", "cuda")
 CHUNK = 64 * 1024                               # replies are written in pieces (rule 9)
 LLAMA_RELEASES = "github.com/ggml-org/llama.cpp/releases"
@@ -343,6 +346,7 @@ class App:
         self.transcribe = transcribe_engine.TranscribeEngine(
             system=lambda: self.probe.system,
             watch=lambda pid: self.guard.check_network(pid, program=TRANSCRIBE_PROGRAM))
+        self.speech = speech_lab.Lab(self.whisper, self.transcribe)     # the same audio to both, side by side
         # Installing llama.cpp: into the project's bin/ (Windows, Linux) or with Homebrew (macOS, if found).
         self.bin_dir = detect_tools.ROOT / "bin"
         self.llama_version = llama_install.server_version       # `llama-server --version`: does the copy found run?
@@ -606,6 +610,16 @@ class App:
         if self.whisper_installer.status().get("state") in INSTALL_BUSY:
             return 409, {"error": "whisper.cpp is being installed. Start whisper-server when the install has finished."}
         return self.whisper.start(path)
+
+    # --- the Speech lab's comparison (speech_lab.py): the same audio to every running engine ---------------------
+    def speech_start(self, body: dict) -> tuple:
+        return self.speech.start(body.get("engines"))
+
+    def speech_feed(self, q: dict, pcm: bytes) -> tuple:
+        return self.speech.feed((q.get("session") or [""])[0], pcm)
+
+    def speech_finish(self, q: dict) -> tuple:
+        return self.speech.finish((q.get("session") or [""])[0])
 
     # --- the Speech lab's transcribe engine (transcribe_engine.py): a child of this server; audio reaches it only here ---
     def transcribe_status(self) -> tuple:
@@ -1625,6 +1639,11 @@ ROUTES = {
     ("POST", "/api/transcribe/stream/feed"): Route(lambda app, q, body: app.transcribe_stream_feed(q, body), token=True,
                                                    raw=True, limit=(transcribe_engine.MAX_FEED, transcribe_engine.TOO_LARGE)),
     ("POST", "/api/transcribe/stream/finish"): Route(lambda app, q, body: app.transcribe_stream_finish(q), token=True),
+    ("GET", "/api/speech"): Route(lambda app, q, body: (200, app.speech.status()), token=False),
+    ("POST", "/api/speech/start"): Route(lambda app, q, body: app.speech_start(body), token=True),
+    ("POST", "/api/speech/feed"): Route(lambda app, q, body: app.speech_feed(q, body), token=True, raw=True,
+                                        limit=SPEECH_FEED_LIMIT),
+    ("POST", "/api/speech/finish"): Route(lambda app, q, body: app.speech_finish(q), token=True),
     ("POST", "/api/ocr/read"): Route(lambda app, q, body: app.ocr_read(body), token=True, raw=True),
     ("GET", "/api/whisper"): Route(lambda app, q, body: (200, app.whisper_status()), token=False),
     ("POST", "/api/whisper/install"): Route(lambda app, q, body: app.whisper_install(body), token=True),
