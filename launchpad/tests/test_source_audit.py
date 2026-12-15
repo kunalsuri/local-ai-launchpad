@@ -31,6 +31,7 @@ ALLOWED_IMPORTS = {"__future__", "argparse", "contextlib", "csv", "ctypes", "dat
                    "hardware", "bench", "hf_discover", "ui_server", "detect_tools", "hf_radar", "model_setup", "state", "hub", "downloads", "term",
                    "chat_server", "llama_install", "gguf", "local_models", "compare", "router",
                    "clients", "guard", "guard_run",
+                   "mlflow_sink",                    # guard.py: the optional MLflow trace sink (loopback only)
                    "live_stats",                     # ui_server.py: the Guard page's "This computer now" card (reads only)
                    "engines", "ocr_engine",          # the OCR page: ocr_engine.py reads the
                                                      # engines registry; ui_server.py runs the OCR engine through ocr_engine
@@ -217,7 +218,8 @@ class TestSourceAudit(unittest.TestCase):
             self.assertNotRegex(text, r"(urlopen\(|urllib\.request|from urllib import|build_opener|HTTPSConnection)",
                                 f"{path.name} may not open a connection: go through hub.py")
         with_client = [p.name for p in SOURCES if "http.client" in p.read_text(encoding="utf-8")]
-        self.assertEqual(with_client, ["chat_server.py", "guard.py", "ocr_engine.py"], "loopback servers only, on purpose")
+        self.assertEqual(with_client, ["chat_server.py", "guard.py", "mlflow_sink.py", "ocr_engine.py"],
+                         "loopback servers only, on purpose (mlflow_sink.py: the optional MLflow sink, 127.0.0.1 only)")
         for name in with_client:
             text = (UTILS / name).read_text(encoding="utf-8")
             self.assertTrue(set(re.findall(r"HTTPConnection\(([^,]*)", text)) <= {'"127.0.0.1"', "HOST"}, name)
@@ -473,6 +475,16 @@ class TestSourceAudit(unittest.TestCase):
         self.assertNotRegex(text, r"(write_text|write_bytes)")
         self.assertEqual(re.findall(r"HTTPConnection\(([^,]*)", text), ['"127.0.0.1"'])
         self.assertEqual(set(re.findall(r'_Server\(\("([^"]+)"', text)), {"127.0.0.1"}, "the proxy listens on localhost only")
+        self.assertNotRegex(text, r"(getpass|gethostname|getlogin|node\(\)|platform\.(node|uname)|os\.environ\.copy|getnode)")
+
+    def test_mlflow_sink_talks_only_to_loopback_and_touches_no_file_or_program(self):
+        """mlflow_sink.py is the optional trace sink (LP_MLFLOW_URL). It connects with http.client to 127.0.0.1 only
+        (a `localhost` address is accepted and still connects to 127.0.0.1), starts no program, opens no file and
+        sends nothing but the span attributes it is handed."""
+        text = (UTILS / "mlflow_sink.py").read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r"HTTPConnection\(([^,]*)", text), ['"127.0.0.1"'])
+        self.assertNotRegex(text, r"(subprocess|urllib|os\.system|shutil|socket|\bopen\(|write_text|write_bytes|os\.replace|os\.remove)")
+        self.assertEqual(set(re.findall(r"(?:LP_[A-Z_]+)", text)) - {"LP_MLFLOW_URL", "LP_MLFLOW_EXPERIMENT"}, set())
         self.assertNotRegex(text, r"(getpass|gethostname|getlogin|node\(\)|platform\.(node|uname)|os\.environ\.copy|getnode)")
 
     def test_guard_run_starts_only_llama_server_through_chat_server_and_writes_only_via_the_guard(self):

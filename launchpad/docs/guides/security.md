@@ -288,6 +288,35 @@ checksum comes from the same place as the file. It shows the bytes on your disk 
 nothing was cut short, damaged or changed on the way. It does not show the source itself is trustworthy: if a Hugging
 Face account or a GitHub release were taken over, the file and its checksum would change together and still match.
 
+## Send the Guard's traces to MLflow (optional)
+
+Off by default: nothing is sent and no background thread starts. If you run an [MLflow](https://mlflow.org/) server on
+this computer, set `LP_MLFLOW_URL` to its address (for example `http://127.0.0.1:5000`) before you start the setup page
+or `serve`, and the Guard also sends what it sees there as traces, so you can look at times, token counts and verdicts
+in MLflow's own pages.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `LP_MLFLOW_URL` | unset | `http://127.0.0.1:PORT` or `http://localhost:PORT`. Anything else is refused once, in words, in the Guard's log, and the sink stays off |
+| `LP_MLFLOW_EXPERIMENT` | `0` | The MLflow experiment id the traces go to |
+
+**What is sent:** one span for each model request the Guard reviewed, named `gen_ai.chat`, `gen_ai.embeddings` and so on,
+with only these attributes: `gen_ai.operation.name`, `gen_ai.usage.input_tokens` and `gen_ai.usage.output_tokens` (when the
+reply says them), `http.route` (the path, without the query), `launchpad.guard.verdict` (`ok`, `warn` or `alert`),
+`launchpad.guard.findings` (how many), `launchpad.model.file` (the model file's name, not its folder), and the start and
+end time. Each Guard warning or alert is also one span, `launchpad.guard.<kind>`, with its severity and kind.
+
+**What is never sent:** the request or the reply, a prompt, a tool call's arguments, the text of an event (it can quote
+what the model wrote), a file path, audio or a transcript. Not even with `LP_GUARD_LOG_CONTENT=1`.
+
+**Loopback only.** The launchpad's own code still connects to no new host: the address must be this computer. A
+server on another computer is not supported. If MLflow cannot be reached, or answers an error, the Guard says so once in
+its log, keeps up to 1000 spans waiting (the oldest are dropped past that) and tries again with a growing pause. It
+never slows or stops the Guard.
+
+MLflow is a view, not the record. The Guard's own log, with its signed chain, is the record that shows a line that was
+changed or removed; MLflow's copy shows nothing of that.
+
 ## Which hosts the launchpad contacts
 
 The launchpad's own code connects only to Hugging Face (`huggingface.co`: model lists, file headers and downloads),

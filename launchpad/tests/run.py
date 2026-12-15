@@ -306,6 +306,7 @@ def apply_persona(name: str):
 ISOLATED_VARS = ("STATE_FILE", "MODELS_DIR", "LP_RADAR_DIR", "LP_GUARD_LOG", "LP_APPS_DIR")
 PROXY_VARS = ("http_proxy", "https_proxy", "all_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY")
 NO_PROXY_VARS = ("no_proxy", "NO_PROXY")
+SINK_VARS = ("LP_MLFLOW_URL", "LP_MLFLOW_EXPERIMENT")     # cleared: a developer's MLflow must not receive test traces
 
 
 def isolate_user_state():
@@ -314,9 +315,9 @@ def isolate_user_state():
     import shutil
     import tempfile
     tmp = Path(tempfile.mkdtemp(prefix="launchpad-tests-"))
-    tracked = ISOLATED_VARS + PROXY_VARS + NO_PROXY_VARS
+    tracked = ISOLATED_VARS + PROXY_VARS + NO_PROXY_VARS + SINK_VARS
     before = {v: os.environ.get(v) for v in tracked}
-    for var in PROXY_VARS:
+    for var in PROXY_VARS + SINK_VARS:
         os.environ.pop(var, None)
     os.environ.update({"STATE_FILE": str(tmp / "state"), "MODELS_DIR": str(tmp / "models"),
                        "LP_RADAR_DIR": str(tmp / "radar"), "LP_GUARD_LOG": str(tmp / "guard.log"),

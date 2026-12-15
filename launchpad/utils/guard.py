@@ -26,7 +26,8 @@ Limits, said plainly on the page too: the guard cannot see inside the model's we
 and programs that talk to llama-server directly (not through the guarded address) are not checked.
 
 Python standard library only. It runs no program itself: which() and run() are given to it by the caller.
-It writes its log (and renames it to the numbered older files when it is full), and talks only to 127.0.0.1.
+It writes its log (and renames it to the numbered older files when it is full), and talks only to 127.0.0.1 (llama-server;
+and, only when LP_MLFLOW_URL is set, an MLflow server on this computer: mlflow_sink.py).
 """
 from __future__ import annotations
 
@@ -36,6 +37,7 @@ import hmac
 import http.client
 import ipaddress
 import json
+import mlflow_sink
 import os
 import re
 import secrets
@@ -1200,6 +1202,9 @@ class Guard:
         self.counts = {s: 0 for s in SEVERITIES}
         self.seen = set()                   # what was already reported, so a lasting problem is one event
         self.network, self.model, self.log_error = {}, {}, ""
+        self.sink, refused = mlflow_sink.from_environment(self._sink_problem)     # None unless LP_MLFLOW_URL is set
+        if refused:
+            self.record("warn", "mlflow", refused)
 
     @property
     def system(self) -> str:
@@ -1214,7 +1219,13 @@ class Guard:
             self.events.append(event)
             self.counts[severity] += 1
             self._write(event)
+        if self.sink and severity != "info" and kind != "mlflow":      # a sink problem is not itself traced
+            self.sink.submit_event(event)           # severity and kind only: the text can quote model output
         return event
+
+    def _sink_problem(self, kind: str, text: str) -> None:
+        """The MLflow sink's one report per kind of failure (it runs in the sink's thread; the sink is not asked again)."""
+        self.record("warn", "mlflow", text, problem=kind)
 
     def _write(self, event: dict) -> None:
         """Append one line to the log (the caller holds self.lock). The line gets the writer's process id as
@@ -1664,6 +1675,11 @@ class Guard:
                  **{k: v for k, v in fields.items() if v is not None and v != ""}}
         with self.lock:
             self._write(event)
+        if self.sink:                       # names and counts only: no body, prompt or path goes to MLflow
+            ended = time.time()
+            took = 0 if started is None else time.monotonic() - started
+            self.sink.submit_request(operation_of(act["path"]), act["path"], act["findings"], (tokens_in, tokens_out),
+                                     ended - took, ended, self.model.get("name", ""))
 
     def status(self) -> dict:
         with self.lock:

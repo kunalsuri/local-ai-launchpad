@@ -56,6 +56,7 @@ local-ai-launchpad/
     │   ├── ui_server.py           # Localhost HTTP setup server (127.0.0.1, X-LP-Token, Host/Origin checks, strict CSP)
     │   ├── chat_server.py         # Lifecycle manager for llama-server (start, /health polling, logs, stop, busy-port lookup)
     │   ├── guard.py               # Guard: llama-server socket watch, agent audit proxy, chat-template check, hash-chained log
+    │   ├── mlflow_sink.py         # Optional: sends the Guard's times, counts and verdicts to an MLflow server on this computer (LP_MLFLOW_URL)
     │   ├── guard_run.py           # Runs llama-server behind the guard for serve.py (private port, guarded address on PORT)
     │   ├── serve.py               # The one serve for every OS: arrow-key menus, command, guard
     │   ├── guard_rules.json       # The guard's rules (regex + examples it must catch and must not)
