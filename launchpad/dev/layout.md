@@ -112,6 +112,7 @@ local-ai-launchpad/
     │   │   ├── tasks.md           # The Tasks interface
     │   │   ├── translation.md     # The Translation interface
     │   │   ├── ocr.md             # The OCR page: set up the engine, read a scan or a photo
+    │   │   ├── dictation.md       # Dictation already on Windows, Linux and VS Code: which keeps the voice local
     │   │   ├── other-programs.md  # Use the model from OpenAI-API programs, Open WebUI, Continue, aider, OpenCode
     │   │   ├── external-apps.md   # Install, start and remove Open WebUI; what it may connect to
     │   │   └── security.md        # The Guard page, how to check it yourself, what it cannot do
