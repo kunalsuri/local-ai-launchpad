@@ -423,5 +423,71 @@ class TestWriteAtomic(unittest.TestCase):
         self.assertEqual([hwmod.gb(m) for m in (16384, 511, 512, 1536, 1537)], [16, 0, 1, 2, 2])
 
 
+class TestFindWhisperServer(unittest.TestCase):
+    """Order: the WHISPER_SERVER setting, the PATH, then bin/whisper/ in the project. Everything is pinned (rule 2)."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.root = self.tmp / "project"
+        self.on_path = None
+        for patch in (mock.patch.object(hwmod, "ROOT", self.root),
+                      mock.patch.object(hwmod.platform, "system", return_value="Linux"),
+                      mock.patch.object(hwmod.shutil, "which", side_effect=lambda n: self.on_path),
+                      mock.patch.dict(os.environ, {}, clear=False)):
+            patch.start()
+            self.addCleanup(patch.stop)
+        os.environ.pop("WHISPER_SERVER", None)
+
+    def program(self, folder, executable=True):
+        folder.mkdir(parents=True, exist_ok=True)
+        exe = folder / "whisper-server"
+        exe.write_text("#!/bin/sh\n")
+        exe.chmod(0o755 if executable else 0o644)
+        return str(exe)
+
+    def test_nothing_found_lists_every_place_looked(self):
+        self.assertEqual(hwmod.find_whisper_server(), "")
+        where = [w for w, _ in hwmod.whisper_server_candidates()]
+        self.assertEqual(len(where), 3)
+        self.assertIn("WHISPER_SERVER", where[0])
+        self.assertIn("PATH", where[1])
+        self.assertIn("bin/whisper", where[2])
+        self.assertEqual(hwmod.whisper_server_candidates()[2][1], str(self.root / "bin" / "whisper" / "whisper-server"))
+
+    def test_the_setting_wins_over_path_and_bin(self):
+        mine = self.program(self.tmp / "mine")
+        self.on_path = self.program(self.tmp / "path")
+        self.program(self.root / "bin" / "whisper")
+        with mock.patch.dict(os.environ, {"WHISPER_SERVER": mine}):
+            self.assertEqual(hwmod.find_whisper_server(), mine)
+
+    def test_path_wins_over_bin(self):
+        self.on_path = self.program(self.tmp / "path")
+        self.program(self.root / "bin" / "whisper")
+        self.assertEqual(hwmod.find_whisper_server(), self.on_path)
+
+    def test_bin_whisper_is_the_last_place(self):
+        found = self.program(self.root / "bin" / "whisper")
+        self.assertEqual(hwmod.find_whisper_server(), found)
+
+    def test_a_file_directly_in_bin_is_not_whispers_folder(self):
+        self.program(self.root / "bin")
+        self.assertEqual(hwmod.find_whisper_server(), "")
+
+    def test_a_file_that_is_not_executable_or_missing_is_skipped(self):
+        self.on_path = self.program(self.tmp / "path", executable=os.name == "nt")     # Windows has no execute bit
+        with mock.patch.dict(os.environ, {"WHISPER_SERVER": str(self.tmp / "nope")}):
+            if os.name != "nt":
+                self.assertEqual(hwmod.find_whisper_server(), "")
+            self.assertTrue(all(p for _, p in hwmod.whisper_server_candidates()[:2]))
+        bin_copy = self.program(self.root / "bin" / "whisper")
+        self.assertEqual(hwmod.find_whisper_server(), bin_copy)
+
+    def test_windows_looks_for_the_exe(self):
+        with mock.patch.object(hwmod.platform, "system", return_value="Windows"):
+            self.assertTrue(hwmod.whisper_server_candidates()[2][1].endswith("whisper-server.exe"))
+
+
 if __name__ == "__main__":
     unittest.main()

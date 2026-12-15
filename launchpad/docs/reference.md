@@ -42,6 +42,7 @@ Environment variables, on every platform:
 | --- | --- | --- |
 | `MODELS_DIR` | `models/` | Folder with your `.gguf` files |
 | `LLAMA_SERVER` | auto-detected | Path to the `llama-server` program |
+| `WHISPER_SERVER` | auto-detected | Path to whisper.cpp's `whisper-server` program (optional, for the Speech lab) |
 | `PORT` | `8080` | The chat's port. With `serve`, the address you open: the Guard answers there, and `llama-server` itself is there only with `LP_GUARD=0`. With the setup page, `llama-server`'s own port; the guarded address is the next port up |
 | `UI` | ask | `default`, `translation` or `tasks` (skips the menu) |
 | `OPEN_BROWSER` | `1` | Open the browser when the server starts |

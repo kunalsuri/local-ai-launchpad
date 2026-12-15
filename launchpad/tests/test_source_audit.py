@@ -85,6 +85,29 @@ def trees():
         yield path, ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
 
 
+def code_urls(source: str) -> list:
+    """Every http(s):// address in the string constants and f-strings of the code (docstrings are not code: they are
+    skipped; an f-string's {name} parts are written as {name})."""
+    tree = ast.parse(source)
+    skip = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and node.body \
+                and isinstance(node.body[0], ast.Expr) and isinstance(node.body[0].value, ast.Constant):
+            skip.add(id(node.body[0].value))
+        if isinstance(node, ast.JoinedStr):
+            skip.update(id(v) for v in node.values)
+    found = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.JoinedStr):
+            text = "".join(v.value if isinstance(v, ast.Constant) else "{" + ast.unparse(v.value) + "}" for v in node.values)
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in skip:
+            text = node.value
+        else:
+            continue
+        found += re.findall(r"https?://[^\s\"']*", text)
+    return found
+
+
 class TestSourceAudit(unittest.TestCase):
     def test_there_is_something_to_audit(self):
         self.assertTrue(any(p.name == "model_setup.py" for p in SOURCES))
@@ -334,21 +357,40 @@ class TestSourceAudit(unittest.TestCase):
     def test_llama_install_talks_only_to_ggml_org_releases_and_writes_only_into_bin(self):
         """llama_install.py is the one module that installs a program. It may: read the ggml-org/llama.cpp release
         listing, download that release's archives (redirects only to GitHub hosts), unpack them into the project's
-        bin/ through a staging folder inside bin/, run `llama-server --version` and `brew install llama.cpp`."""
+        bin/ through a staging folder inside bin/, run `llama-server --version` and `brew install llama.cpp`. It does the
+        same for exactly one more repository, ggml-org/whisper.cpp (the Speech lab's whisper-server, installed on a
+        click, the same way, into its own folder bin/whisper/ with a staging folder inside it)."""
         text = (UTILS / "llama_install.py").read_text(encoding="utf-8")
         self.assertIn('REPO = "ggml-org/llama.cpp"', text)
         self.assertIn('LATEST_RELEASE = f"https://api.github.com/repos/{REPO}/releases/latest"', text)
         self.assertIn('DOWNLOAD_PREFIX = f"https://github.com/{REPO}/releases/download/"', text)
+        self.assertIn('WHISPER_REPO = "ggml-org/whisper.cpp"', text)
+        self.assertIn('WHISPER_RELEASES_LIST = f"https://api.github.com/repos/{WHISPER_REPO}/releases?per_page=20"', text)
+        self.assertIn('WHISPER_DOWNLOAD_PREFIX = f"https://github.com/{WHISPER_REPO}/releases/download/"', text)
+        allowed = ("https://api.github.com/repos/{REPO}/", "https://api.github.com/repos/{WHISPER_REPO}/",
+                   "https://github.com/{REPO}/releases/download/", "https://github.com/{WHISPER_REPO}/releases/download/")
+        self.assertEqual([u for u in code_urls(text) if not u.startswith(allowed)], [],
+                         "every web address written in the code is a release address of one of the two repositories")
         self.assertEqual(text.count("opener.open("), 1, "one place opens network connections")
         self.assertNotIn("urlopen(", text)
         self.assertIn("build_opener(_GitHubOnly)", text, "every request refuses redirects away from GitHub")
         self.assertIn('BREW_CMD = ["install", "llama.cpp"]', text)
-        self.assertEqual(re.findall(r"shutil\.rmtree\(([^,)]*)", text), ["self.staging", "self.staging"],
-                         "the only folder ever deleted is the staging folder inside bin/")
+        self.assertEqual(re.findall(r"shutil\.rmtree\(([^,)]*)", text), ["self.staging"] * 4,
+                         "the only folders ever deleted are the staging folders inside bin/ and inside bin/whisper/")
         self.assertIn("return self.bin / STAGING", text)
-        self.assertEqual(re.findall(r"os\.replace\(([^)]*)\)", text), ["src, target"])
-        self.assertIn("target = self.bin.joinpath(", text, "files are only moved into bin/")
+        self.assertIn("return self.dest / STAGING", text)
+        self.assertIn("return self.bin / WHISPER_DIR", text, "whisper.cpp has a folder of its own in bin/")
+        self.assertEqual(re.findall(r"os\.replace\(([^)]*)\)", text), ["src, target", "src, target"])
+        self.assertIn("target = self.bin.joinpath(", text, "llama.cpp files are only moved into bin/")
+        self.assertIn("target = self.dest.joinpath(", text, "whisper.cpp files are only moved into bin/whisper/")
         self.assertNotRegex(text, r"(unlink|os\.remove|rmdir|sudo|runas|Program Files|/usr/local)")
+
+    def test_code_urls_finds_an_extra_address_so_the_audit_is_not_vacuous(self):
+        text = (UTILS / "llama_install.py").read_text(encoding="utf-8")
+        self.assertTrue(code_urls(text), "the real source has addresses to check")
+        self.assertIn("https://example.com/x", code_urls(text + '\nEXTRA = "https://example.com/x"\n'))
+        self.assertIn("https://example.com/y/{REPO}", code_urls(text + '\nEXTRA = f"https://example.com/y/{REPO}"\n'))
+        self.assertNotIn("https://example.com/z", code_urls(text + '\ndef f():\n    """https://example.com/z"""\n'))
 
     def test_only_listed_modules_start_a_program_and_none_names_uv_docker_or_a_python(self):
         """The programs a module may start are listed here, on purpose. No module names uv, docker, py or a versioned
