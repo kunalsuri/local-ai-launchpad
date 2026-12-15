@@ -33,7 +33,7 @@ import state  # noqa: E402
 import test_hf_discover as thd  # noqa: E402  (module import: its test classes are not collected twice)
 import test_model_setup as tms  # noqa: E402
 import ui_server  # noqa: E402
-from fakes import HOST_CASES, FakeProbe, PublishesAny, fake_fetch  # noqa: E402
+from fakes import HOST_CASES, FakeProbe, PublishesAny, fake_fetch, make_sparse_file  # noqa: E402
 from test_gguf import F32, gguf_with_tensors  # noqa: E402
 
 REAL_PART = downloads.download_part                  # UiBase replaces it with a fake; the checksum tests need the real one
@@ -88,8 +88,7 @@ class UiBase(tms.Base):
         path, _ = downloads.local_path(repo, f, size)
         path.parent.mkdir(parents=True, exist_ok=True)
         # A fake transfer still has the advertised length and digest. Use a sparse file, not GB of test data.
-        with path.open("wb") as stream:
-            stream.truncate(size)
+        make_sparse_file(path, size)
         if pin := ms.catalog_pin(repo, [(f, size)]):
             self.enterContext(unittest.mock.patch.object(hub, "local_digest", return_value=pin[1][f]))
         downloads.claim_file(path, repo)

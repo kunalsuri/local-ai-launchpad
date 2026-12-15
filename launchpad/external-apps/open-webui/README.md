@@ -18,10 +18,10 @@ licence yourself: [LICENSE at v0.14.0](https://github.com/open-webui/open-webui/
 
 | To | Do |
 | --- | --- |
-| Install | On the setup page's Open WebUI card (**Tools**, under **Apps that use the model**) press **Install** (it shows the licence and the network warning first; pressing it is your consent), or run `launchpad app install open-webui` (it shows the same text and asks y/N) |
+| Install | On the setup page's Open WebUI card (**Tools**, under **Apps you can install**) press **Install** (it shows the licence and the network warning first; pressing it is your consent), or run `launchpad app install open-webui` (it shows the same text and asks y/N) |
 | Start | On the page press **Start** (a chat must be running: Open WebUI reaches the model through the guarded address), or `launchpad app start open-webui [--port N]` in a terminal, where N is the guarded address's port (default 8080, where `serve`'s Guard answers). Ctrl+C stops it |
 | Stop | **Stop** on the page. There is no `launchpad app stop`: stopping by process id could hit a reused id |
-| Open | **Open** on the page, or `http://127.0.0.1:3000` |
+| Open | **Open WebUI** on the page, or `http://127.0.0.1:3000` |
 
 The install is large (it includes a machine-learning stack); size not measured yet. It installs Python 3.12 into
 `.python/` (Open WebUI 0.14.0 needs Python 3.11 or 3.12; the project itself runs on 3.14), creates

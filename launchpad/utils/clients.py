@@ -117,7 +117,7 @@ def snippets(port: int, models: list, system: str, which, guarded: int = 0) -> l
         opencode(api, models, bool(guarded)),
         {"id": "open-webui", "label": "Open WebUI", "kind": "values",
          "note": "Then pick the model in a new chat. To have the launchpad install and start it, already connected, "
-                 "use Apps that use the model on the setup page's Tools screen. " + docker,
+                 "use Apps you can install on the setup page's Tools screen. " + docker,
          "text": f"Admin Panel > Settings > Connections > OpenAI API\nURL: {api}/v1\nAPI key: {KEY}"},
         anythingllm(api, first, bool(guarded)),
         {"id": "continue", "label": "Continue (VS Code, JetBrains): config.yaml", "kind": "file",
