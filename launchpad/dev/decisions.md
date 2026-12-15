@@ -58,7 +58,7 @@ answer is read outside the server (a separate head file, a custom reader, LoRA p
 and are left out. The Radar shows each model's licence: several (OpenJev, StartLux) are CC-BY-NC-4.0.
 
 ## D-06: MLflow is an optional trace sink, standard library only
-Status: accepted
+Status: superseded
 Decided: 2026-12-15
 Why: MLflow's server accepts OTLP traces as JSON at `/v1/traces` with an `x-mlflow-experiment-id` header (mlflow 3.18.1,
 mlflow/server/otel_api.py), so `utils/` can send traces with urllib and no new runtime package. Traces are sent only when
@@ -84,3 +84,12 @@ archives, unpacked flat into `bin/`, ship ggml libraries of another version: one
 two programs. So `whisper-server` is looked for in the `WHISPER_SERVER` setting, then PATH, then `bin/whisper/`, and
 installed into `bin/whisper/` (llama_install.WhisperInstaller). whisper.cpp's releases are created as prereleases, so
 the installer reads the list of releases, never `/releases/latest`. Pinned by test_llama_install's whisper tests.
+
+## D-09: Traces to the local MLflow are on by default, with an On/Off switch on the Guard page
+Status: accepted
+Decided: 2026-12-15
+Why: Supersedes D-06 on one point: the owner wants traces sent by default (to `http://127.0.0.1:5055`, as the merged
+trace export already does), and a switch in the settings to turn them off. The switch is a card on the Guard page,
+beside "When the guard finds something"; the choice is kept across restarts, and `LP_TRACE_URL=off` still turns
+traces off whatever the switch says. The rest of D-06 holds: loopback only, standard library only, metadata by default
+(prompt text only with `LP_TRACE_CONTENT=1`), and the Guard's HMAC-chained log stays the record that shows tampering.
