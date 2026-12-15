@@ -3487,5 +3487,145 @@ class TestOcrApi(UiBase):
         self.assertEqual(self.app.ocr.status()["state"], "stopped")
 
 
+class TestTranscribeApi(UiBase):
+    """The speech engine's API: GET /api/transcribe (status) and the POSTs /api/transcribe/start, /stop,
+    /stream/start, /stream/feed?stream=ID (raw PCM16) and /stream/finish?stream=ID. The engine is
+    tests/fake_transcribe_engine.py, a real process; the setup server's own TranscribeEngine is pointed at it
+    (its own Python is a placeholder in a temporary folder, the OS and environment are pinned: rule 2)."""
+
+    HALF_SECOND = b"\x01\x00" * 8000
+
+    raw_post = TestOcrApi.raw_post
+
+    def setUp(self):
+        super().setUp()
+        import engines
+        import test_transcribe_engine as tte
+        env_root = self.tmp / "engines-env"
+        python = engines.env_python("transcribe", env_root, windows=False)
+        python.parent.mkdir(parents=True)
+        python.write_bytes(b"")
+        eng = self.app.transcribe
+        eng._system, eng.environ, eng.env_root = "Linux", tte.pinned_environ(), env_root
+        eng.model_dir, eng.base_port = self.tmp / "models-engines", ui_server.chat_server.free_port()
+        eng.command = lambda port: [sys.executable, str(tte.FAKE), "--port", str(port)]
+        self.addCleanup(eng.stop)
+
+    def wait_engine(self, *states):
+        for _ in range(300):
+            s = self.get_json("/api/transcribe", token=False)
+            if s["state"] in states:
+                return s
+            time.sleep(0.05)
+        self.fail(f"the transcribe engine never reached {states}: {self.app.transcribe.status()}")
+
+    def start_engine(self):
+        self.assertEqual(self.post("/api/transcribe/start", {})[0], 202)
+        self.assertEqual(self.wait_engine("running", "failed")["state"], "running")
+
+    POSTS = ("/api/transcribe/start", "/api/transcribe/stop", "/api/transcribe/stream/start",
+             "/api/transcribe/stream/feed?stream=fake1", "/api/transcribe/stream/finish?stream=fake1")
+
+    def test_the_status_needs_no_token_and_says_what_the_page_shows(self):
+        s = self.get_json("/api/transcribe", token=False)
+        for key in ("engine", "title", "licence", "set_up", "setup_steps", "model_installed", "pull_command",
+                    "state", "port", "log"):
+            self.assertIn(key, s)
+        self.assertEqual((s["engine"], s["state"], s["set_up"]), ("transcribe", "idle", True))
+        self.assertTrue(s["licence"]["url"].startswith("https://"))
+        self.assertEqual(self.call("GET", "/api/transcribe", host="evil.example:80")[0], 403)
+
+    def test_every_transcribe_post_needs_the_token_host_and_origin_and_reads_the_body_first(self):
+        small = json.dumps({"pad": "x" * 3000}).encode()          # under MAX_BODY, as for the JSON routes of TestOcrApi
+        for path in self.POSTS:
+            data = self.HALF_SECOND * 20 if "/feed" in path else small
+            with self.subTest(path=path):
+                self.assertEqual(self.raw_post(path, data, token=False)[0], 403)
+                self.assertEqual(self.raw_post(path, data, token=False, headers={"X-LP-Token": "wrong"})[0], 403)
+                self.assertEqual(self.raw_post(path, data, host="evil.example:80")[0], 403)
+                self.assertEqual(self.raw_post(path, data, headers={"Origin": "http://evil.example"})[0], 403)
+                self.assertEqual(self.post(path, {}, token=False)[0], 403)
+        self.assertIsNone(self.app.transcribe.proc, "nothing was started")
+
+    def test_every_transcribe_post_is_a_token_route(self):
+        for path in self.POSTS:
+            route = ui_server.ROUTES[("POST", path.split("?")[0])]
+            self.assertIs(route.token, True, path)
+        self.assertIs(ui_server.ROUTES[("GET", "/api/transcribe")].token, False)
+        self.assertTrue(ui_server.ROUTES[("POST", "/api/transcribe/stream/feed")].raw)
+
+    def test_the_stream_goes_through_the_setup_server_end_to_end(self):
+        self.start_engine()
+        self.assertEqual(self.post("/api/transcribe/start", {})[0], 409)
+        status, data = self.post("/api/transcribe/stream/start", {"language": "en"})
+        self.assertEqual((status, data), (200, {"stream": "fake1"}))
+        shown = []
+        for _ in range(3):
+            status, data = self.raw_post("/api/transcribe/stream/feed?stream=fake1", self.HALF_SECOND)
+            self.assertEqual(status, 200, data)
+            shown.append(data["display"])
+        self.assertEqual(shown, ["w1", "w1 w2", "w1 w2 w3"])
+        status, data = self.post("/api/transcribe/stream/finish?stream=fake1", {})
+        self.assertEqual((status, data["display"], data["is_final"]), (200, "w1 w2 w3", True))
+        proc = self.app.transcribe.proc
+        status, body = self.post("/api/transcribe/stop", {})
+        self.assertEqual((status, body["state"]), (200, "stopped"))
+        self.assertIsNotNone(proc.poll())
+
+    def test_no_model_is_the_engines_503_in_words(self):
+        import test_transcribe_engine as tte
+        self.app.transcribe.command = lambda port: [sys.executable, str(tte.FAKE), "--port", str(port), "--no-model"]
+        self.start_engine()
+        status, data = self.post("/api/transcribe/stream/start", {})
+        self.assertEqual(status, 503)
+        self.assertIn("--pull", data["error"])
+
+    def test_a_bad_stream_id_is_400_and_nothing_is_forwarded(self):
+        self.start_engine()
+        for path in ("/api/transcribe/stream/feed?stream=a%20b", "/api/transcribe/stream/feed?stream=..%2Fx",
+                     "/api/transcribe/stream/feed", "/api/transcribe/stream/feed?stream=" + "a" * 65):
+            with self.subTest(path=path):
+                status, data = self.raw_post(path, self.HALF_SECOND)
+                self.assertEqual(status, 400)
+                self.assertIn("stream id", data["error"])
+        self.assertEqual(self.post("/api/transcribe/stream/finish?stream=a%20b", {})[0], 400)
+
+    def test_audio_over_4_mb_is_413_not_a_reset_and_the_body_is_read_first(self):
+        big = b"\0" * (4 * 1024 * 1024 + 2)
+        status, data = self.raw_post("/api/transcribe/stream/feed?stream=fake1", big)
+        self.assertEqual((status, data), (413, {"error": "The audio is larger than 4 MB in one piece."}))
+        self.assertEqual(self.raw_post("/api/transcribe/stream/feed?stream=fake1", big, token=False)[0], 403)
+
+    def test_the_ocr_route_keeps_its_own_cap_and_wording(self):
+        status, data = self.raw_post("/api/ocr/read", b"\0" * (4 * 1024 * 1024 + 2))
+        self.assertEqual(status, 409, "4 MB is fine for a file: only the engine not running refuses it")
+        self.assertEqual(data, {"error": "The OCR engine is not running. Press Start first."})
+
+    def test_feeding_with_no_engine_running_is_409(self):
+        self.assertEqual(self.raw_post("/api/transcribe/stream/feed?stream=fake1", self.HALF_SECOND),
+                         (409, {"error": "The transcribe engine is not running. Press Start first."}))
+
+    def test_closing_the_setup_server_stops_the_engine(self):
+        self.start_engine()
+        proc = self.app.transcribe.proc
+        self.app.close()
+        self.assertIsNotNone(proc.poll())
+        self.assertEqual(self.app.transcribe.status()["state"], "stopped")
+
+    def test_the_guard_watches_the_engines_network_under_its_own_name(self):
+        calls = []
+        self.app.transcribe.watch_every = 0.1
+        with unittest.mock.patch.object(self.app.guard, "check_network",
+                                        lambda pid, program="llama-server": calls.append((pid, program))):
+            self.start_engine()
+            for _ in range(200):
+                if calls:
+                    break
+                time.sleep(0.05)
+            pid = self.app.transcribe.proc.pid
+        self.assertTrue(calls, "the Guard was never asked")
+        self.assertEqual(set(calls), {(pid, "transcribe engine")})
+
+
 if __name__ == "__main__":
     unittest.main()

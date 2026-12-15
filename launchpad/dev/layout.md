@@ -67,6 +67,7 @@ local-ai-launchpad/
     │   ├── router.py              # llama-server router mode preset INI writer (.launchpad-models.ini)
     │   ├── engines.py             # Registry of engines: checks each engine.json, lists them, builds their command lines; reads only
     │   ├── ocr_engine.py          # The OCR page's engine: starts/stops the OCR engine for the setup page, forwards a file to it
+    │   ├── transcribe_engine.py   # The Speech lab's engine: starts/stops the transcribe engine for the setup server, passes the stream calls to it, hands its pid to the Guard
     │   ├── external_apps.py       # Registry, install, start and stop of external apps: reads app.json, starts only the installer and the app's own program
     │   ├── clients.py             # Config snippets for OpenAI-API clients, Open WebUI, AnythingLLM, Continue, aider and OpenCode
     │   └── models.catalog         # Curated pipe-delimited catalog of public GGUF models
@@ -141,6 +142,7 @@ local-ai-launchpad/
         ├── fakes.py               # FakeProbe virtual machine for cross-OS testing without executing host tools
         ├── fake_llama_server.py   # Real localhost subprocess stand-in for llama-server
         ├── fake_ocr_engine.py     # Real localhost subprocess stand-in for the OCR engine (health, /v1/ocr, failure knobs)
+        ├── fake_transcribe_engine.py # Real localhost subprocess stand-in for the transcribe engine (health, /v1/stream/*, failure knobs)
         ├── fake_whisper_server.py # Real localhost subprocess stand-in for whisper.cpp's whisper-server (health, /inference, /load, failure knobs)
         ├── fake_transcribe_cpp.py # Stand-in for the transcribe.cpp Python streaming API (fake_module(): tentative and committed text)
         ├── fake_realtime_server.py # Real localhost subprocess stand-in for llama-server's WebSocket /v1/realtime, plus a test client

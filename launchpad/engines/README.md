@@ -59,6 +59,8 @@ Something you only want to try goes to [launchpad/lab/](../lab/README.md) first.
 
 ## Not built yet
 
-The launchers do not set up or start engines yet, and the Guard is not in front of them. Until then, set up an engine by hand, as its README says. The OCR engine is the
-exception for starting: the setup page's OCR tab starts and stops it; the measure of its quality on real scans is
-still open.
+The launchers do not set up engines yet: set one up by hand, as its README says. The setup server starts and stops the
+OCR engine (the OCR tab) and the transcribe engine (`launchpad/utils/transcribe_engine.py`, through `/api/transcribe*`
+with the page token). The Guard is not in front of the engines (they run no tools), but it watches the transcribe
+engine's network: any connection beyond this computer is reported as "transcribe engine". The Guard does not watch
+the OCR engine. The measure of the OCR engine's quality on real scans is still open.

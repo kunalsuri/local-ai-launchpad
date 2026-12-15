@@ -32,7 +32,7 @@ ALLOWED_IMPORTS = {"__future__", "argparse", "contextlib", "csv", "ctypes", "dat
                    "chat_server", "llama_install", "gguf", "local_models", "compare", "router",
                    "clients", "guard", "guard_run",
                    "live_stats",                     # ui_server.py: the Guard page's "This computer now" card (reads only)
-                   "engines", "ocr_engine",          # the OCR page: ocr_engine.py reads the
+                   "engines", "ocr_engine", "transcribe_engine",   # the OCR page: ocr_engine.py reads the
                                                      # engines registry; ui_server.py runs the OCR engine through ocr_engine
                    "external_apps",                  # reuses engines.py's name and host rules
                    "termios", "tty", "select",       # serve.py: arrow-key menus on macOS and Linux (msvcrt does it on Windows)
@@ -217,7 +217,7 @@ class TestSourceAudit(unittest.TestCase):
             self.assertNotRegex(text, r"(urlopen\(|urllib\.request|from urllib import|build_opener|HTTPSConnection)",
                                 f"{path.name} may not open a connection: go through hub.py")
         with_client = [p.name for p in SOURCES if "http.client" in p.read_text(encoding="utf-8")]
-        self.assertEqual(with_client, ["chat_server.py", "guard.py", "ocr_engine.py"], "loopback servers only, on purpose")
+        self.assertEqual(with_client, ["chat_server.py", "guard.py", "ocr_engine.py", "transcribe_engine.py"], "loopback servers only, on purpose")
         for name in with_client:
             text = (UTILS / name).read_text(encoding="utf-8")
             self.assertTrue(set(re.findall(r"HTTPConnection\(([^,]*)", text)) <= {'"127.0.0.1"', "HOST"}, name)
@@ -365,7 +365,7 @@ class TestSourceAudit(unittest.TestCase):
                    for p in SOURCES}
         self.assertEqual({k: v for k, v in started.items() if v},
                          {"bench.py": 1, "chat_server.py": 1, "external_apps.py": 2, "hardware.py": 1,
-                          "llama_install.py": 2, "ocr_engine.py": 1, "serve.py": 1},
+                          "llama_install.py": 2, "ocr_engine.py": 1, "serve.py": 1, "transcribe_engine.py": 1},
                          "a module that starts a program must be listed here, on purpose")
         self.assertNotRegex(text, r"(getpass|gethostname|getlogin|node\(\)|platform\.(node|uname)|os\.environ\.copy|getnode)")
 
@@ -420,6 +420,22 @@ class TestSourceAudit(unittest.TestCase):
         self.assertEqual(set(re.findall(r"HTTPConnection\(([^,]*)", text)), {'"127.0.0.1"'})
         self.assertNotRegex(text, r"https?://(?!127\.0\.0\.1)", "talks only to the engine on this computer")
         self.assertNotRegex(text, r"(?m)^\s*(import|from)\s+(liteparse|onnxruntime|socket)")
+        self.assertNotRegex(text, r"(urllib|run_cmd|os\.system|unlink|rmtree|os\.remove)")
+
+    def test_transcribe_engine_runs_only_the_engine_with_its_own_python_and_talks_only_to_it(self):
+        """transcribe_engine.py (the Speech lab's engine) starts one program: the engine's server.py with the
+        engine's own Python (engines.serve_command, .engines/transcribe/), as a list, or the command a test gives.
+        Same shape as the OCR engine's audit above. It writes no file, never imports the engine's packages, and
+        talks over HTTP to 127.0.0.1 only (the engine)."""
+        text = (UTILS / "transcribe_engine.py").read_text(encoding="utf-8")
+        self.assertEqual(text.count("subprocess.Popen("), 1, "one place starts a process: the transcribe engine")
+        self.assertEqual(re.findall(r"subprocess\.Popen\((\w+)", text), ["argv"])
+        self.assertIn("argv = self.argv(port)", text)
+        self.assertIn("return engines.serve_command(manifest, self.folder, port, self.env_root, self.windows)", text)
+        self.assertEqual(write_calls(text), [], "it writes nothing: the engine's output is kept in memory")
+        self.assertEqual(set(re.findall(r"HTTPConnection\(([^,]*)", text)), {'"127.0.0.1"'})
+        self.assertNotRegex(text, r"https?://(?!127\.0\.0\.1)", "talks only to the engine on this computer")
+        self.assertNotRegex(text, r"(?m)^\s*(import|from)\s+(transcribe_cpp|socket)")
         self.assertNotRegex(text, r"(urllib|run_cmd|os\.system|unlink|rmtree|os\.remove)")
 
     def test_compare_starts_servers_only_through_chat_server_and_talks_only_to_them(self):
