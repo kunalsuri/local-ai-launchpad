@@ -20,6 +20,7 @@ recipe shows that licence in plain words before anything is installed.
 | Path | What it is |
 | --- | --- |
 | [open-webui/](open-webui/README.md) | Open WebUI: a chat app in your browser, with conversation history and document upload |
+| [mlflow/](mlflow/README.md) | MLflow: a local trace server; your agents send it a record of each run, and you read the runs in your browser. It does not use the model (`"uses_model": false`) |
 
 `launchpad app list` lists the recipes and whether each is installed; `launchpad app list --check` fails when a recipe
 breaks the rules below.
@@ -29,7 +30,7 @@ breaks the rules below.
 | Where | In git? | What it holds |
 | --- | --- | --- |
 | `launchpad/external-apps/<name>/` | yes | `app.json` and a README: the recipe |
-| `.external-apps/<name>/` | no (git-ignored) | `env` (the app's own Python environment), `data` (its chats and settings), `key` (the label the Guard uses to name it), `secret` (its session secret) and `admin` (the password of its one sign-in) |
+| `.external-apps/<name>/` | no (git-ignored) | `env` (the app's own Python environment), `data` (its chats, traces and settings; the folder it is started in), and for an app that uses the model `key` (the label the Guard uses to name it), `secret` (its session secret) and `admin` (the password of its one sign-in) |
 
 `LP_APPS_DIR` moves `.external-apps/` ([Configuration](../docs/reference.md#configuration)). To remove an app and its data,
 delete its folder there.
@@ -44,10 +45,11 @@ delete its folder there.
 | `version` | The version installed |
 | `package` | What is installed, pinned to one version (`name==version`) |
 | `lock` | Optional. A file next to `app.json` that lists every package the app needs, each pinned to one version with its sha256 hashes. When it is set, the installer installs from it with `--require-hashes` and nothing else is fetched. It must pin `package` itself |
+| `uses_model` | Optional, `true` when left out. `false` for an app that does not call the model (MLflow): it starts without a chat, and gets no guarded address, Guard key, session secret or sign-in (the settings the launchpad adds for Open WebUI's login are not given to it). It also gets only an allow-list of the user's environment (`KEEP_NAMES` in `launchpad/utils/external_apps.py`: PATH, language, temp folders, Windows basics, proxy and certificates), its recipe's `env`, and its data folder as `HOME` and `USERPROFILE`; on macOS and Linux the installer makes its `data` readable by the user only |
 | `python` | The Python the app needs. The installer puts it into `.python/` and builds `env` from it, so it can differ from the project's own (3.14) |
-| `port` | The port the app listens on, always on 127.0.0.1 |
+| `port` | The port the app listens on, always on 127.0.0.1, and different from every other recipe's (two recipes on one port are both refused) |
 | `program` | The program started from `env` |
-| `args` | Its arguments; `{port}` is replaced by `port` |
+| `args` | Its arguments; `{port}` is replaced by `port`. An address, however it is spelled (`--host X`, `-h X`, `--host=X`), must be `127.0.0.1`, and options for the web server underneath (`--uvicorn-opts`, `--gunicorn-opts`, `--waitress-opts`) are refused |
 | `health` | The path that answers when the app is up |
 | `install_hosts` | Every host the install contacts |
 | `network` | A list of `{what, host}`: what the app may connect to while it runs, from its own source |

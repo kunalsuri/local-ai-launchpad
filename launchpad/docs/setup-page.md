@@ -206,8 +206,9 @@ or Tasks from this screen. Each uses the running model. Switching models require
 
 Ollama, llama.cpp, LM Studio and Unsloth: found or not, version, location, and how to start or install each one. The
 llama.cpp card leads to its own view: **Install llama.cpp** when it is missing, **Check for an update** when it is
-there ([Get llama.cpp](#get-llamacpp-llama)). Below the tools, **Apps that use the model** (Open WebUI first) can be
-installed and started.
+there ([Get llama.cpp](#get-llamacpp-llama)). Below the tools, **Apps you can install** (Open WebUI, and MLflow, the
+trace server, which starts without a chat) can be installed, started, opened in a new tab with **Open MLflow** or **Open WebUI**, and stopped
+([Install and run an app](guides/external-apps.md)).
 
 The **whisper.cpp** card is optional: it is the program the Speech lab uses to turn speech into text, on this computer.
 It looks for `whisper-server` in the `WHISPER_SERVER` setting, on your PATH, then in `bin/whisper/`, and lists every
