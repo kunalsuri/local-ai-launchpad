@@ -426,7 +426,7 @@ class TestPageScript(unittest.TestCase):
         done = subprocess.run(["node", str(HERE / "page_harness.js"), str(ui_server.PAGE)],
                               capture_output=True, text=True, encoding="utf-8", timeout=120)
         results = [json.loads(line) for line in done.stdout.splitlines() if line.startswith("{")]
-        self.assertGreaterEqual(len(results), 12, done.stdout + done.stderr)
+        self.assertGreaterEqual(len(results), 100, done.stdout + done.stderr)
         for r in results:
             with self.subTest(r["name"]):
                 self.assertTrue(r["ok"], r["detail"])

@@ -1634,6 +1634,203 @@ function appsPage(first, { refuse = "" } = {}) {
   return p;
 }
 
+// --- The whisper.cpp card on Tools (utils/whisper_server.py, utils/llama_install.py WhisperInstaller) --------------
+const W_LOOKED = [{ where: "the WHISPER_SERVER setting", path: "", found: false },
+  { where: "the PATH", path: "", found: false },
+  { where: "the project's bin/whisper folder", path: "/p/proj/bin/whisper/whisper-server", found: false }];
+const W_MODELS = [["ggml-tiny.en.bin", "tiny, English only, 78 MB", 77704715], ["ggml-tiny.bin", "tiny, many languages, 78 MB", 77691713],
+  ["ggml-base.en.bin", "base, English only, 148 MB", 147964211], ["ggml-base.bin", "base, many languages, 148 MB", 147951465],
+  ["ggml-small.en.bin", "small, English only, 488 MB", 487614201], ["ggml-small.bin", "small, many languages, 488 MB", 487601967]]
+  .map(([name, label, size], i) => ({ name, label, size, licence: "MIT", repo: "ggerganov/whisper.cpp", local: i === 0 }));
+const W_NONE = { found: "", looked: W_LOOKED, offer: { how: "download", kind: "cpu", into: "/p/proj/bin/whisper" },
+  install: { state: "idle", log: [] }, server: { state: "idle", found: "", looked: W_LOOKED }, models: W_MODELS, refused: [],
+  looked_for_models: "Looked for ggml-*.bin files in /p/models: 1 whisper model(s).", download: { state: "idle" } };
+const wInstall = (j) => ({ ...W_NONE, install: { log: [], ...j } });
+function whisperRoutes({ infos, posts = [], post = (path) => ({ ok: true }) }) {
+  let i = 0;
+  const gets = [];
+  const fn = (path, opts) => {
+    if (path === "/api/state") return STATE;
+    if (path === "/api/progress") return { state: "idle" };
+    if (path === "/api/tools") return TOOLS;
+    if (path === "/api/whisper" && !(opts && opts.method === "POST")) { gets.push(path); return infos[Math.min(i++, infos.length - 1)]; }
+    if (path.startsWith("/api/whisper/")) {
+      posts.push({ path, body: JSON.parse(opts.body), token: opts.headers["X-LP-Token"] });
+      i = Math.max(i, 1);
+      return post(path, opts);
+    }
+    return {};
+  };
+  fn.gets = gets;
+  return fn;
+}
+async function whisperPage(routes, hash = "#tools") {
+  const p = makePage({ hash, routes });
+  await p.start();
+  return p;
+}
+
+Object.assign(scenarios, {
+  async "the whisper.cpp card says when whisper-server is not found, lists every place looked, and offers the install"() {
+    const p = await whisperPage(whisperRoutes({ infos: [W_NONE] }));
+    const t = p.text("whisper-card");
+    if (!t.includes("whisper.cpp") || !/Optional\. Speech to text for the Speech lab\. Runs on this computer\./.test(t)) return "heading or note missing: " + t;
+    if (!/Not found\. Looked in:/.test(t)) return "does not say it looked: " + t;
+    for (const want of ["the WHISPER_SERVER setting", "the PATH", "the project's bin/whisper folder", "/p/proj/bin/whisper/whisper-server"])
+      if (!t.includes(want)) return "place not listed: " + want + " in " + t;
+    if (!p.button("whisper-card", "Install whisper.cpp")) return "no install button: " + t;
+    if (!t.includes("CPU") || !t.includes("/p/proj/bin/whisper") || !t.includes("github.com/ggml-org/whisper.cpp") || !/SHA-256/.test(t)) return "what it downloads and where is not said: " + t;
+  },
+
+  async "a CUDA offer says it downloads the CUDA build"() {
+    const p = await whisperPage(whisperRoutes({ infos: [{ ...W_NONE, offer: { how: "download", kind: "cuda", into: "/p/proj/bin/whisper" } }] }));
+    if (!p.text("whisper-card").includes("CUDA")) return "CUDA not named: " + p.text("whisper-card");
+  },
+
+  async "a manual offer gives the reason and no install button"() {
+    const p = await whisperPage(whisperRoutes({ infos: [{ ...W_NONE, offer: { how: "manual", reason: "macOS: no whisper-server release build." } }] }));
+    const t = p.text("whisper-card");
+    if (!t.includes("macOS: no whisper-server release build.")) return "reason missing: " + t;
+    if (p.button("whisper-card", "Install whisper.cpp")) return "an install button without a build to install";
+  },
+
+  async "a found whisper-server shows its path and where it was found"() {
+    const found = { ...W_NONE, found: "/usr/bin/whisper-server", looked: [W_LOOKED[0], { where: "the PATH", path: "/usr/bin/whisper-server", found: true }, W_LOOKED[2]] };
+    const p = await whisperPage(whisperRoutes({ infos: [found] }));
+    const t = p.text("whisper-card");
+    if (!t.includes("/usr/bin/whisper-server") || !t.includes("on your PATH")) return "path or place missing: " + t;
+    if (/Not found\. Looked in/.test(t)) return "says not found: " + t;
+    if (p.button("whisper-card", "Install whisper.cpp")) return "an install offered although it is found";
+  },
+
+  async "installing sends the page token, polls, shows each state in words, then the path"() {
+    const posts = [];
+    const done = wInstall({ state: "done", path: "/p/proj/bin/whisper/whisper-server", version: "v1.8.0", log: ["Installed: it"] });
+    const doneFound = { ...done, found: "/p/proj/bin/whisper/whisper-server" };
+    const routes = whisperRoutes({ posts, infos: [W_NONE, wInstall({ state: "checking", log: ["Looking for the release"] }),
+      wInstall({ state: "downloading", done: 50 * 1048576, total: 100 * 1048576, log: ["Downloading u"] }),
+      wInstall({ state: "verifying", log: ["a: SHA-256 matches"] }), wInstall({ state: "installing", log: [] }), doneFound] });
+    const p = await whisperPage(routes);
+    p.button("whisper-card", "Install whisper.cpp").click(); await p.settle();
+    if (JSON.stringify(posts) !== JSON.stringify([{ path: "/api/whisper/install", body: { variant: "auto" }, token: "t" }])) return "install request: " + JSON.stringify(posts);
+    let t = p.text("whisper-card");
+    if (!/Checking/.test(t) || !t.includes("Looking for the release")) return "checking state or log missing: " + t;
+    if (p.button("whisper-card", "Install whisper.cpp")) return "install button shown while installing";
+    await p.advance(700); t = p.text("whisper-card");
+    if (!/Downloading 50 of 100 MB/.test(t) || !t.includes("Downloading u")) return "download progress missing: " + t;
+    await p.advance(700); t = p.text("whisper-card");
+    if (!/Verifying/.test(t)) return "verifying missing: " + t;
+    await p.advance(700); t = p.text("whisper-card");
+    if (!/Installing/.test(t)) return "installing missing: " + t;
+    await p.advance(700); t = p.text("whisper-card");
+    if (!/Installed/.test(t) || !t.includes("/p/proj/bin/whisper/whisper-server")) return "done not shown with the path: " + t;
+  },
+
+  async "an install that finished shows the text about a copy that comes first"() {
+    const shadowed = "Another whisper-server comes first: /usr/bin/whisper-server. Set WHISPER_SERVER=/p to use the new one.";
+    const done = { ...wInstall({ state: "done", path: "/usr/bin/whisper-server", shadowed }), found: "/usr/bin/whisper-server" };
+    const p = await whisperPage(whisperRoutes({ infos: [done] }));
+    if (!p.text("whisper-card").includes(shadowed)) return "shadowed text missing: " + p.text("whisper-card");
+  },
+
+  async "a failed install shows the error and the log, and keeps the button"() {
+    const posts = [];
+    const failed = wInstall({ state: "failed", error: "The downloaded whisper-server did not start. Nothing was installed.", log: ["error while loading shared libraries: libx.so"] });
+    const p = await whisperPage(whisperRoutes({ posts, infos: [failed] }));
+    const t = p.text("whisper-card");
+    if (!t.includes("did not start") || !t.includes("libx.so")) return "error or log missing: " + t;
+    const b = p.button("whisper-card", "Install whisper.cpp");
+    if (!b) return "no button to try again: " + t;
+    b.click(); await p.settle();
+    if (posts.length !== 1 || posts[0].path !== "/api/whisper/install") return "try again did not post: " + JSON.stringify(posts);
+  },
+
+  async "a refused install request is shown in words"() {
+    const routes = whisperRoutes({ infos: [W_NONE], post: () => ({ __status: 409, error: "A whisper model is downloading. Install whisper.cpp when it has finished." }) });
+    const p = await whisperPage(routes);
+    p.button("whisper-card", "Install whisper.cpp").click(); await p.settle();
+    if (!p.text("whisper-card").includes("A whisper model is downloading")) return "refusal not shown: " + p.text("whisper-card");
+  },
+
+  async "polling stops after the install is done, after it failed, and when the Tools view is left"() {
+    for (const end of ["done", "failed"]) {
+      const last = wInstall({ state: end, error: end === "failed" ? "no" : "", path: "/x/whisper-server", log: [] });
+      const routes = whisperRoutes({ infos: [W_NONE, wInstall({ state: "downloading", done: 1, total: 2, log: [] }), last] });
+      const p = await whisperPage(routes);
+      p.button("whisper-card", "Install whisper.cpp").click(); await p.settle();
+      await p.advance(5000);
+      const n = routes.gets.length;
+      await p.advance(30000);
+      if (routes.gets.length !== n) return end + ": still polling after the end (" + n + " -> " + routes.gets.length + ")";
+    }
+    const routes = whisperRoutes({ infos: [wInstall({ state: "downloading", done: 1, total: 2, log: [] })] });
+    const p = await whisperPage(routes);
+    await p.click("tools-back");
+    await p.advance(1000);
+    const n = routes.gets.length;
+    await p.advance(30000);
+    if (routes.gets.length !== n) return "still polling after leaving the view";
+  },
+
+  async "the models list shows size, licence and Downloaded or a Download button for each of the six"() {
+    const p = await whisperPage(whisperRoutes({ infos: [W_NONE] }));
+    const t = p.text("whisper-card");
+    for (const m of W_MODELS) if (!t.includes(m.label)) return "model missing: " + m.label;
+    if (!t.includes("148 MB") || !t.includes("488 MB") || !t.includes("MIT")) return "size or licence missing: " + t;
+    if (!/Downloaded/.test(t)) return "no Downloaded: " + t;
+    let n = 0; while (p.button("whisper-card", "Download", n)) n++;
+    if (n !== 5) return "expected 5 Download buttons, found " + n;
+    if (!t.includes("huggingface.co/ggerganov/whisper.cpp") || !/SHA-256 Hugging Face publishes/.test(t)) return "source and check not said: " + t;
+  },
+
+  async "a Download click sends the model name with the page token, and while one downloads the others are disabled"() {
+    const posts = [];
+    const dl = { state: "downloading", name: "ggml-base.bin", done: 74 * 1048576, total: 148 * 1048576, error: "" };
+    const routes = whisperRoutes({ posts, infos: [W_NONE, { ...W_NONE, download: dl }, { ...W_NONE, download: { ...dl, state: "done" }, models: W_MODELS.map((m) => (m.name === "ggml-base.bin" ? { ...m, local: true } : m)) }] });
+    const p = await whisperPage(routes);
+    const b = p.button("whisper-card", "Download", 2);                       // the fourth model is ggml-base.bin
+    b.click(); await p.settle();
+    if (JSON.stringify(posts) !== JSON.stringify([{ path: "/api/whisper/model", body: { name: "ggml-base.bin" }, token: "t" }])) return "model request: " + JSON.stringify(posts);
+    const t = p.text("whisper-card");
+    if (!/74 of 148 MB/.test(t)) return "progress not shown: " + t;
+    const bar = findEl(p.el("whisper-card"), (e) => e.getAttribute && e.getAttribute("role") === "progressbar");
+    if (!bar || bar.getAttribute("aria-valuenow") !== "50") return "no progress bar at 50%";
+    let n = 0, enabled = 0;
+    for (let k = 0; p.button("whisper-card", "Download", k); k++) { n++; if (!p.button("whisper-card", "Download", k).disabled) enabled++; }
+    if (enabled) return enabled + " of " + n + " Download buttons are enabled while a model downloads";
+    await p.advance(1000);
+    const after = p.text("whisper-card");
+    if (/74 of 148 MB/.test(after)) return "progress still shown after it finished";
+    let m = 0; while (p.button("whisper-card", "Download", m)) m++;
+    if (m !== 4) return "expected 4 Download buttons after the download, found " + m;
+  },
+
+  async "a failed model download shows its error in words and the button to try again"() {
+    const dl = { state: "error", name: "ggml-tiny.bin", done: 0, total: 77691713, error: "The SHA-256 of ggml-tiny.bin does not match the one Hugging Face publishes. The file was removed." };
+    const p = await whisperPage(whisperRoutes({ infos: [{ ...W_NONE, download: dl }] }));
+    const t = p.text("whisper-card");
+    if (!t.includes("does not match the one Hugging Face publishes")) return "error not shown: " + t;
+    const b = p.button("whisper-card", "Download", 0);
+    if (!b || b.disabled) return "no enabled Download button to try again";
+  },
+
+  async "a refused file is listed with its reason"() {
+    const refused = [{ name: "ggml-model-q4.gguf.bin", reason: "ggml-model-q4.gguf.bin is a GGUF file. whisper.cpp reads its own ggml .bin files, not GGUF." }];
+    const p = await whisperPage(whisperRoutes({ infos: [{ ...W_NONE, refused }] }));
+    const t = p.text("whisper-card");
+    if (!t.includes("ggml-model-q4.gguf.bin") || !t.includes("is a GGUF file")) return "refused file or reason missing: " + t;
+  },
+
+  async "text from the server is shown as text, never as markup"() {
+    const evil = "<img src=x onerror=alert(1)>&amp;<b>x</b>";
+    const info = { ...W_NONE, refused: [{ name: evil, reason: evil }], looked: [{ where: evil, path: evil, found: false }],
+      install: { state: "failed", error: evil, log: [evil] }, download: { state: "error", name: "ggml-tiny.bin", error: evil } };
+    const p = await whisperPage(whisperRoutes({ infos: [info] }));
+    if (!p.text("whisper-card").includes(evil)) return "the markup characters were not shown as they came: " + p.text("whisper-card");
+    if (findEl(p.el("whisper-card"), (e) => e.tagName && ["IMG", "B"].includes(e.tagName.toUpperCase()) && /x/.test(e.text ? e.text() : "") && e.getAttribute("src") === "x")) return "an element was made from server text";
+  },
+});
+
 function findEl(root, pred) {
   if (!root) return null;
   if (pred(root)) return root;

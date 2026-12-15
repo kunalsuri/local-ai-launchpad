@@ -209,6 +209,18 @@ llama.cpp card leads to its own view: **Install llama.cpp** when it is missing, 
 there ([Get llama.cpp](#get-llamacpp-llama)). Below the tools, **Apps that use the model** (Open WebUI first) can be
 installed and started.
 
+The **whisper.cpp** card is optional: it is the program the Speech lab uses to turn speech into text, on this computer.
+It looks for `whisper-server` in the `WHISPER_SERVER` setting, on your PATH, then in `bin/whisper/`, and lists every
+place it looked when it finds none. **Install whisper.cpp** downloads the official release for Windows or Linux from
+github.com/ggml-org/whisper.cpp (the CUDA build for an NVIDIA card, else the CPU build) into `bin/whisper/`, its own
+folder because its libraries would clash with llama.cpp's in `bin/`. It checks the size and the SHA-256 of every file,
+and checks that `whisper-server --help` lists the options the launchpad uses before anything is moved; if another
+`whisper-server` comes first on your PATH, the card says so. macOS has no release build of `whisper-server`, so the card
+gives the reason and no button there. Below it are the six models (tiny, base and small, each English only or many
+languages, 78 to 488 MB, MIT licence): **Download** takes one from huggingface.co/ggerganov/whisper.cpp, one at a time,
+and checks it against the SHA-256 Hugging Face publishes. A file in the models folder that is not a whisper.cpp model
+(a GGUF file, say) is listed with the reason. Starting and stopping `whisper-server` is not done here.
+
 ## OCR (`/ocr`)
 
 The **OCR** tab in the header. **Start OCR model** starts the OCR engine on 127.0.0.1 (beside the chat model, not
