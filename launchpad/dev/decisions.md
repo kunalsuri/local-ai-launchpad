@@ -17,7 +17,7 @@ page that sends the same microphone audio to several local engines and shows the
 side by side. It does not try to replace the system's dictation. Scope: Windows and Linux first; macOS is a backlog row.
 
 ## D-02: whisper.cpp is an optional component, installed into bin/ only on the user's click
-Status: accepted
+Status: superseded
 Decided: 2026-12-15
 Why: Nobody is made to install anything. The setup page first looks for an existing `whisper-server` (the
 `WHISPER_SERVER` setting, then PATH) and only offers an Install button when none is found. There is no winget package
@@ -58,7 +58,7 @@ answer is read outside the server (a separate head file, a custom reader, LoRA p
 and are left out. The Radar shows each model's licence: several (OpenJev, StartLux) are CC-BY-NC-4.0.
 
 ## D-06: MLflow is an optional trace sink, standard library only
-Status: accepted
+Status: superseded
 Decided: 2026-12-15
 Why: MLflow's server accepts OTLP traces as JSON at `/v1/traces` with an `x-mlflow-experiment-id` header (mlflow 3.18.1,
 mlflow/server/otel_api.py), so `utils/` can send traces with urllib and no new runtime package. Traces are sent only when
@@ -73,3 +73,23 @@ Why: The owner first asked to drop `bin/` and rely on system packages (winget, H
 speech work is done. Facts for when this is reopened: winget's `ggml.llamacpp` ships only the Vulkan build (no CUDA);
 llama.cpp is found on PATH or the `LLAMA_SERVER` setting before `bin/` (hardware.find_llama_server), so a winget install
 already wins.
+
+## D-08: whisper.cpp is installed into bin/whisper/, its own folder, never flat into bin/
+Status: accepted
+Decided: 2026-12-15
+Why: Supersedes D-02 on one point; the rest of D-02 holds (optional, installed only on the user's click, the official
+ggml-org/whisper.cpp release with the llama.cpp installer's checks). The release builds load their ggml backend
+libraries from the program's own folder (`GGML_BACKEND_DL=ON` in whisper.cpp's release.yml at c331e9c), and llama.cpp's
+archives, unpacked flat into `bin/`, ship ggml libraries of another version: one shared folder would break one of the
+two programs. So `whisper-server` is looked for in the `WHISPER_SERVER` setting, then PATH, then `bin/whisper/`, and
+installed into `bin/whisper/` (llama_install.WhisperInstaller). whisper.cpp's releases are created as prereleases, so
+the installer reads the list of releases, never `/releases/latest`. Pinned by test_llama_install's whisper tests.
+
+## D-09: Traces to the local MLflow are on by default, with an On/Off switch on the Guard page
+Status: accepted
+Decided: 2026-12-15
+Why: Supersedes D-06 on one point: the owner wants traces sent by default (to `http://127.0.0.1:5055`, as the merged
+trace export already does), and a switch in the settings to turn them off. The switch is a card on the Guard page,
+beside "When the guard finds something"; the choice is kept across restarts, and `LP_TRACE_URL=off` still turns
+traces off whatever the switch says. The rest of D-06 holds: loopback only, standard library only, metadata by default
+(prompt text only with `LP_TRACE_CONTENT=1`), and the Guard's HMAC-chained log stays the record that shows tampering.
