@@ -267,6 +267,7 @@ can go out of date: the licence at the link is the one that counts.
 | Python 3.14 (CPython) | Installed by uv into `.python/`; runs the launchpad | PSF License Version 2 (parts under Zero-Clause BSD) | [python/cpython](https://github.com/python/cpython/blob/main/LICENSE) |
 | uv | You install it; the launchers use it to set up Python | Apache-2.0 or MIT, your choice | [astral-sh/uv](https://github.com/astral-sh/uv) |
 | Open WebUI | Installed on demand into `.external-apps/open-webui/` from PyPI, started behind the Guard ([guide](launchpad/docs/guides/external-apps.md)) | **Open WebUI License** (BSD-3-Clause plus a branding clause: do not remove its name or logo above 50 users in 30 days without permission) | [LICENSE at v0.14.0](https://github.com/open-webui/open-webui/blob/v0.14.0/LICENSE) |
+| MLflow | Installed on demand into `.external-apps/mlflow/` from PyPI, as a local trace server for agents ([guide](launchpad/docs/guides/external-apps.md#mlflow-a-trace-server-for-your-agents)) | Apache-2.0 | [LICENSE.txt at v3.18.1](https://github.com/mlflow/mlflow/blob/v3.18.1/LICENSE.txt) |
 | LiteParse | Runs the OCRia engine, in `.engines/ocria/` | Apache-2.0 | [run-llama/liteparse](https://github.com/run-llama/liteparse/blob/main/LICENSE) |
 | ONNX Runtime | Downloaded by the OCRia engine's setup | MIT | [microsoft/onnxruntime](https://github.com/microsoft/onnxruntime/blob/main/LICENSE) |
 | **Models it offers** | | | |

@@ -1559,7 +1559,7 @@ Object.assign(scenarios, {
     if (!/starting/i.test(p.text("apps-list")) || !p.text("apps-list").includes("Waiting for startup")) return "no starting state with log: " + p.text("apps-list");
     p.set({ state: "running" });
     await p.advance(1100);
-    const open = findEl(p.el("apps-list"), (e) => e.tagName === "A" && e.text().includes("Open") && e.getAttribute("href") === "http://127.0.0.1:3000");
+    const open = findEl(p.el("apps-list"), (e) => e.tagName === "A" && e.text().trim() === "Open WebUI" && e.getAttribute("href") === "http://127.0.0.1:3000");
     if (!open) return "no Open link to the app's address: " + p.text("apps-list");
     if (open.getAttribute("target") !== "_blank" || !/noopener/.test(open.getAttribute("rel") || "")) return "the Open link does not open a new tab with noopener";
     if (p.button("apps-list", "Start")) return "Start is offered while running";
@@ -1592,6 +1592,65 @@ Object.assign(scenarios, {
     const t = p.text("apps-list");
     if (!t.includes("pip exited with status 1") || !t.includes("no matching distribution")) return "error or log missing: " + t;
     if (!p.button("apps-list", "Install")) return "no way to try again: " + t;
+  },
+
+  async "MLflow has its own card next to Open WebUI: Install, Start with no chat, Open in a new tab, Stop, no password"() {
+    // MLflow does not use the model: the server sends no `blocked` and no `sign_in` for it even with no chat running,
+    // while Open WebUI on the same screen still waits for a chat. Each button acts on its own card's app only.
+    const mlflow = { name: "mlflow", title: "MLflow", version: "3.18.1", summary: "A local trace server for your agents.",
+      licence: { name: "Apache License 2.0", url: "https://licence.example/mlflow", summary: "Free to use, change and share.", branding: "Shown as MLflow." },
+      network: [{ what: "The Assistant panel, if you use it", host: "the services you choose" }], install_hosts: ["pypi.org", "files.pythonhosted.org"],
+      state: "not_installed", missing: "", blocked: "", sign_in: "", url: "http://127.0.0.1:5055", log: [], error: "" };
+    let apps = { "open-webui": app({ state: "installed", blocked: "Start a chat first.", sign_in: "you@launchpad.local" }), mlflow };
+    const posts = [];
+    let next = {};
+    const p = makePage({ routes: (path, opts) => {
+      if (path === "/api/state") return STATE;
+      if (path === "/api/progress") return { state: "idle" };
+      if (path === "/api/tools") return TOOLS;
+      if (path === "/api/apps" && !(opts && opts.method === "POST")) return { apps: [apps["open-webui"], apps.mlflow] };
+      if (path.startsWith("/api/apps/")) {
+        const body = JSON.parse(opts.body);
+        posts.push({ path, body, token: opts.headers["X-LP-Token"] });
+        apps = { ...apps, [body.name]: { ...apps[body.name], ...next } };
+        return { ok: true };
+      }
+      return {};
+    } });
+    const card = (title) => (p.el("apps-list").children || []).find((c) => c.className && c.className.includes("card") && c.text().includes(title));
+    const btnIn = (c, label) => findEl(c, (e) => e.tagName === "BUTTON" && e.text().trim() === label);
+    const openIn = (c) => findEl(c, (e) => e.tagName === "A" && e.text().trim() === "Open MLflow" && e.getAttribute("href") === "http://127.0.0.1:5055");
+    await p.start(); await p.click("tools-btn");
+    let m = card("MLflow"), o = card("Open WebUI");
+    if (!m || !o) return "one card per app is expected: " + p.text("apps-list");
+    const heading = findEl(p.el("apps-list"), (e) => e.tagName === "H2");
+    if (!heading || heading.text().trim() !== "Apps you can install") return "the apps section is not headed Apps you can install: " + p.text("apps-list");
+    for (const want of ["Apache License 2.0", "This app may connect to the internet:", "the services you choose"])
+      if (!m.text().includes(want)) return `the MLflow card misses "${want}": ` + m.text();
+    if (!o.text().includes("Start a chat first.") || btnIn(o, "Start")) return "Open WebUI should still wait for a chat: " + o.text();
+    next = { state: "installing", log: ["Installing mlflow==3.18.1"] };
+    btnIn(m, "Install").click(); await p.settle();
+    if (!posts[0] || posts[0].path !== "/api/apps/install" || posts[0].body.name !== "mlflow" || posts[0].token !== STATE.token) return "wrong install request: " + JSON.stringify(posts);
+    apps.mlflow = { ...apps.mlflow, state: "installed", log: [] };
+    await p.advance(1100);
+    m = card("MLflow");
+    if (!btnIn(m, "Start")) return "MLflow offers no Start without a chat: " + m.text();
+    if (btnIn(m, "Copy password") || m.text().includes("Sign in")) return "MLflow has no login, yet a sign-in is offered: " + m.text();
+    next = { state: "starting", log: ["Uvicorn running"] };
+    btnIn(m, "Start").click(); await p.settle();
+    if (posts[1].path !== "/api/apps/start" || posts[1].body.name !== "mlflow" || posts[1].token !== STATE.token) return "wrong start request: " + JSON.stringify(posts);
+    if (openIn(card("MLflow"))) return "Open is offered before MLflow answers";
+    apps.mlflow = { ...apps.mlflow, state: "running" };
+    await p.advance(1100);
+    m = card("MLflow");
+    const open = openIn(m);
+    if (!open) return "no Open link to MLflow's address: " + m.text();
+    if (open.getAttribute("target") !== "_blank" || !/noopener/.test(open.getAttribute("rel") || "")) return "Open does not open a new tab with noopener";
+    if (openIn(card("Open WebUI"))) return "the MLflow link landed on the Open WebUI card";
+    next = { state: "installed" };
+    btnIn(m, "Stop").click(); await p.settle();
+    if (posts[2].path !== "/api/apps/stop" || posts[2].body.name !== "mlflow" || posts[2].token !== STATE.token) return "wrong stop request: " + JSON.stringify(posts);
+    if (posts.some((x) => x.body.name !== "mlflow")) return "a button acted on the other app: " + JSON.stringify(posts);
   },
 
   async "an error answer to an app action is shown on the card, and the apps list failing does not break the screen"() {
