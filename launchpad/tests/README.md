@@ -60,6 +60,7 @@ scripts need Playwright with Chromium (`npm ci && npx playwright install chromiu
 | Script | What it checks | Run by | Needs |
 | --- | --- | --- | --- |
 | `fake_dom.js` | Not a check: the fake browser the five Node harnesses share (DOM built from the page's markup, fetch, virtual timers, script extraction, the scenario runner) | the five harnesses below | Node |
+| `fake_media.js` | Not a check: the fake microphone for the Node harnesses (`getUserMedia` with granted, denied, no-device and insecure outcomes, `AudioContext` with a device sample rate, worklet and script-processor frames, synthetic sources, PCM16 helpers). It runs its own scenarios when started | `test_ui_server.py`, `TestPageScript.test_fake_microphone_scenarios` | Node |
 | `page_harness.js` | The setup page's real script under a fake DOM, fetch, timers, clipboard and URL history: screens, polling, Back/Forward, focus. The fake DOM follows the real one where it matters (`append(null)` shows "null") | `test_ui_server.py`, `TestPageScript.test_scenarios` | Node |
 | `subpages_harness.js` | The scripts of `launchpad/ui/tasks/` and `launchpad/ui/translation/` with a fake DOM, fetch and `localStorage` | `test_ui_server.py`, `TestPageScript.test_tasks_and_translation_scenarios` | Node |
 | `guard_harness.js` | The Guard page's script: idle, clean, alerts (model text shown as text, never markup), the event filter, a check that could not run, the setup page gone, Check now with the page token, the one-line verdict, activity grouped by client, the log/block switch and the log export link | `test_ui_server.py`, `TestPageScript.test_guard_page_scenarios` | Node |
@@ -84,16 +85,32 @@ two headers) between `LP-SHARED` markers; `launchpad/tools/ui_sync.py` writes th
 ## Test doubles and fixtures
 
 - `fakes.py`: `FakeProbe`, a whole fake computer (virtual files, PATH, program output, record of programs run) so
-  Windows, macOS and Linux paths are tested on any host and nothing real is executed.
+  Windows, macOS and Linux paths are tested on any host and nothing real is executed. `make_fake_program(folder, name,
+  script, *args)` writes a shim (`.cmd` on Windows) that runs a fake on the project's Python, so a program is "found on PATH".
 - `fake_llama_server.py`: a stand-in llama-server, run as a real process: `--version`, `--list-devices`, and
   `-m FILE --port N` with a `/health` that answers 503 while "loading", then 200. Start the Model is tested against it
   on every OS (real ports, real start and stop). Failure knobs: `FAKE_LLAMA_EXIT`, `FAKE_LLAMA_VERSION_FAIL`.
 - `fake_ocr_engine.py`: a stand-in OCR engine, run as a real process with `--port N`: `/health` (503 while loading,
   then 200), `POST /v1/ocr` with a fixed reply, the real engine's Host and Origin refusals. Failure knobs: `--exit`,
   `--die-on-read`, `--not-json`, `--no-model`. The setup page's OCR start, stop and read are tested against it.
+- `fake_whisper_server.py`: a stand-in for whisper.cpp's `whisper-server`, run as a real process with `--port N`:
+  `/health` (503 while loading, then 200), `POST /inference` (a multipart WAV in; json, text or verbose_json out; one
+  word per half second of audio, nothing for silence), `POST /load`. `--help` lists the real flags and `--version` is
+  an unknown argument, as in the real program. Knobs: `--load`, `--text`, `--delay`, `--fail-inference`, `--exit`,
+  `--die-on-inference`, `--inference-path`, `--record PATH` (one JSON line per request).
+- `fake_transcribe_cpp.py`: `fake_module()` builds a stand-in for the `transcribe_cpp` streaming API (same names and
+  `StreamUpdate` fields). Text grows by a word per half second; the newest word is tentative, then committed.
+  Knobs: `words`, `fail_after`, `streaming=False`. It records what was fed. Install it with
+  `sys.modules["transcribe_cpp"] = fake_module()`.
+- `fake_realtime_server.py`: a stand-in for llama-server's WebSocket `/v1/realtime` transcription, run as a real
+  process (RFC 6455 server side by hand, plus a small test client: `connect`, `send_text`, `recv_event`). One word
+  delta per half second of audio. Knobs: `--no-realtime` (404, an old llama.cpp), `--drop-after N`, `--record PATH`.
+- `speech_audio.py`: audio made in code (`silence`, `tone`, `speech_like`, `wav`, `chunks`, `pcm16_to_float32`), so no
+  audio file is committed.
 - `fixtures/`: canned Hugging Face responses, a `/proc/meminfo`, benchmark output, and
   `launchpad/tests/fixtures/llama_release_reconstructed.json`, a llama.cpp release listing for the installer's asset matching.
   Asset names follow llama.cpp's `release-publish.yml`; sizes and digests are made up (see its `_provenance`).
+  `whisper_release_reconstructed.json` is the same for whisper.cpp (names from its release workflow, one asset without a digest).
 - `test_release.py`: the project's name and licence: the old name is gone outside the history docs, and the package
   manifests, README and NOTICE all say Apache-2.0.
 - `run.py` (and `conftest.py` for pytest) point `STATE_FILE`, `MODELS_DIR` and `LP_RADAR_DIR` at a temp dir for the

@@ -86,3 +86,25 @@ def fake_fetch(write, digest=ANY_SHA):
         write(url, part, size)
         return digest if digest is not None else hashlib.sha256(part.read_bytes()).hexdigest()
     return fetch
+
+
+# --- A fake program found on the PATH ---------------------------------------------------------------------------
+def make_fake_program(folder, name, script, *args):
+    """Write a shim `name` in `folder` that runs the project's Python on `script` with `args`, then the caller's
+    arguments, and return its path: `<name>.cmd` on Windows, an executable `<name>` elsewhere. Put `folder` on a
+    test's PATH and the program is "installed" without anything real being run (rule 2)."""
+    import os
+    import shlex
+    import subprocess
+    py = getattr(sys, "_base_executable", sys.executable)
+    folder = Path(folder)
+    if os.name == "nt":
+        shim = folder / (name + ".cmd")
+        line = subprocess.list2cmdline([py, str(script), *map(str, args)])
+        shim.write_text(f"@{line} %*\r\n", encoding="utf-8")
+    else:
+        shim = folder / name
+        line = " ".join(shlex.quote(str(x)) for x in (py, script, *args))
+        shim.write_text(f'#!/bin/sh\nexec {line} "$@"\n', encoding="utf-8")
+        shim.chmod(0o755)
+    return shim

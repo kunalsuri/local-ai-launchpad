@@ -513,6 +513,19 @@ class TestPageScript(unittest.TestCase):
                 self.assertTrue(r["ok"], r["detail"])
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
 
+    def test_fake_microphone_scenarios(self):
+        """tests/fake_media.js, the fake microphone the Speech lab page's scenarios will use, runs its own scenarios:
+        permission outcomes, the context's sample rate, both frame paths (audio worklet and script processor), stop
+        and close records, the sources and the PCM16 helpers. It checks the fake behaves like the browser parts."""
+        done = subprocess.run(["node", str(HERE / "fake_media.js")],
+                              capture_output=True, text=True, encoding="utf-8", timeout=120)
+        results = [json.loads(line) for line in done.stdout.splitlines() if line.startswith("{")]
+        self.assertGreaterEqual(len(results), 14, done.stdout + done.stderr)
+        for r in results:
+            with self.subTest(r["name"]):
+                self.assertTrue(r["ok"], r["detail"])
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
     def test_tasks_and_translation_scenarios(self):
         done = subprocess.run(["node", str(HERE / "subpages_harness.js"), str(HERE.parent / "ui")],
                               capture_output=True, text=True, encoding="utf-8", timeout=120)

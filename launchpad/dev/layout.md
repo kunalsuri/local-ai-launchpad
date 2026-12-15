@@ -135,9 +135,15 @@ local-ai-launchpad/
         ├── fakes.py               # FakeProbe virtual machine for cross-OS testing without executing host tools
         ├── fake_llama_server.py   # Real localhost subprocess stand-in for llama-server
         ├── fake_ocr_engine.py     # Real localhost subprocess stand-in for the OCR engine (health, /v1/ocr, failure knobs)
+        ├── fake_whisper_server.py # Real localhost subprocess stand-in for whisper.cpp's whisper-server (health, /inference, /load, failure knobs)
+        ├── fake_transcribe_cpp.py # Stand-in for the transcribe.cpp Python streaming API (fake_module(): tentative and committed text)
+        ├── fake_realtime_server.py # Real localhost subprocess stand-in for llama-server's WebSocket /v1/realtime, plus a test client
+        ├── speech_audio.py        # Audio made in code: silence, tone, speech-like bursts, WAV, chunks, PCM16 to float32
+        ├── test_speech_fakes.py   # Self-tests of the speech doubles and the whisper.cpp release fixture
         ├── barometer_fixture.py   # Builds the barometer snapshot the barometer harness reads
-        ├── fixtures/              # Canned Hugging Face responses, llama.cpp output, GGUF headers, a /proc/meminfo
+        ├── fixtures/              # Canned Hugging Face responses, llama.cpp and whisper.cpp release listings, llama.cpp output, GGUF headers, a /proc/meminfo
         ├── fake_dom.js            # The fake browser the five Node harnesses share (DOM, fetch, timers, scenario runner)
+        ├── fake_media.js          # Fake microphone for the Node harnesses (getUserMedia, AudioContext, worklet and script-processor frames)
         ├── page_harness.js        # Node fake-DOM scenario harness for ui/setup/index.html
         ├── subpages_harness.js    # Node fake-DOM scenario harness for ui/tasks/index.html & ui/translation/index.html
         ├── guard_harness.js       # Node fake-DOM scenario harness for ui/guard/index.html
