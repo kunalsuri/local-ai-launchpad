@@ -1191,6 +1191,22 @@ const scenarios = {
     if (!p.button("chat-box", "Stop")) return "no Stop";
   },
 
+  async "a running decision-only model says it has no chat and offers no chat link"() {
+    const note = "This is a decision model: llama-server answers typed questions about a text at /v1/systemone, and it has no chat.";
+    const DECISION = { ...RUNNING, url: null, pages: [], decision_only: true, decision_note: note };
+    const p = makePage({ routes: chatRoutes({ chats: [IDLE_CHAT, DECISION, DECISION, DECISION] }) });
+    await p.start();
+    await p.advance(1000);
+    p.button("done-next", "Start the Model").click(); await p.settle();
+    await p.advance(3000);
+    const box = p.el("chat-box");
+    if (findEl(box, (e) => e.getAttribute && e.getAttribute("href") && /Open the chat/.test(e.text()))) return "an Open the chat link was offered";
+    if (findEl(box, (e) => e.getAttribute && e.getAttribute("data-page"))) return "a page was offered";
+    if (!/decision model/i.test(p.text("chat-box")) || !p.text("chat-box").includes("/v1/systemone")) return "not said in words: " + p.text("chat-box");
+    if (p.text("chat-box").includes("has no address")) return "the guard-missing message was shown: " + p.text("chat-box");
+    if (!p.button("chat-box", "Stop")) return "no Stop";
+  },
+
   async "a failed start shows why and llama-server's own output"() {
     const failed = { state: "failed", error: "llama-server stopped before it was ready (exit code 1).", cmd: PREVIEW.cmd,
       log: ["fake llama-server args", "error: failed to load model 'm.gguf'"], model: "M" };

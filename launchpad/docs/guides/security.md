@@ -77,7 +77,7 @@ container or virtual machine that cannot see your files or processes, would norm
 it depends on details such as who else can read the temporary folder.
 
 The line for a request holds field names from the OpenTelemetry GenAI conventions (their status is still
-"Development", so the names may change): `gen_ai.operation.name` (`chat`, `text_completion`, `embeddings`),
+"Development", so the names may change): `gen_ai.operation.name` (`chat`, `text_completion`, `embeddings`, `decision` for `/v1/systemone`),
 `gen_ai.provider.name` (`llama.cpp`), `gen_ai.request.model`, `gen_ai.usage.input_tokens` and
 `gen_ai.usage.output_tokens` (only when the reply says so; never guessed), `http.response.status_code`, `duration_ms`,
 the client, how many findings, and whether it was blocked. **No prompt or reply text is kept** unless you set

@@ -1357,7 +1357,7 @@ function renderChat(c) {
   } else if (c.state === "running") {
     box.replaceChildren(h("p", {}, h("b", {}, "The model is running. "), c.url ? c.model + " is loaded in llama.cpp and answers at " + c.url : c.model + " is loaded."),
       ...(c.note ? [h("div", { class: "notice" }, h("div", { class: "notice-body" }, c.note))] : []),
-      ...(c.url ? [] : [guardMissing(c)]),
+      ...(c.decision_only ? [h("div", { class: "notice", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, h("b", {}, "A decision model, not a chat. "), c.decision_note || ""))] : c.url ? [] : [guardMissing(c)]),
       ...(chatPages(c).length ? [nextSteps(c)] : []),
       h("div", { class: "actions" }, chatPages(c).length ? null : openChatLink(c, "btn primary"), stopButton(stopped)), ...cmd, clientsPanel(), chatLog(c, false));
   } else if (c.state === "failed") {
@@ -1879,8 +1879,8 @@ function renderWarn() {
   const c = S.chat || {};
   if (c.state === "starting" || c.state === "running") {          // started from this page earlier: Open / Stop
     warn.append(h("div", { class: "notice info", role: "status" }, icon("chat"), h("div", { class: "notice-body" },
-      h("b", {}, c.state === "running" ? "A chat is running with " + c.model + ". " : "A chat is starting with " + c.model + ". "),
-      c.state === "running" && !c.url ? h("div", {}, c.guard_error || "") : null,
+      h("b", {}, c.state === "running" && c.decision_only ? "A decision model is running: " + c.model + ". " : c.state === "running" ? "A chat is running with " + c.model + ". " : "A chat is starting with " + c.model + ". "),
+      c.state === "running" && !c.url ? h("div", {}, c.decision_only ? c.decision_note || "" : c.guard_error || "") : null,
       h("div", { class: "actions" },
         c.state === "running" ? openChatLink(c, "btn small primary") : null,
         ...(c.state === "running" ? chatPages(c).filter((p) => p.id !== "chat").map((p) =>

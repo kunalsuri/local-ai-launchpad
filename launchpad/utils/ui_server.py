@@ -53,6 +53,8 @@ BAROMETER_PAGE = Path(__file__).resolve().parent.parent / "ui" / "barometer" / "
 OCR_PAGE = Path(__file__).resolve().parent.parent / "ui" / "ocr" / "index.html"
 GUARD_EVERY = guard.EVERY                    # seconds between the guard's checks of the running llama-server
 USES = ("chat", "coding", "translation", "fast")
+DECISION_NOTE = ("This is a decision model: llama-server answers typed questions about a text at /v1/systemone, "
+                 "and it has no chat. The chat, Translation and Tasks pages need a model that writes text.")
 SEARCH_FOR_USE = {"coding": "coder"}            # extra Hub search text per use
 MAX_BODY = 4096
 RAW_MAX_BODY = ocr_engine.MAX_BODY              # a file for a raw=True route (/api/ocr/read): the engine's own cap
@@ -524,6 +526,9 @@ class App:
                 else:
                     c["url"], c["guard_error"] = None, NO_GUARD_ADDRESS
         c["pages"] = self._chat_pages(c)
+        if c.get("decision_only"):          # rule 3: no chat link and no page for a model that cannot chat
+            c["url"], c["pages"], c["decision_note"] = None, [], DECISION_NOTE
+            c.pop("guard_error", None)
         return c
 
     def _chat_pages(self, c: dict) -> list:

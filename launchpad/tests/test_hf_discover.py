@@ -208,6 +208,30 @@ class TestEvaluate(unittest.TestCase):
         r, _ = self.ev("o/M-3B", detail([("M-Q4_K_M.gguf", 2 * GB)], arch="brandnewarch"))
         self.assertEqual(r["compat"], "unverified")
 
+    def test_architectures_of_llama_cpp_fdbe493_are_ok(self):
+        """KNOWN_ARCHS follows src/llama-arch.cpp at ggml-org/llama.cpp fdbe493: newer text and decision models are ok."""
+        for arch in ("qwen35", "qwen35moe", "lfm3", "gemma4", "graniteswitch", "clef", "vllm-decision2", "deepseek4", "solar"):
+            with self.subTest(arch=arch):
+                r, _ = self.ev("o/M-3B", detail([("M-Q4_K_M.gguf", 2 * GB)], arch=arch))
+                self.assertEqual(r["compat"], "ok")
+                self.assertEqual(hd.compat(arch), "ok")
+
+    def test_names_llama_cpp_has_that_are_not_chat_models_are_not_offered(self):
+        """Encoders, embedding models, speech models and draft heads, each named in llama.cpp's own source."""
+        for arch in ("eurobert", "jina-bert-v3", "gemma-embedding", "llama-embed", "cohere_asr_v2", "kokoro", "moshi",
+                     "qwen3tts", "eagle3", "dflash", "gemma4-assistant"):
+            with self.subTest(arch=arch):
+                self.assertEqual(self.ev("o/M", detail([("m-F16.gguf", GB)], arch=arch))[1], "not-chat")
+                self.assertNotIn(arch, hd.KNOWN_ARCHS)
+
+    def test_the_two_architecture_lists_do_not_overlap(self):
+        self.assertEqual(hd.KNOWN_ARCHS & hd.NOT_CHAT_ARCHS, frozenset())
+
+    def test_a_name_llama_cpp_does_not_have_stays_unverified(self):
+        for arch in ("brandnewarch", "qwen99"):
+            self.assertEqual(hd.compat(arch), "unverified")
+        self.assertEqual(hd.compat(""), "unknown")
+
     def test_moe_is_faster_than_dense_of_same_size(self):
         files = [("M-Q4_K_M.gguf", 9 * GB)]
         dense, _ = self.ev("o/Dense-14B", detail(files, total=14_000_000_000))

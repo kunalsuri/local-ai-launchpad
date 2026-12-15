@@ -1163,3 +1163,64 @@ class TestWhoUsesThePort(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# GET /v1/models as ggml-org/llama.cpp tools/server/README.md (commit fdbe493) describes it: the list has one element,
+# and each element has an `architecture` object with two string arrays, `input_modalities` and `output_modalities`.
+# "decisions" marks a native decision model, served at /v1/systemone; ["text", "decisions"] serves both.
+def models_body(output_modalities):
+    return {"object": "list", "data": [{"id": "m.gguf", "object": "model",
+                                        "architecture": {"input_modalities": ["text"],
+                                                         "output_modalities": output_modalities}}]}
+
+
+class TestOutputModalities(unittest.TestCase):
+    def test_a_native_decision_model_reports_decisions_only(self):
+        self.assertEqual(chat_server.output_modalities(models_body(["decisions"])), ["decisions"])
+        self.assertTrue(chat_server.is_decision_only(["decisions"]))
+
+    def test_a_model_that_is_both_keeps_its_chat(self):
+        mods = chat_server.output_modalities(models_body(["text", "decisions"]))
+        self.assertEqual(mods, ["text", "decisions"])
+        self.assertFalse(chat_server.is_decision_only(mods))
+
+    def test_an_ordinary_model_is_not_decision_only(self):
+        self.assertFalse(chat_server.is_decision_only(chat_server.output_modalities(models_body(["text"]))))
+
+    def test_an_older_server_without_architecture_keeps_the_old_behaviour(self):
+        self.assertIsNone(chat_server.output_modalities({"data": [{"id": "m.gguf"}]}))
+        self.assertIsNone(chat_server.output_modalities({"data": []}))
+        self.assertIsNone(chat_server.output_modalities(None))
+        self.assertIsNone(chat_server.output_modalities({"data": [{"architecture": {"output_modalities": "decisions"}}]}))
+        self.assertFalse(chat_server.is_decision_only(None))
+
+    def test_values_it_does_not_know_are_tolerated(self):
+        mods = chat_server.output_modalities(models_body(["decisions", "audio", 7]))
+        self.assertEqual(mods, ["decisions", "audio"])
+        self.assertTrue(chat_server.is_decision_only(mods))
+        self.assertFalse(chat_server.is_decision_only(["audio"]))
+
+
+class TestDecisionModelStatus(Base):
+    def run_with(self, modalities):
+        env = {"FAKE_LLAMA_MODALITIES": modalities} if modalities else {}
+        with unittest.mock.patch.dict(os.environ, env):
+            if not modalities:
+                os.environ.pop("FAKE_LLAMA_MODALITIES", None)
+            self.assertEqual(self.cs.start(self.model, "My Model")[0], 202)
+            return self.wait("running")
+
+    def test_a_decision_only_model_is_running_but_marked_as_having_no_chat(self):
+        s = self.run_with("decisions")
+        self.assertTrue(s["decision_only"])
+        self.assertEqual(s["output_modalities"], ["decisions"])
+
+    def test_a_model_that_is_text_and_decisions_is_not_marked(self):
+        s = self.run_with("text,decisions")
+        self.assertNotIn("decision_only", s)
+        self.assertEqual(s["output_modalities"], ["text", "decisions"])
+
+    def test_an_older_server_is_not_marked(self):
+        s = self.run_with("")
+        self.assertNotIn("decision_only", s)
+        self.assertNotIn("output_modalities", s)

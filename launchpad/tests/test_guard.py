@@ -2236,12 +2236,29 @@ class TestRequestLines(GuardBase):
     def test_the_operation_follows_the_path(self):
         for path, op in (("/v1/chat/completions", "chat"), ("/completion", "text_completion"),
                          ("/v1/completions", "text_completion"), ("/v1/embeddings", "embeddings"),
-                         ("/embedding", "embeddings"), ("/v1/chat/completions?x=1", "chat")):
+                         ("/embedding", "embeddings"), ("/v1/chat/completions?x=1", "chat"),
+                         ("/v1/systemone", "decision"), ("/v1/systemone/?x=1", "decision")):
             with self.subTest(path=path):
                 self.review(path)
                 self.assertEqual(self.request_lines()[-1]["gen_ai.operation.name"], op)
         self.review("/tokenize")
         self.assertNotIn("gen_ai.operation.name", self.request_lines()[-1], "an endpoint with no GenAI operation: no guess")
+
+    # POST /v1/systemone, the reply shape of ggml-org/llama.cpp tools/server/README.md (commit fdbe493), values shortened:
+    # `answers` maps a question id to its answer; `usage` has input_tokens, and output_tokens is always 0.
+    DECISION = {"model": "openjev",
+                "answers": {"route": {"type": "choice", "choice": "billing", "probabilities": {"billing": 0.9998, "shipping": 0.0002},
+                                      "confidence": 0.9997},
+                            "angry": {"type": "noul", "noul": 0.6328}},
+                "usage": {"input_tokens": 239, "output_tokens": 0}}
+
+    def test_a_decision_exchange_is_a_decision_not_a_chat(self):
+        act = self.review("/v1/systemone", reply=self.DECISION, status=200)
+        line = self.request_lines()[-1]
+        self.assertEqual(line["gen_ai.operation.name"], "decision")
+        self.assertEqual((line["gen_ai.usage.input_tokens"], line["gen_ai.usage.output_tokens"]), (239, 0))
+        self.assertEqual((act["path"], act["chars"], act["findings"], act["tools"]), ("/v1/systemone", 0, [], []))
+        self.assertEqual(line["findings"], 0)
 
     def test_tokens_come_from_the_reply_and_are_absent_when_it_has_none(self):
         self.review(reply={"choices": [{"message": {"content": "x"}}]})

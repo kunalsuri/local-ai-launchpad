@@ -1673,6 +1673,34 @@ class TestChatApi(UiBase):
         self.assertEqual(c["url"], f"http://127.0.0.1:{self.app.guard_proxy.port}/")
         self.assertNotIn("guard_error", c)
 
+    def test_a_decision_only_model_has_no_chat_link_and_the_page_is_told_why(self):
+        """A native decision model (output_modalities ["decisions"] in GET /v1/models) is answered at /v1/systemone and
+        cannot chat: rule 3, no chat url and no pages are offered, and the reason is said in words."""
+        self.addCleanup(self.app.close)
+        self.download()
+        with unittest.mock.patch.dict(os.environ, {"FAKE_LLAMA_MODALITIES": "decisions"}):
+            self.assertEqual(self.post("/api/chat/start", {"id": self.top["id"]})[0], 202)
+            self.wait_chat("running")
+        c = self.get_json("/api/state")["chat"]
+        self.assertTrue(c["decision_only"])
+        self.assertIsNone(c["url"])
+        self.assertEqual(c["pages"], [])
+        self.assertNotIn("guard_error", c)
+        self.assertIn("decision model", c["decision_note"])
+        self.assertIn("/v1/systemone", c["decision_note"])
+        self.assertIn("no chat", c["decision_note"])
+
+    def test_a_model_that_does_text_and_decisions_keeps_its_chat_link(self):
+        self.addCleanup(self.app.close)
+        self.download()
+        with unittest.mock.patch.dict(os.environ, {"FAKE_LLAMA_MODALITIES": "text,decisions"}):
+            self.assertEqual(self.post("/api/chat/start", {"id": self.top["id"]})[0], 202)
+            self.wait_chat("running")
+        c = self.get_json("/api/state")["chat"]
+        self.assertNotIn("decision_only", c)
+        self.assertTrue(c["url"])
+        self.assertTrue(any(p["id"] == "chat" for p in c["pages"]))
+
     def test_opencode_settings_asked_for_before_the_next_guard_round_still_use_the_guard(self):
         """A small model can be running before the watch thread's next round: the page asks for the settings at
         once, so they must not point OpenCode straight at llama-server."""
