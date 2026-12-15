@@ -22,6 +22,7 @@ Each guide does one thing, from start to finish.
 | [Summarize, explain code, rewrite](guides/tasks.md) | The **Tasks** interface |
 | [Translate text](guides/translation.md) | The **Translation** interface |
 | [Read the text of a scan or a photo](guides/ocr.md) | The **OCR** tab of the setup page: start the OCR model, then a PDF or a picture in, Markdown and plain text out |
+| [Dictate with your voice on your own computer](guides/dictation.md) | Windows voice typing and Voice access, VS Code dictation, dictation in web pages: which keep your voice on the computer and the setting that makes sure of it |
 | [Use the model from other programs](guides/other-programs.md) | The values to paste into any OpenAI-API program, Open WebUI, Continue, aider and OpenCode |
 | [Install and run an app: Open WebUI and MLflow](guides/external-apps.md) | Install Open WebUI or MLflow (a trace server for your agents) into the project, start, open and stop it, what it may connect to, and how to remove it |
 | [Watch what the local AI does](guides/security.md) | The **Guard** page: network, model file and agent checks, OpenCode with permission prompts, and how to check it yourself |
