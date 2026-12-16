@@ -70,7 +70,8 @@ chat as well.
 same user can read it, and the file's path is in `llama-server`'s command line, so it can find it. With the key it
 can talk to the private port directly and skip the guard (its requests are not checked or logged there; the socket watch still runs). Such a program can also stop the guard
 process or rewrite its log, and write a log that passes the check, because it can read the log's key (see "The log"). The key keeps out other users of the computer and programs that simply use the
-address they were given. It does not contain a program that is already running as you: the guard detects, it does not
+address they were given, from the private port only: the guarded address asks for no key, so other accounts on the
+computer can use the model through it (checked and logged), and they can use the setup page too (see "The setup page's token"). It does not contain a program that is already running as you: the guard detects, it does not
 contain. That is not built, and nothing here promises it. Running the agent as another user without administrator rights, or in a
 container or virtual machine that cannot see your files or processes, would normally keep it from the key file (with a
 `llama-server` that takes `--api-key-file`). That is your own set-up: the launchpad neither does it nor checks it, and
@@ -182,8 +183,10 @@ The Guard sends each exchange it checked to MLflow as a trace: it connects **out
 Every action of the setup page that changes something (start or stop a chat, download or delete a model, install
 llama.cpp, switch the Guard between log and block) is a POST that needs the page's token. The token stops other web
 pages in your browser from using the page. It is not a barrier against a program on this computer: `GET /api/state`
-answers without a token and includes it, so a program running as you that can reach the page's port can read it and then
-do everything the page can, including switching the Guard to log. Nothing here promises more than that.
+answers without a token and includes it, so a program running as you, or as **any other user account** on the same
+computer (`127.0.0.1` is shared by all of them), that can reach the page's port can read it and then do everything the
+page can, including switching the Guard to log and copying an external app's password. On a computer
+other people log in to, run the setup page only while you use it. Nothing here promises more than that.
 
 ## What it checks
 
