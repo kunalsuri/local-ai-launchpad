@@ -2446,7 +2446,9 @@ class TestElsewhere(GuardBase):
 
     # Stand-in process ids for "another process", all above this one's: elsewhere() leaves out this process's own lines,
     # so a fixed number would vanish on the run whose real process id it happens to be (seen on CI runners).
-    OTHER = os.getpid() + 1
+    def setUp(self):
+        super().setUp()
+        self.OTHER = os.getpid() + 1       # here, not on the class: the process that runs the test, not the one that imported it
 
     def write_as(self, pid, kind="request", writer="guard_run", **fields):
         """A line in the log written by another process (as guard_run.py would: its Guard stamps writer="guard_run"),
