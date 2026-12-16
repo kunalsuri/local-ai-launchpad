@@ -290,7 +290,7 @@ def main(argv=None) -> int:
     if status is not None:
         return status
     name = models[picked][0]
-    url = f"http://localhost:{port}"
+    url = f"http://127.0.0.1:{port}"            # not localhost: that can be ::1 first, where the guard does not listen
     say()
     say(f"  {Style.GREEN}*{Style.R} Loading {Style.B}{name}{Style.R}")
     say(f"  {Style.D}Serving at{Style.R} {url}  {Style.D}(Ctrl+C to stop){Style.R}")

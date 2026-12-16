@@ -36,7 +36,7 @@ opening the setup page.
    | *Translation* | `translation` | [Translate text](translation.md) |
    | *Tasks* | `tasks` | [Summarize, explain code, rewrite](tasks.md) |
 
-6. **It starts `llama-server` behind the Guard** and opens your browser at `http://localhost:8080` (or `PORT`) when the
+6. **It starts `llama-server` behind the Guard** and opens your browser at `http://127.0.0.1:8080` (or `PORT`) when the
    model has loaded (`OPEN_BROWSER=0` to skip that). **Ctrl+C** stops it. [The Guard on `PORT`](#the-guard-on-port)
    says what that means.
 

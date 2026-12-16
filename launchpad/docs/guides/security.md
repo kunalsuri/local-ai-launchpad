@@ -406,6 +406,9 @@ characters of each in those request lines. Every line also carries the process i
 
 - **It cannot see inside the model.** Behaviour hidden in the weights only shows when the model acts on it.
 - **It matches known patterns.** A new trick, or a harmful command written in a way no rule expects, can get past it.
+- **Compare and the speed test run without it.** Compare models (on My models) and the speed test (`llama-bench`)
+  start the model themselves, with no guarded address and no network watch. They send only the prompts the page gives
+  them and run no tools, but nothing checks or logs what they do.
 - **It checks only traffic that goes through the guarded address.** A program that talks to llama-server's own port
   directly is not checked, but when the launcher started it (the setup page's chat or `serve`), that port needs the
   key the launcher made for the guard, so such a program gets 401 instead of an unchecked answer. That holds only when your
