@@ -109,6 +109,22 @@ class TestReadHeader(unittest.TestCase):
             gguf.read_header(io.BytesIO(blob))
         self.assertIn("nested", str(cm.exception))
 
+    def test_many_small_arrays_are_not_all_kept_and_a_flood_of_keys_is_refused(self):
+        """Security (audit): any Hugging Face author can publish a header of 64 MB made of thousands of short arrays.
+        Each was decoded one value at a time and kept: about 655 MB and 21 s for one file, read by the setup page,
+        the Guard and the models scan. The values kept are capped (MAX_KEPT_ITEMS) and too many keys are refused."""
+        n = 3000
+        one = struct.pack("<I", 9) + struct.pack("<IQ", 0, gguf.SMALL_ARRAY) + b"\x01" * gguf.SMALL_ARRAY
+        keys = b"".join(struct.pack("<Q", len(k)) + k + one for k in (f"k{i}".encode() for i in range(n)))
+        meta = gguf.read_header(io.BytesIO(b"GGUF" + struct.pack("<IQQ", 3, 0, n) + keys))
+        kept = sum(len(v) for v in meta.values() if isinstance(v, list))
+        self.assertLessEqual(kept, gguf.MAX_KEPT_ITEMS)
+        self.assertEqual(meta["k0"], [1] * gguf.SMALL_ARRAY, "a short array early in the header is still kept")
+        flood = b"GGUF" + struct.pack("<IQQ", 3, 0, gguf.MAX_KEYS + 1)
+        with self.assertRaises(gguf.GGUFError) as cm:
+            gguf.read_header(io.BytesIO(flood))
+        self.assertIn("keys", str(cm.exception))
+
     def test_a_huge_length_is_refused_without_allocating_it(self):
         # first key's length claims 2**62 bytes: must fail cleanly, not try to read (or allocate) that much
         blob = b"GGUF" + struct.pack("<IQQ", 3, 0, 1) + struct.pack("<Q", 2 ** 62)
