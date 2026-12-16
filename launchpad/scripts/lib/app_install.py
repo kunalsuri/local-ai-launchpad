@@ -133,9 +133,9 @@ def install(name: str, apps: Path, recipes: Path) -> int:
         if code := run(step, argv):
             return code
     (home / "data").mkdir(parents=True, exist_ok=True)
+    if os.name != "nt":                                  # chats, uploads, traces, settings: this user only (POSIX; on
+        (home / "data").chmod(0o700)                     # Windows the folder keeps the rights it inherits)
     if data.get("uses_model", True) is False:            # MLflow: no Guard key, session secret or sign-in to make
-        if os.name != "nt":                              # its traces and settings: this user only (POSIX; on
-            (home / "data").chmod(0o700)                 # Windows the folder keeps the rights it inherits)
         print(f"{data['title']} is installed.", flush=True)
         return 0
     try:

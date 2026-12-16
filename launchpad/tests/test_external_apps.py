@@ -1113,6 +1113,14 @@ class TestInstaller(Base):
         if os.name != "nt":
             self.assertEqual((self.apps / "traces" / "data").stat().st_mode & 0o777, 0o700)
 
+    def test_an_app_that_uses_the_model_has_a_private_data_folder_too(self):
+        """Seen in an audit: only the MLflow branch made data/ private; Open WebUI's (chats, uploads, webui.db) was
+        left 0755, so any other account on the computer could read them."""
+        done = self.run_installer("demo", "--apps-dir", str(self.apps))
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        if os.name != "nt":
+            self.assertEqual((self.apps / "demo" / "data").stat().st_mode & 0o777, 0o700)
+
     def test_a_second_install_keeps_the_key_and_the_secret(self):
         self.run_installer("demo", "--apps-dir", str(self.apps))
         key = (self.apps / "demo" / "key").read_text(encoding="utf-8")
