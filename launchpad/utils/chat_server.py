@@ -321,6 +321,14 @@ ALLOWED_FLAGS = frozenset("""
 NUMBER = re.compile(r"^-[0-9.]")                      # "-1" after a flag is its value, not another flag
 
 
+def child_env(environ) -> tuple:
+    """-> (the environment llama-server is started with, the names left out of it). llama-server reads LLAMA_ARG_<FLAG>
+    (and LLAMA_API_KEY) as if the flag were given, so an inherited one would get past unsafe_extra and key_refusal:
+    LLAMA_ARG_TOOLS, LLAMA_ARG_HF_REPO, LLAMA_ARG_CHAT_TEMPLATE_FILE. They are left out; EXTRA_ARGS is the way in."""
+    dropped = sorted(k for k in environ if k.upper().startswith("LLAMA_ARG_") or k.upper() == "LLAMA_API_KEY")
+    return {k: v for k, v in environ.items() if k not in dropped}, dropped
+
+
 def unsafe_extra(extra: list, environ) -> str:
     """-> why these extra llama-server flags are refused, or "" when they are fine."""
     allow_lan = str(environ.get("LP_ALLOW_LAN") or "") == "1"
@@ -769,7 +777,7 @@ class ChatServer:
             who = busy["used_by"] or "another program (it could not be identified)"
             free = f" Port {busy['free_port']} is free." if busy["free_port"] else ""
             return release(409, {"error": f"Port {port} is already in use by {who}.{free}", "port_busy": busy})
-        env = dict(os.environ)
+        env, dropped = child_env(os.environ)
         libdir = str(Path(argv[0]).parent)           # release builds keep their libraries next to llama-server
         for var in ("LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH"):
             env[var] = libdir + (os.pathsep + env[var] if env.get(var) else "")
@@ -786,6 +794,12 @@ class ChatServer:
             self.proc = proc
             self.argv = hide_key(argv)
             self.log.clear()
+            if dropped:                                  # said, never silently changed (rule 5); names only
+                note = (f"Not passed to llama-server from the environment: {', '.join(dropped)}. llama-server would "
+                        "read them as flags the launcher has not checked; put settings in EXTRA_ARGS.")
+                self.log.append(note)
+                if self.echo:                            # the terminal (guard_run.py) sees it too; never raises
+                    self._echo(note)
             self.api_key = key
             self.key_file = key_file
             self.gpu_expected = bool(self.gpu_usable()) and not asked_for_cpu(argv)
