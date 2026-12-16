@@ -5,6 +5,7 @@ It lets the Windows, macOS and Linux code paths be tested on any host, with noth
 import fnmatch
 import os
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "utils"))
@@ -75,6 +76,19 @@ class PublishesAny(dict):
 
     def get(self, key, default=None):
         return ANY_SHA
+
+
+def wait_until(read, done, seconds=60.0, clock=time.monotonic, sleep=time.sleep):
+    """Poll read() every 50 ms until done(its value) is true, and return that value; after `seconds` return the last
+    value (the caller asserts on it, so a job that never finishes still fails the test, with its state in the message).
+    The stand-in download tests waited a fixed 5 s; a slow Windows machine needed more, and a download that finished a
+    moment after the 5 s failed the test with its state already 'done'. A fast machine still returns at once."""
+    deadline = clock() + seconds
+    value = read()
+    while not done(value) and clock() < deadline:
+        sleep(0.05)
+        value = read()
+    return value
 
 
 def make_sparse_file(path, size):

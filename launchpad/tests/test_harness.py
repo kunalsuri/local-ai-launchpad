@@ -1767,6 +1767,35 @@ class TestCiSpendsNoTimeOnStaleRuns(unittest.TestCase):
                 self.assertRegex(block, r"\n    timeout-minutes: \d+", block.split(":", 1)[0])
 
 
+class TestWaitUntil(unittest.TestCase):
+    """fakes.wait_until: the wait the stand-in download tests use. They waited a fixed 5 s (100 polls of 0.05 s); on a
+    slow Windows machine a download that finished a moment later failed the test with its state already 'done'."""
+
+    def clocks(self):
+        now = [0.0]
+        return (lambda: now[0]), (lambda s: now.__setitem__(0, now[0] + s))
+
+    def test_a_job_that_finishes_after_six_seconds_is_still_seen(self):
+        from fakes import wait_until
+        clock, sleep = self.clocks()
+        self.assertEqual(wait_until(lambda: "done" if clock() >= 6 else "downloading", lambda s: s == "done",
+                                    clock=clock, sleep=sleep), "done")
+
+    def test_it_returns_at_once_when_the_job_is_already_done(self):
+        from fakes import wait_until
+        clock, sleep = self.clocks()
+        wait_until(lambda: "done", lambda s: s == "done", clock=clock, sleep=sleep)
+        self.assertEqual(clock(), 0.0, "no waiting when there is nothing to wait for")
+
+    def test_a_job_that_never_finishes_gives_up_and_returns_the_last_state(self):
+        from fakes import wait_until
+        clock, sleep = self.clocks()
+        self.assertEqual(wait_until(lambda: "downloading", lambda s: s == "done", seconds=3, clock=clock, sleep=sleep),
+                         "downloading")
+        self.assertGreaterEqual(clock(), 3)
+        self.assertLess(clock(), 3.5, "it stops at the limit, not long after")
+
+
 class TestSparseFile(unittest.TestCase):
     """A stand-in download has the advertised length without the bytes (fakes.make_sparse_file)."""
     GB3 = 3 * 1024 ** 3
