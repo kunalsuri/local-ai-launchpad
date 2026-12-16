@@ -142,7 +142,10 @@ Offered when no working `llama-server` is found (looked for in `LLAMA_SERVER`, y
 `~/llama.cpp/build/bin`), or when the one found cannot use your graphics card.
 
 - *Windows, Linux:* downloads the official build for this machine from
-  [github.com/ggml-org/llama.cpp/releases](https://github.com/ggml-org/llama.cpp/releases) over HTTPS into `bin/`:
+  [github.com/ggml-org/llama.cpp/releases](https://github.com/ggml-org/llama.cpp/releases) over HTTPS into `bin/`.
+  It is always the build of the latest **stable** release (the one llama.cpp marks stable, which Homebrew ships too),
+  never a daily build marked prerelease; when the stable release has no build for this machine, nothing is installed
+  and the page says so:
   - CUDA for NVIDIA, with its CUDA runtime archive, and never newer than the CUDA your driver runs (`nvidia-smi` shows
     it); if the driver is too old for every CUDA build, Vulkan, with a note that a driver update gets CUDA;
   - Vulkan for AMD graphics (Windows and Linux), Intel Arc (Windows, found by name) or a GPU you declared with

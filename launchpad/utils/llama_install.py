@@ -216,7 +216,8 @@ def find_release(fetch_json, fetch_text, system, machine, gpu_kind, variant="aut
     """With pin_tag, only that release is looked at. Otherwise: the release and archive(s) for this machine -> plan(), with "release" naming where it came from.
     1. /releases/latest (has the build only if llama.cpp ever publishes binaries there);
     2. the bNNNN release its nightly-tag.txt names (llama.cpp's current layout);
-    3. the newest of the last 20 releases, prereleases included, that has a build for this machine."""
+    3. the newest of the last 20 releases that has a build for this machine, prereleases left out: llama.cpp is always
+       the latest stable release (the one packagers such as Homebrew ship), never a daily build (the owner's rule)."""
     say = say or (lambda _msg: None)
 
     def try_release(rel, label):
@@ -268,11 +269,12 @@ def find_release(fetch_json, fetch_text, system, machine, gpu_kind, variant="aut
     except (OSError, ValueError):
         listing = []
     for rel in listing if isinstance(listing, list) else []:
-        if isinstance(rel, dict) and not rel.get("draft"):
+        if isinstance(rel, dict) and not rel.get("draft") and not rel.get("prerelease"):
             found = try_release(rel, str(rel.get("tag_name") or "?"))
             if "error" not in found:
                 return found
-    return {"error": f"No recent llama.cpp release has a build for this computer. {first['error']}"}
+    return {"error": f"No stable llama.cpp release has a build for this computer (daily builds are not installed). "
+                     f"{first['error']}"}
 
 
 # --- whisper.cpp: choosing the archive ----------------------------------------------------------------
@@ -547,7 +549,8 @@ class LatestBuild:
         except (OSError, ValueError) as e:
             say(f"{RELEASES_LIST}: failed ({e})")
             listing = []
-        tags = [str(r.get("tag_name") or "") for r in listing if isinstance(r, dict) and not r.get("draft")] if isinstance(listing, list) else []
+        tags = [str(r.get("tag_name") or "") for r in listing if isinstance(r, dict) and not r.get("draft")
+                and not r.get("prerelease")] if isinstance(listing, list) else []      # stable releases only
         builds = [t for t in tags if tag_number(t)]
         if builds:
             best = max(builds, key=tag_number)

@@ -339,6 +339,18 @@ class TestInstall(InstallBase):
                 self.assertEqual((s["state"], s["tag"]), ("done", "b7777"), s)
                 self.assertNotIn(li.RELEASE_BY_TAG.format(tag="../../evil"), self.asked)
 
+    def test_a_prerelease_build_is_never_installed_only_the_stable_ones(self):
+        """The owner's rule (2026-12-16): llama.cpp is always the latest stable release, the one packagers such as
+        Homebrew ship, never a daily build. When the stable release's nightly-tag.txt does not lead to a build, a
+        newer prerelease in the list is not taken: nothing is installed, and the page says so."""
+        stable = dict(self.STABLE, assets=[])
+        self.api = {li.LATEST_RELEASE: stable, li.RELEASES_LIST: [dict(self.release, prerelease=True)]}
+        self.serve("llama-b7777-bin-ubuntu-x64.tar.gz", tar_bytes("llama-b7777", {"llama-server": b"FAKE-OK"}))
+        self.inst.start()
+        s = self.wait("done", "failed")
+        self.assertEqual(s["state"], "failed", s)
+        self.assertIn("stable", s["error"])
+
     def test_no_release_with_a_build_says_so(self):
         self.api = {li.LATEST_RELEASE: self.STABLE, li.RELEASES_LIST: [self.STABLE]}
         self.texts = {self.STABLE["assets"][0]["browser_download_url"]: "b404\n"}
@@ -749,6 +761,12 @@ class TestLatestBuild(LatestBase):
         r = self.make().get()
         self.assertEqual(r["number"], 7002, r)
         self.assertTrue(any("nightly-tag.txt" in line and "does not name" in line for line in r["looked"]), r["looked"])
+
+    def test_a_newer_prerelease_is_not_called_the_latest(self):
+        """The owner's rule (2026-12-16): the update check compares with the latest stable release only."""
+        self.texts[self.NIGHTLY_URL] = "not a tag"
+        self.api[li.RELEASES_LIST] = [{"tag_name": "b7009", "prerelease": True}, {"tag_name": "b7002"}]
+        self.assertEqual(self.make().get()["number"], 7002)
 
     def test_unreachable_is_an_error_not_a_guess(self):
         self.api = {}
