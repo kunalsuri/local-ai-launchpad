@@ -767,6 +767,43 @@ class TestBootstrapSh(OwnPythonCase):
         self.assertIn("left by a start that is no longer running", done.stdout)
         self.assertFalse(lock.exists())
 
+    def logging_uv(self):
+        """posix_env with a uv that only writes down what it was asked: with the bug these tests look for, the folder
+        it is given is outside the project (/.venv), and a fake that deletes its folder must never get it."""
+        env = self.posix_env()
+        (self.fakebin / "uv").write_text('#!/bin/sh\necho "$* | INSTALL_DIR=$UV_PYTHON_INSTALL_DIR" >> "$LP_TEST_UV_LOG"\n',
+                                         encoding="utf-8")
+        return env
+
+    def test_sh_sourced_by_a_shell_that_is_not_bash_refuses_and_runs_nothing(self):
+        """Seen in an audit: `sh launchpad.sh` on Debian or Ubuntu (sh is dash) has no BASH_SOURCE, so the project
+        folder came out as /, and the bootstrap ran `uv venv --clear //.venv`: outside the project, and as root it
+        deletes whatever /.venv held. It must refuse before it works out any folder."""
+        sh = shutil.which("sh", path="/bin:/usr/bin")
+        script = f'. "{self.root / "launchpad" / "scripts" / "lib" / "bootstrap.sh"}" || exit 1\necho "PY=$PY"\n'
+        done = subprocess.run([sh, "-c", script], capture_output=True, text=True, timeout=60, env=self.logging_uv())
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertIn("needs bash", done.stdout)
+        self.assertFalse(self.log.exists(), "uv was not run")
+
+    def test_sh_launcher_started_with_sh_runs_itself_again_with_bash(self):
+        """`sh launchpad.sh` is what many people type: the launcher starts itself again under bash, and the project
+        Python goes into the project's own .venv, never into another folder."""
+        launcher = self.root / "launchpad.sh"
+        shutil.copy(REPO / "launchpad.sh", launcher)
+        env = self.logging_uv()
+        bare = Path(env["PATH"].split(os.pathsep)[-1])
+        if not (bare / "bash").exists():
+            (bare / "bash").symlink_to(shutil.which("bash"))
+        sh = shutil.which("sh", path="/bin:/usr/bin")
+        done = subprocess.run([sh, "launchpad.sh", "detect"], cwd=self.root, capture_output=True, text=True,
+                              timeout=60, env=env)
+        calls = self.log.read_text().splitlines() if self.log.exists() else []
+        self.assertTrue(any(c.startswith(f"venv --clear --managed-python --python 3.14 {self.root}/.venv |")
+                            for c in calls), done.stdout + done.stderr + "\n" + "\n".join(calls))
+        for call in calls:
+            self.assertNotIn(" //.venv", call)
+
     def test_sh_gives_up_on_a_lock_that_stays_and_says_how_to_remove_it(self):
         lock = self.root / ".venv.lock"
         lock.mkdir(parents=True)

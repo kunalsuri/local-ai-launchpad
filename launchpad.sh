@@ -8,6 +8,8 @@
 #   launchpad.sh app             install, start and list external apps such as Open WebUI
 # It runs on the project's own Python (.venv, built from the Python uv installs under .python), never one from the
 # system: the bootstrap checks it on every start and sets up only what is missing (launchpad/scripts/lib/bootstrap.sh).
+# Started as `sh launchpad.sh` (sh is dash on Debian and Ubuntu): run this file again with bash, which it needs.
+if [ -z "${BASH_VERSION:-}" ]; then exec bash "$0" "$@"; fi
 HERE="$(cd "$(dirname "$0")" && pwd)"
 . "$HERE/launchpad/scripts/lib/bootstrap.sh" || exit 1
 case "${1:-}" in
