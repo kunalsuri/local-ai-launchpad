@@ -3681,6 +3681,22 @@ class TestOcrApi(UiBase):
         self.assertEqual(self.raw_post("/api/ocr/read", big), (413, {"error": "The file is larger than 32 MB."}))
         self.assertEqual(self.raw_post("/api/ocr/read", big, token=False)[0], 403, "refused, still not a reset")
 
+    def test_a_refused_file_is_read_and_dropped_not_kept_in_memory(self):
+        """Seen in an audit: any web page can send `fetch(..., {mode: "no-cors", body: big})` to this port, and the
+        Host header is right. The body (up to 32 MB here, 64 MB for whisper) was kept in memory before the Origin and
+        token check refused it: ten such requests at once held over 600 MB. It is still read (rule 8), but dropped."""
+        import tracemalloc
+        body = b"\0" * (30 * 1024 * 1024)                  # under the cap, so only the refusal can drop it
+        tracemalloc.start()
+        try:
+            for headers, token in (({"Origin": "http://evil.example"}, True), ({}, False)):
+                tracemalloc.reset_peak()
+                self.assertEqual(self.raw_post("/api/ocr/read", body, token=token, headers=headers)[0], 403)
+                peak = tracemalloc.get_traced_memory()[1]
+                self.assertLess(peak, 8 * 1024 * 1024, f"a refused body was kept: peak {peak} bytes")
+        finally:
+            tracemalloc.stop()
+
     def test_a_body_without_a_length_is_refused_in_words(self):
         status, data = self.raw_post("/api/ocr/read", b"", headers={"Transfer-Encoding": "chunked"})
         self.assertEqual(status, 411)

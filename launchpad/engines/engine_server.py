@@ -59,8 +59,9 @@ def make_server(port: int, *, name: str, health, post_routes: dict, max_body: in
                 return "Requests sent by another web page are refused."
             return ""
 
-        def _read_body(self) -> tuple:
-            """-> (body, 0, "") or (None, status, why). Reads everything the client sent first (rule 8)."""
+        def _read_body(self, keep: bool = True) -> tuple:
+            """-> (body, 0, "") or (None, status, why). Reads everything the client sent first (rule 8). keep=False
+            (a request already refused) reads it and drops it: any web page can send a big one."""
             if self.headers.get("Transfer-Encoding"):
                 self.close_connection = True
                 return None, 411, "Send the file with a Content-Length."
@@ -78,7 +79,7 @@ def make_server(port: int, *, name: str, health, post_routes: dict, max_body: in
                 if not piece:
                     break
                 left -= len(piece)
-                if length <= max_body:
+                if keep and length <= max_body:
                     parts.append(piece)
             if length > max_body:
                 return None, 413, f"The file is larger than this engine accepts ({max_body // 1048576} MB)."
@@ -106,8 +107,8 @@ def make_server(port: int, *, name: str, health, post_routes: dict, max_body: in
                                           f"{', '.join(sorted(post_routes)) or '(nothing)'}."})
 
         def do_POST(self):
-            body, status, why = self._read_body()
-            refusal = self._refusal()
+            refusal = self._refusal()                    # from the headers alone, so a refused body is not kept
+            body, status, why = self._read_body(keep=not refusal)
             if refusal:
                 return self.send_json(403, {"error": refusal})
             if status:

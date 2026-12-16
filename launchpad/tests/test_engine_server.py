@@ -96,6 +96,22 @@ class TestEngineServer(unittest.TestCase):
         own = f"http://localhost:{run.port}"
         self.assertEqual(run.call("POST", "/echo", body=b"x", headers={"Origin": own})[0], 200)
 
+    def test_a_refused_body_is_read_and_dropped_not_kept_in_memory(self):
+        """Seen in an audit: a web page's fetch(no-cors) with a big body, refused for its Origin or Host, had the
+        whole body kept in memory first (eight at once held 250 MB). It is read (rule 8), then dropped."""
+        import tracemalloc
+        run = self.start(max_body=64 * 1024 * 1024)
+        body = b"x" * (30 * 1024 * 1024)
+        tracemalloc.start()
+        try:
+            for headers in ({"Origin": "https://evil.example"}, {"Host": "evil.example:80"}):
+                tracemalloc.reset_peak()
+                self.assertEqual(run.call("POST", "/echo", body=body, headers=headers)[0], 403)
+                peak = tracemalloc.get_traced_memory()[1]
+                self.assertLess(peak, 8 * 1024 * 1024, f"a refused body was kept: peak {peak} bytes")
+        finally:
+            tracemalloc.stop()
+
     def test_a_body_over_the_cap_gets_413_not_a_reset(self):
         run = self.start(max_body=1000)
         status, data, _ = run.call("POST", "/echo", body=b"x" * 300_000)

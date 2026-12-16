@@ -1755,16 +1755,15 @@ def make_handler(app: App):
                 return self.reply(403, {"error": "forbidden"})
             self.answer(route, q, {})
 
-        def refusal(self) -> bool:
-            """Host, Origin and token, the checks every POST passes; True when one failed (and was answered)."""
-            if not self.host_ok():
-                self.reply(403, {"error": "forbidden"})
-                return True
+        def refused(self) -> bool:
+            """Host, Origin and token, the checks every POST passes, from the headers alone: True when one fails."""
             origin = self.headers.get("Origin")
-            if origin and urlparse(origin).netloc != self.headers.get("Host"):
-                self.reply(403, {"error": "forbidden"})
-                return True
-            if not self.token_ok():
+            return (not self.host_ok() or bool(origin and urlparse(origin).netloc != self.headers.get("Host"))
+                    or not self.token_ok())
+
+        def refusal(self) -> bool:
+            """refused(), and the 403 answered when it is."""
+            if self.refused():
                 self.reply(403, {"error": "forbidden"})
                 return True
             return False
@@ -1779,18 +1778,22 @@ def make_handler(app: App):
                 length = -1 if chunked else int(self.headers.get("Content-Length") or 0)
             except ValueError:
                 length = -1
+            # Refused from the headers alone (Host, Origin, token): the body is still read (rule 8) but dropped, never
+            # kept. Any web page can send one with fetch(no-cors), and tens of megabytes each piled up before the 403.
+            refused = self.refused()
+            keep = not refused and length <= cap
             parts, left = [], min(length, 2 * cap)
             while left > 0:
                 piece = self.rfile.read(min(CHUNK, left))
                 if not piece:
                     break
                 left -= len(piece)
-                if length <= cap:
+                if keep:
                     parts.append(piece)
             if length < 0 or length > cap:
                 self.close_connection = True
-            if self.refusal():
-                return
+            if refused:
+                return self.reply(403, {"error": "forbidden"})
             if chunked:
                 return self.reply(411, {"error": "Send the file with a Content-Length."})
             if length < 0:
