@@ -778,13 +778,33 @@ class TestBootstrapSh(OwnPythonCase):
     def test_sh_sourced_by_a_shell_that_is_not_bash_refuses_and_runs_nothing(self):
         """Seen in an audit: `sh launchpad.sh` on Debian or Ubuntu (sh is dash) has no BASH_SOURCE, so the project
         folder came out as /, and the bootstrap ran `uv venv --clear //.venv`: outside the project, and as root it
-        deletes whatever /.venv held. It must refuse before it works out any folder."""
-        sh = shutil.which("sh", path="/bin:/usr/bin")
+        deletes whatever /.venv held. It must refuse before it works out any folder. dash is used where there is one
+        (Debian, Ubuntu, and /bin/dash on macOS, whose own sh is bash); a plain sh that is bash must simply work."""
+        sh = self.non_bash_sh()
         script = f'. "{self.root / "launchpad" / "scripts" / "lib" / "bootstrap.sh"}" || exit 1\necho "PY=$PY"\n'
         done = subprocess.run([sh, "-c", script], capture_output=True, text=True, timeout=60, env=self.logging_uv())
+        if self.is_bash(sh):
+            calls = self.log.read_text().splitlines() if self.log.exists() else []
+            self.assertTrue(any(self.root_venv_call(c) for c in calls), done.stdout + done.stderr)
+            return
         self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
         self.assertIn("needs bash", done.stdout)
         self.assertFalse(self.log.exists(), "uv was not run")
+
+    @staticmethod
+    def non_bash_sh() -> str:
+        return shutil.which("dash", path="/bin:/usr/bin") or shutil.which("sh", path="/bin:/usr/bin")
+
+    @staticmethod
+    def is_bash(shell: str) -> bool:
+        out = subprocess.run([shell, "-c", 'echo "${BASH_VERSION:-}"'], capture_output=True, text=True, timeout=10)
+        return bool(out.stdout.strip())
+
+    def root_venv_call(self, call: str) -> bool:
+        """The uv call that builds .venv in this project (the folder as given, or as pwd resolves it: /var is a link
+        to /private/var on macOS)."""
+        return any(call.startswith(f"venv --clear --managed-python --python 3.14 {root}/.venv |")
+                   for root in {self.root, self.root.resolve()})
 
     def test_sh_launcher_started_with_sh_runs_itself_again_with_bash(self):
         """`sh launchpad.sh` is what many people type: the launcher starts itself again under bash, and the project
@@ -795,12 +815,10 @@ class TestBootstrapSh(OwnPythonCase):
         bare = Path(env["PATH"].split(os.pathsep)[-1])
         if not (bare / "bash").exists():
             (bare / "bash").symlink_to(shutil.which("bash"))
-        sh = shutil.which("sh", path="/bin:/usr/bin")
-        done = subprocess.run([sh, "launchpad.sh", "detect"], cwd=self.root, capture_output=True, text=True,
-                              timeout=60, env=env)
+        done = subprocess.run([self.non_bash_sh(), "launchpad.sh", "detect"], cwd=self.root, capture_output=True,
+                              text=True, timeout=60, env=env)
         calls = self.log.read_text().splitlines() if self.log.exists() else []
-        self.assertTrue(any(c.startswith(f"venv --clear --managed-python --python 3.14 {self.root}/.venv |")
-                            for c in calls), done.stdout + done.stderr + "\n" + "\n".join(calls))
+        self.assertTrue(any(self.root_venv_call(c) for c in calls), done.stdout + done.stderr + "\n" + "\n".join(calls))
         for call in calls:
             self.assertNotIn(" //.venv", call)
 
