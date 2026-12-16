@@ -69,6 +69,7 @@ SPEECH_FEED_LIMIT = (speech_lab.MAX_PART + 1024,
                      "A part of audio is larger than 1 second: send parts of 0.5 s.")      # /api/speech/feed (Route.limit)
 WHISPER_VARIANTS = ("auto", "cpu", "blas", "cuda")
 CHUNK = 64 * 1024                               # replies are written in pieces (rule 9)
+IDLE_TIMEOUT = 120                              # seconds a connection may send nothing before it is closed
 LLAMA_RELEASES = "github.com/ggml-org/llama.cpp/releases"
 MAX_IDS = 200                                    # models one delete request may name
 DELETE_BLOCKS = {
@@ -1705,6 +1706,7 @@ ROUTES = {
 def make_handler(app: App):
     class Handler(BaseHTTPRequestHandler):
         server_version = "launchpad-ui"
+        timeout = IDLE_TIMEOUT          # a request that stops half-way must not hold a thread for good
 
         def log_message(self, *_args):                      # keep the terminal quiet
             pass
@@ -1841,6 +1843,12 @@ def make_handler(app: App):
 
 class Server(ThreadingHTTPServer):
     allow_reuse_address = False
+
+    def handle_error(self, request, client_address):
+        """A client that went quiet (IDLE_TIMEOUT) or away is closed without a traceback in the terminal."""
+        if isinstance(sys.exc_info()[1], (TimeoutError, ConnectionError)):
+            return
+        super().handle_error(request, client_address)
 
     def server_bind(self):
         # Reuse the address off Windows, as chat_server.port_in_use() does, so a port in TIME_WAIT after a quick restart

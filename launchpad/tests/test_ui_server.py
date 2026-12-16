@@ -570,6 +570,23 @@ class TestPageScript(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
 
 class TestGuards(UiBase):
+    def test_a_connection_that_stops_sending_is_closed_not_kept_forever(self):
+        """Seen in an audit: a request whose headers or body never finish held a server thread for good (300 idle
+        connections held 301 threads). Each connection now has a timeout (ui_server.IDLE_TIMEOUT)."""
+        self.assertGreater(ui_server.IDLE_TIMEOUT, 30, "long enough for a slow upload, short enough to free threads")
+        with unittest.mock.patch.object(ui_server, "IDLE_TIMEOUT", 1):
+            server = ThreadingHTTPServer(("127.0.0.1", 0), ui_server.make_handler(self.app))
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        conn = socket.create_connection(("127.0.0.1", server.server_address[1]), timeout=10)
+        self.addCleanup(conn.close)
+        conn.sendall(b"POST /api/chat/stop HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 100\r\n\r\n{")
+        started = time.monotonic()
+        while conn.recv(4096):          # an answer, if any, then the close (b"")
+            pass
+        self.assertLess(time.monotonic() - started, 8, "closed by the server's timeout, not by this test's")
+
     def test_get_routes_with_side_effects_need_the_token(self):
         """A web page can fire a GET with <img src>, so the GETs that ask the network or write caches need the token."""
         with unittest.mock.patch.object(self.app, "more") as more, unittest.mock.patch.object(self.app.installer, "update_info") as update:
