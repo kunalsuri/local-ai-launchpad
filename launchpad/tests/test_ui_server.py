@@ -4280,7 +4280,7 @@ class TestSpeechApi(UiBase):
             if self.get_json("/api/transcribe", token=False)["state"] in ("running", "failed"):
                 break
             time.sleep(0.05)
-        self.assertEqual(self.app.transcribe.status()["state"], "running")
+        self.assertEqual(self.app.transcribe.status()["state"], "running", self.app.transcribe.status())
 
     def start_both(self, *whisper_knobs):
         self.start_whisper(*whisper_knobs)

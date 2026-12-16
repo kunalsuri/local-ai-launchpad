@@ -743,7 +743,7 @@ class TestThroughTheProxy(GuardWithTraces):
         self.addCleanup(self.g.stop_traces)
         for _ in range(3):
             self.assertEqual(self.chat(), (200, json.dumps(CHAT).encode()))
-        self.assertTrue(self.wait(lambda: len(self.request_lines()) == 3))
+        self.assertTrue(self.wait(lambda: self.log.exists() and len(self.request_lines()) == 3))
 
     def test_a_chat_through_the_proxy_reaches_mlflow(self):
         with mock.patch.dict(os.environ, {"LP_TRACE_URL": f"http://localhost:{self.port}"}):
