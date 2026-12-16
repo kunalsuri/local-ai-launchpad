@@ -93,3 +93,22 @@ trace export already does), and a switch in the settings to turn them off. The s
 beside "When the guard finds something"; the choice is kept across restarts, and `LP_TRACE_URL=off` still turns
 traces off whatever the switch says. The rest of D-06 holds: loopback only, standard library only, metadata by default
 (prompt text only with `LP_TRACE_CONTENT=1`), and the Guard's HMAC-chained log stays the record that shows tampering.
+
+## D-10: llama.cpp is the latest stable release, never a daily build
+Status: accepted
+Decided: 2026-12-16
+Why: The owner wants the llama.cpp that packagers ship as stable. Homebrew ships the release llama.cpp marks stable
+(v1.1.1 on formulae.brew.sh, read 2026-12-16). On Windows and Linux the installer and the update check follow that
+stable release on GitHub (/releases/latest, then the build its nightly-tag.txt names) and never take a release marked
+prerelease; when the stable release leads to no build, nothing is installed and the page says so. macOS keeps
+`brew install llama.cpp`. Asking Homebrew or winget directly was not chosen: one more host to contact, and winget's data
+could not be checked from the session. Pinned by test_llama_install's prerelease tests.
+
+## D-11: What the 2026-12-16 security audit fixed, and what it left
+Status: accepted
+Decided: 2026-12-16
+Why: A security audit of the whole project, and a real run on Linux, led to fixes in PR #18. The owner chose to fix
+everything but two findings: the setup page's token is readable by every account on the computer (B-28; fixing it
+changes how the page starts), and uv reads a uv.toml from the folder it is started in (B-29; the fix would also ignore
+the user's own uv mirror settings). The external apps' known advisories are reported by CI, not failing it, because
+Open WebUI and MLflow pin those versions themselves (B-30). Every app now gets an allow-list of the user's environment.
