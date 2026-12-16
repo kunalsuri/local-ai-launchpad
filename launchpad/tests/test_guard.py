@@ -942,6 +942,27 @@ class TestRotation(GuardBase):
     def texts(self, *paths):
         return [json.loads(line)["text"] for p in paths for line in p.read_text(encoding="utf-8").splitlines()]
 
+    def test_warnings_and_alerts_outlive_a_flood_of_requests(self):
+        """Seen in an audit: about 1,100 requests rotated every older file away, and with it the line of an earlier
+        alert, while the check still said ok. Every warning and alert is also copied to a file of its own
+        (<log>.alerts) that request lines never fill."""
+        g = self.small()
+        g.record("alert", "agent", "the alert a flood would hide")
+        self.fill(g, 200)
+        self.assertNotIn("the alert a flood would hide", self.texts(self.log, self.older(1), self.older(2), self.older(3)))
+        alerts = guard.alerts_path(self.log)
+        self.assertEqual(self.texts(alerts), ["the alert a flood would hide"], "info lines are not copied")
+
+    def test_the_alerts_file_has_a_cap_of_its_own(self):
+        g = self.small()
+        with unittest.mock.patch.object(guard, "ALERTS_MAX_BYTES", 2000):
+            for i in range(60):
+                g.record("warn", "agent", f"warning {i} " + "pad " * 20)
+        alerts = guard.alerts_path(self.log)
+        self.assertLessEqual(alerts.stat().st_size, 2000)
+        self.assertIn("warning 59 " + "pad " * 20, self.texts(alerts))
+        self.assertTrue(alerts.with_name(alerts.name + ".1").exists(), "one older alerts file is kept")
+
     def test_the_defaults_are_16_mb_and_three_older_files(self):
         self.assertEqual(guard.LOG_MAX_BYTES, 16 * 1048576)
         self.assertEqual(guard.LOG_KEEP, 3)

@@ -73,6 +73,7 @@ TIP_BYTES = 262144                # the end of the log read to find the last lin
 KEY_BYTES = 32                    # the log key: random, in a file of its own beside the log (_key_path)
 LOG_MAX_BYTES = 16 * 1048576      # an append that would take the log past this starts a new file first
 LOG_KEEP = 3                      # older files kept (.1 newest .. .3 oldest); the one after that is deleted
+ALERTS_MAX_BYTES = 4 * 1048576    # the copy of warnings and alerts (alerts_path): past this it becomes .1, one kept
 OPEN_TRIES = 20                   # times a writer reopens the log because it was rotated while it waited for the lock
 LOCK_AT = 1 << 40                 # Windows locks a byte range: one far past the end, so reading the log is never blocked
 SNIPPET = 80                      # characters shown either side of a match
@@ -850,6 +851,13 @@ def _key_path(log) -> Path:
     return log.with_name(log.name + ".key")
 
 
+def alerts_path(log) -> Path:
+    """The copy of every warning and alert, beside the log: request lines never go into it, so a flood of requests
+    that rotates the log's files away cannot take an alert with it (ALERTS_MAX_BYTES, one older file kept)."""
+    log = Path(log)
+    return log.with_name(log.name + ".alerts")
+
+
 def _tip_path(log) -> Path:
     """The end marker of a log: how many lines it has and the mac of the last one, signed with the key."""
     log = Path(log)
@@ -1228,7 +1236,23 @@ class Guard:
             self.events.append(event)
             self.counts[severity] += 1
             self._write(event)
+            if severity in ("alert", "warn"):
+                self._copy_alert(event)
         return event
+
+    def _copy_alert(self, event: dict) -> None:
+        """Append a warning or an alert to alerts_path (the caller holds self.lock). A copy for reading, not a second
+        chain: the signed log stays the record. A failure here never touches the log."""
+        path = alerts_path(self.log_file)
+        line = (json.dumps(dict(event, writer_pid=os.getpid()), sort_keys=True, default=str) + "\n").encode("utf-8")
+        flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_BINARY", 0)
+        try:
+            if path.exists() and path.stat().st_size + len(line) > ALERTS_MAX_BYTES:
+                _rename(path, alerts_path(self.log_file).with_name(path.name + ".1"))
+            with os.fdopen(os.open(path, flags, 0o600), "ab") as f:
+                f.write(line)
+        except OSError:
+            pass
 
     def _write(self, event: dict) -> None:
         """Append one line to the log (the caller holds self.lock). The line gets the writer's process id as

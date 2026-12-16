@@ -283,6 +283,10 @@ What block mode does, for chats that go through the guarded address:
   blocked a tool call and which rule stopped it. The Guard page records a **Blocked** event, and so does the log.
 - **A tool call that only matches a `warn` rule is passed on** and reported, as in log mode. So is anything a model
   only *says* in its text: the guard judges what the model asks the program to do.
+- **A tool call written as plain text is not blocked.** Some agents read commands out of the model's ordinary reply
+  text (Cline-style `<execute_command>` tags, or a call the server could not parse and left in the text) instead of
+  the structured tool-call fields above. For those agents block mode only reports such a command (one level lower, as
+  a warning); it does not stop it.
 - **A reply that is too long to check whole is refused**, not passed on unchecked, when it is not streamed or when a
   streamed one holds a tool call. The Guard page says so.
 
@@ -382,6 +386,11 @@ most 64 MB is kept), and a new file starts with a `rotate` entry carrying the la
 files, and **Export the log** gives all of them as one chain, oldest first. Lines in a deleted file can no longer be
 shown; the page says so and does not call it tampering. A rotation another program blocks (on Windows, a file another
 process has open) is retried on the next write; the line is still written and the page says the log is over its limit.
+
+**Alerts kept apart.** A flood of requests could push old files out, so every warning and alert is also copied to
+`.launchpad-guard.log.alerts` (owner-only, up to 4 MB, then renamed `.alerts.1`). Request lines never go there. It is a
+copy to read, not a signed record. A log with no signed line while its key file exists is reported as replaced, not as
+an older log.
 
 Two setup pages running at once share the default log through an OS lock (`flock` on macOS and Linux,
 `msvcrt.locking` on Windows), so they keep one chain. The lock only coordinates the guard's own writers: it does not stop

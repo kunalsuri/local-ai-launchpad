@@ -87,6 +87,9 @@ test-results/
 
 .launchpad-guard.log.tip
 *.log.tip
+# The guard's copy of warnings and alerts (guard.alerts_path) and its one older file
+*.log.alerts
+*.log.alerts.1
 # Temporary files of an atomic write (hardware.write_atomic: <name>.<pid>.<thread>.tmp; guard: <tip>.tmp), left only
 # if the program was killed between the write and the rename
 .launchpad-state.*.tmp
