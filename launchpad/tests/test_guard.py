@@ -1555,6 +1555,25 @@ class TestReplySpeed(GuardBase):
         self.assertIsNone(self.g.review("/v1/chat/completions", b"{}", b"{}", False)["tps"])
 
 
+class TestDowngrade(GuardBase):
+    def test_an_unsigned_log_next_to_a_key_is_called_replaced_not_older(self):
+        """Seen in an audit: without reading the key, a signed log could be swapped for an old-style unsigned chain
+        and its end marker deleted; it then read as "older, unsigned", not as changed. A key is made by the first
+        line written, which it signs, so a log with no signed line next to a key was replaced."""
+        self.g.record("alert", "agent", "something the page saw")
+        self.assertTrue(guard.verify_chain(self.log)[0])
+        entry = {"time": 1.0, "severity": "info", "kind": "session", "text": "nothing happened", "prev": ""}
+        entry["hash"] = guard._sha256(json.dumps(entry, sort_keys=True))
+        self.log.write_text(json.dumps(entry, sort_keys=True) + "\n", encoding="utf-8")
+        guard._tip_path(self.log).unlink()
+        ok, _lines, why, _note = guard.verify_chain(self.log)
+        self.assertFalse(ok)
+        self.assertIn("replaced", why)
+        self.assertFalse(guard.LogVerifier().check(self.log)[0], "the page's own check says the same")
+        guard._key_path(self.log).unlink()          # no key: a log from an older version, read as before
+        self.assertTrue(guard.verify_chain(self.log)[0])
+
+
 class TestExchanges(GuardBase):
     def test_a_tool_call_with_a_dangerous_command_is_an_alert(self):
         req = {"model": "m", "messages": [{"role": "user", "content": "set it up"}]}

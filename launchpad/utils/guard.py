@@ -999,6 +999,8 @@ def _tip_problem(path, key, kind: str, total: int, last: str, line_at) -> str:
     from 0), else what is wrong. A log with signed lines needs its marker; one with none must not have one."""
     exists = _tip_path(path).exists()
     if not exists:
+        if kind == "unkeyed" and key is not None:   # the key is made by the first line written, which it signs
+            return "the log has no signed lines, but a key lies beside it: it was replaced by an unsigned log"
         return ("the end marker (.tip) is missing, so lines cut off the end could not be shown"
                 if kind == "keyed" else "")
     if key is None:
