@@ -34,7 +34,7 @@ import test_guard_traces as tgt  # noqa: E402  (module import: its stand-in MLfl
 import test_hf_discover as thd  # noqa: E402  (module import: its test classes are not collected twice)
 import test_model_setup as tms  # noqa: E402
 import ui_server  # noqa: E402
-from fakes import HOST_CASES, FakeProbe, PublishesAny, fake_fetch, make_sparse_file  # noqa: E402
+from fakes import HOST_CASES, FakeProbe, PublishesAny, fake_fetch, make_sparse_file, wait_until  # noqa: E402
 from test_gguf import F32, gguf_with_tensors  # noqa: E402
 
 REAL_PART = downloads.download_part                  # UiBase replaces it with a fake; the checksum tests need the real one
@@ -972,12 +972,10 @@ class TestApi(UiBase):
 
 class TestInstall(UiBase):
     def wait_for(self, *states):
-        for _ in range(100):
-            j = self.app.snapshot()
-            if j["state"] in states:
-                return j
-            time.sleep(0.05)
-        self.fail(f"job stuck: {self.app.snapshot()}")
+        j = wait_until(self.app.snapshot, lambda j: j["state"] in states)
+        if j["state"] not in states:
+            self.fail(f"job stuck: {j}")
+        return j
 
     def test_download_test_and_record(self):
         top = self.get_json("/api/recommend?use=chat")["models"][0]
@@ -1271,11 +1269,7 @@ class TestOsAwareHelp(UiBase):
         self.addCleanup(unittest.mock.patch.stopall)
         mid = self.get_json("/api/recommend?use=chat")["models"][0]["id"]
         self.post("/api/install", {"id": mid})
-        for _ in range(100):
-            j = self.get_json("/api/progress")
-            if j["state"] == "error":
-                break
-            time.sleep(0.05)
+        j = wait_until(lambda: self.get_json("/api/progress"), lambda j: j["state"] == "error")
         self.assertEqual(j["state"], "error")
         self.assertEqual(j["commands"][0]["kind"], "resume")
         self.assertTrue(j["commands"][0]["cmd"].startswith("launchpad.bat radar --download"))
@@ -1332,11 +1326,10 @@ class TestChatApi(UiBase):
 
     def download(self):
         self.assertEqual(self.post("/api/install", {"id": self.top["id"]})[0], 202)
-        for _ in range(100):
-            if self.app.snapshot()["state"] == "done":
-                return self.app.snapshot()
-            time.sleep(0.05)
-        self.fail(self.app.snapshot())
+        j = wait_until(self.app.snapshot, lambda j: j["state"] == "done")
+        if j["state"] != "done":
+            self.fail(j)
+        return j
 
     def chat(self, path="/api/chat"):
         return self.get_json(path)
@@ -1884,12 +1877,10 @@ class TestChatApi(UiBase):
     def get_vision(self):
         status, body = self.post("/api/vision/get", {"id": self.top["id"]})
         self.assertEqual(status, 202, body)
-        for _ in range(100):
-            v = self.vision()
-            if v["job"].get("state") in ("done", "error"):
-                return v
-            time.sleep(0.05)
-        self.fail(self.vision())
+        v = wait_until(self.vision, lambda v: v["job"].get("state") in ("done", "error"))
+        if v["job"].get("state") not in ("done", "error"):
+            self.fail(v)
+        return v
 
     def test_image_support_is_offered_when_the_repo_has_a_projector(self):
         self.download()
