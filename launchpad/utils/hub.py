@@ -309,6 +309,8 @@ def fetch_file(url: str, dest_part: Path, size: int, on_progress=None) -> str:
                 chunk = resp.read(1 << 20)
                 if not chunk:
                     break
+                if size and done + len(chunk) > size:       # never past the listed size: a server must not fill the disk
+                    raise OSError(f"the server sent more than the {size} bytes Hugging Face lists for this file")
                 out.write(chunk)
                 digest.update(chunk)
                 done += len(chunk)

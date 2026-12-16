@@ -351,6 +351,17 @@ class TestInstall(InstallBase):
         self.assertEqual(s["state"], "failed", s)
         self.assertIn("stable", s["error"])
 
+    def test_a_download_is_stopped_as_soon_as_it_passes_the_listed_size(self):
+        """Seen in an audit: a server that kept sending filled the disk before the size check after the download.
+        The download now stops at the first byte past the size the release listing gives."""
+        self.stable_points_to("b7777")
+        a = self.serve("llama-b7777-bin-ubuntu-x64.tar.gz", os.urandom(50_000))
+        a["size"] = 2_000
+        self.inst.start()
+        s = self.wait("done", "failed")
+        self.assertEqual(s["state"], "failed", s)
+        self.assertIn("more than", s["error"])
+
     def test_no_release_with_a_build_says_so(self):
         self.api = {li.LATEST_RELEASE: self.STABLE, li.RELEASES_LIST: [self.STABLE]}
         self.texts = {self.STABLE["assets"][0]["browser_download_url"]: "b404\n"}

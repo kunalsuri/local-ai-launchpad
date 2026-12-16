@@ -618,6 +618,16 @@ class UnsafeArchive(Exception):
     pass
 
 
+def capped_progress(name: str, size: int, report):
+    """A download's on_progress that passes the byte count to report(n) and stops the download (UnsafeArchive) at the
+    first byte past `size`, the release listing's: a server that keeps sending must not fill the disk first."""
+    def on_progress(n: int) -> None:
+        if size and n > size:
+            raise UnsafeArchive(f"{name}: the server sent more than the {size} bytes the release listing gives")
+        report(n)
+    return on_progress
+
+
 def _clean(name: str) -> PurePosixPath:
     name = name.replace("\\", "/")
     p = PurePosixPath(name)
@@ -885,7 +895,7 @@ class Installer:
             url, name, size = a["browser_download_url"], a["name"], int(a.get("size") or 0)
             dest = self.staging / "download" / Path(name).name
             self._say(f"Downloading {url}")
-            self.fetch_file(url, dest, lambda n, b=base: self._set(done=b + n))
+            self.fetch_file(url, dest, capped_progress(name, size, lambda n, b=base: self._set(done=b + n)))
             got = dest.stat().st_size
             if size and got != size:
                 return self._fail(f"{name}: downloaded size {got} does not match the release listing ({size}). "
@@ -1072,7 +1082,7 @@ class WhisperInstaller:
             url, name, size = a["browser_download_url"], a["name"], int(a.get("size") or 0)
             dest = self.staging / "download" / Path(name).name
             self._say(f"Downloading {url}")
-            self.fetch_file(url, dest, lambda n, b=base: self._set(done=b + n))
+            self.fetch_file(url, dest, capped_progress(name, size, lambda n, b=base: self._set(done=b + n)))
             got = dest.stat().st_size
             if size and got != size:
                 return self._fail(f"{name}: downloaded size {got} does not match the release listing ({size}). "
