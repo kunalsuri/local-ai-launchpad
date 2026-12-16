@@ -5,6 +5,7 @@ guard_run.py process, so the hidden key, the guarded address, the exit status an
 """
 import contextlib
 import http.client
+import inspect
 import io
 import json
 import os
@@ -118,6 +119,15 @@ class TestArguments(unittest.TestCase):
                 self.assertIn(getattr(signal, name), names, name)
         handler.call_args_list[0].args[1](None, None)
         self.assertTrue(stop.is_set())
+
+    def test_the_host_is_given_once_by_the_launcher(self):
+        """Seen running serve with a real llama-server: serve passes --host 127.0.0.1 and chat_server adds its own, so
+        llama-server got --host twice and printed "DEPRECATED: argument '--host' specified multiple times". Once the
+        refusal check has passed, the launcher's own HOST is the only one."""
+        args = ["-m", "a.gguf", "--host", "127.0.0.1", "-c", "4096", "--host=localhost", "-t", "4"]
+        self.assertEqual(guard_run.without_host(args), ["-m", "a.gguf", "-c", "4096", "-t", "4"])
+        self.assertEqual(guard_run.without_host(["--host"]), [])
+        self.assertIn("without_host(", inspect.getsource(guard_run.main))
 
     def run_main(self, argv, **env):
         out = io.StringIO()

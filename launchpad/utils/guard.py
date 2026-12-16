@@ -73,6 +73,7 @@ TIP_BYTES = 262144                # the end of the log read to find the last lin
 KEY_BYTES = 32                    # the log key: random, in a file of its own beside the log (_key_path)
 LOG_MAX_BYTES = 16 * 1048576      # an append that would take the log past this starts a new file first
 LOG_KEEP = 3                      # older files kept (.1 newest .. .3 oldest); the one after that is deleted
+ALERTS_MAX_BYTES = 4 * 1048576    # the copy of warnings and alerts (alerts_path): past this it becomes .1, one kept
 OPEN_TRIES = 20                   # times a writer reopens the log because it was rotated while it waited for the lock
 LOCK_AT = 1 << 40                 # Windows locks a byte range: one far past the end, so reading the log is never blocked
 SNIPPET = 80                      # characters shown either side of a match
@@ -81,6 +82,8 @@ EVERY = 3                         # seconds between the checks of a running llam
 ELSEWHERE = 50                    # lines of other processes the Guard page shows
 ELSEWHERE_BYTES = 1 << 20         # the end of the log read to find them (a request line is under 1 KB without content)
 CONTENT_CHARS = 2000              # LP_GUARD_LOG_CONTENT=1: the start of the prompt and of the reply that is kept
+NAME_CHARS = 200                  # a model or tool name from a client or a model, as kept and logged (cut past this)
+PATH_CHARS = 2048                 # a request path, as kept and logged: a log line stays far under TIP_BYTES
 STATES = {"ESTAB": "ESTABLISHED", "LISTENING": "LISTEN", "UNCONN": ""}
 
 
@@ -848,6 +851,13 @@ def _key_path(log) -> Path:
     return log.with_name(log.name + ".key")
 
 
+def alerts_path(log) -> Path:
+    """The copy of every warning and alert, beside the log: request lines never go into it, so a flood of requests
+    that rotates the log's files away cannot take an alert with it (ALERTS_MAX_BYTES, one older file kept)."""
+    log = Path(log)
+    return log.with_name(log.name + ".alerts")
+
+
 def _tip_path(log) -> Path:
     """The end marker of a log: how many lines it has and the mac of the last one, signed with the key."""
     log = Path(log)
@@ -997,6 +1007,8 @@ def _tip_problem(path, key, kind: str, total: int, last: str, line_at) -> str:
     from 0), else what is wrong. A log with signed lines needs its marker; one with none must not have one."""
     exists = _tip_path(path).exists()
     if not exists:
+        if kind == "unkeyed" and key is not None:   # the key is made by the first line written, which it signs
+            return "the log has no signed lines, but a key lies beside it: it was replaced by an unsigned log"
         return ("the end marker (.tip) is missing, so lines cut off the end could not be shown"
                 if kind == "keyed" else "")
     if key is None:
@@ -1224,7 +1236,23 @@ class Guard:
             self.events.append(event)
             self.counts[severity] += 1
             self._write(event)
+            if severity in ("alert", "warn"):
+                self._copy_alert(event)
         return event
+
+    def _copy_alert(self, event: dict) -> None:
+        """Append a warning or an alert to alerts_path (the caller holds self.lock). A copy for reading, not a second
+        chain: the signed log stays the record. A failure here never touches the log."""
+        path = alerts_path(self.log_file)
+        line = (json.dumps(dict(event, writer_pid=os.getpid()), sort_keys=True, default=str) + "\n").encode("utf-8")
+        flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_BINARY", 0)
+        try:
+            if path.exists() and path.stat().st_size + len(line) > ALERTS_MAX_BYTES:
+                _rename(path, alerts_path(self.log_file).with_name(path.name + ".1"))
+            with os.fdopen(os.open(path, flags, 0o600), "ab") as f:
+                f.write(line)
+        except OSError:
+            pass
 
     def _write(self, event: dict) -> None:
         """Append one line to the log (the caller holds self.lock). The line gets the writer's process id as
@@ -1626,10 +1654,10 @@ class Guard:
         tool's name. Empty: the calls may go on."""
         hits = []
         for c in calls:
-            text = _call_text(c)
+            text, name = _call_text(c), c["name"][:NAME_CHARS]
             if len(text) > MAX_SCAN:        # scan() reads only the start: the rest cannot be shown to be safe
-                hits.append(dict(TOO_LONG_CALL, tool=c["name"]))
-            hits += [dict(f, tool=c["name"]) for f in scan(text, "output", self.rules) if f["severity"] == BLOCK_AT]
+                hits.append(dict(TOO_LONG_CALL, tool=name))
+            hits += [dict(f, tool=name) for f in scan(text, "output", self.rules) if f["severity"] == BLOCK_AT]
         return hits
 
     def review(self, path: str, request: bytes, reply: bytes, streamed: bool, truncated: bool = False,
@@ -1639,15 +1667,19 @@ class Guard:
         truncated: the reply was longer than the guard keeps, so only its start was checked (said, rule 5).
         blocked: block mode stopped this reply's tool call(s): a list of {id, what, tool} (a "blocked" event each).
         status, started (time.monotonic() when the request came in): for the exchange's one metadata line."""
-        model = _model_of(request)
+        # Names and the path come from a client or a model: cut, so no log line nears TIP_BYTES (the chain would break)
+        model, path = _model_of(request)[:NAME_CHARS], path[:PATH_CHARS]
         text, calls = (parse_stream if streamed else parse_reply)(reply)
         findings = []
         for c in calls:
-            findings += [dict(f, tool=c["name"], **{"in": "tool call"}) for f in scan(_call_text(c), "output", self.rules)]
+            call_text, name = _call_text(c), c["name"][:NAME_CHARS]
+            if len(call_text) > MAX_SCAN:   # its end is not read (scan): said, as block mode says it (rule 5)
+                findings.append(dict(TOO_LONG_CALL, severity="warn", tool=name, **{"in": "tool call"}))
+            findings += [dict(f, tool=name, **{"in": "tool call"}) for f in scan(call_text, "output", self.rules)]
         findings += [dict(f, severity=LOWER[f["severity"]], **{"in": "reply"}) for f in scan(text, "output", self.rules)]
         act = {"time": time.time(), "path": path, "client": client if client in CLIENTS else "other",
                "model": model, "chars": len(text), "truncated": truncated,
-               "tools": [{"name": c["name"], "args": c["args"][:500]} for c in calls], "findings": findings,
+               "tools": [{"name": c["name"][:NAME_CHARS], "args": c["args"][:500]} for c in calls], "findings": findings,
                "blocked": bool(blocked), "tps": parse_speed(reply, streamed)}
         if truncated:
             self.record("warn", "agent", f"A reply on {path} was longer than the guard keeps ({MAX_SCAN * 4:,} bytes): "

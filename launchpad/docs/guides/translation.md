@@ -19,7 +19,7 @@ UI=translation ./launchpad.sh serve            # Linux, macOS
 $env:UI = "translation"; launchpad.bat serve    # Windows PowerShell
 ```
 
-It opens at `http://localhost:8080` (or your `PORT`). For the menus and settings see
+It opens at `http://127.0.0.1:8080` (or your `PORT`). For the menus and settings see
 [Run a model from the terminal](serve.md). On the setup page, *Translation* as the use picks a model suited to it.
 
 ## Use it

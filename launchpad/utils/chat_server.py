@@ -321,6 +321,32 @@ ALLOWED_FLAGS = frozenset("""
 NUMBER = re.compile(r"^-[0-9.]")                      # "-1" after a flag is its value, not another flag
 
 
+def powershell_line(argv: list) -> str:
+    """A command as a person pastes it into PowerShell (Windows): a word that is not plain (letters, digits, . _ - / \\ :
+    = +) is single-quoted, its quotes doubled (the straight one and the four typographic ones PowerShell also ends a
+    string at), so $(...), ; and backticks in a file name stay text; a quoted program is started with &. cmd's quoting
+    (subprocess.list2cmdline) quotes only spaces, and PowerShell expands $(...) inside double quotes."""
+    def word(text: str) -> str:
+        text = str(text)
+        if text and all(c.isascii() and (c.isalnum() or c in "._-/\\:=+") for c in text):
+            return text
+        for q in ("'", chr(0x2018), chr(0x2019), chr(0x201A), chr(0x201B)):
+            text = text.replace(q, q + q)
+        return "'" + text + "'"
+    words = [word(a) for a in argv]
+    if words and words[0].startswith("'"):
+        words[0] = "& " + words[0]
+    return " ".join(words)
+
+
+def child_env(environ) -> tuple:
+    """-> (the environment llama-server is started with, the names left out of it). llama-server reads LLAMA_ARG_<FLAG>
+    (and LLAMA_API_KEY) as if the flag were given, so an inherited one would get past unsafe_extra and key_refusal:
+    LLAMA_ARG_TOOLS, LLAMA_ARG_HF_REPO, LLAMA_ARG_CHAT_TEMPLATE_FILE. They are left out; EXTRA_ARGS is the way in."""
+    dropped = sorted(k for k in environ if k.upper().startswith("LLAMA_ARG_") or k.upper() == "LLAMA_API_KEY")
+    return {k: v for k, v in environ.items() if k not in dropped}, dropped
+
+
 def unsafe_extra(extra: list, environ) -> str:
     """-> why these extra llama-server flags are refused, or "" when they are fine."""
     allow_lan = str(environ.get("LP_ALLOW_LAN") or "") == "1"
@@ -686,7 +712,7 @@ class ChatServer:
     def shown(self, argv: list) -> str:
         """The command as text, with the value of --api-key hidden: the key is never shown."""
         argv = hide_key(argv)
-        return subprocess.list2cmdline(argv) if self.system == "Windows" else shlex.join(argv)
+        return powershell_line(argv) if self.system == "Windows" else shlex.join(argv)
 
     def preview(self, model: Path, port=None, check_port: bool = True, settings=None) -> dict:
         """What Start the Model would run, and whether its port is free. Starts nothing."""
@@ -769,7 +795,7 @@ class ChatServer:
             who = busy["used_by"] or "another program (it could not be identified)"
             free = f" Port {busy['free_port']} is free." if busy["free_port"] else ""
             return release(409, {"error": f"Port {port} is already in use by {who}.{free}", "port_busy": busy})
-        env = dict(os.environ)
+        env, dropped = child_env(os.environ)
         libdir = str(Path(argv[0]).parent)           # release builds keep their libraries next to llama-server
         for var in ("LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH"):
             env[var] = libdir + (os.pathsep + env[var] if env.get(var) else "")
@@ -786,6 +812,12 @@ class ChatServer:
             self.proc = proc
             self.argv = hide_key(argv)
             self.log.clear()
+            if dropped:                                  # said, never silently changed (rule 5); names only
+                note = (f"Not passed to llama-server from the environment: {', '.join(dropped)}. llama-server would "
+                        "read them as flags the launcher has not checked; put settings in EXTRA_ARGS.")
+                self.log.append(note)
+                if self.echo:                            # the terminal (guard_run.py) sees it too; never raises
+                    self._echo(note)
             self.api_key = key
             self.key_file = key_file
             self.gpu_expected = bool(self.gpu_usable()) and not asked_for_cpu(argv)

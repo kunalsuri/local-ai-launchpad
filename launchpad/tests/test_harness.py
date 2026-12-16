@@ -152,8 +152,9 @@ class TestLaunchers(unittest.TestCase):
         """`launchpad app list|install|start ...` runs utils/external_apps.py on the project Python, like the other
         words. Checked on the launcher text, so it holds before and after the module exists."""
         bat = source(REPO / "launchpad.bat")
-        self.assertRegex(bat, r'(?im)^if /i "%~1"=="app" goto :app\s*$')
-        self.assertRegex(bat, r'(?im)^:app\s*\n"%LP_PY%" "%~dp0launchpad\\utils\\external_apps\.py" %2 %3 %4 %5 %6 %7 %8 %9\s*$')
+        # Windows: the batch file hands every argument to scripts/lib/dispatch.py (cmd re-splits %2 .. %9), which maps
+        # the word (TestLauncherArguments checks its list against launchpad.sh's).
+        self.assertIn('"app": "external_apps.py"', source(ROOT / "scripts" / "lib" / "dispatch.py"))
         for path in (REPO / "launchpad.sh",):
             text = source(path)
             self.assertRegex(text, r"(?m)^\s*app\)\s+shift; TOOL=external_apps\.py ;;\s*$", f"{path.name}: no app word")
@@ -432,11 +433,12 @@ class TestServeMenuSplitModels(unittest.TestCase):
     def test_serve_runs_through_the_launchers_on_the_project_python(self):
         """The launchers hold no logic: they go through the bootstrap and start utils/serve.py. There is no second copy
         of the menu, the projector pairing or the guard rules."""
+        dispatch = source(ROOT / "scripts" / "lib" / "dispatch.py")      # launchpad.bat's word -> tool map
         for path in (REPO / "launchpad.sh", REPO / "launchpad.bat"):
             text = source(path)
             with self.subTest(script=path.name):
                 self.assertIn("bootstrap.", text)
-                self.assertIn("serve.py", text)
+                self.assertIn("serve.py", text + (dispatch if path.suffix == ".bat" else ""))
                 self.assertLess(len(code_lines(path)), 30, "a dispatcher, not a program")
         self.assertFalse((ROOT / "scripts" / "serve.ps1").exists(), "serve.ps1 was the same program written twice")
 
@@ -767,6 +769,61 @@ class TestBootstrapSh(OwnPythonCase):
         self.assertIn("left by a start that is no longer running", done.stdout)
         self.assertFalse(lock.exists())
 
+    def logging_uv(self):
+        """posix_env with a uv that only writes down what it was asked: with the bug these tests look for, the folder
+        it is given is outside the project (/.venv), and a fake that deletes its folder must never get it."""
+        env = self.posix_env()
+        (self.fakebin / "uv").write_text('#!/bin/sh\necho "$* | INSTALL_DIR=$UV_PYTHON_INSTALL_DIR" >> "$LP_TEST_UV_LOG"\n',
+                                         encoding="utf-8")
+        return env
+
+    def test_sh_sourced_by_a_shell_that_is_not_bash_refuses_and_runs_nothing(self):
+        """Seen in an audit: `sh launchpad.sh` on Debian or Ubuntu (sh is dash) has no BASH_SOURCE, so the project
+        folder came out as /, and the bootstrap ran `uv venv --clear //.venv`: outside the project, and as root it
+        deletes whatever /.venv held. It must refuse before it works out any folder. dash is used where there is one
+        (Debian, Ubuntu, and /bin/dash on macOS, whose own sh is bash); a plain sh that is bash must simply work."""
+        sh = self.non_bash_sh()
+        script = f'. "{self.root / "launchpad" / "scripts" / "lib" / "bootstrap.sh"}" || exit 1\necho "PY=$PY"\n'
+        done = subprocess.run([sh, "-c", script], capture_output=True, text=True, timeout=60, env=self.logging_uv())
+        if self.is_bash(sh):
+            calls = self.log.read_text().splitlines() if self.log.exists() else []
+            self.assertTrue(any(self.root_venv_call(c) for c in calls), done.stdout + done.stderr)
+            return
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertIn("needs bash", done.stdout)
+        self.assertFalse(self.log.exists(), "uv was not run")
+
+    @staticmethod
+    def non_bash_sh() -> str:
+        return shutil.which("dash", path="/bin:/usr/bin") or shutil.which("sh", path="/bin:/usr/bin")
+
+    @staticmethod
+    def is_bash(shell: str) -> bool:
+        out = subprocess.run([shell, "-c", 'echo "${BASH_VERSION:-}"'], capture_output=True, text=True, timeout=10)
+        return bool(out.stdout.strip())
+
+    def root_venv_call(self, call: str) -> bool:
+        """The uv call that builds .venv in this project (the folder as given, or as pwd resolves it: /var is a link
+        to /private/var on macOS)."""
+        return any(call.startswith(f"venv --clear --managed-python --python 3.14 {root}/.venv |")
+                   for root in {self.root, self.root.resolve()})
+
+    def test_sh_launcher_started_with_sh_runs_itself_again_with_bash(self):
+        """`sh launchpad.sh` is what many people type: the launcher starts itself again under bash, and the project
+        Python goes into the project's own .venv, never into another folder."""
+        launcher = self.root / "launchpad.sh"
+        shutil.copy(REPO / "launchpad.sh", launcher)
+        env = self.logging_uv()
+        bare = Path(env["PATH"].split(os.pathsep)[-1])
+        if not (bare / "bash").exists():
+            (bare / "bash").symlink_to(shutil.which("bash"))
+        done = subprocess.run([self.non_bash_sh(), "launchpad.sh", "detect"], cwd=self.root, capture_output=True,
+                              text=True, timeout=60, env=env)
+        calls = self.log.read_text().splitlines() if self.log.exists() else []
+        self.assertTrue(any(self.root_venv_call(c) for c in calls), done.stdout + done.stderr + "\n" + "\n".join(calls))
+        for call in calls:
+            self.assertNotIn(" //.venv", call)
+
     def test_sh_gives_up_on_a_lock_that_stays_and_says_how_to_remove_it(self):
         lock = self.root / ".venv.lock"
         lock.mkdir(parents=True)
@@ -918,6 +975,51 @@ class TestLauncherExitStatus(unittest.TestCase):
                 done = subprocess.run(cmd + ["--definitely-not-an-option"], stdin=subprocess.DEVNULL,
                                       capture_output=True, text=True, timeout=120)
                 self.assertEqual(done.returncode, 2, done.stdout + done.stderr)
+
+
+class TestLauncherArguments(unittest.TestCase):
+    def test_the_words_after_the_first_reach_the_tool_exactly_as_typed(self):
+        """Seen in an audit (rule 6): launchpad.bat passed %2 to %9, which cmd splits again at "=", "," and ";", and it
+        dropped the tenth word and later. The tool must get every argument as typed, on every OS."""
+        args = ["--definitely=not", "a,b", "c;d"] + [f"x{i}" for i in range(1, 10)]
+        if sys.platform == "win32":
+            cmd = [str(REPO / "launchpad.bat"), "detect"]
+        else:
+            cmd = ["bash", str(REPO / "launchpad.sh"), "detect"]
+        done = subprocess.run(cmd + args, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
+        self.assertEqual(done.returncode, 2, done.stdout + done.stderr)
+        self.assertIn("unrecognized arguments: " + " ".join(args), done.stderr)
+
+    def test_a_launcher_started_through_a_symlink_finds_its_project(self):
+        """Seen in an audit: a link to launchpad.sh (in ~/bin, say) failed with "bootstrap.sh: No such file", because
+        the launcher looked for the project beside the link. It follows the link first. macOS and Linux only: on
+        Windows the check runs nothing (a .bat is not started through a link)."""
+        if sys.platform == "win32":
+            return
+        import tempfile
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        for name in ("launchpad.sh", "launchpad.command"):
+            (tmp / "dir").mkdir(exist_ok=True)
+            link = tmp / "dir" / f"lp-{name}"
+            link.symlink_to(REPO / name)
+            with self.subTest(launcher=name):
+                done = subprocess.run(["bash", str(link), "detect", "--definitely-not-an-option"], cwd=tmp,
+                                      stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
+                self.assertEqual(done.returncode, 2, done.stdout + done.stderr)
+
+    def test_the_windows_dispatcher_knows_the_same_words_as_launchpad_sh(self):
+        """launchpad.bat hands %* to scripts/lib/dispatch.py, which picks the tool from the first word: the words and
+        tools must be launchpad.sh's, and no word means the setup page."""
+        spec = importlib.util.spec_from_file_location("dispatch", ROOT / "scripts" / "lib" / "dispatch.py")
+        dispatch = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(dispatch)
+        sh = dict(re.findall(r"(?m)^\s*(\w+)\)\s+shift; TOOL=(\w+\.py) ;;\s*$", source(REPO / "launchpad.sh")))
+        self.assertEqual(dispatch.TOOLS, sh)
+        self.assertEqual(dispatch.plan(["radar", "--min=85", "a,b"]), ("hf_radar.py", ["--min=85", "a,b"]))
+        self.assertEqual(dispatch.plan(["--no-browser"]), ("model_setup.py", ["--ui", "--no-browser"]))
+        self.assertEqual(dispatch.plan([]), ("model_setup.py", ["--ui"]))
+        self.assertRegex(source(REPO / "launchpad.bat"), r'(?m)^"%LP_PY%" "%~dp0launchpad\\scripts\\lib\\dispatch\.py" %\*\s*$')
 
 
 class TestLaunchpadLauncher(unittest.TestCase):
@@ -1206,6 +1308,25 @@ class TestRepoCanBeCheckedOutByCi(unittest.TestCase):
                           "(every job would fail at checkout). Use a release whose source handles sha256, add its "
                           "commit to SHA256_CAPABLE_CHECKOUTS after reading src/git-source-provider.ts, or recreate "
                           "the repo with sha1.")
+
+    def test_ci_installs_only_pinned_tools_and_scans_the_locks(self):
+        """Seen in an audit: CI ran an unpinned, unhashed `pip install coverage`, took whatever uv was newest, and
+        nothing checked the pinned packages for published vulnerabilities. Every pip install in CI reads a hashed
+        file, every setup-uv names its uv version, and a job runs pip-audit over the locks: it fails on the launchpad's
+        own and the engines', and reports the external apps' (Open WebUI and MLflow pin those themselves)."""
+        ci = source(REPO / ".github" / "workflows" / "ci.yml")
+        for line in ci.splitlines():
+            if "pip install" in line:
+                self.assertIn("--require-hashes", line, line.strip())
+        uses = ci.count("astral-sh/setup-uv@")
+        self.assertEqual(len(re.findall(r'astral-sh/setup-uv@\S+ # v[\d.]+\n\s+with:\n\s+version: "\d+\.\d+\.\d+"', ci)),
+                         uses, "every setup-uv names its uv version")
+        self.assertRegex(ci, r"pip-audit==\d+\.\d+\.\d+")
+        for lock in ["launchpad/requirements.txt"] + [f"launchpad/{p.relative_to(ROOT).as_posix()}"
+                                                       for p in sorted((ROOT / "engines").glob("*/requirements.txt"))]:
+            self.assertIn(f"-r {lock}", ci, f"{lock} is not scanned")
+        for lock in sorted((ROOT / "external-apps").glob("*/requirements.lock")):
+            self.assertIn(f"-r launchpad/{lock.relative_to(ROOT).as_posix()}", ci, f"{lock.name} of {lock.parent.name} is not scanned")
 
     def test_dependabot_keeps_the_pinned_actions_current(self):
         """Pins go stale (the old v4 pins warned about the deprecated Node 20 runtime); a scheduled update PR
@@ -1640,7 +1761,7 @@ class TestCiSpendsNoTimeOnStaleRuns(unittest.TestCase):
         jobs = text.split("\njobs:\n", 1)[1]
         blocks = re.split(r"(?m)^  (?=[\w-]+:\n)", jobs)
         names = [b.split(":", 1)[0] for b in blocks if b.strip() and not b.startswith("#")]
-        self.assertEqual(sorted(names), ["browser", "coverage", "personas", "test"])
+        self.assertEqual(sorted(names), ["audit", "browser", "coverage", "personas", "test"])
         for block in blocks:
             if block.strip() and not block.startswith("#"):
                 self.assertRegex(block, r"\n    timeout-minutes: \d+", block.split(":", 1)[0])

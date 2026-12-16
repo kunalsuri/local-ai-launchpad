@@ -119,12 +119,15 @@ class TestGuardOffIsRecorded(unittest.TestCase):
         (tmp / "m-Q4_K_M.gguf").write_bytes(b"x")
         env = {"LP_GUARD": "0", "LP_GUARD_LOG": str(tmp / "guard.log"), "MODELS_DIR": str(tmp), "PORT": "8099",
                "OPEN_BROWSER": "0", "UI": "default", "EXTRA_ARGS": ""}
-        with mock.patch.dict(os.environ, env), mock.patch("serve.say"), mock.patch("serve.err"), \
+        with mock.patch.dict(os.environ, env), mock.patch("serve.say") as say, mock.patch("serve.err"), \
                 mock.patch("serve.hardware.find_llama_server", return_value="/x/llama-server"), \
                 mock.patch("serve.subprocess.call", return_value=0) as call, \
                 mock.patch.object(sys, "stdin", io.StringIO("1\n1\n")):
             self.assertEqual(serve.main([]), 0)
         call.assert_called_once()
+        said = " ".join(str(c.args[0]) for c in say.call_args_list if c.args)
+        self.assertIn("http://127.0.0.1:8099", said, "the address the guard and llama-server listen on (IPv4)")
+        self.assertNotIn("localhost:", said, "localhost can be ::1 first, where another program could listen")
         lines = (tmp / "guard.log").read_text(encoding="utf-8").splitlines()
         self.assertEqual([(json.loads(x)["severity"], json.loads(x)["text"]) for x in lines],
                          [("warn", "guard turned off for this run (LP_GUARD=0)")])

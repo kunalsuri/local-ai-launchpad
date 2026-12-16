@@ -70,7 +70,8 @@ chat as well.
 same user can read it, and the file's path is in `llama-server`'s command line, so it can find it. With the key it
 can talk to the private port directly and skip the guard (its requests are not checked or logged there; the socket watch still runs). Such a program can also stop the guard
 process or rewrite its log, and write a log that passes the check, because it can read the log's key (see "The log"). The key keeps out other users of the computer and programs that simply use the
-address they were given. It does not contain a program that is already running as you: the guard detects, it does not
+address they were given, from the private port only: the guarded address asks for no key, so other accounts on the
+computer can use the model through it (checked and logged), and they can use the setup page too (see "The setup page's token"). It does not contain a program that is already running as you: the guard detects, it does not
 contain. That is not built, and nothing here promises it. Running the agent as another user without administrator rights, or in a
 container or virtual machine that cannot see your files or processes, would normally keep it from the key file (with a
 `llama-server` that takes `--api-key-file`). That is your own set-up: the launchpad neither does it nor checks it, and
@@ -182,8 +183,10 @@ The Guard sends each exchange it checked to MLflow as a trace: it connects **out
 Every action of the setup page that changes something (start or stop a chat, download or delete a model, install
 llama.cpp, switch the Guard between log and block) is a POST that needs the page's token. The token stops other web
 pages in your browser from using the page. It is not a barrier against a program on this computer: `GET /api/state`
-answers without a token and includes it, so a program running as you that can reach the page's port can read it and then
-do everything the page can, including switching the Guard to log. Nothing here promises more than that.
+answers without a token and includes it, so a program running as you, or as **any other user account** on the same
+computer (`127.0.0.1` is shared by all of them), that can reach the page's port can read it and then do everything the
+page can, including switching the Guard to log and copying an external app's password. On a computer
+other people log in to, run the setup page only while you use it. Nothing here promises more than that.
 
 ## What it checks
 
@@ -201,6 +204,8 @@ If a check cannot run, for example because `lsof` is not installed, the page sho
 place it looked. It never treats "could not check" as "nothing found": a tool that reports no socket at all for
 llama-server (which always has its own listening one) counts as a failed check, and the next tool is tried. A reply
 longer than the guard keeps (8 MB) still reaches the program whole, with a warning that only its start was checked.
+The rules read the first 2,000,000 characters of each tool call; a longer tool call gets a warning that it is too long
+to check (block mode stops it). Model and tool names and request paths are cut short before they are logged.
 The guarded address refuses web pages from other sites (`Origin`, `Sec-Fetch-Site`); programs such as OpenCode send
 neither header and are not affected. One request from another port of this computer is let through: opening a page
 there (a `GET` a browser sends as `Sec-Fetch-Mode: navigate`, `Sec-Fetch-Dest: document`), which is what the setup
@@ -278,6 +283,10 @@ What block mode does, for chats that go through the guarded address:
   blocked a tool call and which rule stopped it. The Guard page records a **Blocked** event, and so does the log.
 - **A tool call that only matches a `warn` rule is passed on** and reported, as in log mode. So is anything a model
   only *says* in its text: the guard judges what the model asks the program to do.
+- **A tool call written as plain text is not blocked.** Some agents read commands out of the model's ordinary reply
+  text (Cline-style `<execute_command>` tags, or a call the server could not parse and left in the text) instead of
+  the structured tool-call fields above. For those agents block mode only reports such a command (one level lower, as
+  a warning); it does not stop it.
 - **A reply that is too long to check whole is refused**, not passed on unchecked, when it is not streamed or when a
   streamed one holds a tool call. The Guard page says so.
 
@@ -378,6 +387,11 @@ files, and **Export the log** gives all of them as one chain, oldest first. Line
 shown; the page says so and does not call it tampering. A rotation another program blocks (on Windows, a file another
 process has open) is retried on the next write; the line is still written and the page says the log is over its limit.
 
+**Alerts kept apart.** A flood of requests could push old files out, so every warning and alert is also copied to
+`.launchpad-guard.log.alerts` (owner-only, up to 4 MB, then renamed `.alerts.1`). Request lines never go there. It is a
+copy to read, not a signed record. A log with no signed line while its key file exists is reported as replaced, not as
+an older log.
+
 Two setup pages running at once share the default log through an OS lock (`flock` on macOS and Linux,
 `msvcrt.locking` on Windows), so they keep one chain. The lock only coordinates the guard's own writers: it does not stop
 another program from changing the file.
@@ -392,6 +406,9 @@ characters of each in those request lines. Every line also carries the process i
 
 - **It cannot see inside the model.** Behaviour hidden in the weights only shows when the model acts on it.
 - **It matches known patterns.** A new trick, or a harmful command written in a way no rule expects, can get past it.
+- **Compare and the speed test run without it.** Compare models (on My models) and the speed test (`llama-bench`)
+  start the model themselves, with no guarded address and no network watch. They send only the prompts the page gives
+  them and run no tools, but nothing checks or logs what they do.
 - **It checks only traffic that goes through the guarded address.** A program that talks to llama-server's own port
   directly is not checked, but when the launcher started it (the setup page's chat or `serve`), that port needs the
   key the launcher made for the guard, so such a program gets 401 instead of an unchecked answer. That holds only when your

@@ -19,7 +19,7 @@ UI=tasks ./launchpad.sh serve            # Linux, macOS
 $env:UI = "tasks"; launchpad.bat serve    # Windows PowerShell
 ```
 
-The page opens at `http://localhost:8080` (or your `PORT`). The model's name is shown at the top right. See
+The page opens at `http://127.0.0.1:8080` (or your `PORT`). The model's name is shown at the top right. See
 [Run a model from the terminal](serve.md) for the menus and settings.
 
 ## Use it

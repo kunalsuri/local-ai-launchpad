@@ -59,22 +59,16 @@ ENV_NAME = re.compile(r"[A-Z][A-Z0-9_]*")
 OURS = ("DATA_DIR", "WEBUI_SECRET_KEY", "OPENAI_API_BASE_URLS", "OPENAI_API_KEYS", "WEBUI_AUTH", "ENABLE_SIGNUP",
         "CORS_ALLOW_ORIGIN", "WEBUI_ADMIN_EMAIL", "WEBUI_ADMIN_PASSWORD", "WEBUI_ADMIN_NAME")
 ADMIN_EMAIL = "you@launchpad.local"              # the sign-in name of the one account (not a real address)
-# Taken out of the environment the app inherits, so a setting meant for something else cannot point it elsewhere
-# (a cloud key, another server, Open WebUI's branding and licence calls to api.openwebui.com, an MLflow tracking URI
-# or telemetry setting meant for the user's own work). See start_env().
-DROP_PREFIXES = ("OPENAI_", "OLLAMA_", "WEBUI_", "ENABLE_", "RAG_", "EMBEDDING_", "RERANKING_", "AUDIO_", "IMAGES_",
-                 "IMAGE_", "WHISPER_", "MLFLOW_", "_MLFLOW_")
-# prometheus_multiproc_dir: read by `mlflow server` (mlflow/server/constants.py, 3.18.1), lower-case on purpose
-DROP_NAMES = ("CUSTOM_NAME", "LICENSE_KEY", "DATA_DIR", "DATABASE_URL", "PORT", "HOST", "CORS_ALLOW_ORIGIN",
-              "OFFLINE_MODE", "PROMETHEUS_MULTIPROC_DIR")
-# An app that does not use the model (MLflow) gets only these from the user's environment (names compared in upper
-# case), then its recipe's env, then a home of its own (OWN_HOME): no API key, token or web-server setting of the
-# user's reaches it, and a proxy and its certificates still work. LC_* (the locale) passes too.
+# Every app gets only these from the user's environment (names compared in upper case), then its recipe's env, then
+# a home of its own (OWN_HOME): no API key, token (HF_TOKEN, cloud keys) or setting meant for something else reaches a
+# third-party app, and a proxy and its certificates still work. LC_* (the locale) passes too. (Open WebUI used to
+# inherit everything minus a deny-list; the owner chose the allow-list, 2026-12-16.)
 KEEP_NAMES = ("PATH", "PATHEXT", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "TEMP", "TMP", "TMPDIR", "LANG",
               "LANGUAGE", "TZ", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY", "SSL_CERT_FILE", "SSL_CERT_DIR",
               "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE")
 # Its home is its data folder: MLflow keeps its Assistant settings under ~/.mlflow (mlflow/assistant/config.py), and
-# the coding-agent programs the Assistant can run (claude, codex) look for their sign-in under the home they are given.
+# the coding-agent programs the Assistant can run (claude, codex) look for their sign-in under the home they are given;
+# Open WebUI's document-search model is cached under ~/.cache/huggingface, so it stays in the app's folder too.
 OWN_HOME = ("HOME", "USERPROFILE")
 STOP_WAIT = 15.0                                  # seconds a stopped app gets to end before it is killed
 DRAIN_WAIT = 5.0                                  # of those, how long its workers get once the app itself ended
@@ -287,21 +281,17 @@ def app_keys(root: Path | None = None) -> dict:
 
 
 def start_env(app: dict, guarded: int, key: str, secret: str, data_dir: Path, admin: str, base=None) -> dict:
-    """The environment the app starts with. It inherits this process's environment (PATH, the user's folders, a
-    proxy the user set) without anything that could point it somewhere else, then the recipe's fixed settings, then
-    ours (OURS), last so nothing can loosen them: its data folder, its secret, the guarded address with its key as
-    the one and only model connection, login on with one account and no sign-up, and only its own address as a web
-    origin. An app that does not use the model gets no address, key or sign-in: only KEEP_NAMES (and LC_*) of the
-    user's environment, its recipe's settings, and its data folder as its home (OWN_HOME), last."""
+    """The environment the app starts with: only KEEP_NAMES (and LC_*) of the user's environment (PATH, a proxy and its
+    certificates, the locale), the recipe's fixed settings, and its data folder as its home (OWN_HOME). An app that
+    uses the model then gets ours (OURS), last so nothing can loosen them: its data folder, its secret, the guarded
+    address with its key as the one and only model connection, login on with one account and no sign-up, and only its
+    own address as a web origin. An app that does not use the model gets no address, key or sign-in."""
     base = os.environ if base is None else base
-    if not uses_model(app):
-        env = {k: v for k, v in base.items() if k.upper() in KEEP_NAMES or k.upper().startswith("LC_")}
-        env.update({k: v for k, v in (app.get("env") or {}).items() if k not in OURS})
-        env.update({k: str(data_dir) for k in OWN_HOME})
-        return env
-    env = {k: v for k, v in base.items()
-           if not k.upper().startswith(DROP_PREFIXES) and k.upper() not in DROP_NAMES}
+    env = {k: v for k, v in base.items() if k.upper() in KEEP_NAMES or k.upper().startswith("LC_")}
     env.update({k: v for k, v in (app.get("env") or {}).items() if k not in OURS})
+    env.update({k: str(data_dir) for k in OWN_HOME})
+    if not uses_model(app):
+        return env
     port = int(app["port"])
     env.update({"DATA_DIR": str(data_dir), "WEBUI_SECRET_KEY": secret,
                 "OPENAI_API_BASE_URLS": f"http://127.0.0.1:{int(guarded)}/v1", "OPENAI_API_KEYS": key,

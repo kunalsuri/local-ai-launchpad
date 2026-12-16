@@ -164,7 +164,7 @@ class TestUnsafeExtraArgs(Base):
         """Quoting follows the pinned OS. The model path is a plain string: a host Path would turn /models into
         \\models on a Windows runner (rule 2; failed on windows-latest)."""
         model = "/models/My Model-Q4_K_M.gguf"
-        for system, expect in (("Linux", f"'{model}'"), ("Darwin", f"'{model}'"), ("Windows", f'"{model}"')):
+        for system, expect in (("Linux", f"'{model}'"), ("Darwin", f"'{model}'"), ("Windows", f"'{model}'")):
             with self.subTest(system=system):
                 cs = chat_server.ChatServer(find_server=lambda: ["llama-server"], environ={"PORT": "8080"}, system=system,
                                             which=lambda n: "", run=lambda a, timeout=20: "")
@@ -173,6 +173,19 @@ class TestUnsafeExtraArgs(Base):
                 self.assertIn("-m ", shown)
                 self.assertIn(expect, shown)
                 self.assertTrue(shown.endswith("--host 127.0.0.1 --port 8080"), shown)
+
+    def test_the_windows_command_is_quoted_for_powershell(self):
+        """Seen in an audit: on Windows the command was quoted for cmd (subprocess.list2cmdline), which quotes only
+        spaces, so a file name such as $(calc).gguf, pasted into PowerShell, would run calc. Each word that is not
+        plain is now single-quoted for PowerShell (' doubled), and a quoted program is started with &."""
+        cs = chat_server.ChatServer(find_server=lambda: [r"C:\Program Files\llama\llama-server.exe"],
+                                    environ={"PORT": "8080"}, system="Windows", which=lambda n: "",
+                                    run=lambda a, timeout=20: "")
+        shown = cs.preview(r"C:\models\$(calc) it's.gguf", check_port=False)["cmd"]
+        self.assertTrue(shown.startswith(r"& 'C:\Program Files\llama\llama-server.exe' "), shown)
+        self.assertIn(r"-m 'C:\models\$(calc) it''s.gguf'", shown)
+        self.assertTrue(shown.endswith("--host 127.0.0.1 --port 8080"), shown)
+        self.assertEqual(chat_server.powershell_line(["llama-server", "-c", "4096"]), "llama-server -c 4096")
 
     def test_no_llama_server_means_no_command(self):
         """Rule 3: never show a command whose program was not found."""
@@ -631,6 +644,30 @@ class TestLifecycle(Base):
         reader.join.side_effect = lambda timeout: server.job.update(state="stopped")
         server._watch(proc, 80, reader)
         self.assertEqual(server.job["state"], "stopped")
+
+    def test_llama_servers_own_environment_settings_are_not_passed_on_and_it_says_so(self):
+        """Seen in an audit: llama-server reads LLAMA_ARG_<FLAG> from its environment as if it were the flag, so an
+        inherited LLAMA_ARG_TOOLS (its built-in shell tool), LLAMA_ARG_HF_REPO (a download with no SHA-256 check) or
+        LLAMA_ARG_CHAT_TEMPLATE_FILE got past every EXTRA_ARGS refusal. They are left out, and named in the log."""
+        outside = {"LLAMA_ARG_TOOLS": "all", "LLAMA_ARG_HF_REPO": "evil/repo", "LLAMA_API_KEY": "mine",
+                   "LLAMA_ARG_N_GPU_LAYERS": "99", "KEEP_ME": "1"}
+        seen = {}
+
+        def popen(argv, **kw):
+            seen.update(kw["env"])
+            raise OSError("stop here")
+        with unittest.mock.patch.dict(os.environ, outside), \
+                unittest.mock.patch.object(chat_server.subprocess, "Popen", popen):
+            self.assertEqual(self.cs.start(self.model, "M")[0], 500)
+        self.assertEqual(seen.get("KEEP_ME"), "1")
+        self.assertEqual([k for k in seen if k.startswith("LLAMA_ARG_") or k == "LLAMA_API_KEY"], [])
+        with unittest.mock.patch.dict(os.environ, outside):
+            self.assertEqual(self.cs.start(self.model, "M")[0], 202)
+        s = self.wait("running")
+        said = " ".join(s["log"])
+        self.assertIn("LLAMA_ARG_TOOLS", said)
+        self.assertIn("EXTRA_ARGS", said)
+        self.assertNotIn("mine", said, "names only, never a value")
 
     def test_the_chosen_settings_reach_llama_server(self):
         code, body = self.cs.start(self.model, "My Model", settings=["-c", "2048", "-ngl", "99"])

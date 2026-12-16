@@ -74,8 +74,9 @@ enterprise licence. The launchpad never changes its branding. [Read it](https://
 
 ## Where your data is, and remove it
 
-Chats and settings are in `.external-apps/open-webui/data/`. Stop Open WebUI, then delete the folder
-`.external-apps/open-webui/` to remove it and its data. The folder is set by `LP_APPS_DIR`
+Chats, settings and the document-search model are in `.external-apps/open-webui/data/` (it is Open WebUI's home
+folder, and it gets only the basics of your environment, as MLflow does: no key or token from your shell). Stop
+Open WebUI, then delete the folder `.external-apps/open-webui/` to remove it and its data. The folder is set by `LP_APPS_DIR`
 ([Configuration](../reference.md#configuration)).
 
 ## When it fails

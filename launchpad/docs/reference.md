@@ -46,7 +46,7 @@ Environment variables, on every platform:
 | `PORT` | `8080` | The chat's port. With `serve`, the address you open: the Guard answers there, and `llama-server` itself is there only with `LP_GUARD=0`. With the setup page, `llama-server`'s own port; the guarded address is the next port up |
 | `UI` | ask | `default`, `translation` or `tasks` (skips the menu) |
 | `OPEN_BROWSER` | `1` | Open the browser when the server starts |
-| `EXTRA_ARGS` | empty | Extra `llama-server` flags, e.g. `"-t 8 -c 8192"` (override remembered settings) |
+| `EXTRA_ARGS` | empty | Extra `llama-server` flags, e.g. `"-t 8 -c 8192"` (override remembered settings). llama.cpp's own environment settings (`LLAMA_ARG_*`, `LLAMA_API_KEY`) are not passed to a llama-server the launcher starts, since they would skip these checks; the log names any it left out |
 | `CHECK_DAYS` | `7` | Days between new-model prompts (`0` = never) |
 | `INCLUDE_ALL` | off | `1` = also suggest community fine-tunes and unknown authors |
 | `LP_RAM_MB`, `LP_VRAM_MB` | detected | Override detected RAM / graphics memory |

@@ -168,6 +168,22 @@ def without_port(args: list) -> list:
     return kept
 
 
+def without_host(args: list) -> list:
+    """args without any --host and its value ("--host X", "--host=X"; "_" read as "-", as llama.cpp does). Used once
+    host_refusal has passed: chat_server gives llama-server its own HOST, and a second --host only made llama-server
+    warn that the flag was given twice."""
+    kept, skip = [], False
+    for arg in args:
+        flag = arg.partition("=")[0].replace("_", "-")
+        if skip:
+            skip = False
+        elif flag == "--host":
+            skip = "=" not in arg
+        else:
+            kept.append(arg)
+    return kept
+
+
 def parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="guard_run.py", description="Run llama-server behind the guard.",
                                  usage="guard_run.py --port PORT [--model FILE] --server PROGRAM [--server WORD ...] "
@@ -214,6 +230,7 @@ def main(argv=None) -> int:
     if host_refusal(passed):
         say(host_refusal(passed))
         return 2
+    passed = without_host(passed)                        # loopback only (checked above): chat_server adds its HOST
     if chat_server.port_in_use(args.port):
         return port_busy(cs, args.port)
     saved = state.get("guard_mode")               # the mode chosen on the Guard page; else LP_GUARD_MODE

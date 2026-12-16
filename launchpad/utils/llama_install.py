@@ -216,7 +216,8 @@ def find_release(fetch_json, fetch_text, system, machine, gpu_kind, variant="aut
     """With pin_tag, only that release is looked at. Otherwise: the release and archive(s) for this machine -> plan(), with "release" naming where it came from.
     1. /releases/latest (has the build only if llama.cpp ever publishes binaries there);
     2. the bNNNN release its nightly-tag.txt names (llama.cpp's current layout);
-    3. the newest of the last 20 releases, prereleases included, that has a build for this machine."""
+    3. the newest of the last 20 releases that has a build for this machine, prereleases left out: llama.cpp is always
+       the latest stable release (the one packagers such as Homebrew ship), never a daily build (the owner's rule)."""
     say = say or (lambda _msg: None)
 
     def try_release(rel, label):
@@ -268,11 +269,12 @@ def find_release(fetch_json, fetch_text, system, machine, gpu_kind, variant="aut
     except (OSError, ValueError):
         listing = []
     for rel in listing if isinstance(listing, list) else []:
-        if isinstance(rel, dict) and not rel.get("draft"):
+        if isinstance(rel, dict) and not rel.get("draft") and not rel.get("prerelease"):
             found = try_release(rel, str(rel.get("tag_name") or "?"))
             if "error" not in found:
                 return found
-    return {"error": f"No recent llama.cpp release has a build for this computer. {first['error']}"}
+    return {"error": f"No stable llama.cpp release has a build for this computer (daily builds are not installed). "
+                     f"{first['error']}"}
 
 
 # --- whisper.cpp: choosing the archive ----------------------------------------------------------------
@@ -547,7 +549,8 @@ class LatestBuild:
         except (OSError, ValueError) as e:
             say(f"{RELEASES_LIST}: failed ({e})")
             listing = []
-        tags = [str(r.get("tag_name") or "") for r in listing if isinstance(r, dict) and not r.get("draft")] if isinstance(listing, list) else []
+        tags = [str(r.get("tag_name") or "") for r in listing if isinstance(r, dict) and not r.get("draft")
+                and not r.get("prerelease")] if isinstance(listing, list) else []      # stable releases only
         builds = [t for t in tags if tag_number(t)]
         if builds:
             best = max(builds, key=tag_number)
@@ -613,6 +616,16 @@ def why_install(found: str, works: bool, hw) -> str:
 # --- Unpacking ----------------------------------------------------------------------------------------
 class UnsafeArchive(Exception):
     pass
+
+
+def capped_progress(name: str, size: int, report):
+    """A download's on_progress that passes the byte count to report(n) and stops the download (UnsafeArchive) at the
+    first byte past `size`, the release listing's: a server that keeps sending must not fill the disk first."""
+    def on_progress(n: int) -> None:
+        if size and n > size:
+            raise UnsafeArchive(f"{name}: the server sent more than the {size} bytes the release listing gives")
+        report(n)
+    return on_progress
 
 
 def _clean(name: str) -> PurePosixPath:
@@ -882,7 +895,7 @@ class Installer:
             url, name, size = a["browser_download_url"], a["name"], int(a.get("size") or 0)
             dest = self.staging / "download" / Path(name).name
             self._say(f"Downloading {url}")
-            self.fetch_file(url, dest, lambda n, b=base: self._set(done=b + n))
+            self.fetch_file(url, dest, capped_progress(name, size, lambda n, b=base: self._set(done=b + n)))
             got = dest.stat().st_size
             if size and got != size:
                 return self._fail(f"{name}: downloaded size {got} does not match the release listing ({size}). "
@@ -1069,7 +1082,7 @@ class WhisperInstaller:
             url, name, size = a["browser_download_url"], a["name"], int(a.get("size") or 0)
             dest = self.staging / "download" / Path(name).name
             self._say(f"Downloading {url}")
-            self.fetch_file(url, dest, lambda n, b=base: self._set(done=b + n))
+            self.fetch_file(url, dest, capped_progress(name, size, lambda n, b=base: self._set(done=b + n)))
             got = dest.stat().st_size
             if size and got != size:
                 return self._fail(f"{name}: downloaded size {got} does not match the release listing ({size}). "

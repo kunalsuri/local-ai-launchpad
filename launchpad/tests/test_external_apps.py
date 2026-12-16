@@ -429,13 +429,20 @@ class TestMlflowRecipe(Base):
         self.assertEqual(env[name], calls[-1]["cwd"])
         r.stop()
 
-    def test_open_webui_gets_what_it_got_before(self):
-        """The allow-list is only for an app that does not use the model: Open WebUI still inherits the user's
-        environment minus DROP_PREFIXES and DROP_NAMES, as before."""
-        base = {"PATH": "/bin", "HOME": "/home/me", "HF_TOKEN": "hf", "XDG_CONFIG_HOME": "/c", "LANG": "C"}
+    def test_open_webui_gets_the_same_allow_list_and_a_home_of_its_own(self):
+        """The owner's call (2026-12-16) on an audit finding: Open WebUI inherited the whole environment minus a
+        deny-list, so HF_TOKEN and cloud keys reached a third-party app. It now gets what MLflow gets (KEEP_NAMES,
+        LC_*), and its data folder as its home, so the model it downloads (~/.cache/huggingface) stays in its folder."""
+        base = {"PATH": "/bin", "HOME": "/home/me", "HF_TOKEN": "hf", "AWS_SECRET_ACCESS_KEY": "a", "XDG_CONFIG_HOME": "/c",
+                "LANG": "C", "HTTPS_PROXY": "http://proxy:3128", "LC_ALL": "C.UTF-8"}
         data = json.loads((OPEN_WEBUI / "app.json").read_text(encoding="utf-8"))
         env = external_apps.start_env(data, 8081, key="k", secret="s", data_dir=self.tmp / "data", admin="a", base=base)
-        self.assertEqual({k: env[k] for k in base}, base)
+        for gone in ("HF_TOKEN", "AWS_SECRET_ACCESS_KEY", "XDG_CONFIG_HOME"):
+            self.assertNotIn(gone, env)
+        for kept in ("PATH", "LANG", "HTTPS_PROXY", "LC_ALL"):
+            self.assertEqual(env[kept], base[kept])
+        self.assertEqual((env["HOME"], env["USERPROFILE"]), (str(self.tmp / "data"),) * 2)
+        self.assertEqual(env["OPENAI_API_KEYS"], "k", "the launchpad's own settings still come last")
 
     def test_uses_model_must_be_true_or_false(self):
         for bad in ("no", 0, None):
@@ -1112,6 +1119,14 @@ class TestInstaller(Base):
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         if os.name != "nt":
             self.assertEqual((self.apps / "traces" / "data").stat().st_mode & 0o777, 0o700)
+
+    def test_an_app_that_uses_the_model_has_a_private_data_folder_too(self):
+        """Seen in an audit: only the MLflow branch made data/ private; Open WebUI's (chats, uploads, webui.db) was
+        left 0755, so any other account on the computer could read them."""
+        done = self.run_installer("demo", "--apps-dir", str(self.apps))
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        if os.name != "nt":
+            self.assertEqual((self.apps / "demo" / "data").stat().st_mode & 0o777, 0o700)
 
     def test_a_second_install_keeps_the_key_and_the_secret(self):
         self.run_installer("demo", "--apps-dir", str(self.apps))

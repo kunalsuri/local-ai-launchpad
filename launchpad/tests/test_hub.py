@@ -425,6 +425,16 @@ class TestRealFetch(unittest.TestCase):
         hub.fetch_file(url2, part, len(data))
         self.assertEqual(part.read_bytes(), data, "server ignored Range: restarted cleanly, no corruption")
 
+    def test_a_server_that_sends_more_than_the_size_is_stopped_there(self):
+        """Seen in an audit: bytes past the size Hugging Face lists were written until the stream ended, so a server
+        that kept sending could fill the disk before the size check. It stops at the size, and the .part never passes it."""
+        data = bytes(range(256)) * 5000                    # 1.28 MB
+        part = self.tmp / "f.part"
+        with self.assertRaises(OSError) as cm:
+            hub.fetch_file(self.serve(data), part, 1_000_000)
+        self.assertIn("more than", str(cm.exception))
+        self.assertLessEqual(part.stat().st_size, 1_000_000)
+
     def test_the_digest_it_returns_is_the_sha256_of_the_whole_part_file(self):
         """P5b: the hash is taken while the bytes stream in, and covers the whole .part file: fresh, resumed (the bytes
         that were already there are hashed once, first) and restarted (the server ignored Range: the old bytes and their

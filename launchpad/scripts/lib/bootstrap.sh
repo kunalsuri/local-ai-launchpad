@@ -15,7 +15,17 @@
 # minutes (the first setup downloads Python), then the start stops and says how to remove the folder by hand. It is
 # never removed on a guess about a live owner. Portable to macOS bash 3.2: no flock, no wait -n, no mapfile.
 
+# bash only: another shell (dash, which `sh` is on Debian and Ubuntu) has no BASH_SOURCE, and the project folder would
+# come out wrong (/), so that uv would build and clear a .venv outside the project. Refuse before any folder is worked out.
+if [ -z "${BASH_VERSION:-}" ]; then
+  echo "local-ai-launchpad needs bash: start it with  bash launchpad.sh  or  ./launchpad.sh  (not with sh). Nothing was started."
+  return 1
+fi
 LP_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+if [ ! -f "$LP_ROOT/launchpad/scripts/lib/bootstrap.sh" ]; then
+  echo "local-ai-launchpad could not find its own folder (it worked out $LP_ROOT). Nothing was started."
+  return 1
+fi
 PY="$LP_ROOT/.venv/bin/python"
 export UV_PYTHON_INSTALL_DIR="$LP_ROOT/.python" UV_MANAGED_PYTHON=1
 unset UV_PYTHON VIRTUAL_ENV

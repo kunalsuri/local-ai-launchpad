@@ -570,6 +570,23 @@ class TestPageScript(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
 
 class TestGuards(UiBase):
+    def test_a_connection_that_stops_sending_is_closed_not_kept_forever(self):
+        """Seen in an audit: a request whose headers or body never finish held a server thread for good (300 idle
+        connections held 301 threads). Each connection now has a timeout (ui_server.IDLE_TIMEOUT)."""
+        self.assertGreater(ui_server.IDLE_TIMEOUT, 30, "long enough for a slow upload, short enough to free threads")
+        with unittest.mock.patch.object(ui_server, "IDLE_TIMEOUT", 1):
+            server = ThreadingHTTPServer(("127.0.0.1", 0), ui_server.make_handler(self.app))
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        conn = socket.create_connection(("127.0.0.1", server.server_address[1]), timeout=10)
+        self.addCleanup(conn.close)
+        conn.sendall(b"POST /api/chat/stop HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 100\r\n\r\n{")
+        started = time.monotonic()
+        while conn.recv(4096):          # an answer, if any, then the close (b"")
+            pass
+        self.assertLess(time.monotonic() - started, 8, "closed by the server's timeout, not by this test's")
+
     def test_get_routes_with_side_effects_need_the_token(self):
         """A web page can fire a GET with <img src>, so the GETs that ask the network or write caches need the token."""
         with unittest.mock.patch.object(self.app, "more") as more, unittest.mock.patch.object(self.app.installer, "update_info") as update:
@@ -3680,6 +3697,22 @@ class TestOcrApi(UiBase):
         big = b"\0" * (32 * 1024 * 1024 + 1)
         self.assertEqual(self.raw_post("/api/ocr/read", big), (413, {"error": "The file is larger than 32 MB."}))
         self.assertEqual(self.raw_post("/api/ocr/read", big, token=False)[0], 403, "refused, still not a reset")
+
+    def test_a_refused_file_is_read_and_dropped_not_kept_in_memory(self):
+        """Seen in an audit: any web page can send `fetch(..., {mode: "no-cors", body: big})` to this port, and the
+        Host header is right. The body (up to 32 MB here, 64 MB for whisper) was kept in memory before the Origin and
+        token check refused it: ten such requests at once held over 600 MB. It is still read (rule 8), but dropped."""
+        import tracemalloc
+        body = b"\0" * (30 * 1024 * 1024)                  # under the cap, so only the refusal can drop it
+        tracemalloc.start()
+        try:
+            for headers, token in (({"Origin": "http://evil.example"}, True), ({}, False)):
+                tracemalloc.reset_peak()
+                self.assertEqual(self.raw_post("/api/ocr/read", body, token=token, headers=headers)[0], 403)
+                peak = tracemalloc.get_traced_memory()[1]
+                self.assertLess(peak, 8 * 1024 * 1024, f"a refused body was kept: peak {peak} bytes")
+        finally:
+            tracemalloc.stop()
 
     def test_a_body_without_a_length_is_refused_in_words(self):
         status, data = self.raw_post("/api/ocr/read", b"", headers={"Transfer-Encoding": "chunked"})

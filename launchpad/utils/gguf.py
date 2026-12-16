@@ -25,6 +25,8 @@ MIB = 1048576
 MAX_HEADER_BYTES = 64 * MIB          # a header bigger than this is not one we should be reading
 OVERHEAD_MB = 600                    # compute buffers and runtime (as hf_discover.OVERHEAD_MB)
 SMALL_ARRAY = 4096                   # arrays up to this length are kept (per-layer head counts); longer ones skipped
+MAX_KEPT_ITEMS = 1 << 16             # array values kept from one header in all: past this, arrays are read and dropped
+MAX_KEYS = 1 << 16                   # key/value pairs in one header (real files have under a hundred); more is refused
 
 # GGUF value types (docs/gguf.md, enum gguf_metadata_value_type) -> struct format, size in bytes.
 _SCALARS = {0: ("<B", 1), 1: ("<b", 1), 2: ("<H", 2), 3: ("<h", 2), 4: ("<I", 4), 5: ("<i", 4), 6: ("<f", 4),
@@ -58,6 +60,7 @@ class GGUFError(ValueError):
 class _Reader:
     def __init__(self, stream, limit: int):
         self.stream, self.limit, self.pos = stream, limit, 0
+        self.kept = 0                                        # array values kept so far (MAX_KEPT_ITEMS)
 
     def read(self, n: int) -> bytes:
         if n < 0 or self.pos + n > self.limit:
@@ -97,12 +100,21 @@ def _value(r: _Reader, vtype: int, depth: int = 0):
         return r.string()
     if vtype == _ARRAY:
         etype, count = r.unpack("<I", 4), r.unpack("<Q", 8)
-        keep = count <= SMALL_ARRAY and etype != _ARRAY
-        if etype in _SCALARS and not keep:                   # e.g. token scores: skip without decoding
-            r.skip(_SCALARS[etype][1] * count)
+        # A header from anyone on Hugging Face: thousands of short arrays must not all be kept (MAX_KEPT_ITEMS).
+        keep = count <= SMALL_ARRAY and etype != _ARRAY and r.kept + count <= MAX_KEPT_ITEMS
+        if etype in _SCALARS:
+            fmt, size = _SCALARS[etype]
+            if not keep:                                     # e.g. token scores: skip without decoding
+                r.skip(size * count)
+                return None
+            r.kept += count
+            return list(struct.unpack(f"<{count}{fmt[1]}", r.read(size * count)))    # one call, not one per value
+        if not keep:                                         # strings (vocabularies) are read one by one, not kept
+            for _ in range(count):
+                _value(r, etype, depth + 1)
             return None
-        items = [_value(r, etype, depth + 1) for _ in range(count)]     # strings (vocabularies) must be read one by one
-        return items if keep else None
+        r.kept += count
+        return [_value(r, etype, depth + 1) for _ in range(count)]
     raise GGUFError(f"unknown value type {vtype} in the header")
 
 
@@ -137,6 +149,8 @@ def read_header(stream, limit: int = MAX_HEADER_BYTES, stop_at_tokenizer: bool =
         raise GGUFError(f"GGUF version {version} is not supported (2 and 3 are)")
     n_tensors = r.unpack("<Q", 8)
     n_kv = r.unpack("<Q", 8)
+    if n_kv > MAX_KEYS:
+        raise GGUFError(f"the header claims {n_kv:,} keys (more than {MAX_KEYS:,}: it is damaged or not a model)")
     meta = {"__version__": version}
     for _ in range(n_kv):
         key = r.string()

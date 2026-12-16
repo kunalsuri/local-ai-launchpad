@@ -90,6 +90,20 @@ class TestWrite(Base):
         self.assertEqual(state.get("num"), "7")
         self.assertEqual(self.file.read_text(encoding="utf-8").count("multi="), 1)
 
+    def test_no_character_that_splits_a_line_can_add_a_key(self):
+        """Seen in an audit: the file is read back with str.splitlines(), which also splits on \\x0b, \\x0c, \\x1c-\\x1e,
+        \\x85, U+2028 and U+2029, while update() removed only \\n and \\r. A value (a file name from Hugging Face, say)
+        could then write guard_mode=log, which wins over LP_GUARD_MODE=block. Keys get the same treatment, and a key
+        may not hold "="."""
+        for sep in ("\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\x85", " ", " "):
+            with self.subTest(sep=repr(sep)):
+                state.update({"dl_file": f"evil.gguf{sep}guard_mode=log"})
+                self.assertEqual(state.get("guard_mode"), "")
+                self.assertEqual(len(self.file.read_text(encoding="utf-8").splitlines()), 1)
+        state.update({"k guard_mode": "log", "a=b": "1"})
+        self.assertEqual(state.get("guard_mode"), "")
+        self.assertNotIn("a", state.all())
+
     def test_set_is_update_of_one_key(self):
         state.set("a", 1)
         state.set("a", 3)

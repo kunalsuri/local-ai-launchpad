@@ -530,8 +530,10 @@ class TestSourceAudit(unittest.TestCase):
         self.assertEqual(re.findall(r"os\.replace\(", text), ["os.replace("], "one rename, inside _rename()")
         self.assertEqual(sorted(re.findall(r"^\s+_rename\((.*)\)$", text, re.M)),
                          sorted(["new, self.log_file", "self.log_file, rot", "_rotated(self.log_file, n), _rotated(self.log_file, n + 1)",
-                                 "rot, _rotated(self.log_file, 1)", "tmp, path"]),
-                         "what rotation may rename, and the end marker (.tip), written under a temporary name")
+                                 "rot, _rotated(self.log_file, 1)", "tmp, path",
+                                 'path, alerts_path(self.log_file).with_name(path.name + ".1")']),
+                         "what rotation may rename, the end marker (.tip), written under a temporary name, and the "
+                         "copy of warnings and alerts (<log>.alerts), which becomes <log>.alerts.1 when full")
         self.assertEqual(re.findall(r"os\.link\(([^)]*)\)", text), ["self.log_file, rot"], "a second name for the full log")
         tools = re.search(r"for name in \((.*)\):", text)
         self.assertIsNotNone(tools, "the one loop that picks the socket tool")
@@ -539,7 +541,7 @@ class TestSourceAudit(unittest.TestCase):
                          "the socket tools (OS names are capitalised)")
         self.assertEqual(re.findall(r"which\((\w+)\)", text), ["name"], "which() only for those tools")
         self.assertEqual(re.findall(r"\bopen\(([^)]*)\)", text),
-                         ["path, flags, 0o600", "tmp, flags, 0o600", "self.log_file, flags, 0o600",
+                         ["path, flags, 0o600", "tmp, flags, 0o600", "path, flags, 0o600", "self.log_file, flags, 0o600",
                           "self.rot_lock_file, flags, 0o600", "new, flags, 0o600", '"rb"', '"rb"'],
                          "append only, owner only: it reads the log's end to find the tip of the chain; the new file "
                          "of a rotation is created exclusively under a temporary name next to the log; the two "
