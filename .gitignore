@@ -96,3 +96,6 @@ test-results/
 .launchpad-models.ini.*.tmp
 .hardware.env.*.tmp
 *.log.tip.tmp
+
+# This was showing up in commit.
+models/ggml-tiny.bin.source
