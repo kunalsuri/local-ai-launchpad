@@ -1309,6 +1309,25 @@ class TestRepoCanBeCheckedOutByCi(unittest.TestCase):
                           "commit to SHA256_CAPABLE_CHECKOUTS after reading src/git-source-provider.ts, or recreate "
                           "the repo with sha1.")
 
+    def test_ci_installs_only_pinned_tools_and_scans_the_locks(self):
+        """Seen in an audit: CI ran an unpinned, unhashed `pip install coverage`, took whatever uv was newest, and
+        nothing checked the pinned packages for published vulnerabilities. Every pip install in CI reads a hashed
+        file, every setup-uv names its uv version, and a job runs pip-audit over the locks: it fails on the launchpad's
+        own and the engines', and reports the external apps' (Open WebUI and MLflow pin those themselves)."""
+        ci = source(REPO / ".github" / "workflows" / "ci.yml")
+        for line in ci.splitlines():
+            if "pip install" in line:
+                self.assertIn("--require-hashes", line, line.strip())
+        uses = ci.count("astral-sh/setup-uv@")
+        self.assertEqual(len(re.findall(r'astral-sh/setup-uv@\S+ # v[\d.]+\n\s+with:\n\s+version: "\d+\.\d+\.\d+"', ci)),
+                         uses, "every setup-uv names its uv version")
+        self.assertRegex(ci, r"pip-audit==\d+\.\d+\.\d+")
+        for lock in ["launchpad/requirements.txt"] + [f"launchpad/{p.relative_to(ROOT).as_posix()}"
+                                                       for p in sorted((ROOT / "engines").glob("*/requirements.txt"))]:
+            self.assertIn(f"-r {lock}", ci, f"{lock} is not scanned")
+        for lock in sorted((ROOT / "external-apps").glob("*/requirements.lock")):
+            self.assertIn(f"-r launchpad/{lock.relative_to(ROOT).as_posix()}", ci, f"{lock.name} of {lock.parent.name} is not scanned")
+
     def test_dependabot_keeps_the_pinned_actions_current(self):
         """Pins go stale (the old v4 pins warned about the deprecated Node 20 runtime); a scheduled update PR
         surfaces that on its own instead of waiting for someone to notice."""
@@ -1742,7 +1761,7 @@ class TestCiSpendsNoTimeOnStaleRuns(unittest.TestCase):
         jobs = text.split("\njobs:\n", 1)[1]
         blocks = re.split(r"(?m)^  (?=[\w-]+:\n)", jobs)
         names = [b.split(":", 1)[0] for b in blocks if b.strip() and not b.startswith("#")]
-        self.assertEqual(sorted(names), ["browser", "coverage", "personas", "test"])
+        self.assertEqual(sorted(names), ["audit", "browser", "coverage", "personas", "test"])
         for block in blocks:
             if block.strip() and not block.startswith("#"):
                 self.assertRegex(block, r"\n    timeout-minutes: \d+", block.split(":", 1)[0])

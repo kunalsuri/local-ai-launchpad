@@ -32,6 +32,8 @@ jobs:
           python-version: "3.14"
       # The launchers set up the project's own Python with uv (launchpad/scripts/lib/bootstrap.*), so the tests that run them need it
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
       - name: Run the tests
         run: python launchpad/tests/run.py --quiet
 
@@ -46,7 +48,9 @@ jobs:
         with:
           python-version: "3.14"
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - run: python -m pip install coverage
+        with:
+          version: "0.11.32"
+      - run: python -m pip install --require-hashes -r launchpad/requirements.txt   # coverage, pinned with its hash
       - name: Coverage of utils/ (line + branch)
         run: python launchpad/tests/run.py --quiet --cov --min 85
 
@@ -101,4 +105,33 @@ jobs:
         with:
           python-version: "3.14"
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
       - run: python launchpad/tests/run.py --quiet --as ${{ matrix.persona }} --jobs auto
+
+  # Published vulnerabilities in the pinned packages (pip-audit, PyPI's advisory data). The launchpad's own developer
+  # packages and the engines' fail the run. The external apps' locks are reported only: Open WebUI and MLflow pin those
+  # versions themselves (re-locking changes nothing), so what to do about them is the owner's call, kept in dev/backlog.md.
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (v4 cannot fetch a sha256 repo)
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+      - name: The launchpad's and the engines' pinned packages
+        run: >-
+          uvx pip-audit==2.10.1 --disable-pip --no-deps --progress-spinner off
+          -r launchpad/requirements.txt
+          -r launchpad/engines/_template/requirements.txt
+          -r launchpad/engines/ocria/requirements.txt
+          -r launchpad/engines/transcribe/requirements.txt
+      - name: The external apps' pinned packages (report only)
+        continue-on-error: true
+        run: >-
+          uvx pip-audit==2.10.1 --disable-pip --no-deps --progress-spinner off
+          -r launchpad/external-apps/mlflow/requirements.lock
+          -r launchpad/external-apps/open-webui/requirements.lock
