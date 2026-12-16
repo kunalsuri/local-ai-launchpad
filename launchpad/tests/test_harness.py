@@ -1767,6 +1767,31 @@ class TestCiSpendsNoTimeOnStaleRuns(unittest.TestCase):
                 self.assertRegex(block, r"\n    timeout-minutes: \d+", block.split(":", 1)[0])
 
 
+class TestCiAuditsEveryWeek(unittest.TestCase):
+    """The advisory audit runs on a weekly schedule as well as on pushes, so a new advisory against a package we already
+    pin shows up without anyone pushing. On the schedule only the audit runs: the test jobs cost minutes on three OSes
+    and say nothing new when no code changed."""
+
+    def test_a_weekly_schedule_and_a_manual_start_exist(self):
+        text = source(REPO / ".github" / "workflows" / "ci.yml")
+        on = text.split("\npermissions:", 1)[0]
+        self.assertRegex(on, r"(?m)^  schedule:\n    - cron: '\d{1,2} \d{1,2} \* \* \d'",
+                         "one weekly cron line: minute, hour, any day of the month, any month, one weekday")
+        self.assertRegex(on, r"(?m)^  workflow_dispatch:", "a person can start the audit by hand")
+
+    def test_only_the_audit_runs_on_the_schedule_and_by_hand(self):
+        text = source(REPO / ".github" / "workflows" / "ci.yml")
+        jobs = text.split("\njobs:\n", 1)[1]
+        blocks = [b for b in re.split(r"(?m)^  (?=[\w-]+:\n)", jobs) if b.strip() and not b.startswith("#")]
+        for block in blocks:
+            name = block.split(":", 1)[0]
+            skipped = "\n    if: github.event_name == 'push' || github.event_name == 'pull_request'\n" in block
+            if name == "audit":
+                self.assertFalse(skipped, "the audit is the job the schedule exists for")
+            else:
+                self.assertTrue(skipped, f"{name} would run on the schedule; it is for the audit only")
+
+
 class TestWaitUntil(unittest.TestCase):
     """fakes.wait_until: the wait the stand-in download tests use. They waited a fixed 5 s (100 polls of 0.05 s); on a
     slow Windows machine a download that finished a moment later failed the test with its state already 'done'."""

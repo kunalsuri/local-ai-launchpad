@@ -4,6 +4,13 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The advisory audit, every Monday, so a new advisory against a package we already pin is found without a push.
+  # Only the audit runs on it (the other jobs run only on a push or a pull request). GitHub runs a schedule only
+  # from the default branch.
+  schedule:
+    - cron: '23 5 * * 1'
+  # The audit by hand (nothing else runs): the Actions tab, "tests", Run workflow.
+  workflow_dispatch:
 
 # Least privilege: the jobs only read the code.
 permissions:
@@ -16,6 +23,7 @@ concurrency:
 
 jobs:
   test:
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
     name: ${{ matrix.os }} / python 3.14
     runs-on: ${{ matrix.os }}
     strategy:
@@ -38,6 +46,7 @@ jobs:
         run: python launchpad/tests/run.py --quiet
 
   coverage:
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -58,6 +67,7 @@ jobs:
   # desktop widths, light and dark, script errors, the clipboard and browser history. On every OS, because each one
   # draws the page with its own fonts and scrollbars. Everywhere else this test is skipped with a reason.
   browser:
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
     name: browser / ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
@@ -90,6 +100,7 @@ jobs:
   # Runs the suite while pretending to be another machine (launchpad/tests/run.py --as NAME). Catches tests that quietly
   # depend on the machine they run on. Real macOS and Windows are covered by the matrix above.
   personas:
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
     name: as ${{ matrix.persona }}
     runs-on: ubuntu-latest
     strategy:
