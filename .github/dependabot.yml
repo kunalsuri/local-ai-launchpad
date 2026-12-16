@@ -5,7 +5,7 @@
 #   PRs touch test tooling only. Not checked: whether Dependabot re-compiles a uv-made requirements.txt with its
 #   hashes; if it cannot, its log says so and nothing changes.
 # The external apps' locks (launchpad/external-apps/*/requirements.lock) are not here: their versions are those the app
-# pins itself; CI's audit job reports their advisories.
+# pins itself; CI's audit job reports their advisories, on every push and every Monday (the schedule in ci.yml).
 version: 2
 updates:
   - package-ecosystem: github-actions
