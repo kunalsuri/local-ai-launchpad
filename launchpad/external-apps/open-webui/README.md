@@ -49,7 +49,10 @@ whole network, and the port llama-server uses. This was read in the Open WebUI v
 | `ENABLE_COMMUNITY_SHARING=False` | No sharing to Open WebUI's community site |
 | `ENABLE_WEB_SEARCH=False` | No web search until you choose to turn it on |
 
-`CUSTOM_NAME` and `LICENSE_KEY` (which make it contact `api.openwebui.com`) are removed from the environment it gets.
+It gets only the basics of your environment (PATH, language, temp folders, proxy and certificate settings), as MLflow
+does: no API key or token you set in your shell (`HF_TOKEN`, cloud keys, `CUSTOM_NAME` and `LICENSE_KEY`, which make it
+contact `api.openwebui.com`) reaches it. Its home folder is its data folder, so the document-search model it downloads
+is kept there too.
 
 **Admin-panel changes do not survive a restart.** Because settings come from the environment on every start
 (`ENABLE_PERSISTENT_CONFIG=False`), what you change in Open WebUI's admin panel is lost when it restarts. Your chats and
