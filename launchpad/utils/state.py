@@ -105,7 +105,10 @@ def update(mapping: dict) -> None:
             lines = target.read_text(encoding="utf-8").splitlines()
         except FileNotFoundError:
             lines = []
-        cleaned = {k: str(v).replace("\n", "").replace("\r", "") for k, v in mapping.items()}
+        # One line each: drop every character splitlines() splits on (not only \n and \r: \x0b, \x85, U+2028, ...),
+        # so a value from outside (a Hugging Face file name) cannot add a key such as guard_mode; a key holds no "=".
+        cleaned = {"".join(str(k).splitlines()).replace("=", ""): "".join(str(v).splitlines())
+                   for k, v in mapping.items()}
         lines = [ln for ln in lines if ln.partition("=")[0] not in cleaned] + [f"{k}={v}" for k, v in cleaned.items()]
         write_atomic(target, "\n".join(lines) + "\n")
 
