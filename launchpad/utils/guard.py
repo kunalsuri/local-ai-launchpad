@@ -81,6 +81,8 @@ EVERY = 3                         # seconds between the checks of a running llam
 ELSEWHERE = 50                    # lines of other processes the Guard page shows
 ELSEWHERE_BYTES = 1 << 20         # the end of the log read to find them (a request line is under 1 KB without content)
 CONTENT_CHARS = 2000              # LP_GUARD_LOG_CONTENT=1: the start of the prompt and of the reply that is kept
+NAME_CHARS = 200                  # a model or tool name from a client or a model, as kept and logged (cut past this)
+PATH_CHARS = 2048                 # a request path, as kept and logged: a log line stays far under TIP_BYTES
 STATES = {"ESTAB": "ESTABLISHED", "LISTENING": "LISTEN", "UNCONN": ""}
 
 
@@ -1626,10 +1628,10 @@ class Guard:
         tool's name. Empty: the calls may go on."""
         hits = []
         for c in calls:
-            text = _call_text(c)
+            text, name = _call_text(c), c["name"][:NAME_CHARS]
             if len(text) > MAX_SCAN:        # scan() reads only the start: the rest cannot be shown to be safe
-                hits.append(dict(TOO_LONG_CALL, tool=c["name"]))
-            hits += [dict(f, tool=c["name"]) for f in scan(text, "output", self.rules) if f["severity"] == BLOCK_AT]
+                hits.append(dict(TOO_LONG_CALL, tool=name))
+            hits += [dict(f, tool=name) for f in scan(text, "output", self.rules) if f["severity"] == BLOCK_AT]
         return hits
 
     def review(self, path: str, request: bytes, reply: bytes, streamed: bool, truncated: bool = False,
@@ -1639,15 +1641,19 @@ class Guard:
         truncated: the reply was longer than the guard keeps, so only its start was checked (said, rule 5).
         blocked: block mode stopped this reply's tool call(s): a list of {id, what, tool} (a "blocked" event each).
         status, started (time.monotonic() when the request came in): for the exchange's one metadata line."""
-        model = _model_of(request)
+        # Names and the path come from a client or a model: cut, so no log line nears TIP_BYTES (the chain would break)
+        model, path = _model_of(request)[:NAME_CHARS], path[:PATH_CHARS]
         text, calls = (parse_stream if streamed else parse_reply)(reply)
         findings = []
         for c in calls:
-            findings += [dict(f, tool=c["name"], **{"in": "tool call"}) for f in scan(_call_text(c), "output", self.rules)]
+            call_text, name = _call_text(c), c["name"][:NAME_CHARS]
+            if len(call_text) > MAX_SCAN:   # its end is not read (scan): said, as block mode says it (rule 5)
+                findings.append(dict(TOO_LONG_CALL, severity="warn", tool=name, **{"in": "tool call"}))
+            findings += [dict(f, tool=name, **{"in": "tool call"}) for f in scan(call_text, "output", self.rules)]
         findings += [dict(f, severity=LOWER[f["severity"]], **{"in": "reply"}) for f in scan(text, "output", self.rules)]
         act = {"time": time.time(), "path": path, "client": client if client in CLIENTS else "other",
                "model": model, "chars": len(text), "truncated": truncated,
-               "tools": [{"name": c["name"], "args": c["args"][:500]} for c in calls], "findings": findings,
+               "tools": [{"name": c["name"][:NAME_CHARS], "args": c["args"][:500]} for c in calls], "findings": findings,
                "blocked": bool(blocked), "tps": parse_speed(reply, streamed)}
         if truncated:
             self.record("warn", "agent", f"A reply on {path} was longer than the guard keeps ({MAX_SCAN * 4:,} bytes): "

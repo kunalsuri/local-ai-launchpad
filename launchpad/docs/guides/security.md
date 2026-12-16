@@ -201,6 +201,8 @@ If a check cannot run, for example because `lsof` is not installed, the page sho
 place it looked. It never treats "could not check" as "nothing found": a tool that reports no socket at all for
 llama-server (which always has its own listening one) counts as a failed check, and the next tool is tried. A reply
 longer than the guard keeps (8 MB) still reaches the program whole, with a warning that only its start was checked.
+The rules read the first 2,000,000 characters of each tool call; a longer tool call gets a warning that it is too long
+to check (block mode stops it). Model and tool names and request paths are cut short before they are logged.
 The guarded address refuses web pages from other sites (`Origin`, `Sec-Fetch-Site`); programs such as OpenCode send
 neither header and are not affected. One request from another port of this computer is let through: opening a page
 there (a `GET` a browser sends as `Sec-Fetch-Mode: navigate`, `Sec-Fetch-Dest: document`), which is what the setup
