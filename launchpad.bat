@@ -11,30 +11,10 @@ rem   launchpad.bat detect     list the local AI tools found on this computer
 rem   launchpad.bat app        install, start and list external apps such as Open WebUI
 rem It runs on the project's own Python (.venv, built from the Python uv installs under .python), never one from the
 rem system: the bootstrap checks it on every start and sets up only what is missing (launchpad\scripts\lib\bootstrap.bat).
-rem (cmd's shift does not change %*, so the arguments after the word are passed as %2 to %9.)
+rem Every argument goes to Python whole (%*): cmd splits %2 .. %9 again at = , ; and has no %10. dispatch.py picks the
+rem tool from the first word, as launchpad.sh does.
 call "%~dp0launchpad\scripts\lib\bootstrap.bat" || ( pause & exit /b 1 )
-if /i "%~1"=="serve" goto :serve
-if /i "%~1"=="setup" goto :setup
-if /i "%~1"=="radar" goto :radar
-if /i "%~1"=="detect" goto :detect
-if /i "%~1"=="app" goto :app
-"%LP_PY%" "%~dp0launchpad\utils\model_setup.py" --ui %*
-goto :done
-:serve
-"%LP_PY%" "%~dp0launchpad\utils\serve.py" %2 %3 %4 %5 %6 %7 %8 %9
-goto :done
-:setup
-"%LP_PY%" "%~dp0launchpad\utils\model_setup.py" %2 %3 %4 %5 %6 %7 %8 %9
-goto :done
-:radar
-"%LP_PY%" "%~dp0launchpad\utils\hf_radar.py" %2 %3 %4 %5 %6 %7 %8 %9
-goto :done
-:detect
-"%LP_PY%" "%~dp0launchpad\utils\detect_tools.py" %2 %3 %4 %5 %6 %7 %8 %9
-goto :done
-:app
-"%LP_PY%" "%~dp0launchpad\utils\external_apps.py" %2 %3 %4 %5 %6 %7 %8 %9
-:done
+"%LP_PY%" "%~dp0launchpad\scripts\lib\dispatch.py" %*
 set "rc=%errorlevel%"
 if not "%rc%"=="0" pause
 exit /b %rc%

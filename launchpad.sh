@@ -10,7 +10,13 @@
 # system: the bootstrap checks it on every start and sets up only what is missing (launchpad/scripts/lib/bootstrap.sh).
 # Started as `sh launchpad.sh` (sh is dash on Debian and Ubuntu): run this file again with bash, which it needs.
 if [ -z "${BASH_VERSION:-}" ]; then exec bash "$0" "$@"; fi
-HERE="$(cd "$(dirname "$0")" && pwd)"
+# Started through a link (~/bin/launchpad, say): follow it to the real file first (plain readlink: macOS has no -f).
+SELF="$0"
+while [ -L "$SELF" ]; do
+    LINK="$(readlink "$SELF")"
+    case "$LINK" in /*) SELF="$LINK" ;; *) SELF="$(dirname "$SELF")/$LINK" ;; esac
+done
+HERE="$(cd "$(dirname "$SELF")" && pwd)"
 . "$HERE/launchpad/scripts/lib/bootstrap.sh" || exit 1
 case "${1:-}" in
     serve)  shift; TOOL=serve.py ;;

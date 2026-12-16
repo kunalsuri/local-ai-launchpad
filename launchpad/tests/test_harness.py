@@ -152,8 +152,9 @@ class TestLaunchers(unittest.TestCase):
         """`launchpad app list|install|start ...` runs utils/external_apps.py on the project Python, like the other
         words. Checked on the launcher text, so it holds before and after the module exists."""
         bat = source(REPO / "launchpad.bat")
-        self.assertRegex(bat, r'(?im)^if /i "%~1"=="app" goto :app\s*$')
-        self.assertRegex(bat, r'(?im)^:app\s*\n"%LP_PY%" "%~dp0launchpad\\utils\\external_apps\.py" %2 %3 %4 %5 %6 %7 %8 %9\s*$')
+        # Windows: the batch file hands every argument to scripts/lib/dispatch.py (cmd re-splits %2 .. %9), which maps
+        # the word (TestLauncherArguments checks its list against launchpad.sh's).
+        self.assertIn('"app": "external_apps.py"', source(ROOT / "scripts" / "lib" / "dispatch.py"))
         for path in (REPO / "launchpad.sh",):
             text = source(path)
             self.assertRegex(text, r"(?m)^\s*app\)\s+shift; TOOL=external_apps\.py ;;\s*$", f"{path.name}: no app word")
@@ -432,11 +433,12 @@ class TestServeMenuSplitModels(unittest.TestCase):
     def test_serve_runs_through_the_launchers_on_the_project_python(self):
         """The launchers hold no logic: they go through the bootstrap and start utils/serve.py. There is no second copy
         of the menu, the projector pairing or the guard rules."""
+        dispatch = source(ROOT / "scripts" / "lib" / "dispatch.py")      # launchpad.bat's word -> tool map
         for path in (REPO / "launchpad.sh", REPO / "launchpad.bat"):
             text = source(path)
             with self.subTest(script=path.name):
                 self.assertIn("bootstrap.", text)
-                self.assertIn("serve.py", text)
+                self.assertIn("serve.py", text + (dispatch if path.suffix == ".bat" else ""))
                 self.assertLess(len(code_lines(path)), 30, "a dispatcher, not a program")
         self.assertFalse((ROOT / "scripts" / "serve.ps1").exists(), "serve.ps1 was the same program written twice")
 
@@ -973,6 +975,51 @@ class TestLauncherExitStatus(unittest.TestCase):
                 done = subprocess.run(cmd + ["--definitely-not-an-option"], stdin=subprocess.DEVNULL,
                                       capture_output=True, text=True, timeout=120)
                 self.assertEqual(done.returncode, 2, done.stdout + done.stderr)
+
+
+class TestLauncherArguments(unittest.TestCase):
+    def test_the_words_after_the_first_reach_the_tool_exactly_as_typed(self):
+        """Seen in an audit (rule 6): launchpad.bat passed %2 to %9, which cmd splits again at "=", "," and ";", and it
+        dropped the tenth word and later. The tool must get every argument as typed, on every OS."""
+        args = ["--definitely=not", "a,b", "c;d"] + [f"x{i}" for i in range(1, 10)]
+        if sys.platform == "win32":
+            cmd = [str(REPO / "launchpad.bat"), "detect"]
+        else:
+            cmd = ["bash", str(REPO / "launchpad.sh"), "detect"]
+        done = subprocess.run(cmd + args, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
+        self.assertEqual(done.returncode, 2, done.stdout + done.stderr)
+        self.assertIn("unrecognized arguments: " + " ".join(args), done.stderr)
+
+    def test_a_launcher_started_through_a_symlink_finds_its_project(self):
+        """Seen in an audit: a link to launchpad.sh (in ~/bin, say) failed with "bootstrap.sh: No such file", because
+        the launcher looked for the project beside the link. It follows the link first. macOS and Linux only: on
+        Windows the check runs nothing (a .bat is not started through a link)."""
+        if sys.platform == "win32":
+            return
+        import tempfile
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        for name in ("launchpad.sh", "launchpad.command"):
+            (tmp / "dir").mkdir(exist_ok=True)
+            link = tmp / "dir" / f"lp-{name}"
+            link.symlink_to(REPO / name)
+            with self.subTest(launcher=name):
+                done = subprocess.run(["bash", str(link), "detect", "--definitely-not-an-option"], cwd=tmp,
+                                      stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
+                self.assertEqual(done.returncode, 2, done.stdout + done.stderr)
+
+    def test_the_windows_dispatcher_knows_the_same_words_as_launchpad_sh(self):
+        """launchpad.bat hands %* to scripts/lib/dispatch.py, which picks the tool from the first word: the words and
+        tools must be launchpad.sh's, and no word means the setup page."""
+        spec = importlib.util.spec_from_file_location("dispatch", ROOT / "scripts" / "lib" / "dispatch.py")
+        dispatch = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(dispatch)
+        sh = dict(re.findall(r"(?m)^\s*(\w+)\)\s+shift; TOOL=(\w+\.py) ;;\s*$", source(REPO / "launchpad.sh")))
+        self.assertEqual(dispatch.TOOLS, sh)
+        self.assertEqual(dispatch.plan(["radar", "--min=85", "a,b"]), ("hf_radar.py", ["--min=85", "a,b"]))
+        self.assertEqual(dispatch.plan(["--no-browser"]), ("model_setup.py", ["--ui", "--no-browser"]))
+        self.assertEqual(dispatch.plan([]), ("model_setup.py", ["--ui"]))
+        self.assertRegex(source(REPO / "launchpad.bat"), r'(?m)^"%LP_PY%" "%~dp0launchpad\\scripts\\lib\\dispatch\.py" %\*\s*$')
 
 
 class TestLaunchpadLauncher(unittest.TestCase):
