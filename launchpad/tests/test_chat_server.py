@@ -164,7 +164,7 @@ class TestUnsafeExtraArgs(Base):
         """Quoting follows the pinned OS. The model path is a plain string: a host Path would turn /models into
         \\models on a Windows runner (rule 2; failed on windows-latest)."""
         model = "/models/My Model-Q4_K_M.gguf"
-        for system, expect in (("Linux", f"'{model}'"), ("Darwin", f"'{model}'"), ("Windows", f'"{model}"')):
+        for system, expect in (("Linux", f"'{model}'"), ("Darwin", f"'{model}'"), ("Windows", f"'{model}'")):
             with self.subTest(system=system):
                 cs = chat_server.ChatServer(find_server=lambda: ["llama-server"], environ={"PORT": "8080"}, system=system,
                                             which=lambda n: "", run=lambda a, timeout=20: "")
@@ -173,6 +173,19 @@ class TestUnsafeExtraArgs(Base):
                 self.assertIn("-m ", shown)
                 self.assertIn(expect, shown)
                 self.assertTrue(shown.endswith("--host 127.0.0.1 --port 8080"), shown)
+
+    def test_the_windows_command_is_quoted_for_powershell(self):
+        """Seen in an audit: on Windows the command was quoted for cmd (subprocess.list2cmdline), which quotes only
+        spaces, so a file name such as $(calc).gguf, pasted into PowerShell, would run calc. Each word that is not
+        plain is now single-quoted for PowerShell (' doubled), and a quoted program is started with &."""
+        cs = chat_server.ChatServer(find_server=lambda: [r"C:\Program Files\llama\llama-server.exe"],
+                                    environ={"PORT": "8080"}, system="Windows", which=lambda n: "",
+                                    run=lambda a, timeout=20: "")
+        shown = cs.preview(r"C:\models\$(calc) it's.gguf", check_port=False)["cmd"]
+        self.assertTrue(shown.startswith(r"& 'C:\Program Files\llama\llama-server.exe' "), shown)
+        self.assertIn(r"-m 'C:\models\$(calc) it''s.gguf'", shown)
+        self.assertTrue(shown.endswith("--host 127.0.0.1 --port 8080"), shown)
+        self.assertEqual(chat_server.powershell_line(["llama-server", "-c", "4096"]), "llama-server -c 4096")
 
     def test_no_llama_server_means_no_command(self):
         """Rule 3: never show a command whose program was not found."""

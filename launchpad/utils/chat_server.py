@@ -321,6 +321,24 @@ ALLOWED_FLAGS = frozenset("""
 NUMBER = re.compile(r"^-[0-9.]")                      # "-1" after a flag is its value, not another flag
 
 
+def powershell_line(argv: list) -> str:
+    """A command as a person pastes it into PowerShell (Windows): a word that is not plain (letters, digits, . _ - / \\ :
+    = +) is single-quoted, its quotes doubled (the straight one and the four typographic ones PowerShell also ends a
+    string at), so $(...), ; and backticks in a file name stay text; a quoted program is started with &. cmd's quoting
+    (subprocess.list2cmdline) quotes only spaces, and PowerShell expands $(...) inside double quotes."""
+    def word(text: str) -> str:
+        text = str(text)
+        if text and all(c.isascii() and (c.isalnum() or c in "._-/\\:=+") for c in text):
+            return text
+        for q in ("'", chr(0x2018), chr(0x2019), chr(0x201A), chr(0x201B)):
+            text = text.replace(q, q + q)
+        return "'" + text + "'"
+    words = [word(a) for a in argv]
+    if words and words[0].startswith("'"):
+        words[0] = "& " + words[0]
+    return " ".join(words)
+
+
 def child_env(environ) -> tuple:
     """-> (the environment llama-server is started with, the names left out of it). llama-server reads LLAMA_ARG_<FLAG>
     (and LLAMA_API_KEY) as if the flag were given, so an inherited one would get past unsafe_extra and key_refusal:
@@ -694,7 +712,7 @@ class ChatServer:
     def shown(self, argv: list) -> str:
         """The command as text, with the value of --api-key hidden: the key is never shown."""
         argv = hide_key(argv)
-        return subprocess.list2cmdline(argv) if self.system == "Windows" else shlex.join(argv)
+        return powershell_line(argv) if self.system == "Windows" else shlex.join(argv)
 
     def preview(self, model: Path, port=None, check_port: bool = True, settings=None) -> dict:
         """What Start the Model would run, and whether its port is free. Starts nothing."""

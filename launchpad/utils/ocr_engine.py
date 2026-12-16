@@ -61,7 +61,7 @@ def shown(argv: list, windows: bool) -> str:
                 pass
             arg = path.as_posix()      # the host's separator out first: a Windows host can be asked for shell steps
         out.append(arg.replace("/", "\\") if windows else arg)
-    return subprocess.list2cmdline(out) if windows else shlex.join(out)
+    return chat_server.powershell_line(out) if windows else shlex.join(out)
 
 
 def setup_steps(folder: Path, windows: bool) -> tuple:
