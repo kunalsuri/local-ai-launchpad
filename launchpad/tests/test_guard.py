@@ -2444,6 +2444,10 @@ class TestRequestLines(GuardBase):
 class TestElsewhere(GuardBase):
     """The Guard page also shows runs started from the terminal: lines other processes wrote to the shared log."""
 
+    # Stand-in process ids for "another process", all above this one's: elsewhere() leaves out this process's own lines,
+    # so a fixed number would vanish on the run whose real process id it happens to be (seen on CI runners).
+    OTHER = os.getpid() + 1
+
     def write_as(self, pid, kind="request", writer="guard_run", **fields):
         """A line in the log written by another process (as guard_run.py would: its Guard stamps writer="guard_run"),
         through the real chain code."""
@@ -2452,12 +2456,12 @@ class TestElsewhere(GuardBase):
 
     def test_a_line_of_an_older_setup_page_is_not_from_the_terminal(self):
         """A restarted setup page has a new process id: its own earlier lines are not 'started elsewhere'."""
-        self.write_as(7100, writer="")
-        self.write_as(7101)
-        self.assertEqual([e["writer_pid"] for e in self.g.elsewhere()], [7101])
+        self.write_as(self.OTHER + 100, writer="")
+        self.write_as(self.OTHER + 101)
+        self.assertEqual([e["writer_pid"] for e in self.g.elsewhere()], [self.OTHER + 101])
 
     def test_the_guard_run_stamp_is_in_the_chain_and_the_page_gets_no_prompt_or_reply_text(self):
-        self.write_as(7102, prompt_text="my prompt", reply_text="the reply", **{"gen_ai.operation.name": "chat"})
+        self.write_as(self.OTHER + 102, prompt_text="my prompt", reply_text="the reply", **{"gen_ai.operation.name": "chat"})
         (found,) = self.g.elsewhere()
         self.assertEqual(found["writer"], "guard_run")
         self.assertNotIn("prompt_text", found)
@@ -2467,20 +2471,20 @@ class TestElsewhere(GuardBase):
         self.assertEqual(guard.verify_log(self.log)[:1], (True,))
 
     def test_lines_of_other_processes_are_listed_and_this_ones_are_not(self):
-        self.write_as(7001, **{"gen_ai.operation.name": "chat"})
+        self.write_as(self.OTHER + 1, **{"gen_ai.operation.name": "chat"})
         self.g.record("info", "test", "mine")
-        self.write_as(7002)
+        self.write_as(self.OTHER + 2)
         found = self.g.elsewhere()
-        self.assertEqual([e["writer_pid"] for e in found], [7001, 7002])
+        self.assertEqual([e["writer_pid"] for e in found], [self.OTHER + 1, self.OTHER + 2])
         self.assertEqual(found[0]["gen_ai.operation.name"], "chat")
         self.assertTrue(all("hash" not in e and "prev" not in e for e in found), "the chain's bookkeeping is not shown")
 
     def test_only_the_last_fifty_are_returned_oldest_first(self):
         for n in range(60):
-            self.write_as(7000 + n)
+            self.write_as(self.OTHER + n)
         found = self.g.elsewhere()
         self.assertEqual(len(found), guard.ELSEWHERE)
-        self.assertEqual([e["writer_pid"] for e in found], list(range(7010, 7060)))
+        self.assertEqual([e["writer_pid"] for e in found], list(range(self.OTHER + 10, self.OTHER + 60)))
 
     def test_no_log_is_an_empty_list_and_nothing_is_created(self):
         self.assertEqual(self.g.elsewhere(), [])
@@ -2488,19 +2492,19 @@ class TestElsewhere(GuardBase):
 
     def test_damaged_and_old_lines_are_skipped_not_fatal(self):
         self.log.write_bytes(b'not json\n{"kind": "old", "text": "no pid", "hash": "x", "prev": ""}\n\xff\xfe\n[1]\n')
-        self.write_as(7003)
-        self.assertEqual([e["writer_pid"] for e in self.g.elsewhere()], [7003])
+        self.write_as(self.OTHER + 3)
+        self.assertEqual([e["writer_pid"] for e in self.g.elsewhere()], [self.OTHER + 3])
 
     def test_a_ten_megabyte_log_is_read_from_its_end_only(self):
-        self.write_as(7004)
+        self.write_as(self.OTHER + 4)
         with open(self.log, "ab") as f:
-            f.write((json.dumps({"kind": "request", "text": "x" * 400, "writer": "guard_run", "writer_pid": 7005, "prev": "", "hash": ""}) + "\n").encode() * 25000)
+            f.write((json.dumps({"kind": "request", "text": "x" * 400, "writer": "guard_run", "writer_pid": self.OTHER + 5, "prev": "", "hash": ""}) + "\n").encode() * 25000)
         self.assertGreater(self.log.stat().st_size, 10_000_000)
         start = time.monotonic()
         found = self.g.elsewhere()
         self.assertLess(time.monotonic() - start, 1.0)
         self.assertEqual(len(found), guard.ELSEWHERE)
-        self.assertTrue(all(e["writer_pid"] == 7005 for e in found))
+        self.assertTrue(all(e["writer_pid"] == self.OTHER + 5 for e in found))
 
 
 class TestBlockMode(GuardBase):
