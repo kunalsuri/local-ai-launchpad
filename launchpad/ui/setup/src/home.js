@@ -102,15 +102,16 @@ async function loadHome(refreshChat = booted) {
   }
   const data = await local;
   if (version !== homeVersion) return;
+  watchStorage(data);
   const models = ((data && data.models) || []).filter((m) => m.kind === "model")
     .sort((a, b) => (b.modified || 0) - (a.modified || 0));
   const other = (data && data.other) || [];
   const readable = models.filter((m) => !m.header_error);
   const c = S.chat || {};
   const name = (c.model_path || "").split(/[\\/]/).pop();
-  const model = readable.find((m) => m.id === name)
+  const model = readable.find((m) => m.path ? m.path === c.model_path : m.id === name)
     || readable.find((m) => m.id === S.installed || m.id === S.installed + ".gguf")
-    || readable[0] || models[0];
+    || readable.find(m => m.availability === "Ready to run") || readable[0] || models[0];
   renderWarn();
   if (!model && !other.length && !activeChat(c) && c.state !== "failed") {
     renderUse();
@@ -125,7 +126,7 @@ async function loadHome(refreshChat = booted) {
     ++homeVersion;
     clearTimeout(homeTimer);
     use = "";
-    const selection = { local: true, id: "local:" + selected.id, title: selected.id };
+    const selection = { local: true, id: selected.library ? selected.id : "local:" + selected.id, title: selected.library ? selected.name : selected.id };
     await done(selection, quick);
     if (!quick && view === "v-done" && lastDone === selection) {
       const settings = $("#done-next").querySelector("#chat-settings");
@@ -137,17 +138,17 @@ async function loadHome(refreshChat = booted) {
     box.append(h("section", { class: "inventory" },
       h("h2", {}, "Launchpad models", h("span", { class: "pill" }, models.length)),
       h("ul", { class: "card model-rows" }, ordered.map((m, i) => {
-        const running = activeChat(c) && m.id === name;
-        const ready = S.llama_server && !m.header_error && !activeChat(c);
+        const running = activeChat(c) && (m.path ? m.path === c.model_path : m.id === name);
+        const ready = S.llama_server && !m.header_error && (!m.availability || m.availability === "Ready to run") && !activeChat(c);
         return h("li", { class: "model-row" },
           h("div", { class: "model-name" },
             h("b", {}, m.name || m.id.replace(/\.gguf$/i, "")),
-            h("p", { class: "muted" }, [m.name ? m.id : "", fmtSize(m.size), m.arch].filter(Boolean).join(" · ")),
+            h("p", { class: "muted" }, [m.library ? m.path : m.name ? m.id : "", fmtSize(m.size), m.arch, m.availability].filter(Boolean).join(" · ")),
             m.header_error ? h("p", { class: "home-error" }, "Cannot read the model header. Check this file in My models.") : null),
           running ? h("span", { class: "pill" }, c.state === "running" ? "Running" : "Loading") : null,
           ready ? h("div", { class: "row-actions" },
-            h("button", { class: "btn small", "aria-label": "Configure " + m.id, onclick: () => open(m, false) }, "Configure"),
-            h("button", { class: "btn small" + (i ? "" : " primary"), "aria-label": "Start the Model " + m.id, onclick: () => open(m, true) },
+            h("button", { class: "btn small", "aria-label": "Configure " + (m.library ? m.name : m.id), onclick: () => open(m, false) }, "Configure"),
+            h("button", { class: "btn small" + (i ? "" : " primary"), "aria-label": "Start the Model " + (m.library ? m.name : m.id), onclick: () => open(m, true) },
               icon("chat"), "Start the Model")) : null);
       }))));
   }
@@ -156,7 +157,7 @@ async function loadHome(refreshChat = booted) {
     h("ul", { class: "card model-rows" }, other.map((m) => h("li", { class: "model-row" },
       h("b", { class: "model-name" }, m.name),
       m.lab ? h("a", { class: "btn small", href: m.lab }, m.lab === "/ocr" ? "OCR" : "Speech lab")
-        : h("span", { class: "pill" }, m.source))))));
+        : h("span", { class: "pill" }, m.source + " · Managed by another application"))))));
   if (data && data.searched) box.append(h("details", { class: "stores" },
     h("summary", {}, "Where we looked"), h("ul", {}, h("li", {}, data.dir),
       ...data.searched.map((s) => h("li", {}, s.where + " · " + s.count + " found")))));
@@ -229,6 +230,7 @@ function renderWarn() {
       h("span", { class: "pill" + (running ? " good" : ""), role: "status" }, icon(running ? "checkCircle" : "hourglass"),
         running ? "Running locally" : "Loading model…"),
       h("h2", {}, c.model),
+      c.model_path && h("p", { class: "muted" }, "Keep storage connected until you stop the model. It may still need its files."),
       c.decision_only && c.decision_note ? h("p", { class: "muted" }, c.decision_note) : null,
       running && !links.length ? guardMissing(c) : null,
       h("div", { class: "actions" }, ...links, h("button", { class: "btn", onclick: stopHome }, "Stop")),

@@ -11,7 +11,7 @@ let modelsShow = "all";
 function useLocalModel(m) {
   history.pushState(null, "", location.pathname + location.search);
   markNav("");
-  done({ local: true, id: "local:" + m.id, title: m.id });
+  done({ local: true, id: m.library ? m.id : "local:" + m.id, title: m.library ? m.name : m.id });
 }
 function activeLibraryFile() {
   const c = S.chat || {};
@@ -31,17 +31,17 @@ function modelDetailsChange(id, action) {
 function modelCard(m) {
   const asking = modelsAsk === m.id;
   const complete = m.kind === "model";
-  const name = complete ? m.name || m.id.replace(/(?:-\d{5}-of-\d{5})?\.gguf$/i, "") : m.id;
-  const active = complete && activeLibraryFile() === m.id;
+  const name = m.library ? m.name : complete ? m.name || m.id.replace(/(?:-\d{5}-of-\d{5})?\.gguf$/i, "") : m.id;
+  const active = complete && (m.library ? activeChat(S.chat) && S.chat.model_path === m.path : activeLibraryFile() === m.id);
   const pages = active ? chatPages(S.chat) : [];
   const picked = comparePicked.includes(m.id);
   const openPage = (p, cls) => h("a", { class: cls, href: p.url, target: "_blank", rel: "noopener noreferrer", "data-page": p.id },
     icon(NEXT[p.id][0]), NEXT[p.id][1]);
   const useButton = (label, cls) => h("button", { class: cls, onclick: () => useLocalModel(m) }, icon("chat"), label);
   const primary = pages.length ? openPage(pages[0], "btn small primary")
-    : complete && S.llama_server ? useButton(active ? "Manage model" : "Use this model", "btn small primary") : null;
-  const shape = m.arch ? [m.arch, m.layers + " layers", m.train_ctx ? m.train_ctx.toLocaleString("en-US") + "-token context" : ""].filter(Boolean).join(" · ") : "";
-  const del = asking
+    : complete && S.llama_server && (!m.availability || m.availability === "Ready to run") ? useButton(active ? "Manage model" : "Use this model", "btn small primary") : null;
+  const shape = m.arch ? [m.arch, m.layers ? m.layers + " layers" : "", m.train_ctx ? m.train_ctx.toLocaleString("en-US") + "-token context" : ""].filter(Boolean).join(" · ") : "";
+  const del = m.library ? null : asking
     ? h("div", { class: "notice warn", role: "alert" }, icon("alert"), h("div", { class: "notice-body" },
         h("b", {}, "Delete " + m.id + " (" + fmtSize(m.size) + ")?"), " It is removed from this computer; you can download it again later.",
         h("div", { class: "model-controls" }, h("button", { class: "btn small danger", onclick: () => deleteModel(m.id) }, "Yes, delete"),
@@ -57,18 +57,22 @@ function modelCard(m) {
   return h("article", { class: "model-row" + (active ? " is-active" : ""), "data-file": m.id },
     h("div", { class: "model-overview" },
       h("div", { class: "model-heading" }, h("h2", {}, name),
-        h("p", { class: "model-meta" }, name !== m.id ? m.id + " · " : "", fmtSize(m.size),
+        h("p", { class: "model-meta" }, m.library ? m.path + " · " : name !== m.id ? m.id + " · " : "", fmtSize(m.size),
           active ? h("span", { class: "model-status" }, S.chat.state === "running" ? " · Running" : " · Starting") : null,
           picked ? " · Picked for comparison" : "")),
-      primary),
+      m.availability && libButton(m.favourite ? "Unfavourite" : "Favourite", () => favourite(m)), primary),
+    m.availability && h("p", { class: "model-meta" }, [m.availability, m.source, m.external ? "External" : "",
+      m.maker, m.params || (m.parameters ? m.parameters.toLocaleString() + " parameters" : ""), m.quant, m.arch, complete && !m.header_error ? "llama.cpp · " + (m.vision ? "Text and images" : "Text") : "",
+      m.duplicate ? "Possible duplicate" : ""].filter(Boolean).join(" · ")),
     m.kind === "incomplete" && m.need ? h("p", {}, "Incomplete file: " + fmtSize(m.size) + " of " + fmtSize(m.need) + ". It cannot load: delete it, or get the model again.")
       : KIND[m.kind] ? h("p", {}, KIND[m.kind]) : null,
     modelsError[m.id] ? h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, modelsError[m.id])) : null,
     h("details", { class: "library-details", open: modelsExpanded.has(m.id), ontoggle: ({ currentTarget }) => {
       if (currentTarget.open) modelsExpanded.add(m.id); else modelsExpanded.delete(m.id);
     } },
-      h("summary", { "aria-label": "File details for " + m.id }, "File details"),
+      h("summary", { "aria-label": "File details for " + (m.library ? m.name : m.id) }, "File details"),
       m.repo ? h("p", { class: "model-meta" }, "From " + m.repo) : null,
+      m.memory ? h("p", { class: "model-meta" }, "Estimated memory at 2,048 tokens · " + fmtSize(m.memory * 1048576)) : null,
       shape ? h("p", { class: "model-meta" }, shape) : m.header_error && complete
         ? h("p", { class: "model-meta" }, "Could not read the model file: " + m.header_error) : null,
       files.length ? h("ul", { class: "reasons" }, files.map((file) => h("li", {}, file))) : null,
@@ -78,7 +82,7 @@ function renderModels() {
   const d = modelsData;
   if (!d) return;
   $("#models-sum").textContent = d.models.length
-    ? plural(d.models.length, "file set") + " · " + fmtSize(d.total) + " · " + fmtSize(d.free) + " free"
+    ? plural(d.models.length, "file set") + " · " + fmtSize(d.total) + " · " + fmtSize(d.free) + " free in Launchpad"
     : "Nothing in the models folder yet. " + fmtSize(d.free) + " free.";
   $("#models-runtime").hidden = S.llama_server || !d.models.some((m) => m.kind === "model");
   const shown = MODEL_KINDS.find((k) => k[0] === modelsShow) || MODEL_KINDS[0];
@@ -87,10 +91,13 @@ function renderModels() {
     class: "rail-item", type: "button", "aria-pressed": String(key === shown[0]),
     onclick: () => { modelsShow = key; renderModels(); filter.children[index].focus(); } }, label, h("span", { class: "count" }, String(d.models.filter(test).length)))));
   comparePicked = comparePicked.filter((id) => d.models.some((m) => m.id === id && m.kind === "model"));
-  const rows = d.models.filter(shown[2]);
-  const ordered = rows.filter((m) => m.kind === "model").concat(rows.filter((m) => m.kind !== "model"));
-  $("#models-list").replaceChildren(...(ordered.length || !d.models.length ? ordered.map(modelCard)
-    : [h("p", { class: "muted" }, "Nothing here: the models folder has no " + shown[1].toLowerCase() + " files.")]));
+  const rows = d.models.filter(shown[2]).filter(matchesModel);
+  if (sorting) rows.sort((a, b) => sorting === "Name" ? (a.name || a.id).localeCompare(b.name || b.id)
+    : sorting === "Size" ? b.size - a.size : b.modified - a.modified);
+  const ordered = sorting ? rows : rows.filter((m) => m.kind === "model").concat(rows.filter((m) => m.kind !== "model"));
+  $("#models-list").replaceChildren(...(ordered.length || !d.models.length ? ordered.slice(0, limit).map(modelCard)
+    : [h("p", { class: "muted" }, "Nothing here matches your filters.")]));
+  if (ordered.length > limit) $("#models-list").append(libButton("Show more", () => { limit += 60; renderModels(); }));
   renderCompare();
 }
 
@@ -104,7 +111,7 @@ const CMP_STATE = { waiting: "Waiting", loading: "Loading", asking: "Asking", do
 function renderCompare() {
   const box = $("#compare-box");
   const c = compareData && Array.isArray(compareData.models) && Array.isArray(compareData.prompts) ? compareData : null;
-  const models = (modelsData && modelsData.models.filter((m) => m.kind === "model")) || [];
+  const models = (modelsData && modelsData.models.filter((m) => !m.library && m.kind === "model")) || [];
   const kids = [];
   if (c && c.state === "running") {
     kids.push(h("p", {}, h("b", {}, "Comparing… "), "Each model is loaded in turn, so only one is in memory at a time."),
@@ -160,10 +167,12 @@ function pollCompare() {
 async function loadModels(current) {
   const box = $("#models-list"); box.replaceChildren(h("div", { class: "spin", "aria-label": "Loading" }));
   try {
-    const data = await apiSoft("/api/models");
+    const data = await apiSoft("/api/models?library=1");
     if (!current()) return;
     if (!data || !Array.isArray(data.models)) throw new Error("Missing file list");
     modelsData = data;
+    libraryFilters(data.models);
+    watchStorage(data);
     modelsAsk = ""; modelsError = {};
     renderModels();
     renderRouter();
@@ -251,6 +260,9 @@ async function openModels() {
   const initialRouter = ++routerGen;
   clearTimeout(routerTimer);
   show("v-models");
+  $("#add-options").replaceChildren(h("a", { class: "btn small primary", href: "/barometer", "aria-label": "Discover and download models" }, "Discover and download models"),
+    libButton("Add an existing model file", () => chooseLocation("file")), libButton("Scan a folder", () => chooseLocation("folder")),
+    libButton("Add an external drive", () => chooseLocation("drive")));
   const g = ++modelsGen;
   const current = () => g === modelsGen && view === "v-models";
   modelsData = null;
