@@ -293,6 +293,36 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
 .site-header .guard-pill { font-family: var(--font); letter-spacing: normal; }
 .site-header .brand { overflow-wrap: anywhere; }
 .card { box-shadow: none; }
+
+/* Setup and transfers */
+#chooser h1, #v-install .operation-title, #v-done .operation-title,
+#v-models h1, #v-tools h1, #v-labs h1, #v-llama h1 {
+  letter-spacing: -.03em;
+  font-weight: 600;
+}
+#v-install .progress-meta, #v-install #i-pct, #speed-notes, #models-sum,
+#models-runtime, #machine-detail, #v-pick .pill {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+#v-install #bar { border-radius: var(--r-sm); background: var(--surface-3); }
+#v-install #bar-i { background: var(--accent); }
+#models-list .model-row { border-bottom: 1px solid var(--border); }
+#v-tools .section-title, #v-labs .section-title { letter-spacing: .04em; text-transform: uppercase; }
+
+/* Discover, Guard and the five task surfaces */
+#main #hw, #main #last, #main #engine-state, #main #w-state, #main #t-state,
+#main .model-badge, #main #file-status, #main #rec-status {
+  font: var(--fs-sm)/1.5 var(--mono);
+  overflow-wrap: anywhere;
+}
+#main .top h1, #main #ocr-h, #main #speech-h { letter-spacing: -.03em; }
+#main #status[aria-live] { border-inline-start-width: var(--s-1); }
+#main .composer:focus-within, #main textarea#text:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: var(--s-1);
+}
 /* LP-SHARED:design END */
 
   /* Guard page only. Everything shared (tokens, header, buttons, cards, tabs, pills) is in the block above. */
