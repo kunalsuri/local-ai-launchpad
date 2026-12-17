@@ -130,7 +130,7 @@ class TestBenchRunner(tms.Base):
 
         def fake_run(args, **kw):
             seen.update(args=args, env=kw["env"], timeout=kw["timeout"])
-            return mock.Mock(stdout=csv_text)
+            return mock.Mock(stdout=csv_text, returncode=0)
         with mock.patch.object(bench, "find_bench", lambda: str(exe)), mock.patch.object(bench.subprocess, "run", fake_run),                 mock.patch.dict(os.environ, {"LD_LIBRARY_PATH": "/old"}):
             self.assertEqual(bench.run_bench(Path("m.gguf")), 42)
         self.assertEqual(seen["args"], [str(exe), "-m", "m.gguf", "-p", "32", "-n", "24", "-r", "1", "-o", "csv"])
@@ -153,6 +153,28 @@ class TestBench(tms.Base):
     def test_run_bench_without_llama_bench(self):
         with mock.patch.object(bench, "find_bench", return_value=""), self.assertRaises(FileNotFoundError):
             bench.run_bench(Path("x.gguf"))
+
+    def test_measured_speed_follows_the_file_hardware_and_benchmark_binary(self):
+        model = self.tmp / "m.gguf"
+        other = self.tmp / "other.gguf"
+        binary = self.tmp / "llama-bench"
+        for path in (model, other, binary):
+            path.write_bytes(b"first")
+        hw = self.hw(kind="nvidia", usable=True, vram=8192)
+        with mock.patch.object(bench, "find_bench", return_value=str(binary)), \
+                mock.patch.object(bench, "run_bench", return_value=42), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(bench.check_model_speed(model, 5, hw), 0)
+            self.assertEqual(bench.measured_speed(model, hw), 42)
+            self.assertIsNone(bench.measured_speed(other, hw))
+            other_hw = self.hw(kind="nvidia", usable=True, vram=8192)
+            other_hw.gpu_name = "Different GPU"
+            self.assertIsNone(bench.measured_speed(model, other_hw))
+            self.assertIsNone(bench.measured_speed(model, self.hw()))
+            binary.write_bytes(b"updated binary")
+            self.assertIsNone(bench.measured_speed(model, hw))
+            self.assertEqual(bench.check_model_speed(model, 5, hw), 0)
+            model.write_bytes(b"other file, same path")
+            self.assertIsNone(bench.measured_speed(model, hw))
 
     def test_model_speed_reporting(self):
         h = self.hw()

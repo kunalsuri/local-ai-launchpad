@@ -216,24 +216,39 @@ def catalog_pin(repo: str, files: list):
 
 
 def recommend(use: str, hw: Hw, catalog: list | None = None) -> list:
-    """Up to 5 catalog models that fit, best first. Bigger = better, unless use is 'fast'."""
+    """Up to five use-matched catalog files, with viable fits and usable local copies first."""
     ranked = []
     for m in catalog if catalog is not None else load_catalog():
         if use not in ("any", "") and use not in m["tags"]:
             continue
+        # A bandwidth estimate can use a previous run. Only this file's benchmark can be labelled measured.
         a = assess(m["size"], hw, m["name"], hf_discover.quant_of(m["file"]))
-        mode, tps = a["mode"], a["tps"]
-        if mode == "no" or tps < 3:
+        mode, estimate = a["mode"], a["tps"]
+        if mode == "no":
             continue
-        v, rank = verdict(tps), 0
-        if mode == "tight":
-            v = "tight"                  # may swap or crash: never shown as usable
-        elif tps >= 5:
-            rank = 1
+        try:
+            # The download path verifies the pin before reuse. Skip hashing gigabytes while drawing the choices.
+            path, have = downloads.local_path(m["repo"], m["file"], m["size"])
+        except (OSError, UnicodeError):
+            path, have = None, False
+        measured = bench.measured_speed(path, hw) if have else None
+        tps = estimate if measured is None else measured
+        if tps < 3:
+            continue
+        v = "tight" if mode == "tight" else verdict(tps)
+        usable = mode != "tight" and tps >= 5
+        reuse = usable and have and use != "fast"
+        if usable:
+            reason = "reuse" if reuse else "speed" if use == "fast" else "fit"
+        else:
+            reason = "tight" if mode == "tight" else "slow"
         key = tps if use == "fast" else m["size"] // 1048576
-        ranked.append((rank, key, dict(m, mode=mode, gpu_share=a["gpu_share"], tps=tps, verdict=v)))
-    ranked.sort(key=lambda r: (r[0], r[1]), reverse=True)
-    return [r[2] for r in ranked[:5]]
+        row = dict(m, mode=mode, gpu_share=a["gpu_share"], tps=tps, verdict=v, have=have,
+                   tps_source="estimate" if measured is None else "measured", need_mb=a["need_mb"],
+                   ctx=hf_discover.DEFAULT_CTX, memory_from="estimate", choice_reason=reason)
+        ranked.append((usable, reuse, key, row))
+    ranked.sort(key=lambda r: r[:3], reverse=True)
+    return [r[3] for r in ranked[:5]]
 
 
 # --- Hugging Face discovery --------------------------------------------------------------------
@@ -485,8 +500,12 @@ def banner() -> None:
 
 def print_rows(rows: list) -> None:
     for i, m in enumerate(rows, 1):
-        say(f"  {Style.B}{i}){Style.R} {m['name']:<34} {human_size(m['size']):>8}  "
-            f"{verdict_label(m['verdict'])}  {Style.D}~{m['tps']} t/s{Style.R}")
+        download = "local file" if m.get("have") else f"{human_size(m['size'])} download"
+        speed_source = "measured" if m.get("tps_source") == "measured" else "estimated"
+        say(f"  {Style.B}{i}){Style.R} {m['name']:<34} {download}  "
+            f"{verdict_label(m['verdict'])}  {Style.D}{m['tps']} t/s {speed_source}{Style.R}")
+        if m.get("need_mb"):
+            say(f"       {Style.D}About {m['need_mb'] / 1024:.1f} GB memory at 4K context · {m['repo']}{Style.R}")
         say(f"       {Style.D}{m['note']}{Style.R}")
         licence = m.get("licence") or "not stated"
         say(f"       {Style.D}Licence: {licence}{Style.R}" + (
@@ -495,7 +514,7 @@ def print_rows(rows: list) -> None:
 
 
 def pick_and_install(rows: list, hw: Hw) -> int:
-    choice = ask(f"Download which one? (1-{len(rows)}, or n to skip)", "1")
+    choice = ask(f"Choose a model (1-{len(rows)}, or n to skip)", "1")
     if choice.lower() in ("n", "no", ""):
         say("Skipped.")
         return 0

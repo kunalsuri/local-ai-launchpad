@@ -912,6 +912,8 @@ class TestApi(UiBase):
         self.assertTrue(m)
         self.assertTrue(all(x["id"] in self.app.offered for x in m))
         self.assertTrue({"title", "size_h", "verdict", "where", "tps", "have"} <= set(m[0]))
+        self.assertEqual((m[0]["ctx"], m[0]["tps_source"], m[0]["memory_from"]), (4096, "estimate", "estimate"))
+        self.assertGreater(m[0]["need_mb"] * 1048576, m[0]["size"])
         self.assertNotIn("Q4_K_M", m[0]["title"])                       # the quantization is not part of the headline
         self.assertEqual(self.get_json("/api/recommend?use=nonsense")["models"], self.get_json("/api/recommend?use=chat")["models"])
 
