@@ -18,7 +18,7 @@ The installed app still serves one self-contained HTML file per page.
 ## Rules
 
 1. **Greys build the UI; colour is for meaning only.** One accent, lime in dark mode and olive in light mode (`--accent`), and the status colours (`--good`,
-   `--warn`, `--bad`) are the only colours. No gradient decoration, no second brand colour. Guard states always include words and retain their status colours.
+   `--warn`, `--bad`) are the only colours. No gradient decoration, no second brand colour. Guard states always include words and retain their status colours. The accent stays apart from the Guard's "All clear" green by hue (lime/olive 77°, `--good` 142°; the old teal was 172°, only 30° away), and a Guard state never rests on colour alone.
 2. **The accent marks these things only:** the primary action (`.btn.primary`), the current page in the top
    bar (`--accent-soft` fill, `--accent-text` words), keyboard focus, and on Home the decorative waveform, the "Ready on this computer" label and the filled segments of the load meters. Links use `--accent-text`. Other selected
    states (tabs, segmented choices, list rows) stay a grey fill (`--surface-2` / `--surface-3`) or a 1px `--text` ring.
@@ -81,8 +81,8 @@ page's own CSS (`var(--r-sm)`), never its value. This block is checked against `
 --accent-soft: #e8f2d3;
 --accent-text: #496700;
 --on-accent: #ffffff;
---good: #15803d;
---warn: #a16207;
+--good: #166534;
+--warn: #854d0e;
 --bad: #b91c1c;
 ```
 
