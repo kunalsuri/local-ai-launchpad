@@ -10,7 +10,7 @@ const { chromium } = require("playwright");
 
 const BASE = `http://127.0.0.1:${process.argv[2]}/`;
 const WIDTHS = [[360, 740, "phone"], [768, 1024, "tablet"], [1280, 900, "desktop"]];
-const VIEWS = { "": "#tiles .tile", "#tools": "#tools-list .tool",
+const VIEWS = { "": "#tiles .tile:visible, #choose-model:visible", "#tools": "#tools-list .tool",
   "#llama": "#llama-body .btn, #llama-body .note", "#models": "#models-list .tool, #models-sum" };
 const BAROMETER_TABS = ["runs", "makers", "trending", "europe", "ollama", "changes"];
 const results = [];
@@ -36,7 +36,7 @@ async function inspect(page, phone) {
         (leaf ? ` (content spills out of <${leaf.tagName.toLowerCase()} class="${leaf.className}">: "${(leaf.innerText || "").slice(0, 40)}")` : ""));
     }
     const text = document.body.innerText;
-    const leaked = text.match(/\b(null|undefined|NaN|\[object Object\])\b/);
+    const leaked = text.match(/\b((?:null)+|undefined|NaN|\[object Object\])\b/);
     if (leaked) problems.push(`"${leaked[0]}" is shown on the page`);
     const visible = (e) => e.offsetParent !== null && getComputedStyle(e).visibility !== "hidden";
     // ui/DESIGN.md, held in the rendered page (the merged restyle left the Open WebUI card with a browser-blue licence
@@ -88,6 +88,7 @@ async function chatFlow(browser) {
     let problems = [];
     try {
       await openView(page, "");
+      if (await page.locator("#choose-model").isVisible()) await page.locator("#choose-model").click();
       await page.getByRole("button", { name: /General chat/ }).click();
       await page.waitForSelector("#v-pick:not([hidden]) .pick");
       await page.getByRole("button", { name: /Get this model|Use this model/ }).click();
@@ -218,6 +219,7 @@ async function chatFlow(browser) {
       page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });   // a CSP violation shows up here
       try {
         await openView(page, "");
+        if (await page.locator("#choose-model").isVisible()) await page.locator("#choose-model").click();
         await page.getByRole("button", { name: /General chat/ }).click();
         await page.waitForSelector("#v-pick:not([hidden]) .pick");
         let problems = await inspect(page, label === "phone");
@@ -247,9 +249,9 @@ async function chatFlow(browser) {
       let detail = "";
       try {
         await openView(page, "");
-        await page.getByRole("button", { name: "My models", exact: true }).click();
+        await page.getByRole("link", { name: "My models", exact: true }).click();
         await page.waitForSelector("#v-models:not([hidden])");
-        await page.getByRole("button", { name: "Tools", exact: true }).click();
+        await page.getByRole("link", { name: "Tools", exact: true }).click();
         await page.waitForSelector("#v-tools:not([hidden])");
         await page.goBack();
         await page.waitForSelector("#v-models:not([hidden])", { timeout: 5000 });

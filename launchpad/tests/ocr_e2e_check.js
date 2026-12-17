@@ -26,11 +26,13 @@ const visible = (page, sel) => page.evaluate((s) => { const e = document.querySe
     page.on("console", (m) => { if (/Content Security Policy|Refused to/i.test(m.text())) errors.push(m.text()); });
 
     await page.goto(BASE + "/");
-    await scenario("the setup page has an OCR tab that opens the OCR page", async () => {
-      await page.click("a.nav[data-page=ocr]");
+    await scenario("Tools links to OCR and Speech and stays selected on OCR", async () => {
+      await page.click("#tools-btn");
+      await page.locator('#v-tools a[href="/speech"]').waitFor();
+      await page.click('#v-tools a[href="/ocr"]');
       await page.waitForURL(BASE + "/ocr");
-      const current = await page.getAttribute("a.nav[data-page=ocr]", "aria-current");
-      return current === "page" ? "" : "OCR tab not marked current: " + current;
+      const current = await page.getAttribute("a.nav[data-page=tools]", "aria-current");
+      return current === "page" ? "" : "Tools not marked current: " + current;
     });
     await scenario("before Start, the engine is not running and reading is off", async () => {
       await page.waitForFunction(() => /Not running/.test(document.querySelector("#engine-state").textContent));

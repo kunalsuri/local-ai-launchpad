@@ -378,6 +378,113 @@ const scenarios = {
     if (/python3|curl/.test(err)) return "page built its own command: " + err;
   },
 
+  async "Stop waits for cancellation, then Resume requests the same model with the page token"() {
+    let download = { ...DOWNLOADING, id: "q/Q-GGUF|q.gguf", commands: [RESUME, MANUAL] };
+    const posts = [];
+    const p = makePage({ routes: (path, opts) => {
+      if (path === "/api/state") return STATE;
+      if (path === "/api/progress") return download;
+      if (opts.method === "POST") {
+        posts.push({ path, token: opts.headers["X-LP-Token"], body: JSON.parse(opts.body) });
+        if (path === "/api/install") download = { ...download, state: "downloading" };
+        return { ok: true };
+      }
+      return {};
+    } });
+    await p.start();
+    const stop = p.el("i-stop");
+    if (!stop || stop.hidden || stop.disabled) return "no Stop download during a page download";
+    await p.click("i-stop");
+    if (!stop.disabled || !/Stopping/.test(p.text("install-title"))) return "cancel request was not shown as pending";
+    await p.advance(500);
+    if (p.visible() !== "v-install") return "the page reported stopped before confirmation";
+    download = { ...download, state: "cancelled" };
+    await p.advance(500);
+    if (p.visible() !== "v-error" || p.text("error-title") !== "Download stopped" || !/kept/i.test(p.text("e-text")))
+      return "no stopped result with a partial-file explanation";
+    if (p.text("retry") !== "Resume download" || p.el("retry").hidden) return "no Resume action";
+    await p.click("retry");
+    if (p.visible() !== "v-install" || stop.hidden || stop.disabled) return "resumed job has no live controls";
+    const expected = [{ path: "/api/install/cancel", token: STATE.token, body: {} },
+      { path: "/api/install", token: STATE.token, body: { id: download.id } }];
+    if (JSON.stringify(posts) !== JSON.stringify(expected)) return "wrong stop/resume calls: " + JSON.stringify(posts);
+  },
+
+  async "terminal downloads and the speed test have no Stop download action"() {
+    const id = "q/Q-GGUF|q.gguf";
+    let download = { ...DOWNLOADING, id, source: "terminal", commands: [RESUME] };
+    const p = makePage({ routes: (path) => path === "/api/state" ? STATE : path === "/api/progress" ? download : {} });
+    await p.start();
+    if (!p.el("i-stop") || !p.el("i-stop").hidden || !/terminal/.test(p.text("i-hint"))) return "terminal download had the wrong controls";
+    download = { ...DOWNLOADING, id, state: "testing" };
+    await p.advance(500);
+    if (!p.el("i-stop").hidden || !/speed test/i.test(p.text("install-title")) || !/downloaded/i.test(p.text("i-text")))
+      return "testing did not show that the download was finished";
+  },
+
+  async "a refused Stop follows progress and leaves a web download stoppable"() {
+    const download = { ...DOWNLOADING, id: "q/Q-GGUF|q.gguf" };
+    const p = makePage({ routes: (path) => path === "/api/state" ? STATE : path === "/api/progress" ? download
+      : path === "/api/install/cancel" ? { ok: false } : {} });
+    await p.start();
+    await p.click("i-stop");
+    if (p.el("i-stop").disabled || !/Downloading/.test(p.text("install-title"))) return "refused Stop left the job stuck in Stopping";
+    if (!/could not stop/i.test(p.text("i-stop-error"))) return "no reason to try Stop again";
+  },
+
+  async "terminal failures direct the user to the terminal, while web failures can retry the same file"() {
+    for (const source of ["terminal", undefined]) {
+      const progress = { ...DOWNLOADING, id: "q/Q-GGUF|q.gguf", source, commands: [RESUME] };
+      let download = progress;
+      const p = makePage({ routes: (path) => path === "/api/state" ? STATE : path === "/api/progress" ? download : {} });
+      await p.start();
+      download = { ...progress, state: "error", error: "Connection lost" };
+      await p.advance(500);
+      if (p.visible() !== "v-error" || p.text("error-title") !== "Download failed" || !p.text("e-text").includes("Connection lost"))
+        return "download failure was not explained";
+      const details = p.el("e-terminal-box").querySelector("details");
+      if (!details || details.getAttribute("open") !== null || !details.text().includes(RESUME.cmd)) return "missing collapsed terminal recovery command";
+      if (source ? !p.el("retry").hidden || !/terminal/i.test(p.text("e-hint"))
+        : p.el("retry").hidden || p.text("retry") !== "Retry download") return "wrong recovery for " + (source || "web") + " download";
+    }
+  },
+
+  async "download completion distinguishes an unavailable speed test from a failed one"() {
+    const model = { state: "done", title: "Qwen", id: "q/Q-GGUF|q.gguf", tps: 0 };
+    for (const bench of ["skipped", "failed"]) {
+      const p = makePage({ routes: finishing(STATE, { ...model, bench }) });
+      await p.start();
+      await p.advance(600);
+      if (p.text("done-title") !== "Model downloaded" || !p.el("d-badge").hidden) return "download status claimed the model was running";
+      const status = p.text("d-text");
+      if (bench === "skipped" ? !/llama-bench/.test(status) || /llama\.cpp is not installed/.test(status)
+        : !/speed test failed/i.test(status) || /skipped/.test(status)) return "wrong benchmark message: " + status;
+      if (p.state.calls.includes("/api/chat/start")) return "completion started the chat";
+    }
+  },
+
+  async "launch exposes exact command and settings through disclosures, then reports real readiness"() {
+    const p = makePage({ routes: chatRoutes({ preview: PRESET_PREVIEW, chats: [IDLE_CHAT, STARTING, RUNNING] }) });
+    await p.start();
+    await p.advance(600);
+    const settings = p.el("chat-settings");
+    const command = findEl(p.el("done-next"), (e) => e.tagName === "DETAILS" && e.text().includes("CMD-AUTO"));
+    if (!command || command.getAttribute("open") !== null || !settings || settings.getAttribute("open") !== null)
+      return "command or settings shown outside closed disclosures";
+    settings.setAttribute("open", "");
+    const preset = p.button("chat-settings", "Short chats");
+    preset.focus(); preset.click(); await p.settle();
+    if (p.el("chat-settings").getAttribute("open") === null || p.focused() !== p.button("chat-settings", "Short chats"))
+      return "changing settings lost the open disclosure or keyboard focus";
+    if (!p.text("done-next").includes("CMD-SHORT")) return "selected preset's exact command is missing";
+    p.button("done-next", "Start the Model").click(); await p.settle();
+    if (p.text("done-title") !== "Loading the model…" || !p.el("d-badge").hidden) return "a loading model was reported as ready";
+    await p.advance(3000);
+    if (p.text("done-title") !== "Model running" || p.el("d-badge").hidden) return "running status missing";
+    p.button("chat-box", "Stop").click(); await p.settle();
+    if (p.text("done-title") !== "Model stopped" || !p.el("d-badge").hidden) return "stopped model still appears ready";
+  },
+
   async "the done screen says to install llama.cpp first when llama-server is missing"() {
     const done = { state: "done", title: "Qwen", bench: "skipped", tps: 0 };
     const missing = { ...STATE, llama_server: false, llama_install: { install: "brew install llama.cpp", install_cmd: "brew install llama.cpp" } };
@@ -456,12 +563,68 @@ const scenarios = {
     if (p.visible() !== "v-models") return "Forward should show My models again, got " + p.visible();
   },
 
-  async "the section tabs are Get a model, My models and Tools; New models is its own page in the top bar"() {
+  async "one header links to home, the library, discovery, tools and guard"() {
     const p = makePage({ routes: idle(() => ({})) });
     await p.start();
-    const tabs = p.el("main").all().filter((e) => e.hasClass && e.hasClass("tab") && e.tagName === "BUTTON").map((e) => e.textContent.trim());
-    if (tabs.join() !== "Get a model,My models,Tools") return "section tabs: " + tabs.join(" | ");
+    const tabs = p.el("page-links").all().filter((e) => e.tagName === "A").map((e) => [e.textContent.trim(), e.getAttribute("href")]);
+    if (JSON.stringify(tabs) !== JSON.stringify([["Home", "/"], ["My models", "/#models"], ["Discover", "/barometer"], ["Tools", "/#tools"], ["Guard", "/guard"]])) return JSON.stringify(tabs);
+    if (!p.button("tiles", "General chat") || p.el("steps").hidden) return "a first launch should show the guided chooser";
     if (p.el("radar-btn") || p.el("history-btn") || p.el("v-radar") || p.el("v-history")) return "a radar or What changed view is still on the setup page";
+  },
+
+  async "a returning user can start an installed model directly or choose a new one"() {
+    const posts = [];
+    const models = [{ id: "M.gguf", kind: "model", size: 12345 }, { id: "other.gguf.part", kind: "partial" }];
+    const base = chatRoutes({ progress: { state: "idle" }, chats: [IDLE_CHAT], posts });
+    const p = makePage({ routes: (path, ...args) => path === "/api/models" ? { models } : base(path, ...args) });
+    await p.start();
+    if (!p.el("steps").hidden || !p.el("chooser").hidden || !p.text("home-model").includes("M")) return "unexpected home: " + p.text("v-use");
+    if (p.text("home-model").includes("other.gguf") || posts.length) return "offered a partial file or started automatically";
+    await p.click("choose-model");
+    if (p.el("chooser").hidden || !p.button("tiles", "General chat")) return "no way to pick another model";
+    await p.click("home-btn");
+    p.button("home-model", "Start the Model").click(); await p.settle();
+    if (posts.length !== 1 || posts[0].body.id !== "local:M.gguf") return "unexpected start: " + JSON.stringify(posts);
+  },
+
+  async "a reloaded browser can recover a failed download by ID without starting it automatically"() {
+    const progress = { state: "error", id: "org/example|model.gguf", title: "Test", error: "Connection lost" };
+    const p = makePage({ routes: routes({ current: progress }) });
+    await p.start();
+    if (p.visible() !== "v-error" || p.text("retry") !== "Retry download" || p.state.calls.includes("/api/install")) return "missing retry";
+    await p.click("home-btn");
+    if (p.visible() !== "v-use") return "failed download stranded Home";
+  },
+
+  async "Home Settings opens the presets without starting or showing download steps"() {
+    const posts = [];
+    const base = chatRoutes({ progress: { state: "idle" }, chats: [IDLE_CHAT], preview: PRESET_PREVIEW, posts });
+    const p = makePage({ routes: (path, ...args) => path === "/api/models"
+      ? { models: [{ id: "M.gguf", kind: "model", size: 1000 }] } : base(path, ...args) });
+    await p.start();
+    p.button("home-model", "Settings").click(); await p.settle();
+    const settings = p.el("done-next").querySelector("#chat-settings");
+    if (!settings || settings.getAttribute("open") == null || !p.el("steps").hidden || posts.length) return "settings not ready or unexpected start";
+  },
+
+  async "Home follows startup, preserves focus during polling, and removes stopped chat links"() {
+    const p = makePage({ routes: chatRoutes({ state: { ...STATE, chat: STARTING }, progress: { state: "idle" }, chats: [RUNNING, RUNNING, STOPPED] }) });
+    await p.start();
+    if (!p.el("steps").hidden || p.text("warn").includes("Open the chat")) return "wizard or premature chat link";
+    await p.advance(1500);
+    const stop = p.button("warn", "Stop");
+    if (!stop || !p.text("warn").includes("Open the chat")) return "still starting: " + p.text("warn");
+    await p.advance(3000);
+    if (stop !== p.button("warn", "Stop")) return "replaced a focused control during polling";
+    await p.advance(3000);
+    if (p.text("warn").includes("Open the chat") || p.button("warn", "Stop")) return "stale controls";
+  },
+
+  async "Home never links to chat for a decision-only model"() {
+    const chat = { ...RUNNING, url: null, decision_only: true, pages: [{ id: "decisions", url: "http://127.0.0.1:8081/decisions/" }] };
+    const p = makePage({ routes: chatRoutes({ state: { ...STATE, chat }, progress: { state: "idle" }, chats: [chat] }) });
+    await p.start();
+    if (!p.text("warn").includes("Open Decisions") || p.text("warn").includes("Open the chat")) return p.text("warn") || "missing actions";
   },
 
   async "the old /#radar and /#history addresses go to the New models page"() {
@@ -644,7 +807,7 @@ const scenarios = {
     if (p.text("models-list").includes("o/Shape-GGUF")) return "the list was not refreshed: " + p.text("models-list");
   },
 
-  async "My models: the side panel shows each kind with its count, and filters the list to it"() {
+  async "My models: each filter shows its count and narrows the list to that kind"() {
     const list = { dir: "/p/models", total: 3e9, free: 50e9, models: [
       { id: "a.gguf", kind: "model", size: 2e9, repo: "", files: ["a.gguf"], header_error: "" },
       { id: "b.gguf", kind: "model", size: 1e9, repo: "", files: ["b.gguf"], header_error: "" },
@@ -656,7 +819,7 @@ const scenarios = {
     const want = { "All": "5", "Models": "2", "Image support": "1", "Unfinished": "2" };
     for (const [label, n] of Object.entries(want)) {
       const b = p.button("models-filter", label);
-      if (!b) return "no " + label + " in the side panel: " + p.text("models-filter");
+      if (!b) return "no " + label + " filter: " + p.text("models-filter");
       if (!b.textContent.includes(n)) return label + " count: " + b.textContent;
     }
     if (p.button("models-filter", "All").getAttribute("aria-pressed") !== "true") return "All is not chosen first";
@@ -677,6 +840,40 @@ const scenarios = {
     if (!/Nothing here/.test(p.text("models-list"))) return "empty kind: " + p.text("models-list");
   },
 
+  async "My models: runnable files come first with their model names and the primary action outside details"() {
+    const list = { dir: "/p/models", total: 3e9, free: 50e9, models: [
+      { id: "interrupted.gguf.part", kind: "partial", size: 2e9, files: ["interrupted.gguf.part"] },
+      { id: "example-Q4_K_M.gguf", kind: "model", name: "Example 3B", size: 1e9, files: ["example-Q4_K_M.gguf"] },
+    ] };
+    const p = makePage({ hash: "#models", routes: idle((path) => (path === "/api/models" ? list : {})) });
+    await p.start();
+    const first = p.el("models-list").firstChild;
+    if (!first.text().includes("Example 3B") || !first.text().includes("example-Q4_K_M.gguf")) return "first row: " + first.text();
+    const details = first.querySelector("details");
+    const use = p.button("models-list", "Use this model");
+    if (!details || !use || details.contains(use)) return "the primary action is hidden in the file details";
+    if (!details.contains(p.button("models-list", "Delete"))) return "file management is outside its disclosure";
+  },
+
+  async "My models: the running file opens the advertised page for that model"() {
+    const list = { dir: "C:\\models", total: 3e9, free: 50e9, models: [
+      { id: "example-q4.gguf", kind: "model", name: "Example 3B", size: 2e9, files: ["example-q4.gguf"] },
+      { id: "example-q8.gguf", kind: "model", name: "Example 3B", size: 1e9, files: ["example-q8.gguf"] },
+    ] };
+    const page = { id: "decisions", url: "http://127.0.0.1:8081/decisions/" };
+    const chat = { state: "running", model: "Example 3B", model_path: "C:\\models\\example-q8.gguf", pages: [page] };
+    const p = makePage({ hash: "#models", routes: idle((path) => {
+      if (path === "/api/models") return list;
+      if (path === "/api/chat") return { chat };
+      return {};
+    }) });
+    await p.start();
+    const links = p.el("models-list").querySelectorAll("a");
+    if (links.length !== 1 || links[0].getAttribute("href") !== page.url) return "the running model's Decisions link is missing or duplicated";
+    if (!p.el("models-list").lastChild.contains(links[0])) return "the link is on the other file with the same model name";
+    if (!p.el("models-list").lastChild.text().includes("Running")) return "the running row has no status";
+  },
+
   async "Compare: pick two models, run, and see their answers side by side with their speed"() {
     const posts = [];
     const two = { dir: "/p/models", total: 2, free: 9, models: ["a.gguf", "b.gguf"].map((id) => ({ id, kind: "model", size: 1e9, repo: "", files: [id], header_error: "" })) };
@@ -694,6 +891,8 @@ const scenarios = {
     }) });
     await p.start();
     if (p.button("compare-box", "Compare these")) return "Compare is offered before two models are picked";
+    const help = p.el("compare-box").querySelector("details");
+    if (!help || help.getAttribute("open") !== null) return "comparison instructions are expanded by default";
     p.button("models-list", "Pick to compare", 0).click(); await p.settle();
     p.button("models-list", "Pick to compare", 0).click(); await p.settle();   // the first is now "Picked"
     const go = p.button("compare-box", "Compare these");
@@ -701,6 +900,7 @@ const scenarios = {
     go.click(); await p.settle();
     if (posts.length !== 1 || posts[0].ids.join() !== "a.gguf,b.gguf") return "wrong models sent: " + JSON.stringify(posts);
     if (!/Loading a\.gguf/.test(p.text("compare-box"))) return "no progress: " + p.text("compare-box");
+    if (p.el("compare-box").querySelector("details")) return "comparison progress should stay visible without expanding instructions";
     cmp = { state: "done", prompts: ["Explain"], models: [
       { file: "a.gguf", title: "a.gguf", state: "done", load_s: 1.5, tps: 40, results: res("a.gguf") },
       { file: "b.gguf", title: "b.gguf", state: "done", load_s: 2.5, tps: 20, results: res("b.gguf") }] };
@@ -730,6 +930,9 @@ const scenarios = {
     await p.start();
     const t0 = p.text("router-box");
     if (!t0.includes("--models-max 1") || !t0.includes("one at a time")) return "the command or the memory rule is not shown: " + t0;
+    const routerHelp = p.el("router-box").querySelector("details");
+    if (!routerHelp || routerHelp.getAttribute("open") !== null || !routerHelp.contains(p.button("router-box", "Serve all my models")))
+      return "router setup is outside its closed disclosure";
     p.button("router-box", "Serve all my models").click(); await p.settle();
     if (posts[0] !== "/api/router/start") return "not started: " + JSON.stringify(posts);
     if (!/Starting/.test(p.text("router-box"))) return "no starting state: " + p.text("router-box");
@@ -761,6 +964,25 @@ const scenarios = {
   },
 
   // --- Plain-language explanations next to the choice they affect ----------------------------------------------
+  async "recommendations put comparable download, memory, speed and source evidence next to each choice"() {
+    const model = { id: "o/Local-GGUF|m.gguf", title: "Local model", repo: "o/Local-GGUF", quant: "Q4_K_M",
+      licence: "apache-2.0", licence_url: "https://huggingface.co/o/Local-GGUF", verdict: "usable", where: "cpu",
+      need_mb: 3072, ctx: 4096, size_h: "2 GB", tps: 12, tps_source: "measured", have: true, choice_reason: "reuse" };
+    const other = { ...model, title: "Download model", repo: "other/Download-GGUF", need_mb: 4096,
+      licence_url: "https://huggingface.co/other/Download-GGUF", tps: 20, tps_source: "estimate", size_h: "3 GB", have: false };
+    const p = makePage({ routes: idle((path) => (path === "/api/recommend" ? { models: [model, other] } : {})) });
+    await p.start();
+    p.button("tiles", "General chat").click(); await p.settle();
+    if (p.visible() !== "v-pick") return "the pick view did not open: " + p.visible();
+    const top = p.text("top"), alternatives = p.text("others");
+    for (const [copy, expected] of [[top, ["Already downloaded", "3.0 GB", "4K context", "12 tokens/s measured", "o/Local-GGUF"]],
+      [alternatives, ["3 GB download", "4.0 GB", "4K context", "20 tokens/s estimated", "other/Download-GGUF", "Licence: apache-2.0"]]]) {
+      if (expected.some((value) => !copy.includes(value))) return "missing comparisons: " + copy;
+    }
+    if (top.includes("Best for")) return "the recommendation makes a blanket ranking claim: " + top;
+    if (!p.button("top", "Use this model") || !p.button("others", "Get")) return "one of the choices cannot be selected";
+  },
+
   async "the recommended model explains its quantization, size and speed in plain words"() {
     const rec = (quant, tps) => ({ models: [{ id: "a|m.gguf", title: "Qwen3-4B", repo: "a/Qwen3-4B-GGUF", quant, verdict: "smooth",
       where: "gpu", size: 2.4e9, size_h: "2.4 GB", tps, have: false, note: "", commands: [] }] });
