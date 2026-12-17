@@ -27,7 +27,8 @@ PAGES = [ROOT / "README.md", ROOT / "models" / "README.md", APP / "tools" / "doc
 GUIDES = ([ROOT / "AGENTS.md", ROOT / "CLAUDE.md", HERE / "README.md", ROOT / "CONTRIBUTING.md", ROOT / "SECURITY.md",
            ROOT / "models" / "README.md", ROOT / "models" / "engines" / "README.md",
            ROOT / ".engines" / "README.md", ROOT / ".external-apps" / "README.md", ROOT / ".python" / "README.md"]
-          + sorted((APP / "dev").glob("*.md")) + sorted((ROOT / ".claude" / "skills").rglob("*.md"))
+          + sorted((APP / "dev").glob("*.md")) + sorted((ROOT / "docs" / "dev").rglob("*.md"))
+          + sorted((ROOT / ".claude" / "skills").rglob("*.md"))
           + sorted((APP / "engines").rglob("README.md")) + [APP / "lab" / "README.md"])
 LINK = re.compile(r"!?\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)|<(?:img|video|source|a)\b[^>]*?(?:src|href)=\"([^\"]+)\"")
 MEDIA_TYPES = {".png", ".gif", ".mp4", ".webm", ".cast", ".svg", ".jpg", ".jpeg", ".webp"}
