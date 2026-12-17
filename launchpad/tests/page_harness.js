@@ -212,6 +212,28 @@ const scenarios = {
     const name = p.el("home-model").all().filter((e) => e.hasClass("console-name"));
     if (name.length !== 1 || name[0].textContent !== "Plain-7B") return "hero name: " + JSON.stringify(name.map((e) => e.textContent));
   },
+  async "Home's hero says 'Ready' only when no start just failed, and sets a long name smaller"() {
+    const long = "Qwen3-Coder-Instruct-Super-Long-Model-Name-Without-Any-Spaces";
+    const models = [{ kind: "model", id: long + ".gguf", size: 1e9 }, { kind: "model", id: "Short.gguf", size: 1e9 }];
+    const FAILED = { state: "failed", error: "out of memory", model: "Short", log: [] };
+    for (const [label, chat, want] of [["idle", IDLE_CHAT, "Ready on this computer"], ["after a failed start", FAILED, "Not running"]]) {
+      const base = chatRoutes({ state: { ...STATE, chat }, progress: { state: "idle" }, chats: [chat] });
+      const p = makePage({ routes: (path, ...args) => path === "/api/models" ? { models } : base(path, ...args) });
+      await p.start();
+      const hero = p.el("home-model").all().filter((e) => e.hasClass("console-hero"));
+      if (hero.length !== 1) return label + ": heroes " + hero.length;
+      const text = hero[0].all().filter((e) => e.hasClass("console-label")).map((e) => e.textContent).join("");
+      if (text !== want) return label + ": label " + JSON.stringify(text) + ", wanted " + JSON.stringify(want);
+      const name = hero[0].all().filter((e) => e.hasClass("console-name"))[0];
+      if (!name || !name.hasClass("long")) return label + ": a " + long.length + "-character name is not marked long";
+    }
+    const short = [{ kind: "model", id: "Qwen3 8B.gguf", size: 1e9 }];
+    const base = chatRoutes({ state: { ...STATE, chat: IDLE_CHAT }, progress: { state: "idle" }, chats: [IDLE_CHAT] });
+    const q = makePage({ routes: (path, ...args) => path === "/api/models" ? { models: short } : base(path, ...args) });
+    await q.start();
+    const name = q.el("home-model").all().filter((e) => e.hasClass("console-name"))[0];
+    if (!name || name.hasClass("long")) return "a short name is marked long";
+  },
   async "The running-model card shows the friendly name from the model list, else the chat's title"() {
     const cases = [
       ["library path match", { kind: "model", id: "lib:1", library: true, path: "/ssd/Friendly.gguf", name: "Friendly M", size: 1e9 }, "/ssd/Friendly.gguf", "Friendly M"],
@@ -271,8 +293,23 @@ const scenarios = {
     const partial = await panelFor({ memory: { total_mb: 1000 }, cpu: { percent: 10 } });
     const text = partial[0].textContent;
     if (text.includes("Memory") || !text.includes("10%")) return "memory without used_mb: " + text;
-    const none = await panelFor({}, { ...STATE, chat: IDLE_CHAT, ram_gb: 0, cores: 0 });
+    const none = await panelFor({}, { ...STATE, chat: IDLE_CHAT, ram_gb: 0, cores: 0, gpu: "", other_gpu: "", mode: "" });
     if (none.length) return "an empty panel was drawn";
+  },
+  async "Home System panel names the acceleration mode while a model runs, and says nothing when the mode is unknown"() {
+    const models = [{ kind: "model", id: "A.gguf", size: 1e9 }];
+    for (const [mode, want, other] of [["gpu", "GPU acceleration", "CPU mode"], ["cpu", "CPU mode", "GPU acceleration"], [undefined, "", ""]]) {
+      const state = { ...STATE, chat: RUNNING, ram_gb: 16, cores: 8, mode };
+      const base = chatRoutes({ state, progress: { state: "idle" }, chats: [RUNNING] });
+      const p = makePage({ routes: (path, ...args) => path === "/api/models" ? { models } : base(path, ...args) });
+      await p.start();
+      const panel = p.el("home-model").all().filter((e) => e.hasClass("console-system"));
+      if (panel.length !== 1) return "mode " + mode + ": panel count " + panel.length;
+      const text = panel[0].textContent;
+      if (want && !text.includes(want)) return "mode " + mode + ": missing " + want + " in: " + text;
+      if (other && text.includes(other)) return "mode " + mode + ": wrongly says " + other + " in: " + text;
+      if (!want && (text.includes("GPU acceleration") || text.includes("CPU mode"))) return "unknown mode was guessed: " + text;
+    }
   },
 
   async "Labs opens Decisions only when offered by the running model"() {

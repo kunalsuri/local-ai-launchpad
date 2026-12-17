@@ -144,8 +144,9 @@ async function loadHome(refreshChat = booted) {
     const lead = isReady(ordered[0]) ? ordered[0] : null;
     // The first ready model is shown large; it keeps the same two actions, so each model still has them exactly once.
     if (lead) box.append(h("section", { class: "console-hero" }, consoleWave(),
-      h("p", { class: "console-label" }, "Ready on this computer"),
-      h("h2", { class: "console-name" }, title(lead)),
+      // After a failed start the server does not say which model failed, so the hero does not call any model ready.
+      c.state === "failed" ? h("p", { class: "console-label quiet" }, "Not running") : h("p", { class: "console-label" }, "Ready on this computer"),
+      h("h2", { class: "console-name" + (title(lead).length > 24 ? " long" : "") }, title(lead)),
       h("p", { class: "console-meta" }, [lead.quant, lead.params, fmtSize(lead.size), S.mode === "gpu" ? "GPU" : S.mode === "cpu" ? "CPU" : ""].filter(Boolean).join("  /  ")),
       h("div", { class: "console-actions" },
         h("button", { class: "btn primary", "aria-label": "Start the Model " + label(lead), onclick: () => open(lead, true) }, "Start the Model", icon("arrowRight")),
@@ -172,7 +173,8 @@ async function loadHome(refreshChat = booted) {
   }
   if (models.length || activeChat(c)) {
     // The panel is drawn now; the readings (which may run nvidia-smi) fill it in when they come, so they never hold up Home.
-    const spec = [S.ram_gb ? S.ram_gb + " GB RAM" : "", S.gpu || S.other_gpu || "", S.cores ? S.cores + " threads" : ""].filter(Boolean).join(" · ");
+    const spec = [S.ram_gb ? S.ram_gb + " GB RAM" : "", S.gpu || S.other_gpu || "", S.cores ? S.cores + " threads" : "",
+      S.mode === "gpu" ? "GPU acceleration" : S.mode === "cpu" ? "CPU mode" : ""].filter(Boolean).join(" · ");
     const meterBox = h("div", { class: "sys-meters" });
     const panel = h("aside", { class: "console-system" }, h("h2", {}, "This computer"), meterBox, spec ? h("p", { class: "sys-spec" }, spec) : null);
     if (spec) box.append(panel);

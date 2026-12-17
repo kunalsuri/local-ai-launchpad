@@ -416,6 +416,8 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
   .console-label { display: flex; align-items: center; gap: var(--s-2); margin: 0; color: var(--accent-text);
     font: var(--fs-sm)/1.5 var(--mono); letter-spacing: .12em; text-transform: uppercase; }
   .console-label::before { content: ""; width: var(--s-2); height: var(--s-2); border-radius: var(--r-full); background: var(--accent); }
+  .console-label.quiet { color: var(--text-2); }
+  .console-label.quiet::before { background: var(--text-3); }
   #home-model .console-name, #warn .launch h2 { text-transform: none; font-family: var(--font); font-weight: 600; margin: var(--s-4) 0 var(--s-3); font-size: calc(var(--fs-display) * 1.6); line-height: 1.05; letter-spacing: -.05em; overflow-wrap: anywhere; }
   .console-meta { margin: 0; color: var(--text-2); font: var(--fs-sm)/1.55 var(--mono); white-space: pre-wrap; }
   .console-actions { display: flex; flex-wrap: wrap; gap: var(--s-3); margin-top: var(--s-5); }
@@ -444,8 +446,10 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
   @media (max-width: 959px) {   /* below 960px the panel follows the list: keep it off the buttons under it */
     .console-system { margin-top: var(--s-4); margin-bottom: var(--s-4); }
   }
+  #home-model .console-name.long { font-size: var(--fs-display); }   /* a long name stays readable without filling the screen */
   @media (max-width: 640px) {
     .console-hero, #warn .launch { padding: var(--s-5); }
+    #home-model .console-name.long { font-size: var(--fs-heading); }
     .console-hero .console-wave, #warn .launch .console-wave { opacity: .3; }
     .console-rows .model-row { flex-wrap: wrap; padding: var(--s-3) var(--s-1); }
     .console-rows .model-name { flex: 1 1 0; }
@@ -1251,8 +1255,9 @@ async function loadHome(refreshChat = booted) {
     const lead = isReady(ordered[0]) ? ordered[0] : null;
     // The first ready model is shown large; it keeps the same two actions, so each model still has them exactly once.
     if (lead) box.append(h("section", { class: "console-hero" }, consoleWave(),
-      h("p", { class: "console-label" }, "Ready on this computer"),
-      h("h2", { class: "console-name" }, title(lead)),
+      // After a failed start the server does not say which model failed, so the hero does not call any model ready.
+      c.state === "failed" ? h("p", { class: "console-label quiet" }, "Not running") : h("p", { class: "console-label" }, "Ready on this computer"),
+      h("h2", { class: "console-name" + (title(lead).length > 24 ? " long" : "") }, title(lead)),
       h("p", { class: "console-meta" }, [lead.quant, lead.params, fmtSize(lead.size), S.mode === "gpu" ? "GPU" : S.mode === "cpu" ? "CPU" : ""].filter(Boolean).join("  /  ")),
       h("div", { class: "console-actions" },
         h("button", { class: "btn primary", "aria-label": "Start the Model " + label(lead), onclick: () => open(lead, true) }, "Start the Model", icon("arrowRight")),
@@ -1279,7 +1284,8 @@ async function loadHome(refreshChat = booted) {
   }
   if (models.length || activeChat(c)) {
     // The panel is drawn now; the readings (which may run nvidia-smi) fill it in when they come, so they never hold up Home.
-    const spec = [S.ram_gb ? S.ram_gb + " GB RAM" : "", S.gpu || S.other_gpu || "", S.cores ? S.cores + " threads" : ""].filter(Boolean).join(" · ");
+    const spec = [S.ram_gb ? S.ram_gb + " GB RAM" : "", S.gpu || S.other_gpu || "", S.cores ? S.cores + " threads" : "",
+      S.mode === "gpu" ? "GPU acceleration" : S.mode === "cpu" ? "CPU mode" : ""].filter(Boolean).join(" · ");
     const meterBox = h("div", { class: "sys-meters" });
     const panel = h("aside", { class: "console-system" }, h("h2", {}, "This computer"), meterBox, spec ? h("p", { class: "sys-spec" }, spec) : null);
     if (spec) box.append(panel);
