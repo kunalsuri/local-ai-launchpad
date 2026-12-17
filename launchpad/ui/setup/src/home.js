@@ -4,7 +4,8 @@ const NAV = { "": "home-btn", "#models": "models-btn", "#labs": "labs-btn", "#se
 const MOVED = { "#radar": "/barometer", "#history": "/barometer#changes" };
 const WIZARD = { "v-use": 1, "v-wait": 1, "v-pick": 1, "v-install": 2, "v-done": 3, "v-error": 2 };
 const AWAY = ["v-labs", "v-tools", "v-llama", "v-models"];
-let view = "", jobLive = false, homeTimer, homeVersion = 0;
+let view = "", jobLive = false, homeTimer, nowTimer, homeVersion = 0;
+const NOW_MS = 5000;   // how often Home reads /api/now while it is open: the Guard page's pace
 let returnModel = null;
 const activeChat = (c) => c && ["starting", "running"].includes(c.state);
 function chatViewKey(c = {}) {
@@ -16,7 +17,7 @@ function show(id) {
   const changed = id !== view;
   if (!AWAY.includes(view) && AWAY.includes(id)) returnModel = view === "v-done" ? lastDone : null;
   view = id;
-  if (id !== "v-use") { clearTimeout(homeTimer); homeVersion++; }
+  if (id !== "v-use") { clearTimeout(homeTimer); clearTimeout(nowTimer); homeVersion++; }
   const home = id === "v-use" && $("#chooser").hidden;
   $("#home-title").hidden = !home;
   document.querySelectorAll(".view").forEach((v) => (v.hidden = v.id !== id));
@@ -92,8 +93,9 @@ function showChooser(on) {
 async function loadHome(refreshChat = booted) {
   const version = ++homeVersion;
   clearTimeout(homeTimer);
+  clearTimeout(nowTimer);
   const local = apiSoft("/api/models?inventory=1").catch(() => null);
-  const nowSoft = apiSoft("/api/now").catch(() => null);   // the Guard page's live readings, read once per Home render
+  const nowSoft = apiSoft("/api/now").catch(() => null);   // the Guard page's live readings; read again every NOW_MS while Home is open
   if (refreshChat) {
     try {
       const current = await apiSoft("/api/chat");
@@ -151,20 +153,21 @@ async function loadHome(refreshChat = booted) {
       h("div", { class: "console-actions" },
         h("button", { class: "btn primary", "aria-label": "Start the Model " + label(lead), onclick: () => open(lead, true) }, "Start the Model", icon("arrowRight")),
         h("button", { class: "btn ghost", "aria-label": "Configure " + label(lead), onclick: () => open(lead, false) }, "Configure"))));
-    box.append(h("section", { class: "inventory" },
-      h("h2", {}, "Launchpad models", h("span", { class: "pill" }, models.length)),
-      h("ul", { class: "model-rows console-rows" }, ordered.map((m) => {
+    // The lead model is not listed again below its hero: the list holds the others.
+    const rest = lead ? ordered.slice(1) : ordered;
+    if (rest.length) box.append(h("section", { class: "inventory" },
+      h("h2", {}, lead ? "More Launchpad models" : "Launchpad models", h("span", { class: "pill" }, rest.length)),
+      h("ul", { class: "model-rows console-rows" }, rest.map((m) => {
         const running = activeChat(c) && (m.path ? m.path === c.model_path : m.id === name);
-        const ready = isReady(m) && m !== lead;
-        return h("li", { class: "model-row" + (m === lead || running ? " selected" : "") },
+        const ready = isReady(m);
+        return h("li", { class: "model-row" + (running ? " selected" : "") },
           icon("layers", "row-icon"),
           h("div", { class: "model-name" },
             h("b", {}, title(m)),
-            h("p", { class: "muted" }, [m.library ? m.path : "", m.params, m.quant, m.availability].filter(Boolean).join(" · ")),
+            h("p", { class: "muted" }, [m.library ? m.path : m.name ? m.id : "", m.params, m.quant, m.availability].filter(Boolean).join(" · ")),
             m.header_error ? h("p", { class: "home-error" }, "Cannot read the model header. Check this file in My models.") : null),
           h("span", { class: "row-size" }, fmtSize(m.size)),
           running ? h("span", { class: "pill" }, c.state === "running" ? "Running" : "Loading") : null,
-          m === lead ? h("span", { class: "row-mark" }, icon("check")) : null,
           ready ? h("div", { class: "row-actions" },
             h("button", { class: "btn small", "aria-label": "Configure " + label(m), onclick: () => open(m, false) }, "Configure"),
             h("button", { class: "btn small", "aria-label": "Start the Model " + label(m), onclick: () => open(m, true) },
@@ -178,7 +181,7 @@ async function loadHome(refreshChat = booted) {
     const meterBox = h("div", { class: "sys-meters" });
     const panel = h("aside", { class: "console-system" }, h("h2", {}, "This computer"), meterBox, spec ? h("p", { class: "sys-spec" }, spec) : null);
     if (spec) box.append(panel);
-    nowSoft.then((now) => {
+    const fillMeters = (now) => {
       if (version !== homeVersion) return;
       const num = (v) => typeof v === "number" && isFinite(v);
       const pct = (v) => num(v) ? Math.max(0, Math.min(100, Math.round(v))) : null;
@@ -188,12 +191,17 @@ async function loadHome(refreshChat = booted) {
         ["GPU", gpu ? pct(gpu.percent) : null],
         ["CPU", cpu ? pct(cpu.percent) : null],
       ].filter(([, v]) => v !== null);
-      if (!meters.length) return;
-      meterBox.append(...meters.map(([k, v]) => h("div", { class: "sys-meter" },
+      // Each reading replaces the last; a figure that stops coming is left out, never kept from an older reading.
+      meterBox.replaceChildren(...meters.map(([k, v]) => h("div", { class: "sys-meter" },
         h("p", {}, k, h("b", {}, v + "%")),
         h("div", { class: "sys-bar", "aria-hidden": "true" }, h("i", { style: "width:" + v + "%" })))));
-      if (!panel.isConnected) box.append(panel);
-    });
+      if (meters.length && !panel.isConnected) box.append(panel);
+      clearTimeout(nowTimer);
+      nowTimer = setTimeout(() => {
+        if (version === homeVersion && view === "v-use" && $("#chooser").hidden) apiSoft("/api/now").catch(() => null).then(fillMeters);
+      }, NOW_MS);
+    };
+    nowSoft.then(fillMeters);
   }
   if (other.length) box.append(h("section", { class: "inventory" },
     h("h2", {}, "Other local models", h("span", { class: "pill" }, other.length)),

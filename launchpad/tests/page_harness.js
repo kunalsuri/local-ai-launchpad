@@ -296,6 +296,60 @@ const scenarios = {
     const none = await panelFor({}, { ...STATE, chat: IDLE_CHAT, ram_gb: 0, cores: 0, gpu: "", other_gpu: "", mode: "" });
     if (none.length) return "an empty panel was drawn";
   },
+  async "Home shows the lead model once: the list below holds the others, with their file names, and marks no idle row"() {
+    const models = [
+      { kind: "model", id: "Alpha-Q4.gguf", name: "Alpha Instruct", quant: "Q4_K_M", params: "7B", size: 4e9, modified: 3 },
+      { kind: "model", id: "Beta-Q8.gguf", name: "Beta Chat", size: 2e9, modified: 2 },
+      { kind: "model", id: "Gamma.gguf", size: 1e9, modified: 1 }];
+    const base = chatRoutes({ state: { ...STATE, chat: IDLE_CHAT }, progress: { state: "idle" }, chats: [IDLE_CHAT] });
+    const p = makePage({ routes: (path, ...args) => path === "/api/models" ? { models } : base(path, ...args) });
+    await p.start();
+    const rows = p.el("home-model").all().filter((e) => e.hasClass("model-row"));
+    const titles = rows.map((r) => r.all().filter((e) => e.tagName === "B")[0].textContent);
+    if (JSON.stringify(titles) !== JSON.stringify(["Beta Chat", "Gamma"])) return "rows: " + JSON.stringify(titles);
+    if (rows.some((r) => r.hasClass("selected") || r.all().some((e) => e.hasClass("row-mark")))) return "an idle row is marked as selected";
+    if (!rows[0].textContent.includes("Beta-Q8.gguf")) return "a named model's row lost its file name: " + rows[0].textContent;
+    const heads = p.el("home-model").all().filter((e) => e.tagName === "H2" && e.textContent.includes("Launchpad models")).map((e) => e.textContent);
+    if (JSON.stringify(heads) !== JSON.stringify(["More Launchpad models2"])) return "list heading: " + JSON.stringify(heads);
+    const one = makePage({ routes: (path, ...args) => path === "/api/models" ? { models: models.slice(0, 1) } : base(path, ...args) });
+    await one.start();
+    if (one.el("home-model").all().some((e) => e.hasClass("model-row"))) return "a single model is listed again under its hero";
+    if (!one.el("home-model").all().some((e) => e.hasClass("console-hero"))) return "a single model lost its hero";
+  },
+  async "Home lists every model under 'Launchpad models' when none is shown large"() {
+    const models = [{ kind: "model", id: "Ok.gguf", size: 1e9, modified: 1 }, { kind: "model", id: "Two.gguf", size: 1e9, modified: 0 }];
+    const base = chatRoutes({ state: { ...STATE, chat: IDLE_CHAT, llama_server: false }, progress: { state: "idle" }, chats: [IDLE_CHAT] });
+    const p = makePage({ routes: (path, ...args) => path === "/api/models" ? { models } : base(path, ...args) });
+    await p.start();
+    if (p.el("home-model").all().some((e) => e.hasClass("console-hero"))) return "a hero without llama-server";
+    const rows = p.el("home-model").all().filter((e) => e.hasClass("model-row"));
+    if (rows.length !== 2) return "rows: " + rows.length;
+    const heads = p.el("home-model").all().filter((e) => e.tagName === "H2" && e.textContent.includes("Launchpad models")).map((e) => e.textContent);
+    if (JSON.stringify(heads) !== JSON.stringify(["Launchpad models2"])) return "list heading: " + JSON.stringify(heads);
+  },
+  async "Home's load meters follow /api/now every 5 seconds while Home is open, drop a reading that stops coming, and stop when Home is left"() {
+    const answers = [
+      { memory: { used_mb: 8192, total_mb: 32768 }, cpu: { percent: 10 } },
+      { memory: { used_mb: 16384, total_mb: 32768 }, cpu: { percent: 80 } },
+      { cpu: { percent: 30 } }];
+    let reads = 0;
+    const models = [{ kind: "model", id: "A.gguf", size: 1e9 }];
+    const base = chatRoutes({ state: { ...STATE, chat: IDLE_CHAT }, progress: { state: "idle" }, chats: [IDLE_CHAT] });
+    const p = makePage({ routes: (path, ...args) => path === "/api/models" ? { models }
+      : path === "/api/now" ? answers[Math.min(reads++, answers.length - 1)] : base(path, ...args) });
+    await p.start();
+    const panel = () => p.el("home-model").all().filter((e) => e.hasClass("console-system")).map((e) => e.textContent).join("");
+    if (!panel().includes("25%") || !panel().includes("10%")) return "first reading: " + panel();
+    await p.advance(5000);
+    if (!panel().includes("50%") || !panel().includes("80%") || panel().includes("25%")) return "second reading not shown: " + panel();
+    await p.advance(5000);
+    if (panel().includes("Memory") || !panel().includes("30%")) return "a memory figure stayed after it stopped coming: " + panel();
+    p.location.hash = "#settings";
+    await p.settle();
+    const before = reads;
+    await p.advance(20000);
+    if (reads !== before) return "/api/now was still read " + (reads - before) + " times after Home was left";
+  },
   async "Home System panel names the acceleration mode while a model runs, and says nothing when the mode is unknown"() {
     const models = [{ kind: "model", id: "A.gguf", size: 1e9 }];
     for (const [mode, want, other] of [["gpu", "GPU acceleration", "CPU mode"], ["cpu", "CPU mode", "GPU acceleration"], [undefined, "", ""]]) {

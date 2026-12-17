@@ -35,8 +35,21 @@ async function inspect(page, phone) {
         (culprit ? ` (widest: <${culprit.tagName.toLowerCase()} class="${culprit.className}">)` : "") +
         (leaf ? ` (content spills out of <${leaf.tagName.toLowerCase()} class="${leaf.className}">: "${(leaf.innerText || "").slice(0, 40)}")` : ""));
     }
+    // The decorative waveform sits behind the model's name, details and buttons: on a phone it must not be drawn at all,
+    // and on Home's idle hero it is grey, because the accent there would say something runs when nothing does.
+    for (const w of document.querySelectorAll(".console-wave")) {
+      const shown = getComputedStyle(w).display !== "none" && w.getClientRects().length > 0;
+      if (phone && shown) problems.push(`the waveform is drawn behind the words on a phone (in .${w.parentElement.className})`);
+      const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
+      const probe = document.createElement("i");
+      probe.style.color = accent;
+      document.body.append(probe);
+      const accentRgb = getComputedStyle(probe).color;
+      probe.remove();
+      if (shown && w.closest(".console-hero") && getComputedStyle(w).color === accentRgb) problems.push("the idle hero's waveform wears the accent");
+    }
     const text = document.body.innerText;
-    const leaked = text.match(/\b((?:null)+|undefined|NaN|\[object Object\])\b/);
+    const leaked =text.match(/\b((?:null)+|undefined|NaN|\[object Object\])\b/);
     if (leaked) problems.push(`"${leaked[0]}" is shown on the page`);
     const visible = (e) => e.offsetParent !== null && getComputedStyle(e).visibility !== "hidden";
     // ui/DESIGN.md, held in the rendered page (the merged restyle left the Open WebUI card with a browser-blue licence

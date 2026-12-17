@@ -413,6 +413,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
   .console-hero .console-wave, #warn .launch .console-wave { position: absolute; right: 4%; top: 12%; width: 48%; height: 76%;
     opacity: .45; float: none; margin: 0; -webkit-mask-image: linear-gradient(90deg, transparent, currentColor 40%); mask-image: linear-gradient(90deg, transparent, currentColor 40%); }
   .console-wave > i { width: 1.6%; background: repeating-linear-gradient(currentColor 0 4px, transparent 4px 6px); }
+  .console-hero .console-wave { color: var(--border-strong); }   /* nothing runs yet: grey; the running card keeps the accent */
   .console-label { display: flex; align-items: center; gap: var(--s-2); margin: 0; color: var(--accent-text);
     font: var(--fs-sm)/1.5 var(--mono); letter-spacing: .12em; text-transform: uppercase; }
   .console-label::before { content: ""; width: var(--s-2); height: var(--s-2); border-radius: var(--r-full); background: var(--accent); }
@@ -431,7 +432,6 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
   .console-rows .model-name p { margin: var(--s-1) 0 0; }
   .row-icon { width: var(--s-5); height: var(--s-5); flex: none; }
   .row-size { margin-left: auto; color: var(--text-2); white-space: nowrap; font-family: var(--mono); }
-  .row-mark svg { width: var(--s-4); height: var(--s-4); }
   .console-system h2 { margin: 0 0 var(--s-3); }
   .console-system .sys-meter p { display: flex; justify-content: space-between; margin: var(--s-4) 0 var(--s-2); padding: 0; border: 0; color: var(--text-2); }
   .console-system .sys-meter b { color: var(--text); font-weight: 600; }
@@ -442,6 +442,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
     #home-model:has(.console-system):not([hidden]) { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--s-6); }
     #home-model > .console-hero { grid-column: 1 / -1; grid-row: 1; }
     #home-model:has(.console-hero) > .console-system { grid-row: 2; }
+    #home-model:has(.inventory) > .console-system { margin-top: var(--s-5); }   /* level with the list's heading beside it */
   }
   @media (max-width: 959px) {   /* below 960px the panel follows the list: keep it off the buttons under it */
     .console-system { margin-top: var(--s-4); margin-bottom: var(--s-4); }
@@ -450,7 +451,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
   @media (max-width: 640px) {
     .console-hero, #warn .launch { padding: var(--s-5); }
     #home-model .console-name.long { font-size: var(--fs-heading); }
-    .console-hero .console-wave, #warn .launch .console-wave { opacity: .3; }
+    .console-hero .console-wave, #warn .launch .console-wave { display: none; }   /* on a phone it would sit behind the words and buttons */
     .console-rows .model-row { flex-wrap: wrap; padding: var(--s-3) var(--s-1); }
     .console-rows .model-name { flex: 1 1 0; }
     .console-rows .row-actions { width: 100%; }
@@ -1115,7 +1116,8 @@ const NAV = { "": "home-btn", "#models": "models-btn", "#labs": "labs-btn", "#se
 const MOVED = { "#radar": "/barometer", "#history": "/barometer#changes" };
 const WIZARD = { "v-use": 1, "v-wait": 1, "v-pick": 1, "v-install": 2, "v-done": 3, "v-error": 2 };
 const AWAY = ["v-labs", "v-tools", "v-llama", "v-models"];
-let view = "", jobLive = false, homeTimer, homeVersion = 0;
+let view = "", jobLive = false, homeTimer, nowTimer, homeVersion = 0;
+const NOW_MS = 5000;   // how often Home reads /api/now while it is open: the Guard page's pace
 let returnModel = null;
 const activeChat = (c) => c && ["starting", "running"].includes(c.state);
 function chatViewKey(c = {}) {
@@ -1127,7 +1129,7 @@ function show(id) {
   const changed = id !== view;
   if (!AWAY.includes(view) && AWAY.includes(id)) returnModel = view === "v-done" ? lastDone : null;
   view = id;
-  if (id !== "v-use") { clearTimeout(homeTimer); homeVersion++; }
+  if (id !== "v-use") { clearTimeout(homeTimer); clearTimeout(nowTimer); homeVersion++; }
   const home = id === "v-use" && $("#chooser").hidden;
   $("#home-title").hidden = !home;
   document.querySelectorAll(".view").forEach((v) => (v.hidden = v.id !== id));
@@ -1203,8 +1205,9 @@ function showChooser(on) {
 async function loadHome(refreshChat = booted) {
   const version = ++homeVersion;
   clearTimeout(homeTimer);
+  clearTimeout(nowTimer);
   const local = apiSoft("/api/models?inventory=1").catch(() => null);
-  const nowSoft = apiSoft("/api/now").catch(() => null);   // the Guard page's live readings, read once per Home render
+  const nowSoft = apiSoft("/api/now").catch(() => null);   // the Guard page's live readings; read again every NOW_MS while Home is open
   if (refreshChat) {
     try {
       const current = await apiSoft("/api/chat");
@@ -1262,20 +1265,21 @@ async function loadHome(refreshChat = booted) {
       h("div", { class: "console-actions" },
         h("button", { class: "btn primary", "aria-label": "Start the Model " + label(lead), onclick: () => open(lead, true) }, "Start the Model", icon("arrowRight")),
         h("button", { class: "btn ghost", "aria-label": "Configure " + label(lead), onclick: () => open(lead, false) }, "Configure"))));
-    box.append(h("section", { class: "inventory" },
-      h("h2", {}, "Launchpad models", h("span", { class: "pill" }, models.length)),
-      h("ul", { class: "model-rows console-rows" }, ordered.map((m) => {
+    // The lead model is not listed again below its hero: the list holds the others.
+    const rest = lead ? ordered.slice(1) : ordered;
+    if (rest.length) box.append(h("section", { class: "inventory" },
+      h("h2", {}, lead ? "More Launchpad models" : "Launchpad models", h("span", { class: "pill" }, rest.length)),
+      h("ul", { class: "model-rows console-rows" }, rest.map((m) => {
         const running = activeChat(c) && (m.path ? m.path === c.model_path : m.id === name);
-        const ready = isReady(m) && m !== lead;
-        return h("li", { class: "model-row" + (m === lead || running ? " selected" : "") },
+        const ready = isReady(m);
+        return h("li", { class: "model-row" + (running ? " selected" : "") },
           icon("layers", "row-icon"),
           h("div", { class: "model-name" },
             h("b", {}, title(m)),
-            h("p", { class: "muted" }, [m.library ? m.path : "", m.params, m.quant, m.availability].filter(Boolean).join(" · ")),
+            h("p", { class: "muted" }, [m.library ? m.path : m.name ? m.id : "", m.params, m.quant, m.availability].filter(Boolean).join(" · ")),
             m.header_error ? h("p", { class: "home-error" }, "Cannot read the model header. Check this file in My models.") : null),
           h("span", { class: "row-size" }, fmtSize(m.size)),
           running ? h("span", { class: "pill" }, c.state === "running" ? "Running" : "Loading") : null,
-          m === lead ? h("span", { class: "row-mark" }, icon("check")) : null,
           ready ? h("div", { class: "row-actions" },
             h("button", { class: "btn small", "aria-label": "Configure " + label(m), onclick: () => open(m, false) }, "Configure"),
             h("button", { class: "btn small", "aria-label": "Start the Model " + label(m), onclick: () => open(m, true) },
@@ -1289,7 +1293,7 @@ async function loadHome(refreshChat = booted) {
     const meterBox = h("div", { class: "sys-meters" });
     const panel = h("aside", { class: "console-system" }, h("h2", {}, "This computer"), meterBox, spec ? h("p", { class: "sys-spec" }, spec) : null);
     if (spec) box.append(panel);
-    nowSoft.then((now) => {
+    const fillMeters = (now) => {
       if (version !== homeVersion) return;
       const num = (v) => typeof v === "number" && isFinite(v);
       const pct = (v) => num(v) ? Math.max(0, Math.min(100, Math.round(v))) : null;
@@ -1299,12 +1303,17 @@ async function loadHome(refreshChat = booted) {
         ["GPU", gpu ? pct(gpu.percent) : null],
         ["CPU", cpu ? pct(cpu.percent) : null],
       ].filter(([, v]) => v !== null);
-      if (!meters.length) return;
-      meterBox.append(...meters.map(([k, v]) => h("div", { class: "sys-meter" },
+      // Each reading replaces the last; a figure that stops coming is left out, never kept from an older reading.
+      meterBox.replaceChildren(...meters.map(([k, v]) => h("div", { class: "sys-meter" },
         h("p", {}, k, h("b", {}, v + "%")),
         h("div", { class: "sys-bar", "aria-hidden": "true" }, h("i", { style: "width:" + v + "%" })))));
-      if (!panel.isConnected) box.append(panel);
-    });
+      if (meters.length && !panel.isConnected) box.append(panel);
+      clearTimeout(nowTimer);
+      nowTimer = setTimeout(() => {
+        if (version === homeVersion && view === "v-use" && $("#chooser").hidden) apiSoft("/api/now").catch(() => null).then(fillMeters);
+      }, NOW_MS);
+    };
+    nowSoft.then(fillMeters);
   }
   if (other.length) box.append(h("section", { class: "inventory" },
     h("h2", {}, "Other local models", h("span", { class: "pill" }, other.length)),

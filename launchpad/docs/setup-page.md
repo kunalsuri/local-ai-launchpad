@@ -10,11 +10,11 @@ Decisions keep those links when opened from Launchpad. A standalone `serve` sess
 
 **Home** lists complete GGUF models in the configured folder and your library. The first model that is ready to run is
 shown large, with its size, quantization and parameter count when the file says them. Right after a start fails it is labelled *Not running*, not ready. Use **Start the Model** to run it
-with its saved or default settings, or **Configure** to review them first. The other models are listed below, each with
+with its saved or default settings, or **Configure** to review them first. The other models are listed below it, under *More Launchpad models*, each with
 the same two buttons. While one runs, its actions and **Stop** appear above the list.
 
 **This computer** on Home shows memory, graphics card and processor use, read from the same source as **This computer
-now** on the Guard page. It leaves out any figure it could not read, and shows the machine's memory, graphics card and
+now** on the Guard page, and reads them again every 5 seconds while Home is open. It leaves out any figure it could not read, and shows the machine's memory, graphics card and
 thread count instead, followed by **GPU acceleration** or **CPU mode** when the mode is known (the same wording as the
 Settings summary).
 
