@@ -2775,7 +2775,8 @@ class TestBarometerApi(UiBase):
     def test_barometer_page_is_served_with_the_strict_csp(self):                               # R4
         status, resp, raw = self.call("GET", "/barometer")
         self.assertEqual(status, 200)
-        self.assertIn(b"<h1>New models</h1>", raw)
+        self.assertIn(b"<h1>Discover</h1>", raw)
+        self.assertIn(b'aria-current="page" href="/barometer"', raw)
         csp = resp.getheader("Content-Security-Policy")
         self.assertIn("default-src 'none'", csp)
         self.assertEqual(resp.getheader("X-Frame-Options"), "DENY")
