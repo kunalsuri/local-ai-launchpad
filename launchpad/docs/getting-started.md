@@ -45,33 +45,33 @@ Already have llama.cpp? Check with `llama-server --version`; the page uses it.
 
 ## 3. Say what you will use it for
 
-The first screen asks *What will you use it for?* with four choices: *General chat*, *Writing code*, *Translation*
-and *Fastest replies*. Pick one. The page compares models from Hugging Face with this computer's memory and graphics
-card and recommends one, with its size, the memory it needs and an estimated speed. An estimate is labelled as one.
+On your first visit, **Home** asks *What will you use it for?* Choose *General chat*, *Writing code*, *Translation*
+or *Fastest replies*. If **Home** shows a model you already have, choose **Get a model** to see those choices again.
+The recommendation favours a suitable model you already downloaded. It shows the file size, estimated memory at a 4K
+context, where the model will run, and its estimated speed or a previous local measurement when available.
 
 ## 4. Get the model
 
 Press **Get this model** (it reads **Use this model** when the file is already in `models/`). The download:
 
-- continues where it stopped if the connection drops (press **Try again**);
-- is checked against the hash in this app's catalog (a model found by search or in New models: the SHA-256 Hugging
+- can be interrupted with **Stop download** and continued with **Resume download**. If it fails, choose **Retry download**;
+- is checked against the hash in this app's catalog (a model found by search or in Discover: the SHA-256 Hugging
   Face publishes for the file), and a file that does not match is not kept (a model with no checksum to check against
   is not downloaded, and the page says so);
-- ends with a speed test on this computer, so the speed on the next screen is measured, not estimated.
+- runs a local speed test when `llama-bench` is available. The next screen labels the result as a measurement.
 
 The model is saved in the project's `models/` folder.
 
-## 5. Choose settings and start
+## 5. Start the model
 
-The **Ready** screen shows the measured speed. If it is under 15 tokens per second, it names the cause it can check
-(for example, a graphics card your llama.cpp build cannot use). Below that you pick a preset (*Short chats*, *Long
-documents*, *Fastest replies* or *Let llama.cpp decide*), each with the exact command and the memory it needs; the
-[presets](setup-page.md#how-will-you-use-it-presets) are explained on the setup page reference. The settings you start
-with are remembered for this model and used later by the `serve` scripts as well.
+When you see **Model downloaded** or **Model selected**, press **Start the Model** to use the model's saved or default
+settings. To change a preset, open **Settings (change before you start)**. **Startup command** shows the command for
+your choices. Launchpad saves the settings you start with for this model and uses them in the `serve` scripts too.
+The [preset reference](setup-page.md#how-will-you-use-it-presets) explains each option.
 
-Press **Start the Model**. The page starts `llama-server`, shows the command it ran, and shows **Open the chat** when
-the model is loaded. If it fails, the page shows llama-server's own output; "failed to load model" usually means the
-model is too big for this computer's memory.
+The page says **Loading the model…**, then **Model running** and offers **Open the chat** for a chat model. If the page
+says **Model could not start**, read llama-server's output. "Failed to load model" usually means the model is too big
+for this computer's memory.
 
 ## 6. Chat
 
@@ -87,5 +87,5 @@ the browser tab does not.
 - Run a model without the setup page, and choose the **Tasks** or **Translation** interface:
   [Run a model from the terminal](guides/serve.md).
 - [Summarize, explain code, rewrite](guides/tasks.md) · [Translate text](guides/translation.md)
-- Everything else (New models, My models, compare, tools): [full reference](setup-page.md).
+- Discover, My models, comparisons and Tools are covered in the [full reference](setup-page.md).
 - Something went wrong: [Troubleshooting](reference.md#troubleshooting).

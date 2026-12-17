@@ -122,15 +122,27 @@ a.btn, a.nav { text-decoration: none; }
 .theme-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--h-sm); min-width: var(--h-sm); padding: 0 12px;
   border-radius: var(--r-sm); border: 1px solid var(--border); color: var(--text-2); font-size: var(--fs-sm); }
 .theme-btn:hover { background: var(--surface-2); color: var(--text); }
-@media (max-width: 720px) {
+@media (max-width: 1020px) {
   .site-header { padding: 8px 12px; gap: var(--s-2); }
   .site-nav { order: 3; width: 100%; justify-content: space-between; }
   .nav { padding: 0 9px; gap: 5px; }
   .theme-btn .label { display: none; }
 }
 @media (max-width: 480px) {
-  .nav { padding: 0 8px; }
+  .nav { padding: 0 6px; }
+  .brand { gap: var(--s-2); }
+  .header-end { gap: var(--s-1); }
+  .theme-btn { padding: 0 8px; }
+  .guard-pill { padding: 0 8px; }
   .nav svg { display: none; }   /* five links with their icons are wider than a 390px phone: the words stay, the icons go */
+}
+
+@media (max-width: 380px) {
+  .nav { padding: 0 5px; font-size: var(--fs-caption); }
+}
+@media (max-width: 350px) {
+  .nav { padding: 0 3px; }
+  .site-header .brand-mark { display: none; }
 }
 
 /* --- Buttons: .btn (outline), .btn.primary, .btn.danger, .btn.small. 40px tall, 36px small: never smaller (tap targets). --- */

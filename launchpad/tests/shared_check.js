@@ -11,7 +11,7 @@ const { chromium } = require("playwright");
 
 const UI = process.argv[2];
 const PAGES = ["setup", "barometer", "guard", "tasks", "translation", "decisions", "ocr", "speech"];
-const APP = ["setup", "barometer", "guard", "ocr", "speech"];    // the five that carry the Setup / New models / Guard / OCR / Speech links
+const APP = ["setup", "barometer", "guard", "ocr", "speech"];    // the five that carry the Home / My models / Discover / Tools / Guard links
 const results = [];
 const check = (name, detail) => results.push({ name, ok: !detail, detail: detail || "" });
 
@@ -202,7 +202,7 @@ async function fieldFocus(browser, page, scheme, forced) {
       check(`${scheme}: barometer, guard, ocr and speech share one content width`, widths.size === 1 && !widths.has("") && !widths.has("none") ? "" : JSON.stringify(SUB.map((p) => [p, all[p].mainWidth])));
       for (const page of SUB) check(`${scheme}: ${page} opens with its title in a card`, all[page].heroCard ? "" : "the first thing in <main> is not a .card holding the <h1>");
       for (const page of PAGES) check(`${scheme}: ${page}: an icon in a .link keeps a gap before its words`, all[page].linkGap >= 3 ? "" : `gap ${all[page].linkGap}px`);
-      for (const page of APP) check(`${scheme}: ${page} marks its own link as the current page`, all[page].current.length === 1 && all[page].current[0] === page ? "" : JSON.stringify(all[page].current));
+      for (const page of APP) check(`${scheme}: ${page} marks the active section`, all[page].current.length === 1 && all[page].current[0] === (["speech", "ocr"].includes(page) ? "tools" : page) ? "" : JSON.stringify(all[page].current));
     }
   } finally {
     await browser.close();

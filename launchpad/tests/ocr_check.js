@@ -102,9 +102,9 @@ async function inspect(page) {
   try {
     {
       const { page, ctx, errors, seen, st } = await open(browser);
-      await scenario("the header has the five page links and marks OCR as the current page", async () => {
+      await scenario("the header has the five page links and marks Tools as the current section", async () => {
         const links = await page.$$eval(".site-nav a", (as) => as.map((a) => [a.textContent.trim(), a.getAttribute("href"), a.getAttribute("aria-current")]));
-        const want = JSON.stringify([["Setup", "/", null], ["New models", "/barometer", null], ["Guard", "/guard", null], ["OCR", "/ocr", "page"], ["Speech", "/speech", null]]);
+        const want = JSON.stringify([["Home", "/", null], ["My models", "/#models", null], ["Discover", "/barometer", null], ["Tools", "/#tools", "page"], ["Guard", "/guard", null]]);
         return JSON.stringify(links) === want ? "" : JSON.stringify(links);
       });
       await scenario("idle: Start is the one button, reading is off and says why, the licence is shown", async () => {

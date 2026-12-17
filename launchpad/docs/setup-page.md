@@ -3,11 +3,23 @@
 Start it with `launchpad` ([how, for each OS](getting-started.md#1-open-the-setup-page)). It prints its address
 (normally `http://127.0.0.1:8765/`) and opens your browser. Back to the [documentation home](README.md).
 
+## Home (`/`)
+
+The header links to **Home**, **My models**, **Discover**, **Tools** and **Guard**. On the first visit, **Home** offers
+use choices for getting a model. Once a local model is selected, **Home** shows **Start the Model**, which uses the
+saved or default settings, and **Settings** for reviewing them before starting. While a model runs, **Home** offers
+the available actions for that model and **Stop**. To choose another model from the wizard, use **Get a model**.
+
 ## Get a model
 
-- Answers *"What will you use it for?"*, picks the model that fits your CPU/GPU/RAM, downloads it (resumable) and runs
-  a speed test. It picks from a short built-in list (Qwen3 1.7B and 4B), and **See other options** searches Hugging Face
-  for more.
+- Choose what you will use the model for. The wizard recommends a model that fits and favours a suitable model on disk.
+  The cards show file size, estimated memory at a 4K context, whether the model will use graphics or the processor,
+  a speed estimate or an available local measurement, and the linked Hugging Face repository and licence. The wizard
+  picks from a short built-in list (Qwen3 1.7B and 4B), and **See other options** searches Hugging Face for more.
+- **Get this model** downloads the files. For downloads started in the browser, **Stop download** keeps the partial
+  file, **Resume download** continues it, and **Retry download** is available after a failure. **Use this model** uses
+  a file already on disk after checking it. If the file does not match, Launchpad downloads a copy of the size shown.
+  When available, `llama-bench` measures speed on this computer separately from the estimate.
 - **The licence is shown before you download.** Each card says *Licence:* and the licence id its Hugging Face page
   states (`apache-2.0` for both built-in models). When that is not a common open licence (Apache-2.0, MIT, BSD, ISC), or
   the page has none on record for a model found by a search, the card asks you to read it before you use the model,
@@ -15,16 +27,15 @@ Start it with `launchpad` ([how, for each OS](getting-started.md#1-open-the-setu
   you: see the README's License section.
 - Every download (page, `model-setup`, `radar --download`) is checked, and a file that does not match is not kept. A
   model from the built-in list is fetched from a fixed Hugging Face commit and checked against the hash in this app's
-  catalog; if Hugging Face now lists another hash for it, nothing is downloaded. Any other model (a search, New models)
+  catalog; if Hugging Face now lists another hash for it, nothing is downloaded. Any other model (from search or Discover)
   is checked against the hash Hugging Face publishes. A file with no published SHA-256 (every part of a split model needs
   its own) is not downloaded at all, and nothing is written to `models/`; the page says why.
 
-## New models (`/barometer`)
+## Discover (`/barometer`)
 
-**New models** in the top bar shows what is new from the model makers and what is trending on Hugging Face, and
-whether **this computer** can run each one. Opening it asks Hugging Face for nothing: it shows the last snapshot saved
-on this computer, and how old it is. **Refresh now** is the only thing that asks (about 30 requests per click, one at a
-time) and it never runs by itself. `launchpad radar` prints the same lists in a terminal.
+**Discover** in the top bar shows new releases from model makers, what is trending on Hugging Face and which models
+can run on this computer. It opens the saved snapshot and shows its age. **Refresh now** updates the saved lists
+with about 30 requests to Hugging Face, one at a time. `launchpad radar` prints the same lists in a terminal.
 
 The lists only hold what the makers in `launchpad/utils/makers.json`, the three quantizers and the Hub's trending list
 published, so a model from any other account (PrismML's Bonsai, for one) is not in them. **Search Hugging Face** asks
@@ -66,7 +77,8 @@ open this page.
 
 ## How will you use it? (presets)
 
-Before starting, pick a preset:
+**Start the Model** uses the saved or default settings. To change the preset, open **Settings** on **Home** or
+**Settings (change before you start)** on the launch screen.
 
 | Preset | Flags |
 | --- | --- |
@@ -75,8 +87,9 @@ Before starting, pick a preset:
 | *Fastest replies* | `-c 2048 -ngl 99`, only with a usable graphics card |
 | *Let llama.cpp decide* | no flags; the default when your llama-server has `--fit` |
 
-Each shows its exact command and the memory it needs (the model's weights + its context cache, worked out from the
-model file's own header, + overhead), and whether that fits your graphics card or memory. A preset is offered only when
+Each shows the memory it needs (the model's weights, context cache and overhead), and whether that fits your graphics
+card or memory. Launchpad reads the model file's header to estimate the cache. **Startup command** shows the command
+for the selected settings. A preset is offered only when
 your llama-server lists its flags in `--help`. Advanced users can type a context length. The settings you start with are
 remembered for that model, and the serve scripts use them too (before `EXTRA_ARGS`, so your own flags still win).
 
@@ -102,12 +115,12 @@ still used.
 
 ## Explanations on the page
 
-- **Why is it slow?** After a speed test under 15 tokens/s, the done screen names the cause it can check on this
+- **Why is it slow?** After a speed test under 15 tokens/s, the launch screen names the cause it can check on this
   computer: a graphics card your llama.cpp build cannot use, a model too big for the card, a model that takes most of
   your memory, or a run far below what this kind of computer usually manages.
 - **What do these mean?** The recommended model's card explains its quantization (e.g. what 4-bit costs and saves),
   the memory it needs, and its speed in words per second against reading speed.
-- **Image support:** for a vision model whose Hugging Face repository has a projector file (`mmproj`), the done screen
+- **Image support:** for a vision model whose Hugging Face repository has a projector file (`mmproj`), the launch screen
   offers *Add image support*; the chat then starts with `--mmproj` (also from the serve scripts).
 
 ## Start the Model
@@ -116,15 +129,15 @@ llama.cpp answers only once a model is loaded into it, so this comes before any 
 **Start the Model** loads the model into `llama-server`, and the page says so above the button. Once the model runs,
 you choose what to do with it (below). If you picked *Translation* on the first screen, **Translate** is offered first.
 
-- The done screen starts `llama-server` with that model and shows the exact command first
-  (`llama-server -m MODEL --port PORT`, plus `EXTRA_ARGS`, as the serve scripts do; `PORT` and `EXTRA_ARGS` come from
-  the environment the page was started in).
-- It shows *starting*, *running*, *stopped*, or *failed* with llama-server's own output.
-- *Running* asks **What would you like to do?** with three links, each opening in a new tab and using that model:
+- Open **Startup command** to see how `llama-server` will start. **Command details** shows the command the server ran.
+  The page uses `PORT` and `EXTRA_ARGS` from the environment, as the serve scripts do.
+- It shows **Loading the model…**, **Model running**, **Model stopped** or **Model could not start**. On failure it
+  shows llama-server's own output.
+- When a chat model is running, three links open in a new tab and use that model:
   **Open the chat** (llama.cpp's own chat page), **Translate** ([the Translation page](guides/translation.md)) and
   **Tasks** ([summarize, explain code, rewrite](guides/tasks.md)). All three are on the guarded address, so each goes
-  through the Guard. The banner at the top of the first screen offers the same links while the chat runs.
-- A native **decision model** (llama-server reports `decisions` and no `text` for it) is *running* too, but the page
+  through the Guard. **Home** offers the same links while the chat runs.
+- A native **decision model** (llama-server reports `decisions` and no `text` for it) is available too, but the page
   says "A decision model, not a chat": it answers typed questions at `/v1/systemone` and has no chat, so no
   **Open the chat**, **Translate** or **Tasks** link is offered. Instead it offers **Open Decisions**
   ([ask typed questions](guides/decisions.md)), on the guarded address, and only while that address is up. A model that
@@ -197,11 +210,14 @@ or Tasks from this screen. Each uses the running model. Switching models require
   *Incomplete file: 1.6 GB of 23.4 GB*, read from the tensor table in its header. It cannot be compared or served;
   delete it or get the model again. `python launchpad/utils/gguf.py FILE` says the same and exits with 1.
 
-- *Delete* asks first, then removes the model's files (only files inside the models folder).
-- *Compare*: pick two or three models; they answer the same prompts one after another (only one is in memory at a
-  time), and the answers are shown side by side with llama-server's own speed figures. There is no quality score: a
-  few prompts cannot rank models, so you judge the answers.
-- *Serve all my models*: one llama-server for every model, in llama.cpp's router mode (`--models-preset`,
+- **File details** shows the model's files and metadata. **Delete** asks first, then removes its files inside the models
+  folder. **Models folder** shows the folder path.
+- **Compare models** below the list explains how to compare models. Use **Pick to compare** in each model's
+  **File details**, then **Compare these**. Two or three models answer the same prompts one after another, with one
+  model in memory at a time. The page shows the answers side by side with llama-server's speed figures so you can
+  judge the answers yourself.
+- **All my models at one address** below the list offers **Serve all my models**, which starts one llama-server for every
+  model in llama.cpp's router mode (`--models-preset`,
   `--models-max 1`). A program asks for a model by name and llama.cpp loads it, one at a time. Needs a llama.cpp recent
   enough to have router mode; the page says so otherwise. When this llama.cpp lists `--sleep-idle-seconds` in its
   `--help`, the command also has `--sleep-idle-seconds 600`: after 10 minutes without a request llama-server goes to
@@ -212,7 +228,8 @@ or Tasks from this screen. Each uses the running model. Switching models require
 
 ## Tools (`/#tools`)
 
-Ollama, llama.cpp, LM Studio and Unsloth: found or not, version, location, and how to start or install each one. The
+**OCR** and **Speech lab** links open the two tools described below. The installed-tools list shows the version,
+location and start or install instructions for Ollama, llama.cpp, LM Studio and Unsloth. The
 llama.cpp card leads to its own view: **Install llama.cpp** when it is missing, **Check for an update** when it is
 there ([Get llama.cpp](#get-llamacpp-llama)). Below the tools, **Apps you can install** (Open WebUI, and MLflow, the
 trace server, which starts without a chat) can be installed, started, opened in a new tab with **Open MLflow** or **Open WebUI**, and stopped
@@ -228,18 +245,18 @@ and checks that `whisper-server --help` lists the options the launchpad uses bef
 gives the reason and no button there. Below it are the six models (tiny, base and small, each English only or many
 languages, 78 to 488 MB, MIT licence): **Download** takes one from huggingface.co/ggerganov/whisper.cpp, one at a time,
 and checks it against the SHA-256 Hugging Face publishes. A file in the models folder that is not a whisper.cpp model
-(a GGUF file, say) is listed with the reason. Starting and stopping `whisper-server` is done on the Speech tab.
+(a GGUF file, say) is listed with the reason. Start and stop `whisper-server` in **Speech lab**.
 
 ## OCR (`/ocr`)
 
-The **OCR** tab in the header. **Start OCR model** starts the OCR engine on 127.0.0.1 (beside the chat model, not
-instead of it), **Stop OCR model** stops it, and closing the setup page stops it too. While it runs, drop a PDF or a
+Open **OCR** from **Tools**. **Start OCR model** starts the OCR engine on 127.0.0.1 alongside any chat model.
+**Stop OCR model** or shutting down Launchpad stops it. While it runs, drop a PDF or a
 picture to get its text as Markdown and plain text. Until the engine is set up, the page shows the commands to run once.
 Everything it can say, and what to do: [Read the text of a scan or a photo](guides/ocr.md).
 
-## Speech (`/speech`)
+## Speech lab (`/speech`)
 
-The **Speech** tab in the header. A lab, not a dictation tool: **Start whisper.cpp** and **Start transcribe.cpp**
+Open **Speech lab** from **Tools**. **Start whisper.cpp** and **Start transcribe.cpp**
 start the two speech engines on this computer (each card offers its Start button only when that engine can run, and
 otherwise says what is missing), **Record** sends the same microphone audio to every running engine, and the result
 cards show each engine's text, the time to its first word and its speed. **Stop whisper.cpp**, **Stop transcribe.cpp**

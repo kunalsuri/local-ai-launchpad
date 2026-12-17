@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>local-ai-launchpad · setup</title>
+<title>Home · local-ai-launchpad</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2318181b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13 2 3 14h9l-1 8 10-12h-9l1-8z'/%3E%3C/svg%3E">
 <style>
 /* LP-SHARED:design BEGIN */
@@ -132,15 +132,27 @@ a.btn, a.nav { text-decoration: none; }
 .theme-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--h-sm); min-width: var(--h-sm); padding: 0 12px;
   border-radius: var(--r-sm); border: 1px solid var(--border); color: var(--text-2); font-size: var(--fs-sm); }
 .theme-btn:hover { background: var(--surface-2); color: var(--text); }
-@media (max-width: 720px) {
+@media (max-width: 1020px) {
   .site-header { padding: 8px 12px; gap: var(--s-2); }
   .site-nav { order: 3; width: 100%; justify-content: space-between; }
   .nav { padding: 0 9px; gap: 5px; }
   .theme-btn .label { display: none; }
 }
 @media (max-width: 480px) {
-  .nav { padding: 0 8px; }
+  .nav { padding: 0 6px; }
+  .brand { gap: var(--s-2); }
+  .header-end { gap: var(--s-1); }
+  .theme-btn { padding: 0 8px; }
+  .guard-pill { padding: 0 8px; }
   .nav svg { display: none; }   /* five links with their icons are wider than a 390px phone: the words stay, the icons go */
+}
+
+@media (max-width: 380px) {
+  .nav { padding: 0 5px; font-size: var(--fs-caption); }
+}
+@media (max-width: 350px) {
+  .nav { padding: 0 3px; }
+  .site-header .brand-mark { display: none; }
 }
 
 /* --- Buttons: .btn (outline), .btn.primary, .btn.danger, .btn.small. 40px tall, 36px small: never smaller (tap targets). --- */
@@ -268,7 +280,6 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
   @keyframes enter { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 
   main { max-width: 760px; margin: 0 auto; padding: 32px 16px 96px; }
-  #v-models .workspace { margin-top: var(--s-5); }    /* My models: the side panel of kinds, below the router and compare boxes */
 
   /* --- Shared bits --- */
   .eyebrow { margin: 0 0 8px; font-size: var(--fs-caption); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
@@ -280,7 +291,33 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
   .back:hover { color: var(--text); }
 
   .btn.done { background: var(--good-soft); color: var(--good); border-color: transparent; box-shadow: none; }
-  .section-tabs { margin: 0 auto 24px; }
+  .tool-links { margin-bottom: var(--s-5); }
+  .tool-links .tile { grid-template-columns: 1fr; }
+  .launch { margin: 0 0 var(--s-4); overflow-wrap: anywhere; }
+  .launch h2, #home-title { font-size: var(--fs-heading); font-weight: 600; letter-spacing: -.02em; }
+  #home-title { margin: 0 0 var(--s-4); }
+  .launch .pill { margin-bottom: var(--s-3); }
+  .launch .muted { margin: var(--s-2) 0 0; }
+  .launch .actions { margin-top: var(--s-4); gap: var(--s-2); }
+  .launch .btn { white-space: normal; }
+  .recent-model { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3) 0;
+    border-bottom: 1px solid var(--border); font-size: var(--fs-sm); }
+  .recent-model .model-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .recent-model .muted { white-space: nowrap; }
+  .recent-models { margin: var(--s-5) 0 var(--s-4); }
+  .recent-models h2 { font-size: var(--fs-title); font-weight: 600; }
+  .home-actions { display: flex; gap: var(--s-3); align-items: center; flex-wrap: wrap; }
+  #home-hardware { display: flex; align-items: center; gap: var(--s-2); padding-top: var(--s-4);
+    margin-top: var(--s-5); border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+  #home-hardware svg { flex: none; }
+  .home-error { margin: var(--s-3) 0; color: var(--bad); }
+  .home-error:empty { display: none; }
+  #v-use .page-head { margin: var(--s-4) 0 var(--s-5); }
+  @media (max-width: 480px) {
+    #v-use .page-head h1 { font-size: var(--fs-heading); }
+    #v-use .tile { padding: var(--s-3); gap: var(--s-1) var(--s-3); }
+    .home-actions .btn { flex: 1; }
+  }
 
 
   .notice .cmd { margin-top: 8px; }
@@ -354,7 +391,12 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
   /* --- Pick --- */
   .pick h2 { font-size: var(--fs-heading); font-weight: 600; overflow-wrap: anywhere; }
   .repo { margin: 4px 0 0; font-size: var(--fs-sm); color: var(--text-3); overflow-wrap: anywhere; }
+  .repo a { color: var(--text-2); text-decoration: underline; text-underline-offset: .15em; }
   .facts { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; padding: 0; list-style: none; }
+  .row .facts { margin-top: 8px; }
+  #v-pick .back { margin-bottom: var(--s-2); }
+  .pick .actions { margin-top: var(--s-3); }
+  .pick .note { margin-top: var(--s-2); }
   .note { margin: 14px 0 0; font-size: var(--fs-sm); color: var(--text-2); }
   .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 24px; }
   .rows-title { margin: 32px 0 10px; font-size: var(--fs-caption); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-3); }
@@ -364,8 +406,6 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
   .row .t { flex: 1; min-width: 0; }
   .row .t b { display: block; overflow-wrap: anywhere; }
   .row .t span { font-size: var(--fs-sm); color: var(--text-2); }
-  .verdict { font-weight: 600; }
-  .verdict.smooth { color: var(--good); } .verdict.usable { color: var(--warn); } .verdict.slow, .verdict.tight { color: var(--bad); }
 
   /* --- Install / done / error --- */
   .progress { margin: 26px 0 10px; height: 10px; border-radius: var(--r-full); background: var(--surface-3); overflow: hidden; }
@@ -373,6 +413,12 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
   .progress.busy i { width: 35%; animation: slide 1.2s ease-in-out infinite alternate; }
   @keyframes slide { from { margin-left: 0; } to { margin-left: 65%; } }
   .progress-meta { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: var(--fs-sm); color: var(--text-2); font-variant-numeric: tabular-nums; }
+  .operation-title { font-size: var(--fs-heading); font-weight: 600; overflow-wrap: anywhere; }
+  .operation-hint { margin: 12px 0 0; overflow-wrap: anywhere; }
+  .operation-hint:empty { display: none; }
+  #v-install .actions, #v-error .actions { margin-top: 16px; }
+  #v-error .actions { justify-content: center; }
+  #i-stop-error { color: var(--bad); }
   .badge-ok { width: 60px; height: 60px; margin: 0 auto 18px; border-radius: 50%; display: grid; place-items: center; background: var(--good-soft); color: var(--good); }
   .badge-ok svg { width: 30px; height: 30px; stroke-width: 2.5; }
   .badge-bad { width: 60px; height: 60px; margin: 0 auto 18px; border-radius: 50%; display: grid; place-items: center; background: var(--bad-soft); color: var(--bad); }
@@ -402,8 +448,29 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
   .cmp-col .log { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
   .cmp-col b.wrap, .cmp-col .why { overflow-wrap: anywhere; }
   .cmp-col .why { color: var(--bad); margin: 0; }
-  #compare-box { margin-bottom: 8px; }
-  #models-sum, .tool p { overflow-wrap: anywhere; }      /* folder paths have no spaces to wrap at */
+  .library-head { margin: 0 0 var(--s-4); }
+  .library-head h1 { font-size: var(--fs-heading); font-weight: 600; }
+  #v-models .back { margin-bottom: var(--s-2); }
+  #models-sum { margin: var(--s-1) 0 0; }
+  #models-filter { display: flex; flex-wrap: wrap; gap: var(--s-1); margin: 0 0 var(--s-3); }
+  #models-filter .rail-item { width: auto; min-height: var(--h-sm); padding-inline: var(--s-2); }
+  #models-list:not(:empty) { border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); }
+  #models-list > .spin, #models-list > p { margin: var(--s-3); }
+  .model-row { padding: var(--s-3) var(--s-4); overflow-wrap: anywhere; }
+  .model-row + .model-row { border-top: 1px solid var(--border); }
+  .model-row.is-active { background: var(--surface-2); border-radius: inherit; }
+  .model-overview { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-4); }
+  .model-heading { flex: 1 1 150px; min-width: 0; }
+  .model-heading h2 { margin: 0; font-size: var(--fs-body); font-weight: 600; }
+  .model-status { font-weight: 600; color: var(--text-2); }
+  .model-meta { margin: var(--s-1) 0 0; font-size: var(--fs-caption); color: var(--text-2); }
+  .library-details > summary { min-height: var(--h-sm); padding: var(--s-2) 0; cursor: pointer; font-size: var(--fs-sm); color: var(--text-2); }
+  .library-details > summary:hover { color: var(--text); }
+  .model-row .notice { margin: var(--s-2) 0 0; }
+  .model-controls { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2); margin: var(--s-2) 0 0; }
+  #models-advanced:not(:empty) { margin-top: var(--s-4); overflow-wrap: anywhere; }
+  #models-advanced > div:not(:empty) { border-top: 1px solid var(--border); padding-block: var(--s-2); }
+  #models-advanced .actions { margin: var(--s-2) 0; }
   @media (max-width: 560px) { .cmp-grid { grid-template-columns: 1fr; } }
   .tool-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .tool-head b { font-size: var(--fs-title); font-weight: 600; }
@@ -432,38 +499,43 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
 <a class="sr-only" href="#main">Skip to content</a>
 <header class="site-header">
   <div class="brand"><span class="brand-mark"><svg viewBox="0 0 24 24"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg></span>local-ai-launchpad</div>
-  <nav class="site-nav" aria-label="Pages">
-    <a class="nav" aria-current="page" href="/" data-page="setup"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Setup</a>
-    <a class="nav" href="/barometer" data-page="barometer"><svg viewBox="0 0 24 24"><path d="M12 20a8 8 0 1 0-8-8m8 4a4 4 0 1 0-4-4m4 0V4m0 8 5.5-5.5"/></svg>New models</a>
+  <nav id="page-links" class="site-nav" aria-label="Pages">
+    <a class="nav" aria-current="page" id="home-btn" href="/" data-page="setup"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Home</a>
+    <a class="nav" id="models-btn" href="/#models" data-page="models"><svg viewBox="0 0 24 24"><path d="M21 8v13H3V8 M1 3h22v5H1z M10 12h4"/></svg>My models</a>
+    <a class="nav" href="/barometer" data-page="barometer"><svg viewBox="0 0 24 24"><path d="M12 20a8 8 0 1 0-8-8m8 4a4 4 0 1 0-4-4m4 0V4m0 8 5.5-5.5"/></svg>Discover</a>
+    <a class="nav" id="tools-btn" href="/#tools" data-page="tools"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>Tools</a>
     <a class="nav" href="/guard" data-page="guard"><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Guard</a>
-    <a class="nav" href="/ocr" data-page="ocr"><svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h4"/></svg>OCR</a>
-    <a class="nav" href="/speech" data-page="speech"><svg viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg>Speech</a>
   </nav>
   <div class="header-end"><a class="pill guard-pill" id="guard-pill" href="/guard" data-level="checking" title="Waiting for the guard's first answer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Guard: checking</a><button class="theme-btn" id="theme-btn" type="button"><svg viewBox="0 0 24 24" id="theme-icon"><path id="theme-path" d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6zm4 15h8m-4-4v4"/></svg><span class="label" id="theme-label">Auto</span></button></div>
 </header>
 <!-- LP-SHARED:header END -->
 
 <main id="main">
-  <nav class="tabs section-tabs" aria-label="Sections">
-    <button class="tab" id="home-btn"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Get a model</button>
-    <button class="tab" id="models-btn"><svg viewBox="0 0 24 24"><path d="M21 8v13H3V8 M1 3h22v5H1z M10 12h4"/></svg>My models</button>
-    <button class="tab" id="tools-btn"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>Tools</button>
-  </nav>
+  <h1 id="home-title" tabindex="-1" hidden>Your local AI</h1>
   <div id="warn"></div>
   <ol class="steps" id="steps" aria-label="Progress" hidden></ol>
   <p class="sr-only" id="live" aria-live="polite"></p>
 
-  <section class="view" id="v-use">
-    <div class="page-head">
-      <h1 id="use-title" tabindex="-1">What will you use it for?</h1>
-      <p class="sub" id="use-sub">We'll pick the model that runs best on this computer.</p>
+  <section class="view" id="v-use" hidden>
+    <div id="home-model" hidden></div>
+    <p id="home-error" class="home-error" role="status"></p>
+    <div id="home-actions" class="home-actions" hidden>
+      <button class="btn" id="choose-model">Get a model</button>
+      <button class="link" id="view-library">View all models</button>
     </div>
-    <div class="tiles" id="tiles"></div>
+    <p class="muted" id="home-hardware" hidden></p>
+    <div id="chooser" hidden>
+      <div class="page-head">
+        <h1 id="use-title" tabindex="-1">What will you use it for?</h1>
+        <p class="sub" id="use-sub"></p>
+      </div>
+      <div class="tiles" id="tiles"></div>
+    </div>
   </section>
 
   <section class="view" id="v-wait" hidden>
     <div class="spin" aria-hidden="true"></div>
-    <div class="page-head"><h1 id="wait-title" tabindex="-1">One moment</h1><p class="sub" id="wait-text">Finding the best model for your computer&hellip;</p></div>
+    <div class="page-head"><h1 id="wait-title" tabindex="-1">One moment</h1><p class="sub" id="wait-text">Checking which models fit this computer&hellip;</p></div>
   </section>
 
   <section class="view" id="v-pick" hidden>
@@ -476,18 +548,20 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
 
   <section class="view" id="v-install" hidden>
     <div class="card">
-      <h1 id="install-title" tabindex="-1" style="font-size:var(--fs-heading);font-weight:600"><span id="i-title">Downloading&hellip;</span></h1>
+      <h1 id="install-title" class="operation-title" tabindex="-1"><span id="i-title">Downloading&hellip;</span></h1>
       <div class="progress" id="bar" role="progressbar" aria-labelledby="i-title" aria-valuemin="0" aria-valuemax="100"><i id="bar-i"></i></div>
       <div class="progress-meta"><span id="i-text"></span><span id="i-pct"></span></div>
-      <p class="muted" id="i-hint">Closing this tab does not stop the download. Stopping the setup page (Ctrl+C in its window) does; start it again to continue where it stopped.</p>
+      <p class="muted operation-hint" id="i-hint"></p>
+      <div class="actions" id="i-actions" hidden><button class="btn" id="i-stop" type="button" hidden>Stop download</button></div>
+      <p class="operation-hint" id="i-stop-error" role="status" hidden></p>
       <div id="i-terminal-box"></div>
     </div>
   </section>
 
   <section class="view" id="v-done" hidden>
     <div class="card">
-      <div class="badge-ok"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></div>
-      <div class="center"><h1 id="done-title" tabindex="-1">Ready</h1><p class="sub" id="d-text"></p></div>
+      <div class="badge-ok" id="d-badge" aria-hidden="true" hidden><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></div>
+      <div class="center"><h1 id="done-title" class="operation-title" tabindex="-1">Model downloaded</h1><p class="sub" id="d-text"></p></div>
       <div id="speed-notes" hidden></div>
       <div class="next" id="done-next"></div>
       <div class="next chat" id="chat-box" aria-live="polite"></div>
@@ -498,20 +572,17 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
 
   <section class="view" id="v-models" hidden>
     <button class="back" id="models-back"><svg viewBox="0 0 24 24"><path d="M19 12H5m7-7-7 7 7 7"/></svg>Back</button>
-    <div class="page-head">
+    <div class="library-head">
       <h1 id="models-title" tabindex="-1">My models</h1>
-      <p class="sub" id="models-sum">The models in this project's models folder.</p>
+      <p class="muted" id="models-sum"></p>
     </div>
-    <div id="router-box" aria-live="polite"></div>
-    <div id="compare-box" aria-live="polite"></div>
-    <div class="workspace">
-      <aside class="rail" aria-label="Which files to show">
-        <div>
-          <p class="rail-label" id="models-filter-label">Show</p>
-          <div class="rail-list" id="models-filter" role="group" aria-labelledby="models-filter-label"></div>
-        </div>
-      </aside>
-      <div class="workspace-main"><div id="models-list" aria-live="polite"></div></div>
+    <div id="models-filter" role="group" aria-label="Which files to show"></div>
+    <div id="models-list" aria-live="polite"></div>
+    <p class="muted" id="models-runtime" hidden>Install llama.cpp to run these models.</p>
+    <div id="models-advanced">
+      <div id="compare-box" aria-live="polite"></div>
+      <div id="router-box" aria-live="polite"></div>
+      <div id="models-folder"></div>
     </div>
   </section>
 
@@ -519,7 +590,11 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
     <button class="back" id="tools-back"><svg viewBox="0 0 24 24"><path d="M19 12H5m7-7-7 7 7 7"/></svg>Back</button>
     <div class="page-head">
       <h1 id="tools-title" tabindex="-1">Tools</h1>
-      <p class="sub">llama.cpp and the other local AI programs on this computer, how to start each one, and apps that use the model.</p>
+      <p class="sub">Read documents, transcribe speech and manage local AI software.</p>
+    </div>
+    <div class="tiles tool-links">
+      <a class="tile" href="/ocr"><b>OCR</b><span>Extract text from a PDF or picture</span></a>
+      <a class="tile" href="/speech"><b>Speech lab</b><span>Compare local transcription engines</span></a>
     </div>
     <div id="tools-list"></div>
     <div id="apps-list" aria-live="polite"></div>
@@ -539,10 +614,12 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
 
   <section class="view" id="v-error" hidden>
     <div class="card">
-      <div class="badge-bad"><svg viewBox="0 0 24 24"><path d="M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg></div>
-      <div class="center"><h1 id="error-title" tabindex="-1">That didn't work</h1><p class="sub" id="e-text"></p></div>
-      <div id="e-terminal-box" style="margin-top:20px"></div>
-      <p class="center" style="margin-top:22px"><button class="btn primary" id="retry">Try again</button></p>
+      <div class="badge-bad" id="e-badge" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg></div>
+      <div class="center"><h1 id="error-title" class="operation-title" tabindex="-1">Setup could not load</h1><p class="sub" id="e-text"></p>
+        <p class="muted operation-hint" id="e-hint"></p></div>
+      <div class="actions"><button class="btn primary" id="retry" type="button">Try again</button>
+        <button class="btn" id="e-home" type="button">Choose another model</button></div>
+      <div id="e-terminal-box"></div>
     </div>
   </section>
 </main>
@@ -769,7 +846,7 @@ function initGuardPill() {
   guardPillTick();
 }
 // LP-SHARED:core END
-let S = {}, use = "", lastId = "", booted = false;
+let S = {}, use = "", booted = false;
 
 Object.assign(ICONS, {
   chat: "M7.9 20A9 9 0 1 0 4 16.1L2 22z",
@@ -812,23 +889,39 @@ function terminalDetails(cmds, summary, open) {
     h("div", { class: "terminal-body" }, h("p", { class: "muted", style: "margin:0 0 4px" }, "Run from the local-ai-launchpad folder:"), commandList(cmds)));
 }
 
+const UNREACHABLE = "Could not reach the setup page's server. Is its window still open? Start it again, then press Try again.";
+// When the server sent no install text and there is no Install llama.cpp button: where the builds come from (the same
+// releases address as LLAMA_RELEASES in utils/ui_server.py).
+const LLAMA_BUILDS = "Download a build for your system from github.com/ggml-org/llama.cpp/releases and copy llama-server into this project's bin folder.";
+// Edit the feature files in ui/setup/src/, then run tools/ui_sync.py.
+// LP-SETUP:home BEGIN
 // --- Views and the URL: every top-level view has an address, so browser Back/Forward and bookmarks work -------
 const NAV = { "": "home-btn", "#models": "models-btn", "#tools": "tools-btn" };
 // Addresses of views that moved to the New models page (/barometer): old bookmarks and links still land there.
 const MOVED = { "#radar": "/barometer", "#history": "/barometer#changes" };
 const WIZARD = { "v-use": 1, "v-wait": 1, "v-pick": 1, "v-install": 2, "v-done": 3, "v-error": 2 };
 const AWAY = ["v-tools", "v-llama", "v-models"];
-let view = "", jobLive = false;
+let view = "", jobLive = false, homeTimer, homeVersion = 0;
+let returnModel = null;
+const activeChat = (c) => c && ["starting", "running"].includes(c.state);
+function chatViewKey(c = {}) {
+  return JSON.stringify([c.state, c.model, c.model_path, c.url, c.api_url, c.pages, c.router,
+    c.guard_error, c.decision_only, c.decision_note, c.error]);
+}
 
 function show(id) {
   const changed = id !== view;
+  if (!AWAY.includes(view) && AWAY.includes(id)) returnModel = view === "v-done" ? lastDone : null;
   view = id;
+  if (id !== "v-use") { clearTimeout(homeTimer); homeVersion++; }
+  const home = id === "v-use" && $("#chooser").hidden;
+  $("#home-title").hidden = !home;
   document.querySelectorAll(".view").forEach((v) => (v.hidden = v.id !== id));
   $("#warn").hidden = !["v-use", "v-pick"].includes(id);       // where it changes the decision; tools/done say it too
-  renderSteps(WIZARD[id] || 0);
+  renderSteps(home || (id === "v-done" && lastDone && lastDone.local) ? 0 : WIZARD[id] || 0);
   if (!changed) return;
   window.scrollTo(0, 0);
-  if (booted) { const t = $("#" + id.slice(2) + "-title"); if (t && t.focus) t.focus(); }   // tells screen readers the view changed
+  if (booted) { const t = home ? $("#home-title") : $("#" + id.slice(2) + "-title"); if (t && t.focus) t.focus(); }   // tells screen readers the view changed
 }
 
 function renderSteps(n) {
@@ -854,26 +947,197 @@ function navigate(hash) {
   return route();
 }
 
-function route() {
+function route(fromHistory = false) {
   const hash = location.hash || "";
   if (Object.hasOwn(MOVED, hash)) return location.replace(MOVED[hash]);
   const open = { "#tools": openTools, "#llama": openLlama, "#models": openModels }[hash];
-  markNav(open ? hash : "");
-  return open ? open() : goHome();
+  markNav(hash === "#llama" ? "#tools" : open ? hash : "");
+  return open ? open() : goHome(fromHistory);
 }
-window.addEventListener("hashchange", () => route());
+window.addEventListener("hashchange", () => route(true));
 
-async function goHome() {
+async function goHome(fromHistory) {
+  if (view === "v-done" || view === "v-error") jobLive = false;
+  const request = ++homeVersion;
   let j = { state: "idle" };
   try { j = await apiSoft("/api/progress"); } catch (e) {}
-  if (jobLive && ["downloading", "testing", "done", "error"].includes(j.state)) { view = ""; watch(); }
-  else renderUse();
+  if (request !== homeVersion) return;
+  if (["downloading", "testing"].includes(j.state) || (jobLive && ["done", "error", "cancelled"].includes(j.state))) {
+    view = ""; watch(); return;
+  }
+  // Browser Back restores the model settings. An explicit Home click opens the launcher.
+  if (fromHistory && returnModel && AWAY.includes(view)) return done(returnModel);
+  await loadHome();
 }
 
-const UNREACHABLE = "Could not reach the setup page's server. Is its window still open? Start it again, then press Try again.";
-// When the server sent no install text and there is no Install llama.cpp button: where the builds come from (the same
-// releases address as LLAMA_RELEASES in utils/ui_server.py).
-const LLAMA_BUILDS = "Download a build for your system from github.com/ggml-org/llama.cpp/releases and copy llama-server into this project's bin folder.";
+function renderMachine() {
+  const gpu = S.gpu && S.mode === "gpu" ? S.gpu + (S.vram_gb ? ", " + S.vram_gb + " GB" : "") : "";
+  const summary = S.ram_gb + " GB memory · " + (gpu || (S.mode === "gpu" ? "GPU" : "CPU"));
+  $("#use-sub").textContent = "We’ll check which models fit this computer. " + summary + ".";
+  setKids($("#home-hardware"), icon(gpu ? "gpu" : "monitor"), summary);
+}
+
+function showChooser(on) {
+  $("#chooser").hidden = !on;
+  for (const id of ["home-model", "home-actions", "home-hardware"]) $("#" + id).hidden = on;
+  $("#home-error").textContent = "";
+}
+
+// The file list is authoritative. A previous download may have been removed or replaced.
+async function loadHome(refreshChat = booted) {
+  const version = ++homeVersion;
+  clearTimeout(homeTimer);
+  const local = apiSoft("/api/models").catch(() => null);
+  if (refreshChat) {
+    try {
+      const current = await apiSoft("/api/chat");
+      if (version !== homeVersion) return;
+      if (current.chat) S.chat = current.chat;
+    } catch (e) { /* a running model is checked again by followHome */ }
+  }
+  const data = await local;
+  if (version !== homeVersion) return;
+  const models = ((data && data.models) || []).filter((m) => m.kind === "model")
+    .sort((a, b) => (b.modified || 0) - (a.modified || 0));
+  const readable = models.filter((m) => !m.header_error);
+  const c = S.chat || {};
+  const name = (c.model_path || "").split(/[\\/]/).pop();
+  const model = readable.find((m) => m.id === name)
+    || readable.find((m) => m.id === S.installed || m.id === S.installed + ".gguf")
+    || readable[0] || models[0];
+  renderWarn();
+  if (!model && !activeChat(c) && c.state !== "failed") {
+    renderUse();
+    if (!data || data.error) $("#home-error").textContent = "Could not check your local models. Open My models to try again.";
+    return;
+  }
+  showChooser(false);
+  const box = $("#home-model");
+  box.replaceChildren();
+  if (model && !activeChat(c)) {
+    const open = async (selected, quick) => {
+      if (version !== homeVersion) return;
+      ++homeVersion;
+      clearTimeout(homeTimer);
+      use = "";
+      const selection = { local: true, id: "local:" + selected.id, title: selected.id };
+      await done(selection, quick);
+      if (!quick && view === "v-done" && lastDone === selection) {
+        const settings = $("#done-next").querySelector("#chat-settings");
+        if (settings) { settings.setAttribute("open", ""); settings.querySelector("summary").focus(); }
+      }
+    };
+    box.append(h("div", { class: "card launch" },
+      h("span", { class: "pill" }, icon("layers"), "On this computer"),
+      h("h2", {}, model.name || model.id.replace(/\.gguf$/i, "")),
+      h("p", { class: "muted" }, (model.name ? model.id + " · " : "") + fmtSize(model.size)),
+      model.header_error ? h("p", { class: "home-error" }, "Cannot read the model header. Check this file in My models.") : null,
+      S.llama_server && !model.header_error ? h("div", { class: "actions" },
+        h("button", { class: "btn primary", onclick: () => open(model, true) }, icon("chat"), "Start the Model"),
+        h("button", { class: "btn", onclick: () => open(model, false) }, "Settings")) : null));
+    const others = readable.filter((m) => m !== model).slice(0, 3);
+    if (S.llama_server && others.length) box.append(h("div", { class: "recent-models" }, h("h2", {}, "Other local models"),
+      others.map((m) => h("div", { class: "recent-model" },
+        h("span", { class: "model-name" }, m.id.replace(/\.gguf$/i, "")),
+        h("span", { class: "muted" }, fmtSize(m.size)),
+        h("button", { class: "btn small", "aria-label": "Start " + m.id, onclick: () => open(m, true) }, "Start")))));
+  }
+  $("#view-library").textContent = models.length > 1 ? "View all models (" + models.length + ")" : "View library";
+  show("v-use");
+  followHome();
+}
+
+// A Start or Stop request can finish after the user has left the model screen.
+function updateVisibleChat(result) {
+  if (!result.state) return;
+  S.chat = result;
+  if (view === "v-use" && $("#chooser").hidden) return loadHome(false);
+  renderWarn();
+  if (view === "v-models") { renderRouter(); renderModels(); pollRouter(); }
+  if (view === "v-use" || view === "v-pick") { ++homeVersion; followHome(); }
+}
+
+// Do not replace links or take focus on unchanged polls. Ignore answers from a previous view or run.
+function followHome() {
+  clearTimeout(homeTimer);
+  if (!["v-use", "v-pick"].includes(view) || !activeChat(S.chat)) return;
+  const version = homeVersion;
+  homeTimer = setTimeout(async () => {
+    if (version !== homeVersion) return;
+    let next;
+    try { next = (await apiSoft("/api/chat")).chat; } catch (e) {}
+    if (version !== homeVersion) return;
+    if (!next) {
+      $("#home-error").textContent = UNREACHABLE;
+    } else {
+      $("#home-error").textContent = "";
+      if (chatViewKey(next) !== chatViewKey(S.chat)) {
+        S.chat = next;
+        if (!activeChat(next) && view === "v-use" && $("#chooser").hidden) return loadHome(false);
+        renderWarn();
+      }
+    }
+    followHome();
+  }, S.chat.state === "starting" ? 1000 : 3000);
+}
+
+async function stopHome() {
+  const version = ++homeVersion;
+  clearTimeout(homeTimer);
+  let result;
+  try { result = await apiSoft("/api/chat/stop", {}); } catch (e) {}
+  if (version !== homeVersion) return;
+  if (!result || result.error || !result.state) {
+    $("#home-error").textContent = (result && result.error) || UNREACHABLE;
+    followHome();
+    return;
+  }
+  S.chat = result;
+  renderWarn();
+  if (view === "v-use" && $("#chooser").hidden) await loadHome(false);
+}
+
+function renderWarn() {
+  const warn = $("#warn");
+  warn.replaceChildren();
+  const c = S.chat || {};
+  if (activeChat(c)) {
+    const running = c.state === "running";
+    const pages = chatPages(c);
+    const links = pages.map((p, i) => h("a", { class: "btn" + (i ? "" : " primary"), href: p.url,
+      target: "_blank", rel: "noopener noreferrer", "data-page": p.id }, icon(NEXT[p.id][0]), NEXT[p.id][1]));
+    if (running && !links.length && !c.decision_only && c.url) links.push(openChatLink(c, "btn primary"));
+    warn.append(h("div", { class: "card launch" },
+      h("span", { class: "pill" + (running ? " good" : ""), role: "status" }, icon(running ? "checkCircle" : "hourglass"),
+        running ? "Running locally" : "Loading model…"),
+      h("h2", {}, c.model),
+      c.decision_only && c.decision_note ? h("p", { class: "muted" }, c.decision_note) : null,
+      running && !links.length ? guardMissing(c) : null,
+      h("div", { class: "actions" }, ...links, h("button", { class: "btn", onclick: stopHome }, "Stop")),
+      running && c.api_url ? clientsPanel() : null));
+  } else if (c.state === "failed") {
+    warn.append(h("div", { class: "notice warn", role: "alert" }, icon("alert"),
+      h("div", { class: "notice-body" }, h("b", {}, "Model stopped. "), c.error || "Check the model and its settings before trying again.", chatLog(c, false))));
+  }
+
+  if (!S.llama_server) {
+    const li = S.llama_install || {};
+    const broken = S.llama && S.llama.need === "broken";
+    const button = llamaButton("Install llama.cpp");
+    warn.append(h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" },
+      h("b", {}, broken ? "llama-server was found at " + S.llama.found + ", but it does not start. " : "llama.cpp is not installed yet. "),
+      "You can download models now; running them and the speed test need llama.cpp. ",
+      button ? h("div", { class: "actions" }, button) : li.install_cmd ? ["Install it with:", cmdRow(li.install_cmd)] : li.install || LLAMA_BUILDS)));
+  } else if (S.gpu_unused) {
+    const button = llamaButton("Get a build that uses it");
+    warn.append(h("div", { class: "notice info", role: "status" }, icon("info"), h("div", { class: "notice-body" },
+      "This llama.cpp build cannot use your graphics card, so models will run on the processor.",
+      button ? h("div", { class: "actions" }, button) : null)));
+  }
+}
+// LP-SETUP:home END
+
+// LP-SETUP:recommendations BEGIN
 let gen = 0;
 
 const VERDICT_TONE = { smooth: "good", usable: "warn", slow: "bad", tight: "bad" };      // the pill colour of each verdict; the words say the same
@@ -886,9 +1150,22 @@ function where(m) {
   if (m.where === "partial") return "split between graphics card and processor";
   return "on your processor";
 }
-function meta(m) {
-  return h("span", {}, h("span", { class: "verdict " + m.verdict }, VERDICT[m.verdict] || ""), " " + where(m) + " · " + m.size_h +
-    (m.licence_url ? " · " + licenceText(m) : ""));
+function modelSource(m) {
+  return h("p", { class: "repo" }, m.licence_url ? h("a", { class: "link", href: m.licence_url, target: "_blank", rel: "noopener noreferrer" }, m.repo) : m.repo,
+    m.quant ? " · " + m.quant : null, m.licence_url ? " · " + licenceText(m) : null);
+}
+function localCheck(m) {
+  return "Checks the local file and downloads " + (m.size_h || "a copy") + " if it doesn’t match.";
+}
+function modelFacts(m) {
+  const memory = m.need_mb ? (m.memory_bound === "at_most" ? "Up to " : "About ") + (m.need_mb / 1024).toFixed(1) + " GB memory" : "";
+  const context = m.ctx ? " at " + (m.ctx === 4096 ? "4K" : m.ctx.toLocaleString()) + " context" : "";
+  return h("ul", { class: "facts" },
+    h("li", { class: "pill " + VERDICT_TONE[m.verdict] }, VERDICT[m.verdict] || ""),
+    h("li", { class: "pill" }, icon(m.where === "gpu" ? "gpu" : "monitor"), where(m)),
+    m.size_h ? h("li", { class: "pill" }, icon(m.have ? "check" : "download"), m.have ? "Local file found · " + m.size_h : m.size_h + " download") : null,
+    memory ? h("li", { class: "pill" }, memory + context) : null,
+    m.tps ? h("li", { class: "pill" }, icon("fast"), m.tps + " tokens/s " + (m.tps_source === "measured" ? "measured" : "estimated")) : null);
 }
 
 // The licence a model's Hugging Face repository states. Shown before Get; a licence that is not a common open
@@ -904,50 +1181,57 @@ function licenceNote(m) {
 
 // --- Choose -> pick -> download -> done --------------------------------------------------------------------------
 function renderUse() {
+  const onHome = view === "v-use";
   jobLive = false;
+  showChooser(true);
   gen++; moreBusy = false;
   const t = $("#tiles"); t.replaceChildren();
   for (const [id, title, text] of USES)
     t.append(h("button", { class: "tile", onclick: () => pick(id) }, h("span", { class: "tile-icon" }, icon(id)), h("b", {}, title), h("span", {}, text)));
   show("v-use");
+  if (onHome && booted) $("#use-title").focus();
+  followHome();
 }
 
 async function pick(u) {
   use = u;
   const g = ++gen; moreBusy = false;
-  $("#wait-text").textContent = "Finding the best model for your computer…";
+  $("#wait-text").textContent = "Checking which models fit this computer…";
   show("v-wait");
   let data;
-  try { data = await apiSoft("/api/recommend?use=" + u); } catch (e) { if (g === gen) fail(UNREACHABLE); return; }
-  if (g !== gen) return;
+  try { data = await apiSoft("/api/recommend?use=" + u); } catch (e) { data = { error: UNREACHABLE }; }
+  if (g !== gen || view !== "v-wait") return;
+  if (data.error) return fail(data.error, { title: "Could not check which models fit", retry: () => pick(u) });
   const ms = data.models || [];
   $("#top").replaceChildren(); $("#others").replaceChildren();
   $("#more-wrap").hidden = false; $("#more-btn").textContent = "See other options";
   const label = (USES.find((x) => x[0] === u) || [, "this"])[1].toLowerCase();
   if (ms.length) {
     const m = ms[0];
+    const reason = {
+      fit: "Fits a short chat. Smaller models generally use less memory.",
+      reuse: "This file is already on this computer and should run at a usable speed.",
+      speed: "This choice prioritizes generation speed among models that fit.",
+      tight: "This option uses most of your memory and may fail to load.",
+      slow: "This option may take a while to generate replies.",
+    }[m.choice_reason];
     $("#top").append(h("div", { class: "card pick" },
-      h("p", { class: "eyebrow" }, "Best for " + label + " on this computer"),
-      h("h2", {}, m.title), h("p", { class: "repo" }, m.repo + (m.quant ? " · " + m.quant : "")),
-      h("ul", { class: "facts" },
-        h("li", { class: "pill " + VERDICT_TONE[m.verdict] }, VERDICT[m.verdict] || ""),
-        h("li", { class: "pill" }, icon(m.where === "gpu" ? "gpu" : "monitor"), where(m)),
-        h("li", { class: "pill" }, icon("download"), m.size_h),
-        m.tps ? h("li", { class: "pill" }, icon("fast"), "~" + m.tps + " tokens/s est.") : null,
-        m.licence_url ? h("li", { class: "pill" }, licenceText(m)) : null),
-      m.note ? h("p", { class: "note" }, m.note) : null,
+      h("p", { class: "eyebrow" }, u === "fast" ? "Speed-focused suggestion" : "Suggested for " + label),
+      h("h2", {}, m.title), modelSource(m), modelFacts(m),
+      reason || m.note ? h("p", { class: "note" }, [reason, m.note].filter(Boolean).join(" ")) : null,
       licenceNote(m),
-      explainCard(m),
       h("div", { class: "actions" },
         h("button", { class: "btn primary", onclick: () => install(m) }, icon(m.have ? "check" : "download"), m.have ? "Use this model" : "Get this model"),
-        m.have ? h("span", { class: "muted" }, "Already downloaded") : h("span", { class: "muted" }, "Downloads into the models folder")),
+        h("span", { class: "muted" }, m.have ? localCheck(m) : "Downloads into the models folder")),
+      explainCard(m),
       terminalDetails(m.commands)));
-    if (ms.length > 1) $("#others").append(list("Also good for your computer", ms.slice(1)));
+    if (ms.length > 1) $("#others").append(list("Other catalog options", ms.slice(1)));
   } else {
     $("#top").append(h("div", { class: "card" }, h("h2", {}, "Nothing built in fits well"),
       h("p", { class: "note" }, "Searching Hugging Face for something smaller or newer…")));
   }
   show("v-pick");
+  followHome();
   if (!ms.length) more(false);
 }
 
@@ -968,16 +1252,21 @@ function quantText(q) {
 function speedText(tps) {
   if (!tps) return "";
   const w = tps * 0.75, words = w < 10 ? Math.max(1, Math.round(w)) : Math.round(w / 5) * 5;   // a token is about 3/4 of a word
-  return "~" + tps + " tokens a second is about " + words + " words a second. People read about 4 words a second, so this is " +
+  return tps + " tokens a second is about " + words + " words a second. People read about 4 words a second, so this is " +
     (w >= 4 ? "faster than most people read." : "slower than you read: you will wait for each answer.");
 }
 function explainCard(m) {
+  const file = m.have ? "The local file is " + m.size_h : "It downloads " + m.size_h + " once";
+  const context = m.ctx ? " at " + m.ctx.toLocaleString() + " tokens of context" : "";
+  const speed = m.tps_source === "measured"
+    ? "The measured speed comes from a short local speed test. Longer chats can run at a different speed."
+    : "The generation speed is an estimate. The local speed test measures generation after you select the model.";
   const rows = [quantText(m.quant),
     "Quantization is how much the model's numbers were rounded to make the file smaller. Fewer bits: a smaller, faster file; how much that changes the answers depends on the model.",
-    m.need_mb ? "It downloads " + m.size_h + " once and needs " + (m.memory_bound === "at_most" ? "at most " : "about ") +
-      (m.need_mb / 1024).toFixed(1) + " GB of memory to run (" + (m.memory_from === "header" ? "worked out from the model file itself" : "an estimate") + ")."
-      : m.size_h ? "It downloads " + m.size_h + " once, and needs a bit more than that in memory while it runs." : "",
-    speedText(m.tps), m.tps ? "Speeds are estimates until the model is downloaded and tested on this computer." : ""].filter(Boolean);
+    m.need_mb ? file + " and needs " + (m.memory_bound === "at_most" ? "at most " : "about ") +
+      (m.need_mb / 1024).toFixed(1) + " GB of memory to run (" + (m.memory_from === "header" ? "worked out from the model file itself" : "an estimate") + ")" + context + "."
+      : m.size_h ? file + ", and needs a bit more than that in memory while it runs." : "",
+    speedText(m.tps), m.tps ? speed : ""].filter(Boolean);
   return h("details", { class: "explain" }, h("summary", {}, icon("info"), "What do these mean?"),
     h("ul", { class: "reasons" }, rows.map((r) => h("li", {}, r))));
 }
@@ -985,8 +1274,9 @@ function explainCard(m) {
 function list(title, ms) {
   const rows = h("div", { class: "rows" });
   for (const m of ms)
-    rows.append(h("div", { class: "row" }, h("div", { class: "t" }, h("b", {}, m.title), meta(m)),
-      h("button", { class: "btn small", onclick: () => install(m) }, m.have ? "Use" : "Get")));
+    rows.append(h("div", { class: "row" }, h("div", { class: "t" }, h("b", {}, m.title), modelSource(m), modelFacts(m), licenceNote(m),
+      m.have ? h("p", { class: "muted" }, localCheck(m)) : null),
+      h("button", { class: "btn small", "aria-label": (m.have ? "Use " : "Get ") + m.title, onclick: () => install(m) }, m.have ? "Use" : "Get")));
   return h("div", {}, h("p", { class: "rows-title" }, title), rows);
 }
 
@@ -1010,111 +1300,195 @@ async function more(everything) {
   o.append(wrap);
   b.textContent = failed ? "Try again" : "Search again"; $("#more-wrap").hidden = !failed;
 }
+// LP-SETUP:recommendations END
 
-let activeModel = null;
+// LP-SETUP:operations BEGIN
+let installPending = false, downloadJob = null, stopRequested = false;
+let stopAttempt = 0, watchGen = 0, timer = null, lastTermKey = "", doneGen = 0;
 
 async function install(m) {
-  lastId = m.id;
-  activeModel = m;
-  let r;
-  try { r = await apiSoft("/api/install", { id: m.id }); } catch (e) { return fail(UNREACHABLE); }
-  if (r.error) return fail(r.error);
+  if (installPending) return;
+  installPending = true;
   if (AWAY.includes(view)) {                    // started away from the wizard: show the download, not a silent poll
     try { history.pushState(null, "", location.pathname + location.search); } catch (e) {}
     markNav("");
-    view = "";
+  }
+  clearTimeout(timer);
+  watchGen++;
+  renderDownload({ state: "preparing", title: m.title, commands: m.commands });
+  show("v-install");
+  let r;
+  try { r = await apiSoft("/api/install", { id: m.id }); } catch (e) { r = { error: UNREACHABLE }; }
+  finally { installPending = false; }
+  if (r.error) {
+    if (view === "v-install") fail(r.error, { title: "Could not start the download", model: m, retry: () => retryInstall(m) });
+    return;
   }
   watch();
 }
 
-function renderTerminalBox(box, cmds, open) {
-  box.replaceChildren(...[terminalDetails(cmds, open ? "Continue from a terminal" : "Prefer the terminal?", open)].filter(Boolean));
+async function retryInstall(m) {
+  try {
+    const j = await apiSoft("/api/progress");
+    if (view !== "v-error") return;
+    if (["downloading", "testing"].includes(j.state) || (j.state === "done" && j.id === m.id)) return watch(j);
+  } catch (e) { if (view !== "v-error") return; }
+  return install(m);
 }
 
-let timer = null, lastTermKey = "";
-function watch() {
+function renderDownload(j) {
+  downloadJob = j;
+  const downloading = j.state === "downloading";
+  const canStop = downloading && j.source !== "terminal";
+  if (!canStop) {
+    stopAttempt++;
+    stopRequested = false;
+    $("#i-stop-error").hidden = true;
+  }
+  const title = j.title ? " " + j.title : " the model";
+  const heading = j.state === "preparing" ? "Preparing" + title + "…" : j.state === "testing" ? "Running the speed test…"
+    : stopRequested ? "Stopping the download…" : "Downloading" + title;
+  if ($("#i-title").textContent !== heading) { $("#i-title").textContent = heading; if (view === "v-install") say(heading); }
+  const pct = downloading && j.total > 0 ? Math.min(100, j.done * 100 / j.total) : null;
+  $("#bar").classList.toggle("busy", pct === null);
+  if (pct === null) $("#bar").removeAttribute("aria-valuenow");
+  else $("#bar").setAttribute("aria-valuenow", String(Math.floor(pct)));
+  $("#bar-i").style.width = pct === null ? "" : pct + "%";
+  $("#i-pct").textContent = pct === null ? "" : Math.floor(pct) + "%";
+  $("#i-text").textContent = downloading ? fmtSize(j.done) + (pct === null ? " downloaded" : " of " + fmtSize(j.total))
+    : j.state === "testing" ? (j.title || "The model") + " is downloaded. Measuring how fast it writes on this computer." : "";
+  $("#i-hint").textContent = !downloading ? "" : j.source === "terminal" ? "Started in a terminal. To stop it, use that terminal."
+    : stopRequested ? "Waiting for the download to stop. Any partial download is kept so you can resume."
+    : "The download continues if you close this tab. You can stop it here and resume later.";
+  $("#i-actions").hidden = $("#i-stop").hidden = !canStop;
+  $("#i-stop").disabled = stopRequested;
+  const cmds = j.commands || [];
+  const key = JSON.stringify(cmds);
+  if (key !== lastTermKey) {
+    lastTermKey = key;
+    fill("#i-terminal-box", terminalDetails(cmds));
+  }
+}
+
+async function stopDownload() {
+  if (!downloadJob || downloadJob.state !== "downloading" || downloadJob.source === "terminal" || stopRequested) return;
+  const attempt = ++stopAttempt;
+  stopRequested = true;
+  $("#i-stop-error").hidden = true;
+  renderDownload(downloadJob);
+  let r;
+  try { r = await apiSoft("/api/install/cancel", {}); } catch (e) { r = {}; }
+  if (attempt !== stopAttempt || r.ok) return;
+  stopRequested = false;
+  renderDownload(downloadJob);
+  $("#i-stop-error").textContent = r.error || "Could not stop the download. Check its progress and try again.";
+  $("#i-stop-error").hidden = false;
+  watch();
+}
+
+function watch(initial) {
   clearTimeout(timer);
   jobLive = true;
+  const g = ++watchGen;
   let misses = 0;
-  const tick = async () => {
-    let j;
-    try { j = await apiSoft("/api/progress"); misses = 0; } catch (e) {
-      if (++misses >= 20) return fail(UNREACHABLE);
+  const tick = async (j) => {
+    try { j = j || await apiSoft("/api/progress"); misses = 0; } catch (e) {
+      if (g !== watchGen) return;
+      if (++misses >= 20) {
+        if (!AWAY.includes(view)) fail(UNREACHABLE, { title: "Could not check the download", retry: () => watch() });
+        return;
+      }
       timer = setTimeout(tick, 500);
       return;
     }
+    if (g !== watchGen) return;
     const away = AWAY.includes(view);
-    const cmds = j.commands || (activeModel && activeModel.commands) || [];
-    const key = JSON.stringify(cmds);
-    if (key !== lastTermKey) { lastTermKey = key; renderTerminalBox($("#i-terminal-box"), cmds, false); }
-    if (j.state === "downloading") {
+    if (["downloading", "testing"].includes(j.state)) {
+      renderDownload(j);
       if (!away) show("v-install");
-      const pct = j.total ? Math.min(100, (j.done * 100) / j.total) : 0;
-      $("#i-title").textContent = "Downloading " + j.title;
-      $("#bar").classList.remove("busy");
-      $("#bar").setAttribute("aria-valuenow", String(Math.round(pct)));
-      $("#bar-i").style.width = pct + "%";
-      $("#i-text").textContent = fmtSize(j.done) + " of " + fmtSize(j.total) + (j.source === "terminal" ? " · started in a terminal" : "");
-      $("#i-pct").textContent = Math.floor(pct) + "%";
-    } else if (j.state === "testing") {
-      if (!away) show("v-install");
-      $("#i-title").textContent = "Testing the speed…";
-      $("#bar").classList.add("busy");
-      $("#bar").removeAttribute("aria-valuenow");
-      $("#i-text").textContent = "About 10 seconds";
-      $("#i-pct").textContent = "";
-    } else if (away) return;
-    else if (j.state === "done") return done(j);
-    else if (j.state === "error") return fail(j);
-    else return;
-    timer = setTimeout(tick, 500);
+      timer = setTimeout(tick, 500);
+      return;
+    }
+    downloadJob = null;
+    stopAttempt++;
+    stopRequested = false;
+    if (away) return;
+    jobLive = false;
+    if (j.state === "done") return done(j);
+    if (["error", "cancelled"].includes(j.state)) return fail(j);
+    if (j.state === "idle" && ["v-install", "v-error"].includes(view)) return renderUse();
   };
-  tick();
+  return tick(initial);
 }
 
-async function done(j) {
-  try { const fresh = await apiSoft("/api/state"); if (fresh && fresh.token) { S = fresh; LP.token = S.token; } } catch (e) {}   // llama.cpp may be installed by now
-  let text = j.title + " is downloaded.";
-  if (j.local) text = "Selected " + j.title + ".";
-  else if (j.bench === "ok") text += " This computer writes about " + j.tps + " tokens a second" + (j.tps >= 15 ? ": smooth." : j.tps >= 5 ? ": usable." : ": slow; a smaller model would feel snappier.");
-  else if (j.bench === "skipped") text += " The speed test was skipped because llama.cpp is not installed yet.";
-  else text += " The speed test could not load it; the model may be too big for this computer.";
+async function done(j, quick = false) {
+  const g = ++doneGen;
+  const current = () => g === doneGen && view === "v-done";
+  const title = j.title || "The model";
+  const heading = j.local ? "Model selected" : "Model downloaded";
+  let text = j.local ? "Selected " + title + "." : title + " is downloaded.";
+  if (!j.local && j.bench === "ok") {
+    text += " This computer writes about " + j.tps + " tokens a second.";
+    if (j.tps < 5) text += " A smaller model would reply faster.";
+  } else if (!j.local && j.bench === "skipped") text += " The speed test was skipped because llama-bench was not found.";
+  else if (!j.local && j.bench === "failed") text += " The speed test failed to measure a speed. If the model won’t load, try a smaller one.";
+  $("#done-title").textContent = heading;
+  $("#d-badge").hidden = true;
   $("#d-text").textContent = text;
-  renderSpeedNotes(j.bench === "ok" ? j.speed_notes : []);
+  renderSpeedNotes(!j.local && j.bench === "ok" ? j.speed_notes : []);
   const next = $("#done-next");
+  fill(next, h("p", {}, "Checking how to start the model…"));
   $("#chat-box").replaceChildren();
-  chatKey = ""; chatPre = null; chatPreset = ""; chatCtx = null; chatSpec = null; chatThink = null;
-  chatModel = j.id || lastId;
+  $("#vision-box").hidden = true;
+  $("#vision-box").replaceChildren();
+  chatGen++; visionGen++;
+  chatKey = ""; chatPre = null; chatPv = null; chatPreset = ""; chatCtx = null; chatSpec = null; chatThink = null;
+  chatModel = j.id || "";
   lastDone = j;
+  show("v-done");
+  say(heading + ". " + text);
+  let fresh;
+  try { fresh = await apiSoft("/api/state"); } catch (e) {}    // llama.cpp may have been installed since startup
+  if (!current()) return;
+  if (fresh && fresh.token) { S = fresh; LP.token = S.token; }
   if (!S.llama_server) {
     const li = S.llama_install || {};
     const button = llamaButton("Install llama.cpp");
-    next.replaceChildren(
-      h("p", {}, h("b", {}, "One more step: llama.cpp is not installed. "), "It is the program that runs the model." + (button ? "" : " Install it:")),
+    const broken = S.llama && S.llama.need === "broken";
+    fill(next,
+      h("p", {}, h("b", {}, broken ? "llama-server could not start. " : "llama.cpp is not installed. "),
+        broken ? "Install a working llama.cpp build to run the model." : "Install it to run the model."),
       button ? h("div", { class: "actions" }, button)
         : li.install_cmd ? cmdRow(li.install_cmd) : h("p", { class: "note", style: "margin:0" }, li.install || LLAMA_BUILDS),
-      button ? null : h("p", {}, "Then start chatting with:"), button ? null : cmdRow(S.serve_cmd));
+      !button && S.serve_cmd ? terminalDetails([{ label: "After installing llama.cpp, start the model with:", cmd: S.serve_cmd }]) : null);
   } else {
     let d = null;
     if (chatModel) try { d = await apiSoft("/api/chat?id=" + encodeURIComponent(chatModel)); } catch (e) {}
-    if (j.local && d && d.chat && ["starting", "running"].includes(d.chat.state))
+    if (!current()) return;
+    const active = d && d.chat && ["starting", "running"].includes(d.chat.state);
+    if (j.local && active)
       next.replaceChildren(h("p", {}, "Stop the current server below before starting " + j.title + "."));
     else if (j.local && !(d && d.preview))
       next.replaceChildren(h("p", {}, "Cannot preview this model. Reopen My models to check the file."));
     else renderChatStart(next, d && d.preview);
-    if (d && d.chat && ["starting", "running"].includes(d.chat.state)) { renderChat(d.chat); pollChat(); }
-    if (d && d.preview && !d.preview.missing) loadVision();
+    if (active) { renderChat(d.chat); pollChat(); }
+    const pv = d && d.preview;
+    if (pv && !pv.missing) {
+      loadVision();
+      const preset = presetPicked(pv);
+      const risk = preset && preset.memory && ["tight", "no"].includes(preset.memory.where);
+      if (quick && fresh && fresh.llama_server && d.chat && ["idle", "stopped", "failed"].includes(d.chat.state)
+        && pv.cmd && !pv.refused && !pv.busy && !pv.why && !risk)
+        return startChat();
+    }
   }
-  show("v-done");
-  say(text);
 }
 
 // --- Start the Model: the setup page runs llama-server for this model (utils/chat_server.py) ---------------------
 let chatModel = "", chatTimer = null, chatGen = 0;
-const SERVE_TIP = {};   // the one launcher opens the setup page when double-clicked; serve is a word after it
 
 function serveFromTerminal() {
-  return terminalDetails([{ label: "Or pick the model and an interface (llama.cpp chat, Translation, Tasks) from a menu in a terminal" + (SERVE_TIP[S.os] ? " (" + SERVE_TIP[S.os].replace(/^Or d/, "or d").replace(/\.$/, "") + ")" : "") + ":", cmd: S.serve_cmd }]);
+  return S.serve_cmd ? terminalDetails([{ label: "Use the launcher menu to pick the model and an interface (llama.cpp chat, Translation, Tasks).", cmd: S.serve_cmd }]) : null;
 }
 
 function busyText(b) {
@@ -1210,7 +1584,7 @@ function presetPicked(pv) {
   const list = (pv && pv.presets) || [];
   return list.find((x) => x.id === chatPreset && x.available) || list.find((x) => x.id === pv.preset) || null;
 }
-function settingsPanel(pv) {
+function settingsPanel(pv, open, contextOpen) {
   if (!pv.presets || !pv.presets.length) return null;
   const picked = presetPicked(pv);
   const rows = pv.presets.map((x) => {
@@ -1225,16 +1599,16 @@ function settingsPanel(pv) {
   });
   const first = pv.presets.find((x) => x.memory_error);
   const ctxIn = h("input", { type: "number", min: "256", max: "1048576", step: "256", inputmode: "numeric", "aria-label": "Context length in tokens", value: chatCtx || "" });
-  return h("div", { class: "settings" },
-    h("p", { class: "rows-title" }, "Settings (change before you start)"),
-    h("p", { class: "cmd-label", style: "margin:0 0 8px" }, "How will you use it?"),
-    h("div", { class: "presets", role: "group", "aria-label": "Settings" }, ...rows),
-    extrasPanel(pv),
-    first && !pv.presets.some((x) => x.memory) ? h("p", { class: "muted" }, "Memory needed: could not read the model file (" + first.memory_error + ").") : null,
-    h("details", { class: "explain" }, h("summary", {}, icon("info"), "Set the context length yourself"),
-      h("div", { class: "terminal-body" },
-        h("p", { class: "muted", style: "margin:0 0 8px" }, "The context is how much of the conversation the model can see at once, in tokens (a token is about 3/4 of a word). More context needs more memory."),
-        h("div", { class: "actions" }, ctxIn, h("button", { class: "btn small", onclick: () => applyCtx(ctxIn.value) }, "Use this length")))));
+  return h("details", { class: "terminal settings", id: "chat-settings", open },
+    h("summary", {}, "Settings (change before you start)"),
+    h("div", { class: "terminal-body" },
+      h("div", { class: "presets", role: "group", "aria-label": "How will you use it?" }, ...rows),
+      extrasPanel(pv),
+      first && !pv.presets.some((x) => x.memory) ? h("p", { class: "muted" }, "Memory needed: could not read the model file (" + first.memory_error + ").") : null,
+      h("details", { class: "explain", id: "chat-context", open: contextOpen }, h("summary", {}, icon("info"), "Set the context length yourself"),
+        h("div", { class: "terminal-body" },
+          h("p", { class: "muted", style: "margin:0 0 8px" }, "The context is how much of the conversation the model can see at once, in tokens (a token is about 3/4 of a word). More context needs more memory."),
+          h("div", { class: "actions" }, ctxIn, h("button", { class: "btn small", onclick: () => applyCtx(ctxIn.value) }, "Use this length"))))));
 }
 // Extras that go with any preset above. Whether each is offered, and why not, is the server's call (rule 3): it knows what
 // this llama-server lists. The command shown is always the one the server built with the extras included.
@@ -1268,14 +1642,18 @@ async function applyCtx(value) {
 // The first view of the chat controls: what it will run, or why it cannot run yet. The server decides both (rule 3).
 function renderChatStart(next, pv) {
   const kids = [];
+  const isOpen = (id) => $(id)?.getAttribute("open") != null;
+  const settings = $("#chat-settings");
+  const focus = document.activeElement;
+  const label = (el) => el.getAttribute("aria-label") || (el.querySelector("b") || el).textContent;
+  const settingsFocused = focus && settings && settings.contains(focus);
   chatPv = pv;
   if (pv && pv.ctx && chatCtx == null) chatCtx = pv.ctx;     // the context this model last ran with
   if (pv && typeof pv.spec === "boolean") { chatSpec = pv.spec; chatThink = pv.think; }     // what the server says is on, which may be less than was asked
   if (!pv) {                                         // not a model this page offered (e.g. a terminal download)
-    kids.push(h("p", {}, "To start the model, run this from the project folder:"), cmdRow(S.serve_cmd),
-      SERVE_TIP[S.os] ? h("p", { class: "muted", style: "margin-top:10px" }, SERVE_TIP[S.os]) : null);
-  } else if (pv.missing) {
-    kids.push(h("p", { class: "note" }, pv.missing));
+    kids.push(h("p", {}, "Choose the model from the terminal to start it."), serveFromTerminal());
+  } else if (pv.missing || pv.refused) {
+    kids.push(h("p", { class: "note" }, pv.missing || pv.refused));
   } else {
     // The way to start comes first, then the settings: on a laptop screen the button used to sit below all of them.
     const picked = presetPicked(pv);
@@ -1289,12 +1667,28 @@ function renderChatStart(next, pv) {
       kids.push(h("p", { class: "muted" }, "llama.cpp answers only once a model is loaded into it. ",
           h("b", {}, "Start the Model"), " loads this model into llama-server; when it is ready, choose Open the chat, Translate or Tasks."),
         h("div", { class: "actions" }, h("button", { class: "btn primary", onclick: () => startChat() }, icon("chat"), "Start the Model")),
-        h("p", { class: "cmd-label" }, "It runs:"), cmdRow((picked && picked.cmd) || pv.cmd),
+        picked && picked.memory && ["tight", "no"].includes(picked.memory.where) ? h("p", { class: "note" }, picked.label + ". " + memText(picked.memory) + ".") : null,
         h("p", { class: "muted", style: "margin-top:10px" }, "It runs until you press Stop here, or stop the setup page (Ctrl+C in its terminal)."));
     }
-    kids.push(settingsPanel(pv), serveFromTerminal());
+    const cmd = (picked && picked.cmd) || pv.cmd;
+    if (cmd) kids.push(h("details", { class: "terminal", id: "chat-command", open: isOpen("#chat-command") },
+      h("summary", {}, icon("terminal"), "Startup command"),
+      h("div", { class: "terminal-body" }, h("p", { class: "cmd-label" }, "It runs:"), cmdRow(cmd))));
+    kids.push(settingsPanel(pv, isOpen("#chat-settings"), isOpen("#chat-context")), serveFromTerminal());
   }
-  next.replaceChildren(...kids.filter(Boolean));
+  fill(next, kids);
+  const updated = $("#chat-settings");
+  if (settingsFocused && updated) {
+    const match = Array.from(updated.querySelectorAll(focus.tagName.toLowerCase())).find((el) => label(el) === label(focus));
+    (match || updated.querySelector("summary")).focus();
+  }
+}
+
+function renderChatHeading(state) {
+  const heading = { starting: "Loading the model…", running: "Model running", stopping: "Stopping the model…",
+    failed: "Model could not start", stopped: "Model stopped" }[state];
+  if (heading) $("#done-title").textContent = heading;
+  $("#d-badge").hidden = state !== "running";
 }
 
 async function startChat(port) {
@@ -1304,9 +1698,18 @@ async function startChat(port) {
   if (picked) body.preset = picked.id;
   if (chatCtx) body.ctx = chatCtx;
   if (chatPv && typeof chatPv.spec === "boolean") { body.spec = chatPv.spec; body.think = chatPv.think; }
-  $("#done-next").replaceChildren(serveFromTerminal() || "");
+  const g = ++chatGen;
+  const next = $("#done-next"), box = $("#chat-box");
+  const focus = next.contains(document.activeElement) || box.contains(document.activeElement);
+  fill(next, serveFromTerminal());
+  fill(box, h("p", {}, "Starting llama-server…"), h("div", { class: "progress busy" }, h("i", {})));
+  renderChatHeading("starting");
+  if (focus) $("#done-title").focus();
+  say($("#done-title").textContent);
   let r;
   try { r = await apiSoft("/api/chat/start", body); } catch (e) { r = { error: UNREACHABLE }; }
+  if (g !== chatGen) return;
+  if (view !== "v-done") return updateVisibleChat(r);
   if (r.error) return renderChatRefused(r);
   renderChat(r);
   pollChat();
@@ -1314,7 +1717,8 @@ async function startChat(port) {
 
 function renderChatRefused(r) {
   const b = r.port_busy;
-  $("#chat-box").replaceChildren(h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, r.error)),
+  renderChatHeading("failed");
+  fill("#chat-box", h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, r.error)),
     h("div", { class: "actions" }, b && b.free_port ? h("button", { class: "btn primary", onclick: () => startChat(b.free_port) }, icon("chat"), "Start on port " + b.free_port)
       : h("button", { class: "btn", onclick: () => startChat() }, "Try again")),
     b ? lookedDetails(b) : null);
@@ -1331,8 +1735,24 @@ function chatLog(c, open) {
 
 function stopButton(after) {
   return h("button", { class: "btn", onclick: async () => {
+    const g = ++chatGen;
+    const box = $("#chat-box");
+    const focus = box.contains(document.activeElement);
+    fill(box, h("p", {}, "Waiting for llama-server to stop…"));
+    renderChatHeading("stopping");
+    if (focus) $("#done-title").focus();
+    say($("#done-title").textContent);
     let r;
-    try { r = await apiSoft("/api/chat/stop", {}); } catch (e) { return; }
+    try { r = await apiSoft("/api/chat/stop", {}); } catch (e) { r = { error: "Could not reach the server to stop the model. Try Stop again." }; }
+    if (g !== chatGen) return;
+    if (view !== "v-done") return updateVisibleChat(r);
+    if (r.error) {
+      chatKey = "";
+      renderChat(S.chat || {});
+      box.prepend(h("p", { role: "status" }, r.error));
+      pollChat();
+      return;
+    }
     after(r);
   } }, "Stop");
 }
@@ -1347,7 +1767,9 @@ function renderChat(c) {
   }
   chatKey = key;
   renderWarn();
-  const cmd = c.cmd ? [h("p", { class: "cmd-label" }, "Running:"), cmdRow(c.cmd)] : [];
+  renderChatHeading(c.state);
+  const cmd = c.cmd ? h("details", { class: "terminal" }, h("summary", {}, icon("terminal"), "Command details"),
+    h("div", { class: "terminal-body" }, cmdRow(c.cmd))) : null;
   const again = (label) => h("button", { class: "btn primary", onclick: () => startChat(c.port) }, icon("chat"), label);
   const stopped = (r) => {
     chatGen++;
@@ -1359,17 +1781,17 @@ function renderChat(c) {
     renderChat(r);
   };
   if (c.state === "starting") {
-    box.replaceChildren(h("p", {}, h("b", {}, "Starting llama-server and loading " + c.model + " into it… "), "This can take a minute; then choose what to do with it."),
-      h("div", { class: "progress busy" }, h("i", {})), h("div", { class: "actions" }, stopButton(stopped)), ...cmd, chatLog(c, false));
+    fill(box, h("p", {}, h("b", {}, "Starting llama-server and loading " + c.model + " into it… "), "This can take a minute; then choose what to do with it."),
+      h("div", { class: "progress busy" }, h("i", {})), h("div", { class: "actions" }, stopButton(stopped)), chatLog(c, false), cmd);
   } else if (c.state === "running") {
-    box.replaceChildren(h("p", {}, h("b", {}, "The model is running. "), c.url ? c.model + " is loaded in llama.cpp and answers at " + c.url : c.model + " is loaded."),
+    fill(box, h("p", {}, h("b", {}, "The model is running. "), c.url ? c.model + " is loaded in llama.cpp and answers at " + c.url : c.model + " is loaded."),
       ...(c.note ? [h("div", { class: "notice" }, h("div", { class: "notice-body" }, c.note))] : []),
       ...(c.decision_only ? [h("div", { class: "notice", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, h("b", {}, "A decision model, not a chat. "), c.decision_note || ""))] : c.url ? [] : [guardMissing(c)]),
       ...(chatPages(c).length ? [nextSteps(c)] : []),
-      h("div", { class: "actions" }, chatPages(c).length ? null : openChatLink(c, "btn primary"), stopButton(stopped)), ...cmd, clientsPanel(), chatLog(c, false));
+      h("div", { class: "actions" }, chatPages(c).length ? null : openChatLink(c, "btn primary"), stopButton(stopped)), clientsPanel(), chatLog(c, false), cmd);
   } else if (c.state === "failed") {
-    box.replaceChildren(h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, c.error || "llama-server stopped.")),
-      h("div", { class: "actions" }, again("Try again")), ...cmd, chatLog(c, true));
+    fill(box, h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, c.error || "llama-server stopped.")),
+      h("div", { class: "actions" }, again("Try again")), chatLog(c, true), cmd);
   } else if (c.state === "stopped") {
     box.replaceChildren(h("p", {}, "The model is stopped."), h("div", { class: "actions" }, again("Start the Model")));
   } else {
@@ -1393,14 +1815,81 @@ function pollChat() {
   chatTimer = setTimeout(tick, 1000);
 }
 
-function fail(msgOrJob) {
+function fail(msgOrJob, recovery = {}) {
   const job = typeof msgOrJob === "object" && msgOrJob ? msgOrJob : null;
-  $("#e-text").textContent = job ? (job.error || "The download failed.") : msgOrJob;
-  renderTerminalBox($("#e-terminal-box"), (job && job.commands) || (activeModel && activeModel.commands) || [], true);
+  const stopped = job && job.state === "cancelled";
+  const terminal = job && job.source === "terminal";
+  const model = recovery.model || (job && job.id && !terminal ? job : null);
+  const cmds = (job && job.commands) || (model && model.commands) || [];
+  const heading = recovery.title || (stopped ? "Download stopped" : job ? "Download failed" : "Setup could not load");
+  const text = stopped ? "Any downloaded files and partial files were kept." : job ? (job.error || "The download failed.") : msgOrJob;
+  $("#error-title").textContent = heading;
+  $("#e-badge").hidden = stopped;
+  $("#e-text").textContent = text;
+  $("#e-hint").textContent = terminal ? "Check the terminal where you started the download." : stopped && !model
+    ? "Select the same model to continue downloading it." : "";
+  fill("#e-terminal-box", terminalDetails(cmds, "Continue from a terminal"));
+  const retry = $("#retry");
+  retry.textContent = stopped ? "Resume download" : model ? "Retry download" : "Try again";
+  retry.hidden = Boolean(job && !model);
+  retry.onclick = recovery.retry || (model ? () => install(model) : () => location.reload());
+  $("#e-home").hidden = !(job || recovery.title);
   show("v-error");
-  say($("#e-text").textContent);
+  say(heading + ". " + text);
 }
 
+// --- What to type into other programs to use the running llama-server (utils/clients.py) -----------------------
+function clientsPanel() {
+  const body = h("div", { class: "terminal-body" }, h("p", { class: "muted" }, "Loading…"));
+  loadClients(body);
+  return h("details", { class: "explain" }, h("summary", {}, icon("layers"), "Use it from other programs"), body);
+}
+// What to do with the running model. The server lists the pages (c.pages): llama.cpp's own chat, then this project's
+// Translation, Tasks and (for a model that reports decisions) Decisions pages, all on the guarded address, so each talks to this model through the guard. Only pages the
+// server listed are shown (rule 3): none while the chat starts, or when there is no guarded address.
+const NEXT = {
+  chat: ["chat", "Open the chat", "Ask anything in llama.cpp's own chat page"],
+  translation: ["translation", "Translate", "Between languages, formal or informal"],
+  tasks: ["layers", "Tasks", "Summarize, explain code or rewrite; drop a file in"],
+  decisions: ["checkCircle", "Open Decisions", "Typed questions about a text, answered with probabilities"],
+};
+// The use picked on the first screen comes first (Translation -> Translate); the others stay, in the server's order.
+const FIRST_FOR_USE = { translation: "translation" };
+function chatPages(c) {
+  const pages = c.state === "running" ? (c.pages || []).filter((p) => NEXT[p.id]) : [];
+  const first = FIRST_FOR_USE[use];
+  return first ? pages.filter((p) => p.id === first).concat(pages.filter((p) => p.id !== first)) : pages;
+}
+function nextSteps(c) {
+  const pages = chatPages(c);
+  if (!pages.length) return null;
+  return h("div", { class: "next-steps", id: "next-steps" },
+    h("p", {}, h("b", {}, "What would you like to do? "), "Each opens in a new tab and uses " + c.model + "."),
+    h("div", { class: "tiles" }, ...pages.map((p) => h("a", { class: "tile", href: p.url, target: "_blank", rel: "noopener noreferrer", "data-page": p.id },
+      h("span", { class: "tile-icon" }, icon(NEXT[p.id][0])), h("b", {}, NEXT[p.id][1]), h("span", {}, NEXT[p.id][2])))));
+}
+
+// "Open the chat" goes to the guarded address. When that could not be opened, c.url is null and the way out is said.
+function openChatLink(c, cls) {
+  return c.url ? h("a", { class: cls, href: c.url, target: "_blank", rel: "noopener noreferrer" }, icon("external"), "Open the chat") : null;
+}
+function guardMissing(c) {
+  return h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, c.guard_error || "The chat has no address to open."));
+}
+async function loadClients(body) {
+  let d = null;
+  try { d = await apiSoft("/api/clients"); } catch (e) {}
+  if (!d || !Array.isArray(d.clients)) { body.replaceChildren(h("p", { class: "muted" }, (d && d.error) || "Could not get the details.")); return; }
+  body.replaceChildren(...d.clients.flatMap((c) => [
+    h("p", { class: "cmd-label" }, c.label),
+    c.kind === "missing" ? h("p", { class: "note" }, c.text)
+      : c.kind === "cmd" ? cmdRow(c.text)
+      : h("div", { class: "cmd" }, h("pre", { class: "snippet" }, c.text), copyBtn(c.text)),
+    c.note ? h("p", { class: "muted" }, c.note) : null].filter(Boolean)));
+}
+// LP-SETUP:operations END
+
+// LP-SETUP:tools BEGIN
 // --- Installing llama.cpp (utils/llama_install.py): what was found, why to install, how, and the install itself --
 let llamaTimer = null, llamaGen = 0, lastDone = null;
 const LLAMA_BUSY = ["checking", "downloading", "verifying", "installing"];
@@ -1730,55 +2219,101 @@ async function appAct(name, what) {
   if (r.error) say(r.error);
   loadApps();
 }
+// LP-SETUP:tools END
 
+// LP-SETUP:library BEGIN
 // --- My models (utils/local_models.py): what is in the models folder; deleting needs a second, explicit click ----
 const KIND = { model: "", incomplete: "Split model with parts missing: it cannot load", projector: "Image support file (mmproj) for a model",
   partial: "Unfinished download: Get the model again to continue it" };
-let modelsData = null, modelsAsk = "", modelsError = {};
-// The kinds the side panel offers: [key, words, which file sets]. An unfinished download and a split model with parts
+let modelsData = null, modelsAsk = "", modelsError = {}, modelsGen = 0;
+const modelsExpanded = new Set();
+// The kinds the filter offers: [key, words, which file sets]. An unfinished download and a split model with parts
 // missing are one kind to a person: neither can load.
 const MODEL_KINDS = [["all", "All", () => true], ["model", "Models", (m) => m.kind === "model"],
   ["projector", "Image support", (m) => m.kind === "projector"], ["unfinished", "Unfinished", (m) => m.kind === "partial" || m.kind === "incomplete"]];
 let modelsShow = "all";
+function useLocalModel(m) {
+  history.pushState(null, "", location.pathname + location.search);
+  markNav("");
+  done({ local: true, id: "local:" + m.id, title: m.id });
+}
+function activeLibraryFile() {
+  const c = S.chat || {};
+  if (!c.model_path || !modelsData.dir || c.router || !["starting", "running"].includes(c.state)) return "";
+  const slash = (path) => path.replace(/\\/g, "/");
+  const root = slash(modelsData.dir).replace(/\/$/, "") + "/";
+  const file = slash(c.model_path);
+  return file.startsWith(root) ? file.slice(root.length) : "";
+}
+function modelDetailsChange(id, action) {
+  modelsExpanded.add(id);
+  renderModels();
+  const row = Array.from($("#models-list").children).find((el) => el.getAttribute("data-file") === id);
+  const target = row ? row.querySelector(action) : $("#models-title");
+  if (target) target.focus();
+}
 function modelCard(m) {
   const asking = modelsAsk === m.id;
+  const complete = m.kind === "model";
+  const name = complete ? m.name || m.id.replace(/(?:-\d{5}-of-\d{5})?\.gguf$/i, "") : m.id;
+  const active = complete && activeLibraryFile() === m.id;
+  const pages = active ? chatPages(S.chat) : [];
+  const picked = comparePicked.includes(m.id);
+  const openPage = (p, cls) => h("a", { class: cls, href: p.url, target: "_blank", rel: "noopener noreferrer", "data-page": p.id },
+    icon(NEXT[p.id][0]), NEXT[p.id][1]);
+  const useButton = (label, cls) => h("button", { class: cls, onclick: () => useLocalModel(m) }, icon("chat"), label);
+  const primary = pages.length ? openPage(pages[0], "btn small primary")
+    : complete && S.llama_server ? useButton(active ? "Manage model" : "Use this model", "btn small primary") : null;
   const shape = m.arch ? [m.arch, m.layers + " layers", m.train_ctx ? m.train_ctx.toLocaleString("en-US") + "-token context" : ""].filter(Boolean).join(" · ") : "";
   const del = asking
     ? h("div", { class: "notice warn", role: "alert" }, icon("alert"), h("div", { class: "notice-body" },
         h("b", {}, "Delete " + m.id + " (" + fmtSize(m.size) + ")?"), " It is removed from this computer; you can download it again later.",
-        h("div", { class: "actions" }, h("button", { class: "btn small danger", onclick: () => deleteModel(m.id) }, "Yes, delete"),
-          h("button", { class: "btn small", onclick: () => { modelsAsk = ""; renderModels(); } }, "Cancel"))))
-    : h("div", { class: "actions" },
-        m.kind === "model" && S.llama_server ? h("button", { class: "btn small primary", onclick: () => {
-          history.pushState(null, "", location.pathname + location.search);
-          markNav("");
-          done({ local: true, id: "local:" + m.id, title: m.id });
-        } }, icon("chat"), "Use this model") : null,
-        h("button", { class: "btn small", "aria-label": "Delete " + m.id, onclick: () => { modelsAsk = m.id; renderModels(); } }, "Delete"),
-        m.kind === "model" ? h("button", { class: "btn small", "aria-pressed": comparePicked.includes(m.id) ? "true" : "false",
-          onclick: () => togglePick(m.id) }, comparePicked.includes(m.id) ? "Picked" : "Pick to compare") : null);
-  return h("div", { class: "card tool" },
-    h("div", { class: "tool-head" }, h("b", { class: "wrap" }, m.id), h("span", { class: "pill" }, fmtSize(m.size))),
-    m.repo ? h("p", {}, "From " + m.repo) : null,
+        h("div", { class: "model-controls" }, h("button", { class: "btn small danger", onclick: () => deleteModel(m.id) }, "Yes, delete"),
+          h("button", { class: "btn small", onclick: () => { modelsAsk = ""; modelDetailsChange(m.id, ".model-delete"); } }, "Cancel"))))
+    : h("div", { class: "model-controls" },
+        complete && S.llama_server ? h("button", { class: "btn small model-pick", "aria-pressed": String(picked),
+          onclick: () => togglePick(m.id) }, picked ? "Picked" : "Pick to compare") : null,
+        h("button", { class: "btn small model-delete", "aria-label": "Delete " + m.id,
+          onclick: () => { modelsAsk = m.id; modelDetailsChange(m.id, ".danger"); } }, "Delete"),
+        pages.length ? useButton("Manage model", "btn small") : null,
+        ...pages.slice(1).map((p) => openPage(p, "btn small")));
+  const files = (m.files || []).filter((file) => file !== m.id);
+  return h("article", { class: "model-row" + (active ? " is-active" : ""), "data-file": m.id },
+    h("div", { class: "model-overview" },
+      h("div", { class: "model-heading" }, h("h2", {}, name),
+        h("p", { class: "model-meta" }, name !== m.id ? m.id + " · " : "", fmtSize(m.size),
+          active ? h("span", { class: "model-status" }, S.chat.state === "running" ? " · Running" : " · Starting") : null,
+          picked ? " · Picked for comparison" : "")),
+      primary),
     m.kind === "incomplete" && m.need ? h("p", {}, "Incomplete file: " + fmtSize(m.size) + " of " + fmtSize(m.need) + ". It cannot load: delete it, or get the model again.")
       : KIND[m.kind] ? h("p", {}, KIND[m.kind]) : null,
-    shape ? h("p", {}, shape) : m.header_error && m.kind === "model" ? h("p", { class: "muted" }, "Could not read the model file: " + m.header_error) : null,
     modelsError[m.id] ? h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, modelsError[m.id])) : null,
-    del);
+    h("details", { class: "library-details", open: modelsExpanded.has(m.id), ontoggle: ({ currentTarget }) => {
+      if (currentTarget.open) modelsExpanded.add(m.id); else modelsExpanded.delete(m.id);
+    } },
+      h("summary", { "aria-label": "File details for " + m.id }, "File details"),
+      m.repo ? h("p", { class: "model-meta" }, "From " + m.repo) : null,
+      shape ? h("p", { class: "model-meta" }, shape) : m.header_error && complete
+        ? h("p", { class: "model-meta" }, "Could not read the model file: " + m.header_error) : null,
+      files.length ? h("ul", { class: "reasons" }, files.map((file) => h("li", {}, file))) : null,
+      del));
 }
 function renderModels() {
   const d = modelsData;
   if (!d) return;
   $("#models-sum").textContent = d.models.length
-    ? d.models.length + (d.models.length === 1 ? " file set" : " file sets") + ", " + fmtSize(d.total) + " in " + d.dir + " · " + fmtSize(d.free) + " free on that disk"
-    : "Nothing in " + d.dir + " yet. " + fmtSize(d.free) + " free on that disk.";
-  // The side panel: each kind of file set with its count; the list shows the chosen kind (All first).
+    ? plural(d.models.length, "file set") + " · " + fmtSize(d.total) + " · " + fmtSize(d.free) + " free"
+    : "Nothing in the models folder yet. " + fmtSize(d.free) + " free.";
+  $("#models-runtime").hidden = S.llama_server || !d.models.some((m) => m.kind === "model");
   const shown = MODEL_KINDS.find((k) => k[0] === modelsShow) || MODEL_KINDS[0];
-  $("#models-filter").replaceChildren(...MODEL_KINDS.map(([key, label, test]) => h("button", {
+  const filter = $("#models-filter");
+  filter.replaceChildren(...MODEL_KINDS.map(([key, label, test], index) => h("button", {
     class: "rail-item", type: "button", "aria-pressed": String(key === shown[0]),
-    onclick: () => { modelsShow = key; renderModels(); } }, label, h("span", { class: "count" }, String(d.models.filter(test).length)))));
+    onclick: () => { modelsShow = key; renderModels(); filter.children[index].focus(); } }, label, h("span", { class: "count" }, String(d.models.filter(test).length)))));
+  comparePicked = comparePicked.filter((id) => d.models.some((m) => m.id === id && m.kind === "model"));
   const rows = d.models.filter(shown[2]);
-  $("#models-list").replaceChildren(...(rows.length || !d.models.length ? rows.map(modelCard)
+  const ordered = rows.filter((m) => m.kind === "model").concat(rows.filter((m) => m.kind !== "model"));
+  $("#models-list").replaceChildren(...(ordered.length || !d.models.length ? ordered.map(modelCard)
     : [h("p", { class: "muted" }, "Nothing here: the models folder has no " + shown[1].toLowerCase() + " files.")]));
   renderCompare();
 }
@@ -1787,7 +2322,7 @@ function renderModels() {
 let comparePicked = [], compareData = null, compareTimer = null, compareGen = 0;
 function togglePick(id) {
   comparePicked = comparePicked.includes(id) ? comparePicked.filter((x) => x !== id) : comparePicked.concat(id).slice(-3);
-  renderModels();
+  modelDetailsChange(id, ".model-pick");
 }
 const CMP_STATE = { waiting: "Waiting", loading: "Loading", asking: "Asking", done: "Done", failed: "Failed", stopped: "Stopped" };
 function renderCompare() {
@@ -1814,8 +2349,12 @@ function renderCompare() {
           r && !r.error ? h("span", { class: "muted" }, r.tps.toFixed(1) + " tokens/s · first token after " + Math.round(r.first_ms) + " ms") : null);
       }))));
   }
-  if (!(c && c.state === "running") && models.length >= 2) {
-    kids.push(h("p", { class: "muted" }, "Compare: pick two or three models below (" + comparePicked.length + " picked). They answer the same prompts one after another."),
+  if (!(c && c.state === "running") && S.llama_server && models.length >= 2) {
+    const help = box.querySelector("#compare-help");
+    kids.push(h("details", { class: "library-details", id: "compare-help", open: help && help.getAttribute("open") !== null },
+      h("summary", {}, "Compare models"),
+      h("p", { class: "muted" }, "Open File details on two or three models and choose Pick to compare. They answer the same prompts one after another.")),
+      comparePicked.length ? h("p", { class: "muted" }, plural(comparePicked.length, "model") + " picked") : null,
       comparePicked.length >= 2 ? h("div", { class: "actions" }, h("button", { class: "btn small primary", onclick: startCompare }, "Compare these")) : null);
   }
   box.replaceChildren(...kids.filter(Boolean));
@@ -1842,70 +2381,33 @@ function pollCompare() {
   };
   compareTimer = setTimeout(tick, 1000);
 }
-async function loadModels() {
+async function loadModels(current) {
   const box = $("#models-list"); box.replaceChildren(h("div", { class: "spin", "aria-label": "Loading" }));
-  try { modelsData = await apiSoft("/api/models"); modelsAsk = ""; modelsError = {}; renderModels(); }
-  catch (e) { box.replaceChildren(h("div", { class: "notice warn" }, icon("alert"), h("div", {}, UNREACHABLE))); }
+  try {
+    const data = await apiSoft("/api/models");
+    if (!current()) return;
+    if (!data || !Array.isArray(data.models)) throw new Error("Missing file list");
+    modelsData = data;
+    modelsAsk = ""; modelsError = {};
+    renderModels();
+    renderRouter();
+    $("#models-folder").replaceChildren(modelsData.dir ? h("details", { class: "library-details" },
+      h("summary", {}, "Models folder"), h("p", { class: "muted" }, modelsData.dir)) : "");
+  }
+  catch (e) {
+    if (current()) box.replaceChildren(h("div", { class: "notice warn" }, icon("alert"), h("div", {}, UNREACHABLE)));
+  }
 }
 async function deleteModel(id) {
   let r;
   try { r = await apiSoft("/api/models/delete", { id }); } catch (e) { r = { error: UNREACHABLE }; }
   modelsAsk = "";
-  if (r.error && !r.models) { modelsError = { [id]: r.error }; renderModels(); say(r.error); return; }
+  if (r.error && !r.models) { modelsError = { [id]: r.error }; modelDetailsChange(id, ".model-delete"); say(r.error); return; }
   modelsData = r; modelsError = r.error ? { [id]: r.error } : {};
-  renderModels();
+  modelDetailsChange(id, ".model-delete");
+  if (!r.error) modelsExpanded.delete(id);
   say(r.error ? r.error : "Deleted " + id);            // a partial delete says what went wrong
 }
-// --- What to type into other programs to use the running llama-server (utils/clients.py) -----------------------
-function clientsPanel() {
-  const body = h("div", { class: "terminal-body" }, h("p", { class: "muted" }, "Loading…"));
-  loadClients(body);
-  return h("details", { class: "explain" }, h("summary", {}, icon("layers"), "Use it from other programs"), body);
-}
-// What to do with the running model. The server lists the pages (c.pages): llama.cpp's own chat, then this project's
-// Translation, Tasks and (for a model that reports decisions) Decisions pages, all on the guarded address, so each talks to this model through the guard. Only pages the
-// server listed are shown (rule 3): none while the chat starts, or when there is no guarded address.
-const NEXT = {
-  chat: ["chat", "Open the chat", "Ask anything in llama.cpp's own chat page"],
-  translation: ["translation", "Translate", "Between languages, formal or informal"],
-  tasks: ["layers", "Tasks", "Summarize, explain code or rewrite; drop a file in"],
-  decisions: ["checkCircle", "Open Decisions", "Typed questions about a text, answered with probabilities"],
-};
-// The use picked on the first screen comes first (Translation -> Translate); the others stay, in the server's order.
-const FIRST_FOR_USE = { translation: "translation" };
-function chatPages(c) {
-  const pages = c.state === "running" ? (c.pages || []).filter((p) => NEXT[p.id]) : [];
-  const first = FIRST_FOR_USE[use];
-  return first ? pages.filter((p) => p.id === first).concat(pages.filter((p) => p.id !== first)) : pages;
-}
-function nextSteps(c) {
-  const pages = chatPages(c);
-  if (!pages.length) return null;
-  return h("div", { class: "next-steps", id: "next-steps" },
-    h("p", {}, h("b", {}, "What would you like to do? "), "Each opens in a new tab and uses " + c.model + "."),
-    h("div", { class: "tiles" }, ...pages.map((p) => h("a", { class: "tile", href: p.url, target: "_blank", rel: "noopener noreferrer", "data-page": p.id },
-      h("span", { class: "tile-icon" }, icon(NEXT[p.id][0])), h("b", {}, NEXT[p.id][1]), h("span", {}, NEXT[p.id][2])))));
-}
-
-// "Open the chat" goes to the guarded address. When that could not be opened, c.url is null and the way out is said.
-function openChatLink(c, cls) {
-  return c.url ? h("a", { class: cls, href: c.url, target: "_blank", rel: "noopener noreferrer" }, icon("external"), "Open the chat") : null;
-}
-function guardMissing(c) {
-  return h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, c.guard_error || "The chat has no address to open."));
-}
-async function loadClients(body) {
-  let d = null;
-  try { d = await apiSoft("/api/clients"); } catch (e) {}
-  if (!d || !Array.isArray(d.clients)) { body.replaceChildren(h("p", { class: "muted" }, (d && d.error) || "Could not get the details.")); return; }
-  body.replaceChildren(...d.clients.flatMap((c) => [
-    h("p", { class: "cmd-label" }, c.label),
-    c.kind === "missing" ? h("p", { class: "note" }, c.text)
-      : c.kind === "cmd" ? cmdRow(c.text)
-      : h("div", { class: "cmd" }, h("pre", { class: "snippet" }, c.text), copyBtn(c.text)),
-    c.note ? h("p", { class: "muted" }, c.note) : null].filter(Boolean)));
-}
-
 // --- All my models at one address (utils/router.py): llama-server's router mode over the models folder ----------
 let routerInfo = null, routerTimer = null, routerGen = 0;
 function idleText(r) {         // said only when the flag is in the command shown (r.idle_seconds is 0 otherwise)
@@ -1928,12 +2430,13 @@ function renderRouter() {
     if (c.router && c.state === "failed")                 // the last try did not start: say why, with its output
       kids.push(h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, c.error || "llama-server stopped.")),
         h("pre", { class: "log" }, (c.log || []).slice(-30).join("\n")));
-    kids.push(h("p", {}, h("b", {}, "All my models at one address. "),
-      "One llama-server for every model here: a program asks for a model by name and llama.cpp loads it, one at a time, so only one is ever in memory." + idleText(r)),
+    kids.push(h("details", { class: "library-details" }, h("summary", {}, "All my models at one address"),
+      h("p", {}, "A program asks for a model by name. llama.cpp loads models one at a time, so only one is in memory." + idleText(r)),
       h("div", { class: "actions" }, h("button", { class: "btn small primary", onclick: startRouter }, icon("layers"), "Serve all my models")),
-      h("p", { class: "cmd-label" }, "It runs:"), cmdRow(r.cmd));
+      h("p", { class: "cmd-label" }, "It runs"), cmdRow(r.cmd)));
   } else if (r && r.why && modelsData && modelsData.models.some((m) => m.kind === "model")) {
-    kids.push(h("p", { class: "muted" }, "All my models at one address: " + r.why));
+    kids.push(h("details", { class: "library-details" }, h("summary", {}, "All my models at one address"),
+      h("p", { class: "muted" }, r.why)));
   }
   box.replaceChildren(...kids.filter(Boolean));
 }
@@ -1941,11 +2444,12 @@ async function startRouter() {
   let r;
   try { r = await apiSoft("/api/router/start", {}); } catch (e) { r = { error: UNREACHABLE }; }
   if (r.error) { say(r.error); $("#router-box").prepend(h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, r.error))); return; }
-  S.chat = r; renderRouter(); renderWarn(); pollRouter();
+  updateVisibleChat(r);
 }
 async function stopRouter() {
-  try { S.chat = await apiSoft("/api/chat/stop", {}); } catch (e) { return; }
-  routerGen++; renderRouter(); renderWarn();
+  let r;
+  try { r = await apiSoft("/api/chat/stop", {}); } catch (e) { return; }
+  updateVisibleChat(r);
 }
 function pollRouter() {
   clearTimeout(routerTimer);
@@ -1953,30 +2457,64 @@ function pollRouter() {
   const tick = async () => {
     if (g !== routerGen || view !== "v-models") return;
     let d;
-    try { d = await apiSoft("/api/chat"); } catch (e) { routerTimer = setTimeout(tick, 2000); return; }
+    try { d = await apiSoft("/api/chat"); } catch (e) {
+      if (g === routerGen && view === "v-models") routerTimer = setTimeout(tick, 2000);
+      return;
+    }
     if (g !== routerGen || view !== "v-models") return;
-    S.chat = d.chat || {};
-    renderRouter(); renderWarn();
-    if (S.chat.state === "starting") routerTimer = setTimeout(tick, 1000);
+    if (d.chat && chatViewKey(d.chat) !== chatViewKey(S.chat || {})) {
+      S.chat = d.chat;
+      renderRouter(); renderWarn(); renderModels();
+    }
+    routerTimer = setTimeout(tick, S.chat && S.chat.state === "starting" ? 1000 : 3000);
   };
-  routerTimer = setTimeout(tick, 1000);
+  routerTimer = setTimeout(tick, S.chat && S.chat.state === "starting" ? 1000 : 3000);
 }
 
 async function openModels() {
+  const initialRouter = ++routerGen;
+  clearTimeout(routerTimer);
   show("v-models");
-  await loadModels();
-  try { routerInfo = await apiSoft("/api/router"); } catch (e) { routerInfo = null; }
+  const g = ++modelsGen;
+  const current = () => g === modelsGen && view === "v-models";
+  modelsData = null;
+  routerInfo = null;
+  compareData = null;
   renderRouter();
-  if (S.chat && S.chat.router && S.chat.state === "starting") pollRouter();
-  try { compareData = await apiSoft("/api/compare"); } catch (e) {}
   renderCompare();
-  if (compareData && compareData.state === "running") pollCompare();
+  await Promise.allSettled([
+    loadModels(current),
+    apiSoft("/api/chat").then(({ chat }) => {
+      if (!current() || initialRouter !== routerGen) return;
+      if (chat) S.chat = chat;
+      renderModels();
+      renderRouter();
+      renderWarn();
+    }).finally(() => { if (current() && initialRouter === routerGen) pollRouter(); }),
+    apiSoft("/api/router").then((info) => {
+      if (current()) { routerInfo = info; renderRouter(); }
+    }),
+    apiSoft("/api/compare").then((comparison) => {
+      if (!current()) return;
+      compareData = comparison;
+      renderCompare();
+      if (compareData && compareData.state === "running") pollCompare();
+    }),
+  ]);
 }
+// LP-SETUP:library END
 
-$("#home-btn").onclick = () => navigate("");
-$("#models-btn").onclick = () => navigate("#models");
+// Keep the anchor destinations usable in a new tab. Normal clicks stay in this document.
+for (const [hash, id] of Object.entries(NAV)) {
+  $("#" + id).onclick = (event) => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    navigate(hash);
+  };
+}
+$("#choose-model").onclick = renderUse;
+$("#view-library").onclick = () => navigate("#models");
 $("#models-back").onclick = () => navigate("");
-$("#tools-btn").onclick = () => navigate("#tools");
 $("#tools-recheck").onclick = () => { loadTools(); loadApps(); pollWhisper(0); };
 $("#tools-back").onclick = () => navigate("");
 
@@ -1984,57 +2522,24 @@ $("#tools-back").onclick = () => navigate("");
 $("#back").onclick = renderUse;
 $("#more-btn").onclick = () => more(false);
 $("#again").onclick = renderUse;
-$("#retry").onclick = () => (lastId ? install({ id: lastId, commands: activeModel && activeModel.commands }) : renderUse());
+$("#i-stop").onclick = stopDownload;
+$("#e-home").onclick = renderUse;
 
-function renderMachine() {
-  const gpu = S.gpu && S.mode === "gpu" ? S.gpu + (S.vram_gb ? ", " + S.vram_gb + " GB" : "") : "";
-  const summary = S.ram_gb + " GB memory" + (gpu ? " · " + gpu : " · no graphics card used");
-  $("#use-sub").textContent = "We'll pick the model that runs best on this computer (" + summary + ").";
-}
-
-function renderWarn() {
-  const warn = $("#warn");
-  warn.replaceChildren();
-  const c = S.chat || {};
-  if (c.state === "starting" || c.state === "running") {          // started from this page earlier: Open / Stop
-    warn.append(h("div", { class: "notice info", role: "status" }, icon("chat"), h("div", { class: "notice-body" },
-      h("b", {}, c.state === "running" && c.decision_only ? "A decision model is running: " + c.model + ". " : c.state === "running" ? "A chat is running with " + c.model + ". " : "A chat is starting with " + c.model + ". "),
-      c.state === "running" && !c.url ? h("div", {}, c.decision_only ? c.decision_note || "" : c.guard_error || "") : null,
-      h("div", { class: "actions" },
-        c.state === "running" ? openChatLink(c, "btn small primary") : null,
-        ...(c.state === "running" ? chatPages(c).filter((p) => p.id !== "chat").map((p) =>
-          h("a", { class: "btn small", href: p.url, target: "_blank", rel: "noopener noreferrer", "data-page": p.id }, icon(NEXT[p.id][0]), NEXT[p.id][1])) : []),
-        h("button", { class: "btn small", onclick: async () => {
-          try { S.chat = await apiSoft("/api/chat/stop", {}); } catch (e) { return; }
-          renderWarn();
-        } }, "Stop")))));
-  }
-  if (!S.llama_server) {
-    const li = S.llama_install || {};
-    const broken = S.llama && S.llama.need === "broken";
-    const button = llamaButton("Install llama.cpp");
-    warn.append(h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" },
-      h("b", {}, broken ? "llama-server was found at " + S.llama.found + ", but it does not start. " : "llama.cpp is not installed yet. "),
-      "You can download models now; running them and the speed test need llama.cpp. ",
-      button ? h("div", { class: "actions" }, button) : li.install_cmd ? ["Install it with:", cmdRow(li.install_cmd)] : li.install || LLAMA_BUILDS)));
-  } else if (S.gpu_unused) {
-    const button = llamaButton("Get a build that uses it");
-    warn.append(h("div", { class: "notice info", role: "status" }, icon("info"), h("div", { class: "notice-body" },
-      "This llama.cpp build cannot use your graphics card, so models will run on the processor.",
-      button ? h("div", { class: "actions" }, button) : null)));
-  }
-}
 $("#llama-back").onclick = () => (lastDone && view === "v-llama" ? llamaContinue() : navigate(""));
 
 (async function init() {
   try { S = await apiSoft("/api/state"); LP.token = S.token || ""; } catch (e) { return fail(UNREACHABLE); }
   renderMachine();
   renderWarn();
-  if ((NAV[location.hash || ""] || location.hash === "#llama" || Object.hasOwn(MOVED, location.hash || "")) && location.hash) await route();
-  else { markNav(""); renderUse(); }          // one progress request below, not two: a lost one must not hide a download
+  const hash = location.hash;
+  const away = hash && (Object.hasOwn(NAV, hash) || hash === "#llama" || Object.hasOwn(MOVED, hash));
+  if (away) await route();
+  else markNav("");
   let j = { state: "idle" };
   try { j = await apiSoft("/api/progress"); } catch (e) {}
-  if (j.state === "downloading" || j.state === "testing") watch();
+  const interrupted = ["cancelled", "error"].includes(j.state) && j.id && !activeChat(S.chat);
+  if (["downloading", "testing"].includes(j.state) || interrupted) watch();
+  else if (!away && !view) await loadHome();
   booted = true;
 })();
 </script>

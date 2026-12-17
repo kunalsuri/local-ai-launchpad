@@ -266,6 +266,31 @@ class TestRecommend(Base):
         for key in ("name", "repo", "file", "size", "mode", "tps", "verdict", "note", "licence"):
             self.assertIn(key, row)
 
+    def test_recommendation_prefers_a_usable_local_file_and_exposes_tradeoffs(self):
+        small = next(m for m in ms.load_catalog() if m["name"].startswith("Qwen3-1.7B"))
+        path, _ = downloads.local_path(small["repo"], small["file"], small["size"])
+        path.parent.mkdir()
+        make_sparse_file(path, small["size"])
+        with mock.patch.object(bench, "find_bench", return_value=""):
+            rows = ms.recommend("chat", self.hw())
+            coding = ms.recommend("coding", self.hw())
+        top = rows[0]
+        self.assertEqual(top["name"], small["name"])
+        self.assertTrue(top["have"])
+        self.assertEqual(top["choice_reason"], "reuse")
+        self.assertEqual((top["ctx"], top["tps_source"], top["memory_from"]), (4096, "estimate", "estimate"))
+        self.assertGreater(top["need_mb"] * 1048576, small["size"])
+        self.assertTrue(any(not row["have"] for row in rows[1:]))
+        self.assertNotIn(small["name"], [m["name"] for m in coding])
+
+    def test_local_measurement_beats_a_slow_estimate_and_stays_with_its_file(self):
+        model = ms.load_catalog()[2]
+        with mock.patch.object(ms.hf_discover, "assess", return_value={"mode": "cpu", "gpu_share": 0, "tps": 2, "need_mb": 2037}), \
+                mock.patch.object(downloads, "local_path", return_value=(self.tmp / "test.gguf", True)), \
+                mock.patch.object(bench, "measured_speed", return_value=8):
+            row, = ms.recommend("any", self.hw(), [model])
+            self.assertEqual((row["tps"], row["tps_source"], row["choice_reason"]), (8, "measured", "reuse"))
+
     def test_the_fixture_catalog_is_well_formed(self):
         self.assert_well_formed(ms.load_catalog(), at_least=13)
 

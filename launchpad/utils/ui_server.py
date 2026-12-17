@@ -1286,10 +1286,11 @@ class App:
         tps = int(m["tps"])
         return {"id": mid, "title": title, "repo": m["repo"], "quant": quant, "size": int(m["size"]),
                 "size_h": ms.human_size(int(m["size"])), "tps": tps,
+                "tps_source": m.get("tps_source", "estimate"), "choice_reason": m.get("choice_reason", ""),
                 "verdict": "tight" if m.get("mode") == "tight" else ms.verdict(tps),
                 "where": m.get("mode", "cpu"), "gpu_share": m.get("gpu_share", 0), "note": m.get("note", ""),
-                "have": all(have for _, have in downloads.local_paths(m["repo"], files)),
-                "need_mb": m.get("need_mb"), "memory_from": m.get("memory_from", "estimate"),
+                "have": m["have"] if "have" in m else all(have for _, have in downloads.local_paths(m["repo"], files)),
+                "need_mb": m.get("need_mb"), "ctx": m.get("ctx"), "memory_from": m.get("memory_from", "estimate"),
                 "memory_bound": m.get("memory_bound", ""), "memory_note": m.get("memory_note", ""),
                 "licence": m.get("licence", ""), "licence_check": ms.licence_needs_check(m.get("licence", "")),
                 "licence_url": ms.licence_url(m["repo"]),
@@ -1333,7 +1334,7 @@ class App:
         m.update(id=mid, file=fname, files=files, download_url=dl_url, commands=self.download_commands(offer))
 
     def recommend(self, use: str) -> dict:
-        """The best catalog models for this machine (instant, no network)."""
+        """Assess catalog models for this machine without contacting the Hub."""
         return {"models": [self.card(m) for m in self.ms.recommend(use, self.hw)]}
 
     def more(self, use: str, everything: bool) -> dict:

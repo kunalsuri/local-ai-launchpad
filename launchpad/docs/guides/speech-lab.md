@@ -1,6 +1,6 @@
 # Compare speech-to-text engines: the Speech lab
 
-The **Speech** tab of the setup page is a lab for learning, not a tool to dictate with. You speak once; the same
+Open **Tools**, then **Speech lab** to compare local engines. You speak once and the same
 microphone audio goes to every speech engine you started on this computer, and the page puts their text side by side
 with how fast each one answered. It does not type into other apps. To dictate into any app, use your system's own
 dictation. Back to the [documentation home](../README.md).
@@ -21,14 +21,14 @@ Seeing the two behave differently on the same sentence is the point.
 
 On the setup page, open **Tools** and find the **whisper.cpp** card
 ([what it does](../setup-page.md#tools-tools)). Press **Install whisper.cpp** (Windows and Linux; macOS has no release
-build of `whisper-server`), then **Download** one of the models. A model must be on this computer before the Speech tab
+build of `whisper-server`), then **Download** one of the models. A model must be on this computer before **Speech lab**
 offers **Start whisper.cpp**.
 
 ## 2. Set up the transcribe engine
 
 Follow [the engine's README](../../engines/transcribe/README.md#set-it-up-by-hand-until-the-launchers-do-it): three
 commands, once, from the repository root. The last one downloads the model. The engine's model is under the
-OpenMDW-1.1 licence; until it is downloaded the Speech tab shows the licence name, its summary and a **Read the
+OpenMDW-1.1 licence. Until the download finishes, **Speech lab** shows the licence name, its summary and a **Read the
 licence** link above the download command, so you read it first. If the engine is not set up, the card lists the
 commands for your system, each with a copy button. Press **Check again** when you have run them.
 
@@ -36,7 +36,7 @@ You can skip either engine: the lab compares the ones that are running.
 
 ## 3. Start the engines
 
-1. Open the setup page and press **Speech** at the top (the address is `/speech`).
+1. Open the setup page and choose **Tools** → **Speech lab** (the address is `/speech`).
 2. In the **whisper.cpp** card choose a model (only downloaded models are listed) and press **Start whisper.cpp**.
 3. In the **transcribe.cpp** card press **Start transcribe.cpp**.
 

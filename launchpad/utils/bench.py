@@ -7,9 +7,11 @@ The one program this file runs is llama-bench, with a fixed argument list (run_b
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 import json
 import os
+import platform
 import shutil
 import subprocess
 from pathlib import Path
@@ -146,6 +148,9 @@ def verdict_label(v: str) -> str:
 
 
 # --- Speed test (llama-bench) ----------------------------------------------------------------
+BENCH_ARGS = ("-p", "32", "-n", "24", "-r", "1", "-o", "csv")
+
+
 def find_bench() -> str:
     srv = find_llama_server()
     cands = [os.environ.get("LLAMA_BENCH", ""),
@@ -158,6 +163,36 @@ def find_bench() -> str:
     return ""
 
 
+def _measurement(path: Path, hw: Hw) -> tuple[str, str] | None:
+    """One state key per model path, valid for the same file, machine, runner and test settings."""
+    try:
+        path = path.resolve(strict=True)
+        model = path.stat()
+        executable = find_bench()
+        if not executable:
+            return None
+        binary = Path(executable).resolve(strict=True)
+        runner = binary.stat()
+    except OSError:
+        return None
+    key = "bench_model_" + hashlib.sha256(os.fsencode(path)).hexdigest()
+    files = [(f.st_dev, f.st_ino, f.st_size, f.st_mtime_ns, f.st_ctime_ns) for f in (model, runner)]
+    machine = (hw.sig(), hw.gpu_name, platform.system(), platform.machine(), platform.processor(), platform.node())
+    signature = json.dumps((files, str(Path(executable).absolute()), str(binary), machine, BENCH_ARGS))
+    return key, hashlib.sha256(signature.encode()).hexdigest()
+
+
+def measured_speed(path: Path, hw: Hw) -> int | None:
+    """Generation tokens/s from the short local llama-bench test, when its inputs still match."""
+    match = _measurement(path, hw)
+    if match is None:
+        return None
+    key, signature = match
+    saved, _, count = state.get(key).partition(" ")
+    speed = _as_int(count)
+    return speed if saved == signature and speed > 0 else None
+
+
 def parse_bench_csv(text: str):
     """llama-bench CSV -> generation speed in tokens/s (rounded), or None if there is no generation row."""
     speed = None
@@ -165,7 +200,7 @@ def parse_bench_csv(text: str):
         try:
             if int(row.get("n_gen") or 0) > 0:
                 speed = int(float(row["avg_ts"]) + 0.5)
-        except (ValueError, KeyError):
+        except (ValueError, OverflowError, KeyError):
             continue
     return speed
 
@@ -180,16 +215,21 @@ def run_bench(model: Path):
     for var in ("LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH"):
         env[var] = libdir + (os.pathsep + env[var] if env.get(var) else "")
     try:
-        done = subprocess.run([bench, "-m", str(model), "-p", "32", "-n", "24", "-r", "1", "-o", "csv"],
+        done = subprocess.run([bench, "-m", str(model), *BENCH_ARGS],
                               capture_output=True, text=True, timeout=300, env=env)
     except (OSError, subprocess.SubprocessError):
         return None
-    return parse_bench_csv(done.stdout)
+    return parse_bench_csv(done.stdout) if done.returncode == 0 else None
 
 
 def check_model_speed(path: Path, size: int, hw: Hw) -> int:
     S = Style
     say(f"{S.ORANGE}●{S.R} Testing speed (about 10 seconds)...")
+    # A split model needs every shard's identity. Catalog recommendations currently use single files only.
+    try:
+        match = _measurement(path, hw) if path.stat().st_size == size else None
+    except OSError:
+        match = None
     try:
         tps = run_bench(path)
     except FileNotFoundError:
@@ -197,16 +237,21 @@ def check_model_speed(path: Path, size: int, hw: Hw) -> int:
             "After that, run: model-setup --test")
         return 2
     if tps is None:
+        if match:
+            state.set(match[0], "")
         say(f"{S.RED}The model did not load or the test failed.{S.R} The model may be too big for this machine.")
         return 1
     v = verdict(tps)
     notes = diagnose_speed(tps, size, hw)
-    state.update({
+    result = {
         "measured_tps": tps,
         "eff_bw": tps * max(size // 1048576, 1),
         "eff_mode": hf_discover.fit(size, hw),
         "speed_notes": json.dumps(notes),
-    })
+    }
+    if match and match == _measurement(path, hw):
+        result[match[0]] = f"{match[1]} {tps}"
+    state.update(result)
     say(f"{S.GREEN}✔{S.R} Generation speed: {S.B}{tps} t/s{S.R}  {verdict_label(v)}")
     say({"smooth": "  Smooth for chat. You could try a bigger model with --check-updates.",
          "usable": "  Usable. Replies take a moment; a smaller model would feel snappier."}.get(

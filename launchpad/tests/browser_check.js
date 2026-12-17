@@ -10,7 +10,7 @@ const { chromium } = require("playwright");
 
 const BASE = `http://127.0.0.1:${process.argv[2]}/`;
 const WIDTHS = [[360, 740, "phone"], [768, 1024, "tablet"], [1280, 900, "desktop"]];
-const VIEWS = { "": "#tiles .tile", "#tools": "#tools-list .tool",
+const VIEWS = { "": "#tiles .tile:visible, #choose-model:visible", "#tools": "#tools-list .tool",
   "#llama": "#llama-body .btn, #llama-body .note", "#models": "#models-list .tool, #models-sum" };
 const BAROMETER_TABS = ["runs", "makers", "trending", "europe", "ollama", "changes"];
 const results = [];
@@ -36,7 +36,7 @@ async function inspect(page, phone) {
         (leaf ? ` (content spills out of <${leaf.tagName.toLowerCase()} class="${leaf.className}">: "${(leaf.innerText || "").slice(0, 40)}")` : ""));
     }
     const text = document.body.innerText;
-    const leaked = text.match(/\b(null|undefined|NaN|\[object Object\])\b/);
+    const leaked = text.match(/\b((?:null)+|undefined|NaN|\[object Object\])\b/);
     if (leaked) problems.push(`"${leaked[0]}" is shown on the page`);
     const visible = (e) => e.offsetParent !== null && getComputedStyle(e).visibility !== "hidden";
     // ui/DESIGN.md, held in the rendered page (the merged restyle left the Open WebUI card with a browser-blue licence
@@ -81,13 +81,15 @@ async function openView(page, hash) {
 async function chatFlow(browser) {
   for (const [width, height, label] of [WIDTHS[0], WIDTHS[2]]) {
     const name = `${label} ${width}px: start chatting, open the chat, stop it`;
-    const page = await browser.newPage({ viewport: { width, height } });
+    const context = await browser.newContext({ viewport: { width, height } });
+    const page = await context.newPage();
     const errors = [];
     page.on("pageerror", (e) => errors.push(String(e)));
     page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });   // a CSP violation shows up here
     let problems = [];
     try {
       await openView(page, "");
+      if (await page.locator("#choose-model").isVisible()) await page.locator("#choose-model").click();
       await page.getByRole("button", { name: /General chat/ }).click();
       await page.waitForSelector("#v-pick:not([hidden]) .pick");
       await page.getByRole("button", { name: /Get this model|Use this model/ }).click();
@@ -113,8 +115,19 @@ async function chatFlow(browser) {
         await popup.close();
       }
       if (label === "desktop" && process.env.LP_SHOT) await page.locator("#chat-box").screenshot({ path: process.env.LP_SHOT });
+      // Reopening Launchpad while the model runs should lead straight back to the same guarded chat.
+      const home = await context.newPage();
+      home.on("pageerror", (e) => errors.push(String(e)));
+      await home.goto(BASE);
+      const resume = home.locator('#warn [data-page="chat"]');
+      await resume.waitFor({ timeout: 15000 });
+      if (await resume.getAttribute("href") !== href) problems.push("Home sent the user to a different chat");
+      if (await home.locator("#steps").isVisible()) problems.push("Home showed the wizard while running");
+      problems = problems.concat(await inspect(home, label === "phone"));
       await page.locator("#chat-box").getByRole("button", { name: "Stop" }).click();
       await page.locator("#chat-box").getByText("The model is stopped.").waitFor({ timeout: 15000 });
+      await resume.waitFor({ state: "hidden", timeout: 15000 });
+      await home.close();
       problems = problems.concat(await inspect(page, label === "phone"));
     } catch (e) {
       // Say what the page showed when it broke: the chat panel's state and llama-server's output are in there.
@@ -125,7 +138,7 @@ async function chatFlow(browser) {
       problems.push("flow broke: " + e.message.split("\n")[0] + " -- on screen: " + seen);
     }
     check(name, [...problems, ...errors].join("; "));
-    await page.close();
+    await context.close();
   }
 }
 
@@ -218,6 +231,7 @@ async function chatFlow(browser) {
       page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });   // a CSP violation shows up here
       try {
         await openView(page, "");
+        if (await page.locator("#choose-model").isVisible()) await page.locator("#choose-model").click();
         await page.getByRole("button", { name: /General chat/ }).click();
         await page.waitForSelector("#v-pick:not([hidden]) .pick");
         let problems = await inspect(page, label === "phone");
@@ -247,9 +261,9 @@ async function chatFlow(browser) {
       let detail = "";
       try {
         await openView(page, "");
-        await page.getByRole("button", { name: "My models", exact: true }).click();
+        await page.getByRole("link", { name: "My models", exact: true }).click();
         await page.waitForSelector("#v-models:not([hidden])");
-        await page.getByRole("button", { name: "Tools", exact: true }).click();
+        await page.getByRole("link", { name: "Tools", exact: true }).click();
         await page.waitForSelector("#v-tools:not([hidden])");
         await page.goBack();
         await page.waitForSelector("#v-models:not([hidden])", { timeout: 5000 });
