@@ -93,6 +93,7 @@ async function loadHome(refreshChat = booted) {
   const version = ++homeVersion;
   clearTimeout(homeTimer);
   const local = apiSoft("/api/models?inventory=1").catch(() => null);
+  const nowSoft = apiSoft("/api/now").catch(() => null);   // the Guard page's live readings, read once per Home render
   if (refreshChat) {
     try {
       const current = await apiSoft("/api/chat");
@@ -135,22 +136,60 @@ async function loadHome(refreshChat = booted) {
   };
   if (models.length) {
     const ordered = [model, ...models.filter((m) => m !== model)];
+    const label = (m) => m.library ? m.name : m.id;
+    const title = (m) => m.name || m.id.replace(/\.gguf$/i, "");
+    const isReady = (m) => S.llama_server && !m.header_error && (!m.availability || m.availability === "Ready to run") && !activeChat(c);
+    const lead = isReady(ordered[0]) ? ordered[0] : null;
+    // The first ready model is shown large; it keeps the same two actions, so each model still has them exactly once.
+    if (lead) box.append(h("section", { class: "console-hero" }, consoleWave(),
+      h("p", { class: "console-label" }, "Ready on this computer"),
+      h("h2", { class: "console-name" }, title(lead)),
+      h("p", { class: "console-meta" }, [lead.quant, lead.params, fmtSize(lead.size), S.mode === "gpu" ? "GPU" : S.mode === "cpu" ? "CPU" : ""].filter(Boolean).join("  /  ")),
+      h("div", { class: "console-actions" },
+        h("button", { class: "btn primary", "aria-label": "Start the Model " + label(lead), onclick: () => open(lead, true) }, "Start the Model", icon("arrowRight")),
+        h("button", { class: "btn ghost", "aria-label": "Configure " + label(lead), onclick: () => open(lead, false) }, "Configure"))));
     box.append(h("section", { class: "inventory" },
       h("h2", {}, "Launchpad models", h("span", { class: "pill" }, models.length)),
-      h("ul", { class: "card model-rows" }, ordered.map((m, i) => {
+      h("ul", { class: "model-rows console-rows" }, ordered.map((m) => {
         const running = activeChat(c) && (m.path ? m.path === c.model_path : m.id === name);
-        const ready = S.llama_server && !m.header_error && (!m.availability || m.availability === "Ready to run") && !activeChat(c);
-        return h("li", { class: "model-row" },
+        const ready = isReady(m) && m !== lead;
+        return h("li", { class: "model-row" + (m === lead || running ? " selected" : "") },
+          icon("layers", "row-icon"),
           h("div", { class: "model-name" },
-            h("b", {}, m.name || m.id.replace(/\.gguf$/i, "")),
-            h("p", { class: "muted" }, [m.library ? m.path : m.name ? m.id : "", fmtSize(m.size), m.arch, m.availability].filter(Boolean).join(" · ")),
+            h("b", {}, title(m)),
+            h("p", { class: "muted" }, [m.library ? m.path : "", m.params, m.quant, m.availability].filter(Boolean).join(" · ")),
             m.header_error ? h("p", { class: "home-error" }, "Cannot read the model header. Check this file in My models.") : null),
+          h("span", { class: "row-size" }, fmtSize(m.size)),
           running ? h("span", { class: "pill" }, c.state === "running" ? "Running" : "Loading") : null,
+          m === lead ? h("span", { class: "row-mark" }, icon("check")) : null,
           ready ? h("div", { class: "row-actions" },
-            h("button", { class: "btn small", "aria-label": "Configure " + (m.library ? m.name : m.id), onclick: () => open(m, false) }, "Configure"),
-            h("button", { class: "btn small" + (i ? "" : " primary"), "aria-label": "Start the Model " + (m.library ? m.name : m.id), onclick: () => open(m, true) },
+            h("button", { class: "btn small", "aria-label": "Configure " + label(m), onclick: () => open(m, false) }, "Configure"),
+            h("button", { class: "btn small", "aria-label": "Start the Model " + label(m), onclick: () => open(m, true) },
               icon("chat"), "Start the Model")) : null);
       }))));
+  }
+  if (models.length || activeChat(c)) {
+    // The panel is drawn now; the readings (which may run nvidia-smi) fill it in when they come, so they never hold up Home.
+    const spec = [S.ram_gb ? S.ram_gb + " GB RAM" : "", S.gpu || S.other_gpu || "", S.cores ? S.cores + " threads" : ""].filter(Boolean).join(" · ");
+    const meterBox = h("div", { class: "sys-meters" });
+    const panel = h("aside", { class: "console-system" }, h("h2", {}, "This computer"), meterBox, spec ? h("p", { class: "sys-spec" }, spec) : null);
+    if (spec) box.append(panel);
+    nowSoft.then((now) => {
+      if (version !== homeVersion) return;
+      const num = (v) => typeof v === "number" && isFinite(v);
+      const pct = (v) => num(v) ? Math.max(0, Math.min(100, Math.round(v))) : null;
+      const mem = now && now.memory, gpu = now && Array.isArray(now.gpus) ? now.gpus[0] : null, cpu = now && now.cpu;
+      const meters = [
+        ["Memory", mem && num(mem.used_mb) && num(mem.total_mb) && mem.total_mb > 0 ? pct(100 * mem.used_mb / mem.total_mb) : null],
+        ["GPU", gpu ? pct(gpu.percent) : null],
+        ["CPU", cpu ? pct(cpu.percent) : null],
+      ].filter(([, v]) => v !== null);
+      if (!meters.length) return;
+      meterBox.append(...meters.map(([k, v]) => h("div", { class: "sys-meter" },
+        h("p", {}, k, h("b", {}, v + "%")),
+        h("div", { class: "sys-bar", "aria-hidden": "true" }, h("i", { style: "width:" + v + "%" })))));
+      if (!panel.isConnected) box.append(panel);
+    });
   }
   if (other.length) box.append(h("section", { class: "inventory" },
     h("h2", {}, "Other local models", h("span", { class: "pill" }, other.length)),
@@ -216,6 +255,10 @@ async function stopHome() {
   if (view === "v-use" && $("#chooser").hidden) await loadHome(false);
 }
 
+function consoleWave() {
+  return h("span", { class: "console-wave", "aria-hidden": "true" },
+    ...Array.from({ length: 32 }, () => h("i", {})));
+}
 function renderWarn() {
   const warn = $("#warn");
   warn.replaceChildren();
@@ -226,7 +269,7 @@ function renderWarn() {
     const links = pages.map((p, i) => h("a", { class: "btn" + (i ? "" : " primary"), href: p.url,
       target: "_blank", rel: "noopener noreferrer", "data-page": p.id }, icon(NEXT[p.id][0]), NEXT[p.id][1]));
     if (running && !links.length && !c.decision_only && c.url) links.push(openChatLink(c, "btn primary"));
-    warn.append(h("div", { class: "card launch" },
+    warn.append(h("div", { class: "card launch" }, consoleWave(),
       h("span", { class: "pill" + (running ? " good" : ""), role: "status" }, icon(running ? "checkCircle" : "hourglass"),
         running ? "Running locally" : "Loading model…"),
       h("h2", {}, c.model),

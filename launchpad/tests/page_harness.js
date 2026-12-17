@@ -184,6 +184,82 @@ const scenarios = {
     }
   },
 
+  async "Home shows the first ready model large, and every model keeps exactly one Start and one Configure"() {
+    const models = [
+      { kind: "model", id: "Alpha-Q4.gguf", name: "Alpha Instruct", quant: "Q4_K_M", params: "7B", size: 4e9, modified: 3 },
+      { kind: "model", id: "Beta.gguf", size: 2e9, modified: 2 },
+      { kind: "model", id: "Gamma.gguf", size: 1e9, modified: 1 }];
+    const base = chatRoutes({ state: { ...STATE, chat: IDLE_CHAT }, progress: { state: "idle" }, chats: [IDLE_CHAT] });
+    const p = makePage({ routes: (path, ...args) => path === "/api/models" ? { models } : base(path, ...args) });
+    await p.start();
+    const heroes = p.el("home-model").all().filter((e) => e.hasClass("console-hero"));
+    if (heroes.length !== 1) return "heroes: " + heroes.length;
+    const name = heroes[0].all().filter((e) => e.hasClass("console-name"));
+    if (name.length !== 1 || name[0].textContent !== "Alpha Instruct") return "hero name: " + JSON.stringify(name.map((e) => e.textContent));
+    const meta = heroes[0].all().filter((e) => e.hasClass("console-meta")).map((e) => e.textContent).join("");
+    if (!meta.includes("Q4_K_M") || !meta.includes("7B")) return "hero meta lacks quant or params: " + meta;
+    const labelled = (prefix, id) => p.el("home-model").all().filter((e) => e.tagName === "BUTTON" && e.getAttribute("aria-label") === prefix + id).length;
+    for (const m of models) for (const prefix of ["Start the Model ", "Configure "]) {
+      const n = labelled(prefix, m.id);
+      if (n !== 1) return prefix + m.id + " appears " + n + " times";
+    }
+  },
+  async "Home falls back to the file name for the hero when the model has no name"() {
+    const models = [{ kind: "model", id: "Plain-7B.gguf", size: 1e9 }];
+    const base = chatRoutes({ state: { ...STATE, chat: IDLE_CHAT }, progress: { state: "idle" }, chats: [IDLE_CHAT] });
+    const p = makePage({ routes: (path, ...args) => path === "/api/models" ? { models } : base(path, ...args) });
+    await p.start();
+    const name = p.el("home-model").all().filter((e) => e.hasClass("console-name"));
+    if (name.length !== 1 || name[0].textContent !== "Plain-7B") return "hero name: " + JSON.stringify(name.map((e) => e.textContent));
+  },
+  async "Home has no hero without llama-server, with an unreadable first model, or while a chat runs or starts"() {
+    const readable = { kind: "model", id: "Ok.gguf", size: 1e9, modified: 1 };
+    const broken = { kind: "model", id: "Bad.gguf", size: 1e9, modified: 9, header_error: "invalid" };
+    const cases = [["no llama-server", [readable], IDLE_CHAT, false], ["header error", [broken], IDLE_CHAT, true],
+      ["running", [readable], RUNNING, true], ["starting", [readable], STARTING, true]];
+    for (const [label, models, chat, llama_server] of cases) {
+      const base = chatRoutes({ state: { ...STATE, chat, llama_server }, progress: { state: "idle" }, chats: [chat] });
+      const p = makePage({ routes: (path, ...args) => path === "/api/models" ? { models } : base(path, ...args) });
+      await p.start();
+      if (p.el("home-model").all().some((e) => e.hasClass("console-hero"))) return label + ": a hero was shown";
+      if (chat !== IDLE_CHAT && (!p.text("warn").includes("Stop") || !p.el("warn").all().some((e) => e.hasClass("launch")))) return label + ": launch panel lost";
+    }
+  },
+  async "Home System panel shows memory, graphics and processor percentages from /api/now"() {
+    const now = { memory: { used_mb: 8192, total_mb: 32768 }, cpu: { percent: 41.6 }, gpus: [{ name: "GPU", percent: 7.4 }] };
+    const base = chatRoutes({ state: { ...STATE, chat: IDLE_CHAT }, progress: { state: "idle" }, chats: [IDLE_CHAT] });
+    const models = [{ kind: "model", id: "A.gguf", size: 1e9 }];
+    const p = makePage({ routes: (path, ...args) => path === "/api/models" ? { models } : path === "/api/now" ? now : base(path, ...args) });
+    await p.start();
+    const panel = p.el("home-model").all().filter((e) => e.hasClass("console-system"));
+    if (panel.length !== 1) return "panels: " + panel.length;
+    const text = panel[0].textContent;
+    for (const want of ["This computer", "Memory", "25%", "GPU", "7%", "CPU", "42%"]) if (!text.includes(want)) return "missing " + want + " in: " + text;
+    if (p.state.calls.filter((c) => c === "/api/now").length !== 1) return "/api/now was read " + p.state.calls.filter((c) => c === "/api/now").length + " times";
+  },
+  async "Home System panel leaves out any reading it did not get and never shows a made-up 0%"() {
+    const models = [{ kind: "model", id: "A.gguf", size: 1e9 }];
+    const base = chatRoutes({ state: { ...STATE, chat: IDLE_CHAT, ram_gb: 16, cores: 8 }, progress: { state: "idle" }, chats: [IDLE_CHAT] });
+    const panelFor = async (now, state) => {
+      const b = state ? chatRoutes({ state, progress: { state: "idle" }, chats: [IDLE_CHAT] }) : base;
+      const p = makePage({ routes: (path, ...args) => path === "/api/models" ? { models } : path === "/api/now" ? now : b(path, ...args) });
+      await p.start();
+      return p.el("home-model").all().filter((e) => e.hasClass("console-system"));
+    };
+    for (const [label, now] of [["empty answer", {}], ["error answer", { error: "no" }], ["rejected", { __reject: "Failed to fetch" }]]) {
+      const panel = await panelFor(now);
+      if (panel.length !== 1) return label + ": panel count " + panel.length;
+      const text = panel[0].textContent;
+      if (text.includes("%") || text.includes("Memory") || text.includes("CPU:")) return label + ": a reading was invented: " + text;
+      if (!text.includes("16 GB")) return label + ": the spec line is gone: " + text;
+    }
+    const partial = await panelFor({ memory: { total_mb: 1000 }, cpu: { percent: 10 } });
+    const text = partial[0].textContent;
+    if (text.includes("Memory") || !text.includes("10%")) return "memory without used_mb: " + text;
+    const none = await panelFor({}, { ...STATE, chat: IDLE_CHAT, ram_gb: 0, cores: 0 });
+    if (none.length) return "an empty panel was drawn";
+  },
+
   async "Labs opens Decisions only when offered by the running model"() {
     const url = "http://127.0.0.1:8081/decisions/";
     for (const chat of [RUNNING, { ...RUNNING, pages: [{ id: "decisions", url }] }]) {

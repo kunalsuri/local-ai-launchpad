@@ -8,9 +8,16 @@ Start it with `launchpad` ([how, for each OS](getting-started.md#1-open-the-setu
 The header links to **Home**, **My models**, **Discover**, **Labs**, **Settings** and **Guard**. Translate, Tasks and
 Decisions keep those links when opened from Launchpad. A standalone `serve` session has no setup page to return to.
 
-**Home** lists complete GGUF models in the configured folder and your library. Use **Start the Model** to run one with its saved or
-default settings, or **Configure** to review them first. While one runs, its actions and **Stop** appear above the
-list. **Manage files** opens My models. With no models, Home opens the guided chooser. **Get a model** reopens it.
+**Home** lists complete GGUF models in the configured folder and your library. The first model that is ready to run is
+shown large, with its size, quantization and parameter count when the file says them. Use **Start the Model** to run it
+with its saved or default settings, or **Configure** to review them first. The other models are listed below, each with
+the same two buttons. While one runs, its actions and **Stop** appear above the list.
+
+**This computer** on Home shows memory, graphics card and processor use, read from the same source as **This computer
+now** on the Guard page. It leaves out any figure it could not read, and shows the machine's memory, graphics card and
+thread count instead.
+
+**Manage files** opens My models. With no models, Home opens the guided chooser. **Get a model** reopens it.
 
 **Other local models** lists detected speech and OCR models, Ollama manifest names and GGUF files in common
 LM Studio folders and the [Hugging Face cache shared by Lemonade](https://github.com/lemonade-sdk/lemonade/blob/main/docs/guide/faq.md).
