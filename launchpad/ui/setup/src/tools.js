@@ -151,7 +151,140 @@ async function loadTools() {
     box.replaceChildren(...d.tools.map(toolCard));
   } catch (e) { box.replaceChildren(h("div", { class: "notice warn" }, icon("alert"), h("div", {}, "Could not check: " + e.message))); }
 }
-function openTools() { show("v-tools"); loadTools(); loadApps(); }
+const libButton = (text, fn, primary = false) => h("button", {
+  type: "button", "aria-label": text, class: "btn small" + (primary ? " primary" : ""), onclick: fn }, text);
+let scanTimer, libraryTimer, pendingAdd = "", managedInfo = "";
+async function managedStats() {
+  try {
+    const data = await api("/api/models");
+    if (data.models && data.dir) {
+      managedInfo = [plural(data.models.length, "file set"), fmtSize(data.total), fmtSize(data.free) + " free",
+        "Checked " + new Date().toLocaleString()].join(" · ");
+      if ($("#managed-info")) $("#managed-info").textContent = managedInfo;
+    }
+  } catch (e) { /* the next visit checks again */ }
+}
+function chooseLocation(mode) {
+  if (view !== "v-tools") {
+    pendingAdd = mode;
+    location.hash = "#settings";
+    return;
+  }
+  const input = h("input", { type: "text", id: "store-path", placeholder: "Paste a full path or browse", "aria-label": "Location path" });
+  const recursive = h("input", { type: "checkbox", checked: true });
+  const picker = h("div", { class: "picker" });
+  const choose = (path) => { input.value = path; picker.replaceChildren(); };
+  async function browse(path) {
+    try {
+      const data = await api("/api/library", { action: "browse", path });
+      input.value = path;
+      picker.replaceChildren(path ? libButton("Up", () => browse(data.parent === path ? "" : data.parent)) : "",
+        ...data.folders.map(dir => libButton(dir, () => browse(dir))),
+        ...(mode === "file" ? data.files.map(file => libButton(file, () => choose(file))) : []));
+    } catch (e) { picker.textContent = e.message; }
+  }
+  const panel = $("#location-picker");
+  panel.replaceChildren(h("div", { class: "card model-row" },
+    h("b", {}, mode === "file" ? "Select one model file" : mode === "drive" ? "Choose a folder on your external drive" : "Choose a model folder"),
+    h("p", { class: "muted" }, "Files stay where they are. Only choose storage you trust."),
+    h("div", { class: "library-tools" }, input, libButton("Browse", () => browse(input.value.trim()))),
+    picker, mode !== "file" && h("label", {}, recursive, " Include subfolders"),
+    h("div", { class: "model-controls" }, libButton(mode === "file" ? "Add file" : "Scan folder", () =>
+      locations("add", { path: input.value.trim(), external: mode === "drive", recursive: recursive.checked }), true),
+    libButton("Cancel", () => panel.replaceChildren()))));
+  input.focus();
+}
+async function locations(action = "status", options = {}) {
+  clearTimeout(scanTimer);
+  const note = $("#location-note");
+  try {
+    if (action === "scan" && !options.id) managedStats();
+    const data = await api("/api/library", { action, ...options });
+    if (!data.locations || view !== "v-tools") return;
+    if (action === "add") $("#location-picker").replaceChildren();
+    note.replaceChildren(data.scanning ? h("div", { class: "model-controls" }, "Scanning… " + data.count + " checked",
+      libButton("Cancel scan", () => locations("cancel"))) : data.warning || "");
+    const change = (action, id) => locations(action, { id });
+    const target = data.locations.find(l => l.default);
+    $("#location-list").replaceChildren(
+      h("div", { class: "model-row" }, h("b", {}, "Launchpad"), h("p", { class: "model-meta" }, data.managed),
+        h("p", { class: "model-meta", id: "managed-info" }, managedInfo),
+        target ? libButton("Use for downloads", () => locations("default")) : h("span", { class: "pill" }, "Default downloads")),
+      ...data.locations.map(l => h("div", { class: "model-row" },
+        h("div", { class: "model-overview" }, h("b", {}, l.path, l.single ? " / " + l.single : ""),
+          h("span", { class: "pill" }, !l.enabled ? "Disabled" : l.online ? "Connected" : "Storage offline")),
+        h("p", { class: "model-meta" }, [l.source, l.external ? "External" : "", plural(l.count, "file set"), fmtSize(l.size),
+          l.online ? fmtSize(l.free) + " free" : "", l.scanned ? "Scanned " + new Date(l.scanned * 1000).toLocaleString() : "Not scanned yet",
+          l.default ? "Downloads in " + l.downloads : ""].filter(Boolean).join(" · ")),
+        h("div", { class: "model-controls" },
+          l.enabled && l.online && libButton("Scan folder", () => change("scan", l.id)),
+          !l.single && h("label", {}, h("input", { type: "checkbox", checked: l.recursive, onchange: () => change("recursive", l.id) }), " Include subfolders"),
+          libButton(l.enabled ? "Disable" : "Enable", () => change("toggle", l.id)),
+          l.source === "Custom" && l.enabled && l.online && !l.single && !l.default &&
+            libButton("Use for downloads", () => change("default", l.id)),
+          libButton("Remove from catalogue", () => change("remove", l.id))))));
+    $("#known-stores").replaceChildren(...data.stores.filter(s => !data.locations.some(l => l.path === s.path))
+      .map(s => libButton("Scan " + s.source + " · " + s.path, () => locations("add", { path: s.path }))));
+    if (data.scanning || data.locations.length) scanTimer = setTimeout(() => { if (view === "v-tools") locations(); }, data.scanning ? 500 : 8000);
+  } catch (e) { note.textContent = e.message; }
+}
+
+let query = "", storage = "", source = "", family = "", sorting = "", limit = 60;
+function libraryFilters(rows) {
+  const update = () => { limit = 60; renderModels(); };
+  const select = (label, values, change) => h("select", { "aria-label": label, onchange: e => { change(e.target.value); update(); } },
+    h("option", { value: "" }, label), ...values.map(v => h("option", { value: v }, v)));
+  const unique = key => [...new Set(rows.map(m => m[key]).filter(Boolean))].sort();
+  source = family = storage = sorting = query = "";
+  $("#library-tools").replaceChildren(
+    h("input", { type: "search", placeholder: "Search models", "aria-label": "Search models", oninput: e => { query = e.target.value.toLowerCase(); update(); } }),
+    select("All models", ["Ready to run", "Favourites", "Internal storage", "External storage", "Storage offline", "Possible duplicates"], v => storage = v),
+    select("Application", unique("source"), v => source = v), select("Model family", unique("arch"), v => family = v),
+    select("Sort by", ["Name", "Size", "Newest"], v => sorting = v));
+}
+function matchesModel(m) {
+  return (!source || m.source === source) && (!family || m.arch === family)
+    && [m.id, m.name, m.path, m.maker, m.quant, m.arch].join(" ").toLowerCase().includes(query)
+    && (!storage || storage === m.availability || (storage === "Favourites" && m.favourite)
+      || (storage === "Internal storage" && !m.external) || (storage === "External storage" && m.external)
+      || (storage === "Possible duplicates" && m.duplicate));
+}
+async function favourite(m) {
+  try {
+    await api("/api/library", { action: "favourite", id: m.id });
+    m.favourite = !m.favourite;
+    renderModels();
+  } catch (e) { $("#models-sum").textContent = e.message; }
+}
+function watchStorage(data) {
+  clearTimeout(libraryTimer);
+  if (!data || !data.locations || !data.locations.length) return;
+  const page = view;
+  libraryTimer = setTimeout(async () => {
+    if (view !== page || !["v-use", "v-models"].includes(page)) return;
+    try {
+      const next = await api("/api/library", { action: "status" });
+      if (view !== page) return;
+      if (JSON.stringify(next.locations.map(l => [l.id, l.online, l.enabled, l.scanned, l.path])) !== JSON.stringify(data.locations)) {
+        if (page === "v-use") return loadHome();
+        const refreshed = await api("/api/models?library=1");
+        if (view !== page) return;
+        modelsData = refreshed;
+        renderModels();
+        return watchStorage(refreshed);
+      }
+    } catch (e) { /* retry while the page is open */ }
+    watchStorage(data);
+  }, 5000);
+}
+
+function openTools() {
+  show("v-tools"); loadTools(); loadApps();
+  $("#location-actions").replaceChildren(libButton("Add folder", () => chooseLocation("folder"), true),
+    libButton("Add external drive", () => chooseLocation("drive")), libButton("Rescan all locations", () => locations("scan")));
+  locations(); managedStats();
+  if (pendingAdd) { chooseLocation(pendingAdd); pendingAdd = ""; }
+}
 
 async function syncMachine() {
   const button = $("#sync-machine"), note = $("#sync-note");

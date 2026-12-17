@@ -163,6 +163,14 @@ function chatRoutes({ state = STATE, progress, chats, preview = PREVIEW, posts =
 }
 
 const scenarios = {
+  async "Library: disconnected storage stays visible without a destructive or launch action"() {
+    const models = [{ id: "lib:42", name: "Travel", library: true, path: "/ssd/a.gguf", kind: "model",
+      availability: "Storage offline", offline: true, size: 100 }];
+    const p = makePage({ hash: "#models", routes: idle(path => path === "/api/models" ? { models } : {}) });
+    await p.start();
+    if (!p.text("models-list").includes("Storage offline")) return "missing availability";
+    if (p.button("models-list", "Delete") || p.button("models-list", "Use this model")) return "unsafe action";
+  },
   async "Home lists all complete models while idle, without a runtime and while running"() {
     const models = Array.from({ length: 8 }, (_, i) => ({ kind: "model", id: "Model-" + i + ".gguf", size: 12345 }));
     models[6].header_error = "invalid";

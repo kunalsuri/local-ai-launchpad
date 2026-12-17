@@ -21,6 +21,7 @@ ALLOWED_IMPORTS = {"__future__", "argparse", "contextlib", "csv", "ctypes", "dat
                    "glob", "importlib",   # detect_tools.py: file-system globbing and installed-package metadata (read-only)
                    "collections", "functools", "shlex", "time",   # logs, startup wrapper, command display and polling
                    "hashlib", "hmac", "tarfile", "zipfile",  # llama_install.py: SHA-256 check (hmac: guard.py signs its log), unpacking release archives
+                   "library", "sqlite3", "contextvars", "logging",  # local catalogue and per-job destination
                    "struct",                         # gguf.py: decoding a model file's binary header
                    "statistics",                     # compare.py: mean speed over the prompts
                    "ipaddress",                      # guard.py: is a socket's address this computer only?
@@ -422,6 +423,12 @@ class TestSourceAudit(unittest.TestCase):
         self.assertIn("if entry is None or not all(_inside(d, f) for f in entry[\"files\"]):", text)
         self.assertIn("(d / name).unlink()", text)
         self.assertNotRegex(text, r"(subprocess|urllib|http\.client|run_cmd|write_text|write_bytes|open\()")
+
+    def test_library_never_deletes_or_runs_models(self):
+        text = (UTILS / "library.py").read_text(encoding="utf-8")
+        self.assertNotRegex(text, r"(subprocess|urllib|unlink|rmtree|os\.remove|write_text|write_bytes)")
+        self.assertEqual(re.findall(r"sqlite3\.connect\((.*?)\)", text), ["self.db", "self.db"])
+        self.assertEqual(re.findall(r"\.open\((.*?)\)", text), ['"rb"'])
 
     def test_engines_registry_only_reads(self):
         """engines.py checks the engines' manifests and builds their command lines; in step 1 it starts

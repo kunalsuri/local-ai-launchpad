@@ -8,7 +8,7 @@ Start it with `launchpad` ([how, for each OS](getting-started.md#1-open-the-setu
 The header links to **Home**, **My models**, **Discover**, **Labs**, **Settings** and **Guard**. Translate, Tasks and
 Decisions keep those links when opened from Launchpad. A standalone `serve` session has no setup page to return to.
 
-**Home** lists complete GGUF models in the configured folder. Use **Start the Model** to run one with its saved or
+**Home** lists complete GGUF models in the configured folder and your library. Use **Start the Model** to run one with its saved or
 default settings, or **Configure** to review them first. While one runs, its actions and **Stop** appear above the
 list. **Manage files** opens My models. With no models, Home opens the guided chooser. **Get a model** reopens it.
 
@@ -213,7 +213,25 @@ places it looked.
 
 ## My models (`/#models`)
 
-What is in the models folder, with size, origin, architecture and free disk space.
+Use **Add models** to find downloads, choose one file or scan an existing folder. In **Settings**, open
+**Model locations** and choose **Add external drive** for removable storage. Paste a full path (including a mounted
+network share) or choose **Browse**. Choose whether to include subfolders before scanning. To refresh after adding
+files, choose **Scan folder**. Cancelling leaves the last completed scan of that folder intact.
+
+Launchpad remembers paths and metadata in a local SQLite catalogue beside the setup state. It reads GGUF headers
+and small file samples. A possible duplicate has the same size and matching samples. Verify both files before
+deciding what to keep. Removing a location leaves every file in place. To rebuild the catalogue, quit Launchpad,
+move the .library.sqlite3 file aside and add your locations again. This resets favourites and location preferences.
+
+Choose **Use for downloads** on a personal folder to put future setup-page downloads in a dedicated subfolder.
+The original models folder still works. Other applications keep control of their storage. Pick a detected store
+in Settings to check its files. A manifest alone cannot run. A readable GGUF with a language model header may
+still require a newer llama.cpp build. Hardware estimates use a 2,048-token context. Review your preset before starting.
+
+**Stop the model before disconnecting a drive.** The server may read more data even after loading.
+Reconnect the original drive to restore access. If the mount point changes and Launchpad cannot verify its
+identity, remove the old location and add the new one. Only the original Launchpad folder offers file deletion,
+comparison and router actions.
 
 With llama-server available, choose *Use this model* on a complete model, then *Start the Model*.
 If another model is running, choose *Stop* first. Once the selected model loads, open chat, Translate

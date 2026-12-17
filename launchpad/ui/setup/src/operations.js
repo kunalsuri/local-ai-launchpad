@@ -129,6 +129,7 @@ async function done(j, quick = false) {
   else if (!j.local && j.bench === "failed") text += " The speed test failed to measure a speed. If the model won’t load, try a smaller one.";
   $("#done-title").textContent = heading;
   $("#d-badge").hidden = true;
+  if (j.local && j.id.startsWith("lib:")) text += " Keep storage connected until you stop the model. It may still need its files.";
   $("#d-text").textContent = text;
   renderSpeedNotes(!j.local && j.bench === "ok" ? j.speed_notes : []);
   const next = $("#done-next");

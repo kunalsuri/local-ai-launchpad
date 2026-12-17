@@ -63,6 +63,7 @@ local-ai-launchpad/
     │   ├── detect_tools.py        # Read-only detector for Ollama, llama.cpp, LM Studio, Unsloth (Probe abstraction)
     │   ├── gguf.py                # Read-only GGUF binary header parser and KV cache memory estimator
     │   ├── llama_install.py       # Official ggml-org/llama.cpp release installer/updater into bin/
+    │   ├── library.py             # Persistent, read-only model locations and background scans
     │   ├── local_models.py        # Safe models/ scanner, projector pairing, and constrained model deletion
     │   ├── router.py              # llama-server router mode preset INI writer (.launchpad-models.ini)
     │   ├── engines.py             # Registry of engines: checks each engine.json, lists them, builds their command lines; reads only

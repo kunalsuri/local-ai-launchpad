@@ -153,6 +153,45 @@ async function chatFlow(browser) {
 
 (async () => {
   const browser = await chromium.launch();
+  if (process.argv[3] === "library") {
+    const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+    page.setDefaultTimeout(15000);
+    const button = name => page.getByRole("button", { name, exact: true });
+    const shots = process.env.LIBRARY_SCREENSHOTS;
+    const capture = async name => {
+      if (shots) await page.screenshot({ path: shots + "/" + name + ".png" });
+      const problems = await inspect(page, false);
+      if (problems.length) throw Error(problems.join(", "));
+    };
+    try {
+      await page.goto(BASE + "#settings");
+      await button("Add external drive").click();
+      await page.locator("#store-path").fill(process.argv[4]);
+      await page.locator("#location-picker button.primary").click();
+      await page.locator("#location-list").getByText(/1 file set/).waitFor();
+      await capture("locations");
+      await page.locator("#models-btn").click();
+      await button("Favourite").click();
+      await button("Unfavourite").waitFor();
+      await page.getByLabel("Search models").fill("Llama");
+      await capture("library");
+      await page.locator("#home-btn").click();
+      await page.locator("#home-model .primary").click();
+      // This fixture's full context exceeds the test machine's memory. Quick start pauses for confirmation.
+      await page.locator("#done-next").getByRole("button", { name: "Start the Model" }).click();
+      await page.locator("#chat-box").getByRole("link", { name: "Open the chat" }).first().waitFor();
+      await capture("running");
+      await page.locator("#chat-box").getByRole("button", { name: "Stop" }).click();
+      await page.locator("#done-next").getByRole("button", { name: "Start the Model" }).waitFor();
+      await page.locator("#tools-btn").click();
+      await button("Remove from catalogue").click();
+      await button("Remove from catalogue").waitFor({ state: "hidden" });
+    } catch (e) {
+      console.error((await page.locator("body").innerText()).slice(0, 1300));
+      throw e;
+    } finally { await browser.close(); }
+    return;
+  }
   if (process.argv[3] === "chat") {
     try { await chatFlow(browser); } finally { await browser.close(); }
     for (const r of results) console.log(JSON.stringify(r));

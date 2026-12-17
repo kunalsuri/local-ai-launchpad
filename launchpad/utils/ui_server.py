@@ -42,6 +42,7 @@ import hf_discover
 import hub
 import live_stats
 import llama_install
+import library
 import local_models
 import ocr_engine
 import speech_lab
@@ -317,6 +318,7 @@ class App:
         self.ms = ms
         self.probe = probe or detect_tools.Probe()          # tests pass a fake computer
         self.now = live_stats.Sampler()                     # the Guard page's "This computer now" card
+        self.library = library.Library(self)
         self.token = secrets.token_urlsafe(24)
         self.hw = ms.detect_hw()
         # hardware_change saves the hardware too, so a refresh made from this page would find nothing changed: the page
@@ -523,6 +525,7 @@ class App:
     def close(self) -> None:
         """The page server is stopping: stop the chat, the OCR engine and the external apps it started (and nothing
         else), and the guard's address."""
+        self.library.cancel.set()
         self.compare_stop()
         self.apps.close()
         self.chat.stop()
@@ -825,6 +828,11 @@ class App:
     # --- Start the Model ------------------------------------------------------------------------------
     def _chat_model(self, mid):
         """Resolve a current local selection or a completed download to its first part and title."""
+        if isinstance(mid, str) and mid.startswith("lib:"):
+            try:
+                return self.library.resolve(mid), None
+            except (OSError, ValueError) as e:
+                return None, (409, {"error": str(e)})
         if isinstance(mid, str) and mid.startswith("local:"):
             directory = self.ms.models_dir()
             for entry in local_models.scan(directory):
@@ -834,7 +842,11 @@ class App:
         offer = self.offered.get(mid) if isinstance(mid, str) else None
         if not offer:
             return None, (404, {"error": "Unknown model. Reload the page."})
-        paths = downloads.local_paths(offer["repo"], offer["files"], offer.get("pin"))
+        try:
+            with self.library.destination():
+                paths = downloads.local_paths(offer["repo"], offer["files"], offer.get("pin"))
+        except (ValueError, OSError) as e:
+            return None, (409, {"error": str(e)})
         if not all(have for _, have in paths):
             return None, (409, {"error": f"{offer['title']} is not downloaded yet. Get it first."})
         return (paths[0][0], offer["title"]), None
@@ -919,6 +931,8 @@ class App:
 
     # --- image support: the model's vision projector (mmproj) -------------------------------------------------
     def _projector(self, path: Path):
+        if Path(path).parent != self.ms.models_dir():
+            return self.library.projector(Path(path))
         name = local_models.projector_for(Path(path).parent, Path(path).name)
         return Path(path).parent / name if name else None
 
@@ -977,7 +991,8 @@ class App:
                     if not acquired:
                         self.vision_dl.replace({"state": "error", "error": "Another download is running."})
                         return
-                    got = downloads.run(repo, [offer], progress=progress, file_wording=True)
+                    with self.library.destination():
+                        got = downloads.run(repo, [offer], progress=progress, file_wording=True)
             except Exception as e:                          # noqa: BLE001 - report, never take the page down
                 path, err = None, str(e)
             else:
@@ -996,7 +1011,7 @@ class App:
             if found:
                 preset = preset if preset in chat_server.PRESETS else None
                 if preset is None and ctx is None:          # the settings this model last ran with, if any
-                    saved = self.ms.load_profile(Path(found[0]).name)
+                    saved = self.ms.load_profile(mid if mid.startswith("lib:") else Path(found[0]).name)
                     if saved and saved["preset"] in chat_server.PRESETS:
                         preset, ctx = saved["preset"], saved["ctx"]
                         spec = saved["spec"] if spec is None else spec
@@ -1062,7 +1077,7 @@ class App:
             code, out = self.chat.start(found[0], found[1], port, args)
             if code == 202:                                  # remembered for next time, and for the serve scripts
                 try:
-                    self.ms.save_profile(Path(found[0]).name, used, ctx, spec, think)
+                    self.ms.save_profile(body["id"] if body["id"].startswith("lib:") else Path(found[0]).name, used, ctx, spec, think)
                 except OSError:
                     pass
             return code, out
@@ -1084,7 +1099,7 @@ class App:
                 rows.append({"source": "Labs", "name": name, "lab": lab})
         return {"other": rows, "searched": searched}
 
-    def local_models(self, inventory=False) -> dict:
+    def local_models(self, inventory=False, catalogue=True) -> dict:
         d = self.ms.models_dir()
         rows = []
         for e in local_models.scan(d):
@@ -1095,13 +1110,24 @@ class App:
                     row["header_error"] = info["error"]
                 else:
                     s = info["shape"]
-                    row.update(arch=s["arch"], layers=s["n_layer"], train_ctx=s["train_ctx"], name=info.get("name", ""))
+                    row.update(library.details(d / e["id"], {"general.author": info.get("author"),
+                                                             "general.size_label": info.get("label"),
+                                                             "general.file_type": info.get("file_type")}))
+                    row.update(shape=s, arch=s["arch"], layers=s["n_layer"], train_ctx=s["train_ctx"],
+                               name=info.get("name", ""),
+                               parameters=0 if gguf.SHARD.match(e["id"]) else info.get("parameters", 0))
+                    if not row["maker"]:
+                        row["maker"] = row["repo"].split("/")[0]
             rows.append(row)
         try:
             free = shutil.disk_usage(d if d.is_dir() else d.parent).free
         except OSError:
             free = 0
-        return {"dir": str(d), "models": rows, "total": sum(r["size"] for r in rows), "free": free,
+        locations = self.library.inventory(rows) if catalogue else []
+        if not catalogue:
+            for row in rows:
+                row.pop("shape", None)
+        return {"dir": str(d), "models": rows, "locations": locations, "total": sum(r["size"] for r in rows), "free": free,
                 **(self.other_models() if inventory else {})}
 
     # The busy checks below are the ONLY place that decides whether files in the models folder may go: the plan, the
@@ -1299,6 +1325,13 @@ class App:
             tool["hint"] = hint
         return result
 
+    def _have_download(self, model, files):
+        try:
+            with self.library.destination():
+                return all(have for _, have in downloads.local_paths(model["repo"], files))
+        except (ValueError, OSError):
+            return False
+
     def card(self, m: dict) -> dict:
         ms = self.ms
         files = [(f, int(sz)) for f, sz in (m.get("files") or [(m["file"], m["size"])])]
@@ -1323,7 +1356,8 @@ class App:
                 "tps_source": m.get("tps_source", "estimate"), "choice_reason": m.get("choice_reason", ""),
                 "verdict": "tight" if m.get("mode") == "tight" else ms.verdict(tps),
                 "where": m.get("mode", "cpu"), "gpu_share": m.get("gpu_share", 0), "note": m.get("note", ""),
-                "have": m["have"] if "have" in m else all(have for _, have in downloads.local_paths(m["repo"], files)),
+                "have": self._have_download(m, files) if any(l.get("default") for l in self.library.roots.values())
+                else m["have"] if "have" in m else self._have_download(m, files),
                 "need_mb": m.get("need_mb"), "ctx": m.get("ctx"), "memory_from": m.get("memory_from", "estimate"),
                 "memory_bound": m.get("memory_bound", ""), "memory_note": m.get("memory_note", ""),
                 "licence": m.get("licence", ""), "licence_check": ms.licence_needs_check(m.get("licence", "")),
@@ -1514,7 +1548,13 @@ class App:
             if not acquired:
                 self._set(state="error", error="Another download is running.")
                 return
-            self._install_locked(offer)
+            try:
+                with self.library.destination():
+                    self._install_locked(offer)
+                if any(loc.get("default") for loc in self.library.roots.values()):
+                    self.library.action({"action": "scan"})
+            except (OSError, ValueError) as e:
+                self._set(state="error", error=str(e))
 
     def _install_locked(self, offer: dict) -> None:
         ms = self.ms
@@ -1661,6 +1701,7 @@ def _guard_check(app, q, body):
 # Every route, once. GETs that ask the network or write caches need the page token (which only a script that read
 # /api/state has), like a POST; the rest of the guards (Host, Origin, body size) are applied once in the handler.
 ROUTES = {
+    ("POST", "/api/library"): Route(lambda app, q, body: app.library.action(body), token=True),
     ("GET", "/"): Route(_page(PAGE, "setup"), token=False),
     ("GET", "/guard"): Route(_page(GUARD_PAGE, "guard"), token=False),
     ("GET", "/barometer"): Route(_page(BAROMETER_PAGE, "barometer"), token=False),
@@ -1682,8 +1723,10 @@ ROUTES = {
     ("GET", "/api/chat"): Route(_chat_status, token=False),
     ("GET", "/api/llama"): Route(lambda app, q, body: (200, app.llama_info(check_update=True)),
                                  token=True, effects=True),
-    ("GET", "/api/models"): Route(lambda app, q, body: (200, app.local_models(inventory=_flag(q, "inventory"))),
-                                  token=lambda q: _flag(q, "inventory")),
+    ("GET", "/api/models"): Route(
+        lambda app, q, body: (200, app.local_models(inventory=_flag(q, "inventory"),
+                                                  catalogue=_flag(q, "inventory") or _flag(q, "library"))),
+        token=lambda q: _flag(q, "inventory") or _flag(q, "library")),
     ("POST", "/api/hardware/sync"): Route(lambda app, q, body: app.sync_hardware(), token=True),
     ("GET", "/api/compare"): Route(lambda app, q, body: (200, app.compare_status()), token=False),
     ("GET", "/api/router"): Route(lambda app, q, body: (200, app.router_info()), token=False),

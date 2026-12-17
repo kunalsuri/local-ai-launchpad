@@ -15,11 +15,13 @@ import gguf
 NOT_HERE = "That file is not in the models folder (reload the page)."
 
 
-def _source(path: Path) -> str:
+def source_for(path: Path) -> str:
     rec = path.with_name(path.name + ".source")
     try:
-        return rec.read_text(encoding="utf-8").strip() if rec.is_file() else ""
-    except OSError:
+        if rec.is_symlink() or not rec.is_file() or rec.stat().st_size > 4096:
+            return ""
+        return rec.read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeError):
         return ""
 
 
@@ -92,15 +94,18 @@ def scan(models_dir) -> list:
             sets.setdefault((m.group("stem"), m.group("total")), []).append(name)
             continue
         out.append({"id": name, "kind": "projector" if is_projector(name) else "model", "files": [name],
-                    "size": _size(d / name), "repo": _source(d / name), "modified": _mtime(d / name)})
+                    "size": _size(d / name), "repo": source_for(d / name), "modified": _mtime(d / name)})
     for (stem, total), parts in sets.items():
         first = f"{stem}-00001-of-{total}.gguf"
         parts = sorted(parts)
-        complete = len(parts) == int(total) and first in parts
+        complete = len(parts) == int(total) and first in parts and all(
+            int(gguf.SHARD.match(p)["n"]) == i for i, p in enumerate(parts, 1))
         out.append({"id": parts[0], "kind": "model" if complete else "incomplete", "files": parts,
-                    "size": sum(_size(d / p) for p in parts), "repo": _source(d / parts[0]),
+                    "size": sum(_size(d / p) for p in parts), "repo": source_for(d / parts[0]),
                     "modified": max(_mtime(d / p) for p in parts)})
     for e in out:                                           # a file cut short cannot load, whatever its name says
+        if any((d / f).is_symlink() for f in e["files"]):
+            e["kind"] = "incomplete"
         e["need"] = _cut_short(d, e["files"]) if e["kind"] == "model" else 0
         if e["need"]:
             e["kind"] = "incomplete"
@@ -111,10 +116,8 @@ def scan(models_dir) -> list:
     return sorted(out, key=lambda e: (-e["size"], e["id"]))
 
 
-def external_models(probe, managed) -> tuple:
-    """Check only known model stores, at bounded depths. Report names without opening third-party files."""
+def stores_for(probe):
     home = Path(probe.home)
-    rows, searched, seen = [], [], set()
     # Lemonade and other clients share this store. Do not attribute a cached file to one of them.
     hf_home = Path(probe.env.get("HF_HOME") or home / ".cache/huggingface")
     hub = Path(probe.env.get("HF_HUB_CACHE") or hf_home / "hub")
@@ -126,7 +129,13 @@ def external_models(probe, managed) -> tuple:
         stores.append(("Ollama", Path("/usr/share/ollama/.ollama/models")))
     if probe.env.get("OLLAMA_MODELS"):
         stores.append(("Ollama", Path(probe.env["OLLAMA_MODELS"])))
-    for source, folder in stores:
+    return stores
+
+
+def external_models(probe, managed) -> tuple:
+    """Check only known model stores, at bounded depths. Report names without opening third-party files."""
+    rows, searched, seen = [], [], set()
+    for source, folder in stores_for(probe):
         before = len(rows)
         if source == "Ollama":
             folder = folder / "manifests"
@@ -164,7 +173,7 @@ def projector_for(models_dir, model_id: str) -> str:
     """The vision projector downloaded from the same Hugging Face repo as this model -> its file name, or "".
     Pairing is by the .source record both files carry; a file dropped in by hand has none, so it is never guessed."""
     d = Path(models_dir)
-    repo = _source(d / model_id) if model_id and model_id == Path(model_id).name else ""
+    repo = source_for(d / model_id) if model_id and model_id == Path(model_id).name else ""
     if not repo:
         return ""
     return next((e["id"] for e in sorted(scan(d), key=lambda e: e["id"])

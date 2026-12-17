@@ -118,8 +118,8 @@ def _value(r: _Reader, vtype: int, depth: int = 0):
     raise GGUFError(f"unknown value type {vtype} in the header")
 
 
-def _tensor_end(r: _Reader) -> int:
-    """Read one tensor entry -> the offset (from the start of the tensor data) where its bytes end."""
+def _tensor_end(r: _Reader) -> tuple:
+    """Read one tensor entry -> the offset (from the start of the tensor data) where its bytes end and the value count."""
     r.string()                                               # name
     n_dims = r.unpack("<I", 4)
     if n_dims > MAX_DIMS:
@@ -129,7 +129,7 @@ def _tensor_end(r: _Reader) -> int:
         count *= r.unpack("<Q", 8)
     ttype, offset = r.unpack("<I", 4), r.unpack("<Q", 8)
     per_block, block_bytes = GGML_BLOCKS.get(ttype, (0, 0))
-    return offset + (count // per_block * block_bytes if per_block else 0)
+    return offset + (count // per_block * block_bytes if per_block else 0), count
 
 
 def read_header(stream, limit: int = MAX_HEADER_BYTES, stop_at_tokenizer: bool = False, tensors: bool = False) -> dict:
@@ -159,7 +159,12 @@ def read_header(stream, limit: int = MAX_HEADER_BYTES, stop_at_tokenizer: bool =
             return meta
         meta[key] = _value(r, r.unpack("<I", 4))
     if tensors:
-        end = max((_tensor_end(r) for _ in range(n_tensors)), default=0)
+        end = parameters = 0
+        for _ in range(n_tensors):
+            stop, count = _tensor_end(r)
+            end = max(end, stop)
+            parameters += count
+        meta["__parameters__"] = parameters
         align = meta.get("general.alignment")
         align = align if type(align) is int and align > 0 else DEFAULT_ALIGNMENT
         meta["__need_bytes__"] = -(-r.pos // align) * align + end
@@ -288,7 +293,9 @@ def describe(path) -> dict:
         return {"file": path.name, "error": str(e)}
     s = shape(meta)
     out = {"file": path.name, "arch": meta.get("general.architecture") or "", "name": meta.get("general.name") or "",
-           "need_bytes": meta["__need_bytes__"]}
+           "need_bytes": meta["__need_bytes__"], "parameters": meta["__parameters__"],
+           "author": meta.get("general.author"), "label": meta.get("general.size_label"),
+           "file_type": meta.get("general.file_type")}
     have = path.stat().st_size
     if have < out["need_bytes"]:
         out["incomplete"] = {"have": have, "need": out["need_bytes"]}
