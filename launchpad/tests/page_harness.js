@@ -212,6 +212,21 @@ const scenarios = {
     const name = p.el("home-model").all().filter((e) => e.hasClass("console-name"));
     if (name.length !== 1 || name[0].textContent !== "Plain-7B") return "hero name: " + JSON.stringify(name.map((e) => e.textContent));
   },
+  async "The running-model card shows the friendly name from the model list, else the chat's title"() {
+    const cases = [
+      ["library path match", { kind: "model", id: "lib:1", library: true, path: "/ssd/Friendly.gguf", name: "Friendly M", size: 1e9 }, "/ssd/Friendly.gguf", "Friendly M"],
+      ["file name match", { kind: "model", id: "Friendly-Q4.gguf", name: "Friendly M", size: 1e9 }, "/p/models/Friendly-Q4.gguf", "Friendly M"],
+      ["no match", { kind: "model", id: "Other.gguf", name: "Other Name", size: 1e9 }, "/p/models/Stem-Q4.gguf", "Stem-Q4"],
+      ["empty name", { kind: "model", id: "Friendly-Q4.gguf", name: "", size: 1e9 }, "/p/models/Friendly-Q4.gguf", "Stem-Q4"]];
+    for (const [label, entry, model_path, want] of cases) {
+      const chat = { ...RUNNING, model: "Stem-Q4", model_path };
+      const base = chatRoutes({ state: { ...STATE, chat }, progress: { state: "idle" }, chats: [chat] });
+      const p = makePage({ routes: (path, ...args) => path === "/api/models" ? { models: [entry] } : base(path, ...args) });
+      await p.start();
+      const heads = p.el("warn").all().filter((e) => e.tagName === "H2").map((e) => e.textContent);
+      if (heads.length !== 1 || heads[0] !== want) return label + ": card heading " + JSON.stringify(heads) + ", wanted " + want;
+    }
+  },
   async "Home has no hero without llama-server, with an unreadable first model, or while a chat runs or starts"() {
     const readable = { kind: "model", id: "Ok.gguf", size: 1e9, modified: 1 };
     const broken = { kind: "model", id: "Bad.gguf", size: 1e9, modified: 9, header_error: "invalid" };

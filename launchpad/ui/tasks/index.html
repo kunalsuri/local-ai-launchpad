@@ -294,32 +294,19 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
 .site-header .brand { overflow-wrap: anywhere; }
 .card { box-shadow: none; }
 
-/* Setup and transfers */
-#chooser h1, #v-install .operation-title, #v-done .operation-title,
-#v-models h1, #v-tools h1, #v-labs h1, #v-llama h1 {
-  letter-spacing: -.03em;
-  font-weight: 600;
-}
-#v-install .progress-meta, #v-install #i-pct, #speed-notes, #models-sum,
-#models-runtime, #machine-detail, #v-pick .pill {
-  font-family: var(--mono);
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-#v-install #bar { border-radius: var(--r-sm); background: var(--surface-3); }
-#v-install #bar-i { background: var(--accent); }
-#models-list .model-row { border-bottom: 1px solid var(--border); }
-#v-tools .section-title, #v-labs .section-title { letter-spacing: .04em; text-transform: uppercase; }
-
-/* Discover, Guard and the five task surfaces */
-#main #hw, #main #last, #main #engine-state, #main #w-state, #main #t-state,
-#main .model-badge, #main #file-status, #main #rec-status {
+/* Classes the pages put on their own elements (the shared file never names a page's ids):
+   .figure     monospace small text for a status, a reading or a model name that must wrap;
+   .page-title the tight heading of a tool page;
+   .status-line the status card that a screen reader announces, with a thicker start edge;
+   .task-input the text box a task or translation page types into, which keeps a visible focus outline. */
+.figure {
   font: var(--fs-sm)/1.5 var(--mono);
   overflow-wrap: anywhere;
 }
-#main .top h1, #main #ocr-h, #main #speech-h { letter-spacing: -.03em; }
-#main #status[aria-live] { border-inline-start-width: var(--s-1); }
-#main .composer:focus-within, #main textarea#text:focus-visible {
+.pill.figure { font-weight: 400; }   /* a figure in a pill (the tool pages' model badge) stays regular weight, as before */
+.page-title { letter-spacing: -.03em; }
+.card.status-line { border-inline-start-width: var(--s-1); }
+.composer:focus-within, .task-input:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: var(--s-1);
 }
@@ -340,7 +327,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
   .composer:focus-within { border-color: var(--border-strong); box-shadow: var(--shadow-2), var(--ring); }
   .composer textarea { display: block; width: 100%; min-height: 160px; max-height: 50vh; resize: vertical; border: 0; outline: 0; box-shadow: none;
     background: transparent; padding: var(--s-2); font-size: var(--fs-body); line-height: 1.5; border-radius: 0; }
-  .composer textarea:focus-visible { border: 0; box-shadow: none; outline: 0; }
+  .composer textarea:focus-visible { border: 0; box-shadow: none; }
   .composer.code textarea { font-family: var(--mono); font-size: var(--fs-sm); }
   .bar { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; margin-top: var(--s-2); }
   .bar label { font-size: var(--fs-sm); color: var(--text-3); padding-left: var(--s-2); }
@@ -363,7 +350,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
 
   /* Open file */
   .composer.drag { border-color: var(--border-strong); background: var(--surface-2); box-shadow: var(--ring); }
-  .file-status { margin: var(--s-2) var(--s-2) 0; font-size: var(--fs-caption); color: var(--text-3); overflow-wrap: anywhere; }
+  .file-status { margin: var(--s-2) var(--s-2) 0; color: var(--text-3); overflow-wrap: anywhere; }
   .file-status.error { color: var(--bad); }
 
   /* History (the list itself is built by the shared historyList()) */
@@ -403,7 +390,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
 <main id="main">
   <div class="page-top">
     <h1>Tasks</h1>
-    <div class="pill outline model-badge" title="Model"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4a2 2 0 0 0 1-1.7Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg><span id="model">connecting...</span></div>
+    <div class="pill outline model-badge figure" title="Model"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4a2 2 0 0 0 1-1.7Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg><span id="model">connecting...</span></div>
   </div>
 
   <div class="tabs" id="tasks" role="group" aria-label="Task">
@@ -414,7 +401,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
   <p class="what" id="what"></p>
 
   <form class="composer" id="form">
-    <textarea id="text" aria-label="Your text"></textarea>
+    <textarea id="text" class="task-input" aria-label="Your text"></textarea>
     <div class="bar">
       <label for="option" id="option-label">Length</label>
       <select id="option"></select>
@@ -422,7 +409,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
       <input type="file" id="file" hidden aria-label="Choose a text or code file">
       <button type="submit" class="btn primary run" id="run" aria-label="Run"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 7-7 7 7M12 19V5"/></svg><span id="run-text">Run</span></button>
     </div>
-    <p class="file-status" id="file-status" role="status" hidden></p>
+    <p class="file-status figure" id="file-status" role="status" hidden></p>
   </form>
 
   <section class="result" id="result" hidden aria-live="polite">
@@ -867,7 +854,7 @@ async function streamChat(messages, temperature, signal, onText) {
   var fileLang = "";
 
   function fileMsg(text, error) {
-    var s = $("#file-status"); s.textContent = text; s.hidden = !text; s.className = "file-status" + (error ? " error" : "");
+    var s = $("#file-status"); s.textContent = text; s.hidden = !text; s.className = "file-status figure" + (error ? " error" : "");
   }
   function clearFile() { fileLang = ""; fileMsg("", false); }
   function niceSize(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : n >= 1024 ? Math.round(n / 1024) + " KB" : n + " bytes"; }

@@ -294,6 +294,24 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
 .site-header .brand { overflow-wrap: anywhere; }
 .card { box-shadow: none; }
 
+/* Classes the pages put on their own elements (the shared file never names a page's ids):
+   .figure     monospace small text for a status, a reading or a model name that must wrap;
+   .page-title the tight heading of a tool page;
+   .status-line the status card that a screen reader announces, with a thicker start edge;
+   .task-input the text box a task or translation page types into, which keeps a visible focus outline. */
+.figure {
+  font: var(--fs-sm)/1.5 var(--mono);
+  overflow-wrap: anywhere;
+}
+.pill.figure { font-weight: 400; }   /* a figure in a pill (the tool pages' model badge) stays regular weight, as before */
+.page-title { letter-spacing: -.03em; }
+.card.status-line { border-inline-start-width: var(--s-1); }
+.composer:focus-within, .task-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: var(--s-1);
+}
+/* LP-SHARED:design END */
+
 /* Setup and transfers */
 #chooser h1, #v-install .operation-title, #v-done .operation-title,
 #v-models h1, #v-tools h1, #v-labs h1, #v-llama h1 {
@@ -310,20 +328,6 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
 #v-install #bar-i { background: var(--accent); }
 #models-list .model-row { border-bottom: 1px solid var(--border); }
 #v-tools .section-title, #v-labs .section-title { letter-spacing: .04em; text-transform: uppercase; }
-
-/* Discover, Guard and the five task surfaces */
-#main #hw, #main #last, #main #engine-state, #main #w-state, #main #t-state,
-#main .model-badge, #main #file-status, #main #rec-status {
-  font: var(--fs-sm)/1.5 var(--mono);
-  overflow-wrap: anywhere;
-}
-#main .top h1, #main #ocr-h, #main #speech-h { letter-spacing: -.03em; }
-#main #status[aria-live] { border-inline-start-width: var(--s-1); }
-#main .composer:focus-within, #main textarea#text:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: var(--s-1);
-}
-/* LP-SHARED:design END */
 
   /* Setup page only. Everything shared (tokens, header, buttons, cards, tabs, pills, notices, inputs) is in the block above. */
   .view { animation: enter .2s ease-out; }
@@ -1213,6 +1217,8 @@ async function loadHome(refreshChat = booted) {
   const readable = models.filter((m) => !m.header_error);
   const c = S.chat || {};
   const name = (c.model_path || "").split(/[\\/]/).pop();
+  friendlyNames = new Map();   // path or file name -> the name from the GGUF header, for the running-model card
+  for (const m of models) if (m.name) friendlyNames.set(m.path || m.id, m.name);
   const model = readable.find((m) => m.path ? m.path === c.model_path : m.id === name)
     || readable.find((m) => m.id === S.installed || m.id === S.installed + ".gguf")
     || readable.find(m => m.availability === "Ready to run") || readable[0] || models[0];
@@ -1362,6 +1368,12 @@ function consoleWave() {
   return h("span", { class: "console-wave", "aria-hidden": "true" },
     ...Array.from({ length: 32 }, () => h("i", {})));
 }
+// The server titles a model started from Home by its file stem; the model list has the friendly name.
+let friendlyNames = new Map();
+function runningTitle(c) {
+  const file = (c.model_path || "").split(/[\\/]/).pop();
+  return friendlyNames.get(c.model_path) || friendlyNames.get(file) || c.model;
+}
 function renderWarn() {
   const warn = $("#warn");
   warn.replaceChildren();
@@ -1375,7 +1387,7 @@ function renderWarn() {
     warn.append(h("div", { class: "card launch" }, consoleWave(),
       h("span", { class: "pill" + (running ? " good" : ""), role: "status" }, icon(running ? "checkCircle" : "hourglass"),
         running ? "Running locally" : "Loading model…"),
-      h("h2", {}, c.model),
+      h("h2", {}, runningTitle(c)),
       c.model_path && h("p", { class: "muted" }, "Keep storage connected until you stop the model. It may still need its files."),
       c.decision_only && c.decision_note ? h("p", { class: "muted" }, c.decision_note) : null,
       running && !links.length ? guardMissing(c) : null,

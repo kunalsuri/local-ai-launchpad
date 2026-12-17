@@ -110,6 +110,8 @@ async function loadHome(refreshChat = booted) {
   const readable = models.filter((m) => !m.header_error);
   const c = S.chat || {};
   const name = (c.model_path || "").split(/[\\/]/).pop();
+  friendlyNames = new Map();   // path or file name -> the name from the GGUF header, for the running-model card
+  for (const m of models) if (m.name) friendlyNames.set(m.path || m.id, m.name);
   const model = readable.find((m) => m.path ? m.path === c.model_path : m.id === name)
     || readable.find((m) => m.id === S.installed || m.id === S.installed + ".gguf")
     || readable.find(m => m.availability === "Ready to run") || readable[0] || models[0];
@@ -259,6 +261,12 @@ function consoleWave() {
   return h("span", { class: "console-wave", "aria-hidden": "true" },
     ...Array.from({ length: 32 }, () => h("i", {})));
 }
+// The server titles a model started from Home by its file stem; the model list has the friendly name.
+let friendlyNames = new Map();
+function runningTitle(c) {
+  const file = (c.model_path || "").split(/[\\/]/).pop();
+  return friendlyNames.get(c.model_path) || friendlyNames.get(file) || c.model;
+}
 function renderWarn() {
   const warn = $("#warn");
   warn.replaceChildren();
@@ -272,7 +280,7 @@ function renderWarn() {
     warn.append(h("div", { class: "card launch" }, consoleWave(),
       h("span", { class: "pill" + (running ? " good" : ""), role: "status" }, icon(running ? "checkCircle" : "hourglass"),
         running ? "Running locally" : "Loading model…"),
-      h("h2", {}, c.model),
+      h("h2", {}, runningTitle(c)),
       c.model_path && h("p", { class: "muted" }, "Keep storage connected until you stop the model. It may still need its files."),
       c.decision_only && c.decision_note ? h("p", { class: "muted" }, c.decision_note) : null,
       running && !links.length ? guardMissing(c) : null,

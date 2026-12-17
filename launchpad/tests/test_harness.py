@@ -1380,6 +1380,16 @@ class TestDesignSpec(unittest.TestCase):
         css = "\n".join(re.findall(r"<style[^>]*>(.*?)</style>", text, re.S))
         return re.findall(r"\{([^{}]*)\}", css)
 
+    def test_the_shared_stylesheet_names_no_page_ids(self):
+        """A shared file that names a page's internal IDs breaks silently when that page renames one: classes only."""
+        css = re.sub(r"/\*.*?\*/", "", source(ROOT / "ui" / "_shared" / "design.css"), flags=re.S)
+        for selector in re.findall(r"([^{}]+)\{", css):
+            selector = selector.strip()
+            if selector.startswith("@"):
+                continue
+            self.assertIsNone(re.search(r"#[A-Za-z]", selector),
+                              f"design.css selector `{' '.join(selector.split())[:100]}` names a page ID: use a class and put the class on the element")
+
     def test_a_pages_own_css_has_no_raw_colour(self):
         for page in self.PAGES:
             for body in self.own_css(page):

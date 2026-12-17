@@ -294,32 +294,19 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
 .site-header .brand { overflow-wrap: anywhere; }
 .card { box-shadow: none; }
 
-/* Setup and transfers */
-#chooser h1, #v-install .operation-title, #v-done .operation-title,
-#v-models h1, #v-tools h1, #v-labs h1, #v-llama h1 {
-  letter-spacing: -.03em;
-  font-weight: 600;
-}
-#v-install .progress-meta, #v-install #i-pct, #speed-notes, #models-sum,
-#models-runtime, #machine-detail, #v-pick .pill {
-  font-family: var(--mono);
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-#v-install #bar { border-radius: var(--r-sm); background: var(--surface-3); }
-#v-install #bar-i { background: var(--accent); }
-#models-list .model-row { border-bottom: 1px solid var(--border); }
-#v-tools .section-title, #v-labs .section-title { letter-spacing: .04em; text-transform: uppercase; }
-
-/* Discover, Guard and the five task surfaces */
-#main #hw, #main #last, #main #engine-state, #main #w-state, #main #t-state,
-#main .model-badge, #main #file-status, #main #rec-status {
+/* Classes the pages put on their own elements (the shared file never names a page's ids):
+   .figure     monospace small text for a status, a reading or a model name that must wrap;
+   .page-title the tight heading of a tool page;
+   .status-line the status card that a screen reader announces, with a thicker start edge;
+   .task-input the text box a task or translation page types into, which keeps a visible focus outline. */
+.figure {
   font: var(--fs-sm)/1.5 var(--mono);
   overflow-wrap: anywhere;
 }
-#main .top h1, #main #ocr-h, #main #speech-h { letter-spacing: -.03em; }
-#main #status[aria-live] { border-inline-start-width: var(--s-1); }
-#main .composer:focus-within, #main textarea#text:focus-visible {
+.pill.figure { font-weight: 400; }   /* a figure in a pill (the tool pages' model badge) stays regular weight, as before */
+.page-title { letter-spacing: -.03em; }
+.card.status-line { border-inline-start-width: var(--s-1); }
+.composer:focus-within, .task-input:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: var(--s-1);
 }
@@ -401,8 +388,8 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
 <!-- LP-SHARED:header END -->
 <main id="main">
   <div class="top">
-    <h1>Decisions</h1>
-    <div class="pill outline model-badge" title="The model answering"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4a2 2 0 0 0 1-1.7Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg><span id="model">connecting...</span></div>
+    <h1 class="page-title">Decisions</h1>
+    <div class="pill outline model-badge figure" title="The model answering"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4a2 2 0 0 0 1-1.7Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg><span id="model">connecting...</span></div>
   </div>
   <p class="lead">A decision model answers typed questions about a text with probabilities, not with sentences. Text only: this page cannot send images.</p>
   <div class="notice warn" id="licence" role="note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg><div class="notice-body">Check this model's licence on its Hugging Face page before you use its answers: several decision models are for non-commercial use only (CC-BY-NC-4.0).</div></div>
