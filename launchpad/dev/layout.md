@@ -14,6 +14,7 @@ local-ai-launchpad/
 ├── launchpad.command          # The same, double-clickable in macOS Finder (mode 100755)
 ├── CLAUDE.md                  # Imports AGENTS.md (and points at section 0)
 ├── README.md                  # End-user documentation (one page)
+├── docs/dev/README.md         # Proposed ecosystem features and implementation guidance for coding agents
 ├── LICENSE, NOTICE            # Apache License 2.0 and its copyright notice
 ├── CONTRIBUTING.md, SECURITY.md # Contributions are not accepted for now; how to report a vulnerability privately
 ├── .gitattributes             # Line endings per file type (the launchers need LF or CRLF)

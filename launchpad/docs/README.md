@@ -36,6 +36,7 @@ Pictures here are made by a script from the real program, never mocked up:
 
 ## For contributors
 
+- [Local AI ecosystem roadmap](../../docs/dev/README.md) describes proposed features and how to test them.
 - [launchpad/dev/README.md](../dev/README.md): the ledger of open work and the owner's decisions.
 - [AGENTS.md](../../AGENTS.md) (referenced by [CLAUDE.md](../../CLAUDE.md)): the rules for code in this project, and the map of
   the repository. [launchpad/tests/README.md](../tests/README.md): the test workflow.
