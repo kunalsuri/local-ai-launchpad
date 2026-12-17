@@ -64,30 +64,35 @@ async function setupPage(browser) {
     const rec = await recorded(browser, "setup-walkthrough");
     const { page } = rec;
     await page.goto(BASE);
-    await page.waitForSelector("#tiles .tile", { state: "visible" });
+    const use = page.getByRole("button", { name: /General chat/ });
+    const getAnother = page.getByRole("button", { name: "Get a model", exact: true });
+    await use.or(getAnother).first().waitFor();
+    if (await getAnother.isVisible()) await getAnother.click();
+    await use.waitFor();
     await pause(2000);
-    await shot(page, "setup-1-use.png", "The setup page's first screen: What will you use it for?");
-    await page.getByRole("button", { name: /General chat/ }).click();
+    await shot(page, "setup-1-use.png", "Choose how you will use the model");
+    await use.click();
     await rec.wait("Finding models that fit", page.waitForSelector("#v-pick:not([hidden]) .pick", { timeout: 300000 }));
     await pause(2500);
-    await shot(page, "setup-2-pick.png", "The model recommended for this computer, with what it needs and why");
-    const get = page.getByRole("button", { name: /Get this model|Use this model/ }).first();
+    await shot(page, "setup-2-pick.png", "The recommendation shows the model's size, memory at 4K context and speed");
+    const get = page.locator("#top").getByRole("button", { name: /Get this model|Use this model/ });
     const downloading = /Get/.test(await get.innerText());
     await get.click();
     if (downloading) {
       await page.waitForSelector("#v-install:not([hidden])");
       await pause(4000);
-      await shot(page, "setup-3-download.png", "Downloading the model: progress, then a checksum check and a speed test");
+      await shot(page, "setup-3-download.png", "Download progress and Stop download, followed by verification and a local speed test when available");
     }
     await rec.wait(downloading ? "Downloading, checking and speed-testing the model" : "Speed-testing the model",
       page.waitForSelector("#v-done:not([hidden])", { timeout: LONG }));
     await pause(3000);
-    await shot(page, "setup-4-done.png", "Ready: the measured speed, the presets with the memory each needs, Start the Model", true);
-    await page.getByRole("button", { name: "Start the Model" }).click();
-    const link = page.getByRole("link", { name: "Open the chat" });
+    const launch = page.locator("#v-done");
+    await shot(page, "setup-4-done.png", "The selected model can start with its current settings or be configured first", true);
+    await launch.getByRole("button", { name: "Start the Model", exact: true }).click();
+    const link = launch.getByRole("link", { name: "Open the chat", exact: true });
     await rec.wait("Loading the model into memory", link.waitFor({ timeout: 900000 }));
     await pause(2500);
-    await shot(page, "setup-5-running.png", "The chat is running: its address, Stop, and settings for other programs", true);
+    await shot(page, "setup-5-running.png", "Model running with chat and other actions, Stop and command details", true);
     const href = await link.getAttribute("href");
     await page.goto(href);
     const box = page.locator("textarea").first();
@@ -98,13 +103,13 @@ async function setupPage(browser) {
     await rec.wait("Writing the reply", reply(page, () => page.keyboard.press("Enter")));
     await pause(3000);
     await shot(page, "chat-default.png", "llama.cpp's built-in chat, answering on this computer (the reply is unedited)");
-    await finish(rec, "From the setup page to a first reply: choose a use, get the recommended model, start chatting");
+    await finish(rec, "Choose a use on Home, get the recommended model and start chatting");
   }
   if (which.includes("views")) {
-    const views = [["#tools", "#tools-list .tool", "views-tools.png", "Tools: what was found on this computer, and how to start each"],
+    const views = [["#tools", "#tools-list .tool", "views-tools.png", "Tools links to OCR and Speech lab and shows installed programs and optional apps"],
       // With a working llama-server there is no button, only what was found: wait for "Checking…" to be replaced.
       ["#llama", "#llama-body > :not(p.muted:only-child)", "views-llama.png", "Get llama.cpp: the llama-server found, or the build to install"],
-      ["#models", "#models-list .tool, #models-sum", "views-models.png", "My models: size, origin, free disk; compare and serve all"]];
+      ["#models", "#models-sum:not(:empty)", "views-models.png", "My models puts local models above the compare and router controls"]];
     const ctx = await browser.newContext({ viewport: SIZE, deviceScaleFactor: 2, colorScheme: "light" });
     const page = await ctx.newPage();
     for (const [hash, ready, file, shows] of views) {

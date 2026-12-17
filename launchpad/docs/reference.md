@@ -14,7 +14,7 @@ There is one launcher: `launchpad.bat` on Windows, `./launchpad.sh` on Linux and
 ./launchpad.sh setup --discover --search coder --list   # search all of Hugging Face
 ./launchpad.sh setup --discover --ctx 16384 --json      # plan for 16k context, JSON output
 
-./launchpad.sh radar --list                  # New models in the terminal: what runs here (--view trending, makers, europe)
+./launchpad.sh radar --list                  # Discover in the terminal: what runs here (--view trending, makers, europe)
 ./launchpad.sh radar --refresh               # ask Hugging Face again (about 30 requests), then print
 ./launchpad.sh radar --changes               # what changed since the refresh before
 ./launchpad.sh radar --hub bonsai            # search all of Hugging Face (not only the lists), rated for this computer
@@ -57,13 +57,13 @@ Environment variables, on every platform:
 | `LP_BAROMETER_OLLAMA` | `1` | `0` = the barometer does not read ollama.com's library page (one read per refresh); its Ollama tab then says it is off |
 | `LP_HTTP_TIMEOUT` | `25` | Seconds to wait for each Hugging Face or Ollama lookup, as a whole number. A model download keeps its own fixed 60-second wait |
 | `STATE_FILE` | `.launchpad-state` in the project folder | The file where setup remembers your choices and the date of the last model check (lines of `key=value`). Keep the same path for launchers sharing a models folder. The adjacent `.lock` and `.download.lock` files coordinate writes and downloads. They can stay in place after exit. |
-| `LP_RADAR_DIR` | `data/hf_history/` | Folder for New models' data: its snapshots are kept in `barometer/` inside it. Created when missing |
+| `LP_RADAR_DIR` | `data/hf_history/` | Folder for Discover data. Snapshots go in `barometer/` inside it. Created when missing |
 | `MIN_DL` | `100` | The fewest downloads a Hugging Face repo needs to be suggested by the new-model check and by `--discover` |
 | `EXCLUDE_RE` | the words `abliterated`, `uncensored`, `nsfw` | A regular expression (case does not matter): repos whose name matches are not suggested by the new-model check or `--discover`, unless `INCLUDE_ALL=1` (or `--all` / `--author` for `--discover`) |
 | `LP_MAX_LOOKUPS` | `20` | Most repos the new-model check (`--check-updates`) looks into, one request each (`--discover` has its own `--max-lookups`, default 30) |
 | `NO_COLOR` | unset | Set to anything (even empty) = no colour in terminal output (colour is used only when the output is a terminal) |
 | `HF_BASE` | `https://huggingface.co` | For developers and mirrors: where model files are downloaded from (`<HF_BASE>/<repo>/resolve/<revision>/<file>`; `main` for a model that is not in the built-in list). A mirror does not change what is checked: a built-in model must still match the hash in the catalog. Read once when the program starts. A redirect that leaves `https` is refused |
-| `HF_API` | `https://huggingface.co/api` | For developers and mirrors: the Hugging Face API address for setup's lookups, checksum lookups, New models (the barometer) and `radar --download`. Read once when the program starts |
+| `HF_API` | `https://huggingface.co/api` | For developers and mirrors: the Hugging Face API address for setup's lookups, checksum lookups, Discover and `radar --download`. Read once when the program starts |
 | `CATALOG` | `launchpad/utils/models.catalog` | For developers: another curated model list to recommend from, in the same line format as that file (each line needs a `revision` and a `sha256`) |
 | `LP_GUARD` | `1` | `0` = `serve` starts `llama-server` without the guard (`serve` needs Python 3.14 or newer either way) |
 | `LP_GUARD_LOG` | `.launchpad-guard.log` | Where the guard keeps its log; its key (`.key`) and end marker (`.tip`) sit beside it |
@@ -98,14 +98,14 @@ PORT=9000 UI=translation ./launchpad.sh serve
 | **"Another llama-server comes first"** after installing | A copy on your PATH (or in `LLAMA_SERVER`) is found before `bin/`. Remove it from PATH, or set `LLAMA_SERVER` to the `bin/` copy the page names. |
 | **The Vulkan or CUDA build "did not start"** | Press **Install the CPU build instead**, or install your GPU driver (Linux Vulkan needs the system's Vulkan loader, e.g. `libvulkan1`). |
 | **Port in use** | The setup page names the program holding it and offers the next free port. For the scripts, set `PORT=9000`. |
-| **Start the Model failed** | The page shows llama-server's output. "failed to load model" usually means the model is too big for this computer's memory. |
+| **Model could not start** | The page shows llama-server's output. "failed to load model" usually means the model is too big for this computer's memory. |
 | **Browser shows `File Not Found`** | Your llama.cpp build lacks the web chat files (some Homebrew builds). Choose **Translation**, or use a release build. |
 | **No `.gguf` models found** | Run `launchpad`, or put a `.gguf` file in `models/`. |
 | **Very slow replies** | The setup page's speed test names the cause it can check. Otherwise pick a smaller model, or try `EXTRA_ARGS="-t 8"`. |
 | **Out of memory** | Pick a smaller model; `Q4_K_M` suits most machines. |
 | **"This llama.cpp build cannot use your graphics card"** | The build is CPU-only, or has no backend for your card. The setup page's **Get llama.cpp** offers **Get a build that uses it** where it can install one here, or shows the steps. Then run the speed test again. |
-| **Download stopped** | Press **Try again**, or run the command the page shows (`radar --download ...`): it continues the partial file. |
-| **Radar could not reach Hugging Face** | It shows your last saved scan. Check your connection or proxy, then press **Sync now**. |
+| **Download stopped** or **Download failed** | Press **Resume download** or **Retry download**, respectively. **Continue from a terminal** shows the command to continue from a partial file. |
+| **Discover could not reach Hugging Face** | It shows your last saved scan. Check your connection or proxy, then press **Refresh now**. |
 | **`uv is needed ...` and nothing starts** | Install uv (`winget install --id astral-sh.uv`, `brew install uv`, or the [uv installer](https://docs.astral.sh/uv/getting-started/installation/)) and open a new terminal. The launcher then installs the project's own Python 3.14 and `.venv` by itself; it never uses a Python from your system. |
 | **Setup of the project's Python failed** | The lines above that message are uv's. The first start needs the network (Python and the packages are downloaded once). To start over, delete the `.venv` and `.python` folders in the project and start again. |
 | **`Waiting for another start ... to finish setting up`** | Two starts in one project folder set up `.venv` one after the other, using the folder `.venv.lock` while one does. The second waits for the first and then goes on. A lock left by a crashed start is removed by the next start on macOS and Linux; if the message says it gave up after about ten minutes, make sure no other start is running, delete the `.venv.lock` folder and start again. |

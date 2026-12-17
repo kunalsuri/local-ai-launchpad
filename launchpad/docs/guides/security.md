@@ -21,7 +21,7 @@ Start the setup page as usual (see [Getting started](../getting-started.md)). Th
 **Guard** is also in the setup page's top bar. The page updates by itself every 2 seconds. When you start a chat, the
 guard starts watching that llama-server straight away.
 
-Every page the setup page serves (Setup, Barometer, Guard, OCR) also shows the guard's verdict at the top right, and
+Every page the setup server serves also shows the guard's verdict at the top right, and
 a click opens this page. It checks every 5 seconds while the tab is open. It says **Guard: all clear** only when the
 guard answered, a model is running and nothing was found. It says **Guard: checking** before the first answer and
 **Guard: no answer** when the setup page does not answer; neither is ever green.
@@ -331,12 +331,12 @@ and the outbound rules of Windows Defender Firewall. This project does not insta
 
 ### What a download's checksum proves
 
-A model from the built-in list keeps its catalog pin even when found through search or New models. Before reusing
+A model from the built-in list keeps its catalog pin even when found through search or Discover. Before reusing
 an existing copy for a catalog install, the launcher checks its size and SHA-256. It remembers the digest in memory
 while the file identity, size and timestamps stay the same. A conflicting local file is preserved.
 The model is fetched from a fixed Hugging Face commit and kept only when its SHA-256 matches the
 hash written in this app's catalog (`launchpad/utils/models.catalog`). If the repository owner replaces the file later,
-the download is refused: the hash does not move with the file. Any other model (a search, New models) is downloaded only
+the download is refused: the hash does not move with the file. Any other model found through search or Discover is downloaded only
 when Hugging Face publishes a SHA-256 for every file of it, and the file is kept only when its SHA-256 matches that
 hash. A `llama.cpp` release from GitHub is checked against the digest GitHub lists for it, and is refused when GitHub
 lists none. If the optional launchpad/utils/llama_pin.json exists, the check uses the value in that file instead, so

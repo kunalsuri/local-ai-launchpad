@@ -50,7 +50,7 @@ This project enables running open-weight models (LLM / VLM / SLM etc.) on your o
 
 | | The goal | What the code does about it | The honest limit |
 | --- | --- | --- | --- |
-| 🧠 | **Fresh models that fit *your* machine** | Asks Hugging Face when you ask (New models, the weekly check) for new GGUF models, rates each against your RAM, VRAM and context size, and hides what will not fit. | **Verified** means the bytes match the SHA-256 Hugging Face publishes (a built-in model: the hash in this app's catalog), and no checksum means no download. It does not mean the publisher is trusted or the model is safe. |
+| 🧠 | **Fresh models that fit *your* machine** | Discover checks Hugging Face for new GGUF models when you refresh and rates each against your RAM, VRAM and context size. | **Verified** means the bytes match the SHA-256 Hugging Face publishes (a built-in model: the hash in this app's catalog), and no checksum means no download. It does not mean the publisher is trusted or the model is safe. |
 | ⚡ | **Fresh llama.cpp** | Installs the official `ggml-org/llama.cpp` release for your OS and GPU into `bin/`, checks it before keeping it, and tells you when a newer build exists. | Windows and Linux only; macOS uses Homebrew's version. The update prompt lives on the setup page, not in the terminal flow. There is no rollback yet. |
 | 🛡️ | **Inference you can watch** | The Guard binds llama-server to this computer, refuses flags that download or open the network, watches its sockets, reads the chat template inside the model file, and checks every agent tool call that goes through its guarded address. | It **detects**; it does not contain. Nothing blocks an outbound connection, and a connection shorter than the 3-second poll can be missed. |
 
@@ -89,10 +89,11 @@ Starting the app is super simple. **Double-click `launchpad`** (or run it). It n
 <br>
 
 > [!TIP]
-> It opens the setup page at `http://127.0.0.1:8765/`: get llama.cpp if it is missing (**Install llama.cpp**), get a model
-that fits, press **Start the Model**. That loads the model into llama-server on `127.0.0.1:8080`, which needs a hidden key when your
-llama-server lists `--api-key` in its `--help`. In that case **Open the chat** goes to the guarded address instead
-(the next port up, normally `http://127.0.0.1:8081`), and agents and other programs should use that one too.
+> It opens the setup page at `http://127.0.0.1:8765/`. If prompted, press **Install llama.cpp**, then choose a use on
+> **Home** to get a model that fits. When a model is selected, press **Start the Model** to use its saved or default
+> settings. That loads the model into llama-server on `127.0.0.1:8080`, which needs a hidden key when your llama-server
+> lists `--api-key` in its `--help`. In that case **Open the chat** uses the guarded address (the next port up, normally
+> `http://127.0.0.1:8081`), which agents and other programs should use too.
 
 <br>
 
@@ -118,23 +119,24 @@ to see what is already installed.
 
 <br>
 
-## What you can do in this projec?
+## What you can do
 
 The setup page (normally `http://127.0.0.1:8765/`) does all of this; the [full reference](launchpad/docs/setup-page.md) lists
 every option.
 
-- **Get a model** for a stated use (chat, coding, translation…): resumable, SHA-256-checked download, then a real speed test.
-- **See the cost before you choose**: presets for short chats, long documents or fastest replies, each with the exact
-  command and the memory it needs, worked out from the model file's own header.
+- **Home** (`/`) starts the selected model, opens its **Settings** or shows actions for the running model. Choose
+  **Get a model** for a recommendation, a resumable SHA-256-checked download and a local speed test.
+- **Settings** shows presets for short chats, long documents or fastest replies, with the memory each needs worked out
+  from the model file's own header. **Startup command** shows the command for your choices.
 - **Get and update llama.cpp** (`/#llama`): official build for your GPU (CUDA, Vulkan or CPU), verified before it is kept.
-- **New models** (`/barometer`): what is new from the makers and trending on Hugging Face, rated for your computer
+- **Discover** (`/barometer`): what is new from the makers and trending on Hugging Face, rated for your computer
   with an icon and a word each (runs well, runs slowly, too big, no GGUF yet), with one filter bar (search, family, good
-  for, mixture of experts, sort). It asks Hugging Face only when you press **Refresh now**; `launchpad radar` prints
-  the same lists in a terminal.
-- **My models** (`/#models`): sizes, free disk, delete, compare two or three models on the same prompts, serve several
-  at one address.
-- **Tools** (`/#tools`): Ollama, llama.cpp, LM Studio and Unsloth, found or not, and how to start each; apps that use
-  the model (Open WebUI).
+  for, mixture of experts, sort). The saved lists refresh only when you press **Refresh now**. `launchpad radar`
+  prints the same lists in a terminal.
+- **My models** (`/#models`) shows models on disk and lets you choose which one to run. Below the model list you can
+  compare models on the same prompts or serve several at one address.
+- **Tools** (`/#tools`) links to **OCR** and **Speech lab**, checks which local AI programs are installed and lets you
+  install apps such as Open WebUI and MLflow.
 - **Guard** (`/guard`): the verdict, connections, agent activity and the log. See below.
 
 Every command the page shows is for your OS and uses only programs it found.
@@ -275,7 +277,7 @@ can go out of date: the licence at the link is the one that counts.
 | OCRia-nano (OCR engine) | Downloaded by the OCRia engine's setup | **OCRia-nano Model License** (based on Open RAIL-M): free below $2M revenue and $2M funding; a commercial licence is needed above that, or for a product that competes with LlamaParse | [llamaindex/OCRia-nano](https://huggingface.co/llamaindex/OCRia-nano) |
 | Nemotron 3.5 ASR streaming 0.6B (transcribe engine) | Downloaded by the transcribe engine's setup, as a GGUF file made by handy-computer from Nvidia's weights | **OpenMDW-1.1** (permissive: use, change and share freely, keep the licence and notices; no warranty; ends if you sue its providers over patents or copyright) | [OpenMDW-1.1](https://openmdw.ai/license/1-1/) |
 | Qwen3 1.7B, 4B | The built-in list the setup page recommends from (two models, shown with their licence before you download) | Apache-2.0 | [1.7B](https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF), [4B](https://huggingface.co/ggml-org/Qwen3-4B-GGUF) |
-| Any other model | Found by New models or a Hugging Face search, or put in `models/` by you | Its own (Gemma, Llama, research-only and other licences are common): read its Hugging Face page, and the original model's if it is a quantized copy | The model's page |
+| Any other model | Found in Discover or a Hugging Face search, or put in `models/` by you | Its own (Gemma, Llama, research-only and other licences are common): read its Hugging Face page, and the original model's if it is a quantized copy | The model's page |
 | **Programs it only finds or writes settings for** (it does not install them) | | | |
 | Ollama | Found by `launchpad detect` | MIT | [ollama/ollama](https://github.com/ollama/ollama) |
 | LM Studio | Found by `launchpad detect` | Its own terms of use | [lmstudio.ai/app-terms](https://lmstudio.ai/app-terms) |

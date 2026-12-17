@@ -975,7 +975,7 @@ class TestUserDocsSayWhatTheProgramDoes(unittest.TestCase):
     def test_new_models_asks_the_hub_only_on_refresh_now(self):
         """The radar was merged into New models (/barometer): one button asks Hugging Face, Refresh now. The radar's
         Sync now, and its fetch on first open, are gone from the README, the pages and the server."""
-        bullet = flat(part(read("README.md"), "- **New models**", "\n- **"))
+        bullet = flat(part(read("README.md"), "- **Discover**", "\n- **"))
         self.assertIn("**Refresh now**", bullet)
         self.assertRegex(bullet, r"(?i)only when you press")
         self.assertNotIn("Sync now", bullet)
@@ -988,6 +988,7 @@ class TestUserDocsSayWhatTheProgramDoes(unittest.TestCase):
         pages = flat("\n".join(p.read_text(encoding="utf-8") for p in (APP / "ui").rglob("*.html")))
         for label in ("Install llama.cpp", "Install with Homebrew", "Get a build that uses it", "Install the CPU build instead",
                       "Get llama.cpp", "Update llama.cpp", "Start the Model", "Open the chat", "Translate", "Tasks", "Get this model", "Use this model",
+                      "Home", "Discover", "My models", "Tools", "Stop download", "Resume download", "Retry download",
                       "Try again", "Refresh now", "Download & test", "Clear filters", "Check for an update", "Stop"):
             self.assertIn(label, pages, f"{label}: named in the guides, not on any page")
 
