@@ -220,11 +220,12 @@ async function startRouter() {
   let r;
   try { r = await apiSoft("/api/router/start", {}); } catch (e) { r = { error: UNREACHABLE }; }
   if (r.error) { say(r.error); $("#router-box").prepend(h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, r.error))); return; }
-  S.chat = r; renderRouter(); renderWarn(); renderModels(); pollRouter();
+  updateVisibleChat(r);
 }
 async function stopRouter() {
-  try { S.chat = await apiSoft("/api/chat/stop", {}); } catch (e) { return; }
-  renderRouter(); renderWarn(); renderModels(); pollRouter();
+  let r;
+  try { r = await apiSoft("/api/chat/stop", {}); } catch (e) { return; }
+  updateVisibleChat(r);
 }
 function pollRouter() {
   clearTimeout(routerTimer);
@@ -247,7 +248,7 @@ function pollRouter() {
 }
 
 async function openModels() {
-  ++routerGen;
+  const initialRouter = ++routerGen;
   clearTimeout(routerTimer);
   show("v-models");
   const g = ++modelsGen;
@@ -260,12 +261,12 @@ async function openModels() {
   await Promise.allSettled([
     loadModels(current),
     apiSoft("/api/chat").then(({ chat }) => {
-      if (!current()) return;
+      if (!current() || initialRouter !== routerGen) return;
       if (chat) S.chat = chat;
       renderModels();
       renderRouter();
       renderWarn();
-    }).finally(() => { if (current()) pollRouter(); }),
+    }).finally(() => { if (current() && initialRouter === routerGen) pollRouter(); }),
     apiSoft("/api/router").then((info) => {
       if (current()) { routerInfo = info; renderRouter(); }
     }),

@@ -610,6 +610,64 @@ const scenarios = {
     if (!settings || settings.getAttribute("open") == null || !p.el("steps").hidden || posts.length) return "settings not ready or unexpected start";
   },
 
+  async "the recommendation keeps its place and removes actions when another tab stops the model"() {
+    const base = chatRoutes({ state: { ...STATE, chat: RUNNING }, progress: { state: "idle" }, chats: [STOPPED] });
+    const p = makePage({ routes: (path, ...args) => path === "/api/recommend"
+      ? { models: [{ id: "org/F|f.gguf", title: "Another model", repo: "org/F", verdict: "usable" }] }
+      : base(path, ...args) });
+    await p.start();
+    await p.click("choose-model");
+    p.button("tiles", "General chat").click(); await p.settle();
+    if (!p.button("warn", "Stop")) return "lost the active model while picking";
+    await p.advance(3100);
+    if (p.visible() !== "v-pick" || !p.text("top").includes("Another model")) return "left the recommendation";
+    if (p.button("warn", "Stop") || p.text("warn").includes("Open the chat")) return "still showing stopped model actions";
+  },
+
+  async "Home follows delayed start and stop replies after leaving the model screen"() {
+    for (const action of ["start", "stop"]) {
+      let resolve, current = action === "start" ? IDLE_CHAT : RUNNING;
+      const base = chatRoutes({ chats: [current] });
+      const p = makePage({ routes: (path, opts, full) => {
+        if (path === "/api/chat/" + action) return new Promise((finish) => { resolve = finish; });
+        if (path === "/api/chat") return { chat: current, preview: PREVIEW };
+        if (path === "/api/models") return { models: [{ id: "M.gguf", kind: "model", size: 23 }] };
+        return base(path, opts, full);
+      } });
+      await p.start(); await p.advance(1000);
+      (action === "start" ? p.button("done-next", "Start the Model") : p.button("chat-box", "Stop")).click();
+      await p.settle();
+      await p.click("home-btn");
+      current = action === "start" ? STARTING : STOPPED;
+      resolve(current); await p.settle();
+      if (p.visible() !== "v-use") return "late " + action + " left Home";
+      if (action === "stop") {
+        if (!p.button("home-model", "Start the Model") || p.button("warn", "Stop")) return "no way to restart";
+      } else {
+        if (p.button("home-model", "Start the Model") || !p.button("warn", "Stop")) return "contradictory start controls";
+        current = RUNNING;
+        await p.advance(1100);
+        if (!p.text("warn").includes("Open the chat")) return "late start stopped polling";
+      }
+    }
+  },
+
+  async "an old router status cannot revive links after Stop"() {
+    const running = { ...RUNNING, router: ["alpha", "beta"], api_url: "http://127.0.0.1:8083/v1" };
+    let reply;
+    const p = makePage({ hash: "#models", routes: (path) => {
+      if (path === "/api/state") return { ...STATE, chat: running };
+      if (path === "/api/chat") return new Promise((resolve) => { reply = resolve; });
+      if (path === "/api/chat/stop") return STOPPED;
+      if (path === "/api/models") return { models: [] };
+      return {};
+    } });
+    await p.start();
+    p.button("router-box", "Stop").click(); await p.settle();
+    reply({ chat: running }); await p.settle();
+    if (p.button("router-box", "Stop")) return "a stale response revived the stopped router";
+  },
+
   async "Home follows startup, preserves focus during polling, and removes stopped chat links"() {
     const p = makePage({ routes: chatRoutes({ state: { ...STATE, chat: STARTING }, progress: { state: "idle" }, chats: [RUNNING, RUNNING, STOPPED] }) });
     await p.start();

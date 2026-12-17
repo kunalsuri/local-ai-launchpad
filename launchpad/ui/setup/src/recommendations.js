@@ -91,6 +91,7 @@ async function pick(u) {
       h("p", { class: "note" }, "Searching Hugging Face for something smaller or newer…")));
   }
   show("v-pick");
+  followHome();
   if (!ms.length) more(false);
 }
 

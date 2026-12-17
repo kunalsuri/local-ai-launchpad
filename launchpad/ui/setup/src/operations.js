@@ -404,7 +404,7 @@ async function startChat(port) {
   let r;
   try { r = await apiSoft("/api/chat/start", body); } catch (e) { r = { error: UNREACHABLE }; }
   if (g !== chatGen) return;
-  if (view !== "v-done") { if (r.state) { S.chat = r; renderWarn(); } return; }
+  if (view !== "v-done") return updateVisibleChat(r);
   if (r.error) return renderChatRefused(r);
   renderChat(r);
   pollChat();
@@ -440,7 +440,7 @@ function stopButton(after) {
     let r;
     try { r = await apiSoft("/api/chat/stop", {}); } catch (e) { r = { error: "Could not reach the server to stop the model. Try Stop again." }; }
     if (g !== chatGen) return;
-    if (view !== "v-done") { if (r.state) { S.chat = r; renderWarn(); } return; }
+    if (view !== "v-done") return updateVisibleChat(r);
     if (r.error) {
       chatKey = "";
       renderChat(S.chat || {});

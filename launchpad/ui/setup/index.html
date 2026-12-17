@@ -1047,10 +1047,20 @@ async function loadHome(refreshChat = booted) {
   followHome();
 }
 
+// A Start or Stop request can finish after the user has left the model screen.
+function updateVisibleChat(result) {
+  if (!result.state) return;
+  S.chat = result;
+  if (view === "v-use" && $("#chooser").hidden) return loadHome(false);
+  renderWarn();
+  if (view === "v-models") { renderRouter(); renderModels(); pollRouter(); }
+  if (view === "v-use" || view === "v-pick") { ++homeVersion; followHome(); }
+}
+
 // Do not replace links or take focus on unchanged polls. Ignore answers from a previous view or run.
 function followHome() {
   clearTimeout(homeTimer);
-  if (view !== "v-use" || !activeChat(S.chat)) return;
+  if (!["v-use", "v-pick"].includes(view) || !activeChat(S.chat)) return;
   const version = homeVersion;
   homeTimer = setTimeout(async () => {
     if (version !== homeVersion) return;
@@ -1063,7 +1073,7 @@ function followHome() {
       $("#home-error").textContent = "";
       if (chatViewKey(next) !== chatViewKey(S.chat)) {
         S.chat = next;
-        if (!activeChat(next) && $("#chooser").hidden) return loadHome(false);
+        if (!activeChat(next) && view === "v-use" && $("#chooser").hidden) return loadHome(false);
         renderWarn();
       }
     }
@@ -1221,6 +1231,7 @@ async function pick(u) {
       h("p", { class: "note" }, "Searching Hugging Face for something smaller or newer…")));
   }
   show("v-pick");
+  followHome();
   if (!ms.length) more(false);
 }
 
@@ -1698,7 +1709,7 @@ async function startChat(port) {
   let r;
   try { r = await apiSoft("/api/chat/start", body); } catch (e) { r = { error: UNREACHABLE }; }
   if (g !== chatGen) return;
-  if (view !== "v-done") { if (r.state) { S.chat = r; renderWarn(); } return; }
+  if (view !== "v-done") return updateVisibleChat(r);
   if (r.error) return renderChatRefused(r);
   renderChat(r);
   pollChat();
@@ -1734,7 +1745,7 @@ function stopButton(after) {
     let r;
     try { r = await apiSoft("/api/chat/stop", {}); } catch (e) { r = { error: "Could not reach the server to stop the model. Try Stop again." }; }
     if (g !== chatGen) return;
-    if (view !== "v-done") { if (r.state) { S.chat = r; renderWarn(); } return; }
+    if (view !== "v-done") return updateVisibleChat(r);
     if (r.error) {
       chatKey = "";
       renderChat(S.chat || {});
@@ -2433,11 +2444,12 @@ async function startRouter() {
   let r;
   try { r = await apiSoft("/api/router/start", {}); } catch (e) { r = { error: UNREACHABLE }; }
   if (r.error) { say(r.error); $("#router-box").prepend(h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, r.error))); return; }
-  S.chat = r; renderRouter(); renderWarn(); renderModels(); pollRouter();
+  updateVisibleChat(r);
 }
 async function stopRouter() {
-  try { S.chat = await apiSoft("/api/chat/stop", {}); } catch (e) { return; }
-  renderRouter(); renderWarn(); renderModels(); pollRouter();
+  let r;
+  try { r = await apiSoft("/api/chat/stop", {}); } catch (e) { return; }
+  updateVisibleChat(r);
 }
 function pollRouter() {
   clearTimeout(routerTimer);
@@ -2460,7 +2472,7 @@ function pollRouter() {
 }
 
 async function openModels() {
-  ++routerGen;
+  const initialRouter = ++routerGen;
   clearTimeout(routerTimer);
   show("v-models");
   const g = ++modelsGen;
@@ -2473,12 +2485,12 @@ async function openModels() {
   await Promise.allSettled([
     loadModels(current),
     apiSoft("/api/chat").then(({ chat }) => {
-      if (!current()) return;
+      if (!current() || initialRouter !== routerGen) return;
       if (chat) S.chat = chat;
       renderModels();
       renderRouter();
       renderWarn();
-    }).finally(() => { if (current()) pollRouter(); }),
+    }).finally(() => { if (current() && initialRouter === routerGen) pollRouter(); }),
     apiSoft("/api/router").then((info) => {
       if (current()) { routerInfo = info; renderRouter(); }
     }),

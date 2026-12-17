@@ -150,10 +150,20 @@ async function loadHome(refreshChat = booted) {
   followHome();
 }
 
+// A Start or Stop request can finish after the user has left the model screen.
+function updateVisibleChat(result) {
+  if (!result.state) return;
+  S.chat = result;
+  if (view === "v-use" && $("#chooser").hidden) return loadHome(false);
+  renderWarn();
+  if (view === "v-models") { renderRouter(); renderModels(); pollRouter(); }
+  if (view === "v-use" || view === "v-pick") { ++homeVersion; followHome(); }
+}
+
 // Do not replace links or take focus on unchanged polls. Ignore answers from a previous view or run.
 function followHome() {
   clearTimeout(homeTimer);
-  if (view !== "v-use" || !activeChat(S.chat)) return;
+  if (!["v-use", "v-pick"].includes(view) || !activeChat(S.chat)) return;
   const version = homeVersion;
   homeTimer = setTimeout(async () => {
     if (version !== homeVersion) return;
@@ -166,7 +176,7 @@ function followHome() {
       $("#home-error").textContent = "";
       if (chatViewKey(next) !== chatViewKey(S.chat)) {
         S.chat = next;
-        if (!activeChat(next) && $("#chooser").hidden) return loadHome(false);
+        if (!activeChat(next) && view === "v-use" && $("#chooser").hidden) return loadHome(false);
         renderWarn();
       }
     }
