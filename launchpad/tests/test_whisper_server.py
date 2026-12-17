@@ -24,6 +24,7 @@ sys.path.insert(0, str(HERE.parent / "utils"))
 sys.path.insert(0, str(HERE))
 import chat_server  # noqa: E402
 import downloads  # noqa: E402
+import hardware  # noqa: E402
 import speech_audio  # noqa: E402
 import whisper_server  # noqa: E402
 from fakes import make_fake_program  # noqa: E402
@@ -56,9 +57,12 @@ class Base(unittest.TestCase):
 
     def make(self, *knobs, found=True, record=False, base_port=None, **kw):
         shim = make_fake_program(self.bin, "whisper-server", FAKE, *knobs, *(("--record", self.record) if record else ()))
-        patcher = unittest.mock.patch.dict(os.environ, self.environ(shim if found else None), clear=True)
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        # The project's bin/whisper is the third place looked: point it at this test's own folder, so a whisper-server
+        # installed in the checkout running the tests is never found (rule 2).
+        for patcher in (unittest.mock.patch.dict(os.environ, self.environ(shim if found else None), clear=True),
+                        unittest.mock.patch.object(hardware, "ROOT", self.tmp)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
         kw.setdefault("start_timeout", 20.0)
         srv = whisper_server.WhisperServer(base_port=base_port or chat_server.free_port(), **kw)
         self.addCleanup(srv.stop)

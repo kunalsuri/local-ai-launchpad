@@ -3797,9 +3797,13 @@ class TestWhisperApi(UiBase):
         self.shim_dir = self.bin / "whisper"
         self.environ = {k: v for k, v in os.environ.items() if k not in ("WHISPER_SERVER", "PATH")}
         self.environ["PATH"] = str(self.tmp / "nothing-here")
-        patcher = unittest.mock.patch.dict(os.environ, self.environ, clear=True)
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        # The project's bin/whisper is the third place looked: make it this test's bin, so a whisper-server installed
+        # in the checkout running the tests is never found (rule 2).
+        import hardware
+        for patcher in (unittest.mock.patch.dict(os.environ, self.environ, clear=True),
+                        unittest.mock.patch.object(hardware, "ROOT", self.bin.parent)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
         self.app.whisper.base_port = ui_server.chat_server.free_port()
         self.app.whisper.watch_every = 0.05
         self.addCleanup(self.app.whisper.stop)
@@ -4280,9 +4284,12 @@ class TestSpeechApi(UiBase):
         self.app.bin_dir = self.bin
         environ = {k: v for k, v in os.environ.items() if k not in ("WHISPER_SERVER", "PATH")}
         environ["PATH"] = str(self.tmp / "nothing-here")
-        patcher = unittest.mock.patch.dict(os.environ, environ, clear=True)
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        # As in TestWhisperApi: the project's bin/whisper is this test's bin, never the checkout's (rule 2).
+        import hardware
+        for patcher in (unittest.mock.patch.dict(os.environ, environ, clear=True),
+                        unittest.mock.patch.object(hardware, "ROOT", self.bin.parent)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
         self.app.whisper.base_port = ui_server.chat_server.free_port()
         self.app.whisper.watch_every = 0.05
         self.addCleanup(self.app.whisper.stop)
