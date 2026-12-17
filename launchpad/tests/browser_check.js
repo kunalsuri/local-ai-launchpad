@@ -81,7 +81,8 @@ async function openView(page, hash) {
 async function chatFlow(browser) {
   for (const [width, height, label] of [WIDTHS[0], WIDTHS[2]]) {
     const name = `${label} ${width}px: start chatting, open the chat, stop it`;
-    const page = await browser.newPage({ viewport: { width, height } });
+    const context = await browser.newContext({ viewport: { width, height } });
+    const page = await context.newPage();
     const errors = [];
     page.on("pageerror", (e) => errors.push(String(e)));
     page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });   // a CSP violation shows up here
@@ -114,8 +115,19 @@ async function chatFlow(browser) {
         await popup.close();
       }
       if (label === "desktop" && process.env.LP_SHOT) await page.locator("#chat-box").screenshot({ path: process.env.LP_SHOT });
+      // Reopening Launchpad while the model runs should lead straight back to the same guarded chat.
+      const home = await context.newPage();
+      home.on("pageerror", (e) => errors.push(String(e)));
+      await home.goto(BASE);
+      const resume = home.locator('#warn [data-page="chat"]');
+      await resume.waitFor({ timeout: 15000 });
+      if (await resume.getAttribute("href") !== href) problems.push("Home sent the user to a different chat");
+      if (await home.locator("#steps").isVisible()) problems.push("Home showed the wizard while running");
+      problems = problems.concat(await inspect(home, label === "phone"));
       await page.locator("#chat-box").getByRole("button", { name: "Stop" }).click();
       await page.locator("#chat-box").getByText("The model is stopped.").waitFor({ timeout: 15000 });
+      await resume.waitFor({ state: "hidden", timeout: 15000 });
+      await home.close();
       problems = problems.concat(await inspect(page, label === "phone"));
     } catch (e) {
       // Say what the page showed when it broke: the chat panel's state and llama-server's output are in there.
@@ -126,7 +138,7 @@ async function chatFlow(browser) {
       problems.push("flow broke: " + e.message.split("\n")[0] + " -- on screen: " + seen);
     }
     check(name, [...problems, ...errors].join("; "));
-    await page.close();
+    await context.close();
   }
 }
 

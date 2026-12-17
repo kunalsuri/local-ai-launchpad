@@ -89,7 +89,7 @@ async function setupPage(browser) {
     const launch = page.locator("#v-done");
     await shot(page, "setup-4-done.png", "The selected model can start with its current settings or be configured first", true);
     await launch.getByRole("button", { name: "Start the Model", exact: true }).click();
-    const link = launch.getByRole("link", { name: "Open the chat", exact: true });
+    const link = launch.locator('#chat-box [data-page="chat"]');
     await rec.wait("Loading the model into memory", link.waitFor({ timeout: 900000 }));
     await pause(2500);
     await shot(page, "setup-5-running.png", "Model running with chat and other actions, Stop and command details", true);
