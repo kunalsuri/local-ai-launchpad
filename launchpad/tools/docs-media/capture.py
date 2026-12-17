@@ -367,7 +367,7 @@ def cut_cast(cast: Cast, until_t: float) -> Cast:
 # --- Running the scenes -------------------------------------------------------------------------------------------
 SCENES = {
     "setup": "Setup page, end to end: use -> recommended model -> download -> speed test -> Start the Model -> a reply",
-    "views": "Setup page views: Tools, Get llama.cpp, My models",
+    "views": "Setup page views: Settings, Labs, Get llama.cpp, My models",
     "detect": "Terminal: launchpad detect",
     "serve": "Terminal: launchpad serve menu (model, then Tasks), then the Tasks page: summarize, explain code, rewrite",
     "translate": "The Translation page, served by launchpad serve with UI=translation",

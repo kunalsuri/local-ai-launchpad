@@ -163,6 +163,44 @@ function chatRoutes({ state = STATE, progress, chats, preview = PREVIEW, posts =
 }
 
 const scenarios = {
+  async "Home lists all complete models while idle, without a runtime and while running"() {
+    const models = Array.from({ length: 8 }, (_, i) => ({ kind: "model", id: "Model-" + i + ".gguf", size: 12345 }));
+    models[6].header_error = "invalid";
+    for (const [chat, llama_server] of [[IDLE_CHAT, true], [IDLE_CHAT, false], [RUNNING, true]]) {
+      const base = chatRoutes({ state: { ...STATE, chat, llama_server }, progress: { state: "idle" }, chats: [chat] });
+      const p = makePage({ routes: (path, ...args) => path === "/api/models" ? { models } : base(path, ...args) });
+      await p.start();
+      for (let i = 0; i < 8; i++) if (!p.text("home-model").includes("Model-" + i)) return "missing model " + i;
+      const starts = p.el("home-model").all().filter((e) => e.tagName === "BUTTON" && e.textContent.includes("Start"));
+      if (starts.length !== (chat === IDLE_CHAT && llama_server ? 7 : 0)) return "wrong action count " + starts.length;
+    }
+  },
+
+  async "Labs opens Decisions only when offered by the running model"() {
+    const url = "http://127.0.0.1:8081/decisions/";
+    for (const chat of [RUNNING, { ...RUNNING, pages: [{ id: "decisions", url }] }]) {
+      const p = makePage({ hash: "#labs", routes: chatRoutes({ progress: { state: "idle" }, chats: [chat] }) });
+      await p.start();
+      const links = p.el("decision-lab").all().filter((e) => e.tagName === "A");
+      if (chat.pages ? links.length !== 1 || links[0].getAttribute("href") !== url : links.length) return "bad Decisions destination";
+    }
+  },
+
+  async "Settings syncs the machine and Labs owns speech downloads"() {
+    let n = 0;
+    const base = routes({ current: { state: "idle" } });
+    const p = makePage({ hash: "#settings", routes: (path, ...args) => path === "/api/hardware/sync"
+      ? ++n === 1 ? { ...STATE, ram_gb: 64 } : { error: "No memory reading" } : base(path, ...args) });
+    await p.start();
+    if (p.visible() !== "v-tools" || p.state.calls.includes("/api/whisper")) return "wrong Settings view";
+    await p.click("sync-machine");
+    if (!p.text("machine-summary").includes("64 GB")) return "stale memory";
+    await p.click("sync-machine");
+    if (!p.text("sync-note").includes("No memory reading") || !p.text("machine-summary").includes("64 GB")) return "lost sync error or last reading";
+    await p.click("labs-btn");
+    if (p.visible() !== "v-labs" || !p.state.calls.includes("/api/whisper")) return "missing labs";
+  },
+
   async "opening the tools view during a download is not undone by progress polling"() {
     const job = { current: DOWNLOADING };
     const p = makePage({ routes: routes(job) });
@@ -557,7 +595,7 @@ const scenarios = {
     await p.click("models-btn");
     if (p.visible() !== "v-models" || p.location.hash !== "#models") return "models: " + p.visible() + " " + p.location.hash;
     await p.click("tools-btn");
-    if (p.visible() !== "v-tools" || p.location.hash !== "#tools") return "tools: " + p.visible() + " " + p.location.hash;
+    if (p.visible() !== "v-tools" || p.location.hash !== "#settings") return "tools: " + p.visible() + " " + p.location.hash;
     await p.back();
     if (p.visible() !== "v-models") return "Back from tools should show My models, got " + p.visible();
     await p.back();
@@ -566,11 +604,11 @@ const scenarios = {
     if (p.visible() !== "v-models") return "Forward should show My models again, got " + p.visible();
   },
 
-  async "one header links to home, the library, discovery, tools and guard"() {
+  async "one header links to Home, My models, Discover, Labs, Settings and Guard"() {
     const p = makePage({ routes: idle(() => ({})) });
     await p.start();
     const tabs = p.el("page-links").all().filter((e) => e.tagName === "A").map((e) => [e.textContent.trim(), e.getAttribute("href")]);
-    if (JSON.stringify(tabs) !== JSON.stringify([["Home", "/"], ["My models", "/#models"], ["Discover", "/barometer"], ["Tools", "/#tools"], ["Guard", "/guard"]])) return JSON.stringify(tabs);
+    if (JSON.stringify(tabs) !== JSON.stringify([["Home", "/"], ["My models", "/#models"], ["Discover", "/barometer"], ["Labs", "/#labs"], ["Settings", "/#settings"], ["Guard", "/guard"]])) return JSON.stringify(tabs);
     if (!p.button("tiles", "General chat") || p.el("steps").hidden) return "a first launch should show the guided chooser";
     if (p.el("radar-btn") || p.el("history-btn") || p.el("v-radar") || p.el("v-history")) return "a radar or What changed view is still on the setup page";
   },
@@ -599,13 +637,13 @@ const scenarios = {
     if (p.visible() !== "v-use") return "failed download stranded Home";
   },
 
-  async "Home Settings opens the presets without starting or showing download steps"() {
+  async "Home Configure opens the presets without starting or showing download steps"() {
     const posts = [];
     const base = chatRoutes({ progress: { state: "idle" }, chats: [IDLE_CHAT], preview: PRESET_PREVIEW, posts });
     const p = makePage({ routes: (path, ...args) => path === "/api/models"
       ? { models: [{ id: "M.gguf", kind: "model", size: 1000 }] } : base(path, ...args) });
     await p.start();
-    p.button("home-model", "Settings").click(); await p.settle();
+    p.button("home-model", "Configure").click(); await p.settle();
     const settings = p.el("done-next").querySelector("#chat-settings");
     if (!settings || settings.getAttribute("open") == null || !p.el("steps").hidden || posts.length) return "settings not ready or unexpected start";
   },
@@ -706,7 +744,7 @@ const scenarios = {
     }
   },
 
-  async "the llama.cpp card on Tools leads to its install and update view, with words that fit its state"() {
+  async "the llama.cpp card on Settings leads to its install and update view, with words that fit its state"() {
     for (const [status, label] of [["installed", "Check for an update"], ["not-found", "Install llama.cpp"]]) {
       const tools = JSON.parse(JSON.stringify(TOOLS));
       tools.tools[1].status = status;
@@ -1861,7 +1899,7 @@ Object.assign(scenarios, {
     if (p.text("chat-box").split(note).length !== 2) return "the note is not shown exactly once: " + p.text("chat-box");
   },
 
-  // --- Apps the launchpad installs and starts: one card per app on the Tools screen -----------------
+  // --- Apps the launchpad installs and starts: one card per app on the Settings screen -----------------
   async "an app that is not installed shows its licence and internet warning, in the open, before Install"() {
     const p = appsPage(app());
     await p.start(); await p.click("tools-btn");
@@ -2062,7 +2100,7 @@ function appsPage(first, { refuse = "" } = {}) {
   return p;
 }
 
-// --- The whisper.cpp card on Tools (utils/whisper_server.py, utils/llama_install.py WhisperInstaller) --------------
+// --- The whisper.cpp card on Labs (utils/whisper_server.py, utils/llama_install.py WhisperInstaller) --------------
 const W_LOOKED = [{ where: "the WHISPER_SERVER setting", path: "", found: false },
   { where: "the PATH", path: "", found: false },
   { where: "the project's bin/whisper folder", path: "/p/proj/bin/whisper/whisper-server", found: false }];
@@ -2092,7 +2130,7 @@ function whisperRoutes({ infos, posts = [], post = (path) => ({ ok: true }) }) {
   fn.gets = gets;
   return fn;
 }
-async function whisperPage(routes, hash = "#tools") {
+async function whisperPage(routes, hash = "#labs") {
   const p = makePage({ hash, routes });
   await p.start();
   return p;
@@ -2180,7 +2218,7 @@ Object.assign(scenarios, {
     if (!p.text("whisper-card").includes("A whisper model is downloading")) return "refusal not shown: " + p.text("whisper-card");
   },
 
-  async "polling stops after the install is done, after it failed, and when the Tools view is left"() {
+  async "polling stops after the install is done, after it failed, and when the Labs view is left"() {
     for (const end of ["done", "failed"]) {
       const last = wInstall({ state: end, error: end === "failed" ? "no" : "", path: "/x/whisper-server", log: [] });
       const routes = whisperRoutes({ infos: [W_NONE, wInstall({ state: "downloading", done: 1, total: 2, log: [] }), last] });
@@ -2193,7 +2231,7 @@ Object.assign(scenarios, {
     }
     const routes = whisperRoutes({ infos: [wInstall({ state: "downloading", done: 1, total: 2, log: [] })] });
     const p = await whisperPage(routes);
-    await p.click("tools-back");
+    await p.click("labs-back");
     await p.advance(1000);
     const n = routes.gets.length;
     await p.advance(30000);

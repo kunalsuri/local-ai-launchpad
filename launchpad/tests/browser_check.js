@@ -10,7 +10,7 @@ const { chromium } = require("playwright");
 
 const BASE = `http://127.0.0.1:${process.argv[2]}/`;
 const WIDTHS = [[360, 740, "phone"], [768, 1024, "tablet"], [1280, 900, "desktop"]];
-const VIEWS = { "": "#tiles .tile:visible, #choose-model:visible", "#tools": "#tools-list .tool",
+const VIEWS = { "": "#tiles .tile:visible, #choose-model:visible", "#settings": "#tools-list .tool", "#labs": "#whisper-card .tool",
   "#llama": "#llama-body .btn, #llama-body .note", "#models": "#models-list .tool, #models-sum" };
 const BAROMETER_TABS = ["runs", "makers", "trending", "europe", "ollama", "changes"];
 const results = [];
@@ -112,6 +112,15 @@ async function chatFlow(browser) {
         // The stand-in llama-server has no web page of its own at / (404): for the chat link, only the guard's refusal counts.
         if (id === "chat" ? status === 403 : status !== 200) problems.push(`clicking ${id} opened ${popup.url()} with HTTP ${status}`);
         if (title && !title.test(await popup.title())) problems.push(`clicking ${id} opened "${await popup.title()}"`);
+        if (title) {
+          const links = await popup.locator(".site-nav a").evaluateAll((els) => els.map((a) => a.href));
+          const expected = ["", "#models", "barometer", "#labs", "#settings", "guard"].map((s) => BASE + s);
+          if (JSON.stringify(links) !== JSON.stringify(expected)) problems.push(id + " navigation: " + JSON.stringify(links));
+          else {
+            await popup.locator("#home-btn").click();
+            await popup.locator('#warn [data-page="chat"]').waitFor({ timeout: 5000 });
+          }
+        }
         await popup.close();
       }
       if (label === "desktop" && process.env.LP_SHOT) await page.locator("#chat-box").screenshot({ path: process.env.LP_SHOT });
@@ -263,7 +272,7 @@ async function chatFlow(browser) {
         await openView(page, "");
         await page.getByRole("link", { name: "My models", exact: true }).click();
         await page.waitForSelector("#v-models:not([hidden])");
-        await page.getByRole("link", { name: "Tools", exact: true }).click();
+        await page.getByRole("link", { name: "Settings", exact: true }).click();
         await page.waitForSelector("#v-tools:not([hidden])");
         await page.goBack();
         await page.waitForSelector("#v-models:not([hidden])", { timeout: 5000 });

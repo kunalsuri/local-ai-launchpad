@@ -87,5 +87,5 @@ the browser tab does not.
 - Run a model without the setup page, and choose the **Tasks** or **Translation** interface:
   [Run a model from the terminal](guides/serve.md).
 - [Summarize, explain code, rewrite](guides/tasks.md) · [Translate text](guides/translation.md)
-- Discover, My models, comparisons and Tools are covered in the [full reference](setup-page.md).
+- Discover, My models, comparisons, Labs and Settings are covered in the [full reference](setup-page.md).
 - Something went wrong: [Troubleshooting](reference.md#troubleshooting).

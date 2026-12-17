@@ -5,10 +5,18 @@ Start it with `launchpad` ([how, for each OS](getting-started.md#1-open-the-setu
 
 ## Home (`/`)
 
-The header links to **Home**, **My models**, **Discover**, **Tools** and **Guard**. On the first visit, **Home** offers
-use choices for getting a model. Once a local model is selected, **Home** shows **Start the Model**, which uses the
-saved or default settings, and **Settings** for reviewing them before starting. While a model runs, **Home** offers
-the available actions for that model and **Stop**. To choose another model from the wizard, use **Get a model**.
+The header links to **Home**, **My models**, **Discover**, **Labs**, **Settings** and **Guard**. Translate, Tasks and
+Decisions keep those links when opened from Launchpad. A standalone `serve` session has no setup page to return to.
+
+**Home** lists complete GGUF models in the configured folder. Use **Start the Model** to run one with its saved or
+default settings, or **Configure** to review them first. While one runs, its actions and **Stop** appear above the
+list. **Manage files** opens My models. With no models, Home opens the guided chooser. **Get a model** reopens it.
+
+**Other local models** lists detected speech and OCR models, Ollama manifest names and GGUF files in common
+LM Studio folders and the [Hugging Face cache shared by Lemonade](https://github.com/lemonade-sdk/lemonade/blob/main/docs/guide/faq.md).
+Repeated cache revisions of the same repository and file appear once. **Where we looked** shows the locations and counts. These are local file checks.
+A manifest can outlive a download. Use the owning app to manage its models. Custom folders outside those checks
+may be missing.
 
 ## Get a model
 
@@ -35,7 +43,12 @@ the available actions for that model and **Stop**. To choose another model from 
 
 **Discover** in the top bar shows new releases from model makers, what is trending on Hugging Face and which models
 can run on this computer. It opens the saved snapshot and shows its age. **Refresh now** updates the saved lists
-with about 30 requests to Hugging Face, one at a time. `launchpad radar` prints the same lists in a terminal.
+with about 30 requests to Hugging Face, one at a time. `launchpad radar` prints the full lists in a terminal.
+
+**Featured 10** starts with Google, Meta, Qwen (Alibaba), Microsoft, Mistral AI, Amazon, NVIDIA, DeepSeek, IBM Granite
+and Hugging Face (SmolLM). This is a curated selection. A quantized copy counts by the original maker when known.
+Choose **All makers** in the sidebar for the full saved lists, including added accounts and unattributed models.
+Switching uses the existing snapshot. **Search Hugging Face** always searches the full Hub.
 
 The lists only hold what the makers in `launchpad/utils/makers.json`, the three quantizers and the Hub's trending list
 published, so a model from any other account (PrismML's Bonsai, for one) is not in them. **Search Hugging Face** asks
@@ -77,7 +90,7 @@ open this page.
 
 ## How will you use it? (presets)
 
-**Start the Model** uses the saved or default settings. To change the preset, open **Settings** on **Home** or
+**Start the Model** uses the saved or default settings. To change the preset, choose **Configure** on **Home** or
 **Settings (change before you start)** on the launch screen.
 
 | Preset | Flags |
@@ -226,14 +239,23 @@ or Tasks from this screen. Each uses the running model. Switching models require
   `--models-memory-margin` is not used: it would only unload models when memory runs short, with no way for this tool
   to know a safe margin, so one model at a time stays the rule.
 
-## Tools (`/#tools`)
+## Settings (`/#settings`)
 
-**OCR** and **Speech lab** links open the two tools described below. The installed-tools list shows the version,
-location and start or install instructions for Ollama, llama.cpp, LM Studio and Unsloth. The
+Older `/#tools` links still work. Launchpad checks the hardware when the setup server starts. **Sync hardware** repeats
+the check and updates the saved profile used for new recommendations. It leaves a running model alone. Refresh Discover
+to update saved ratings after a hardware change. **Check again** repeats the local software checks.
+
+The installed-tools list shows the version when available,
+location and start or install instructions for Ollama, llama.cpp, LM Studio, Lemonade and Unsloth. The
 llama.cpp card leads to its own view: **Install llama.cpp** when it is missing, **Check for an update** when it is
 there ([Get llama.cpp](#get-llamacpp-llama)). Below the tools, **Apps you can install** (Open WebUI, and MLflow, the
 trace server, which starts without a chat) can be installed, started, opened in a new tab with **Open MLflow** or **Open WebUI**, and stopped
 ([Install and run an app](guides/external-apps.md)).
+
+## Labs (`/#labs`)
+
+Open **OCR** or **Speech lab** here. **Open Decisions** appears when the running model offers the native
+[System-1 interface](guides/decisions.md).
 
 The **whisper.cpp** card is optional: it is the program the Speech lab uses to turn speech into text, on this computer.
 It looks for `whisper-server` in the `WHISPER_SERVER` setting, on your PATH, then in `bin/whisper/`, and lists every
@@ -249,14 +271,14 @@ and checks it against the SHA-256 Hugging Face publishes. A file in the models f
 
 ## OCR (`/ocr`)
 
-Open **OCR** from **Tools**. **Start OCR model** starts the OCR engine on 127.0.0.1 alongside any chat model.
+Open **OCR** from **Labs**. **Start OCR model** starts the OCR engine on 127.0.0.1 alongside any chat model.
 **Stop OCR model** or shutting down Launchpad stops it. While it runs, drop a PDF or a
 picture to get its text as Markdown and plain text. Until the engine is set up, the page shows the commands to run once.
 Everything it can say, and what to do: [Read the text of a scan or a photo](guides/ocr.md).
 
 ## Speech lab (`/speech`)
 
-Open **Speech lab** from **Tools**. **Start whisper.cpp** and **Start transcribe.cpp**
+Open **Speech lab** from **Labs**. **Start whisper.cpp** and **Start transcribe.cpp**
 start the two speech engines on this computer (each card offers its Start button only when that engine can run, and
 otherwise says what is missing), **Record** sends the same microphone audio to every running engine, and the result
 cards show each engine's text, the time to its first word and its speed. **Stop whisper.cpp**, **Stop transcribe.cpp**

@@ -34,13 +34,22 @@ class TestNothingInstalled(unittest.TestCase):
         for system in ("Windows", "Darwin", "Linux"):
             with self.subTest(system):
                 result = dt.detect(FakeProbe(system))
-                self.assertEqual([t["status"] for t in result["tools"]], ["not-found"] * 4)
+                self.assertEqual([t["status"] for t in result["tools"]], ["not-found"] * 5)
                 self.assertTrue(all(t["evidence"] == [] and t["version"] == "" for t in result["tools"]))
 
     def test_searched_log_records_misses(self):
         t = tool(dt.detect(FakeProbe("Linux")), "ollama")
         self.assertIn({"check": "PATH", "target": "ollama", "found": False}, t["searched"])
         self.assertTrue(all(not s["found"] for s in t["searched"]))
+
+
+class TestLemonade(unittest.TestCase):
+    def test_path_detection_without_starting_a_server(self):
+        p = FakeProbe("Linux", path={"lemonade-server": "/usr/bin/lemonade-server"})
+        t = tool(dt.detect(p), "lemonade")
+        self.assertEqual(t["status"], "installed")
+        self.assertEqual(p.ran, [])
+        self.assertIn({"check": "PATH", "target": "lemonade", "found": False}, t["searched"])
 
 
 class TestOllama(unittest.TestCase):
@@ -254,7 +263,7 @@ class TestCli(unittest.TestCase):
         code, out = self.run_main(["--json"], p)
         data = json.loads(out)
         self.assertEqual((code, data["schema"]), (0, 1))
-        self.assertEqual([t["id"] for t in data["tools"]], ["ollama", "llama-cpp", "lmstudio", "unsloth"])
+        self.assertEqual([t["id"] for t in data["tools"]], ["ollama", "llama-cpp", "lmstudio", "lemonade", "unsloth"])
         for t in data["tools"]:
             self.assertEqual(set(t), {"id", "label", "status", "version", "evidence"})
             self.assertIn(t["status"], ("installed", "data-only", "not-found"))
@@ -285,7 +294,7 @@ class TestCli(unittest.TestCase):
 
     def test_text_output_is_one_line_per_tool_and_ascii(self):
         _, out = self.run_main([], FakeProbe("Linux", pkgs={"unsloth": "1.0"}))
-        self.assertEqual(len(out.strip().splitlines()), 1 + 4)
+        self.assertEqual(len(out.strip().splitlines()), 1 + 5)
         out.encode("ascii")
         self.assertRegex(out, r"Unsloth\s+INSTALLED")
 
@@ -300,7 +309,7 @@ class TestRealMachineSmoke(unittest.TestCase):
     def test_real_probe_returns_well_formed_result(self):
         result = dt.detect(dt.Probe(), want_version=False)
         json.dumps(result)
-        self.assertEqual(len(result["tools"]), 4)
+        self.assertEqual(len(result["tools"]), 5)
         for t in result["tools"]:
             self.assertIn(t["status"], ("installed", "data-only", "not-found"))
             self.assertEqual(t["status"] == "not-found", t["evidence"] == [])

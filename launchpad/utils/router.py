@@ -5,7 +5,7 @@ JSON body) and the router loads it on demand (llama.cpp tools/server/README.md, 
 is an INI file with one [section] per model, `model = PATH` and, for a vision model, `mmproj = PATH`.
 --models-max 1 keeps one model in memory at a time: asking for another unloads the last one used.
 
-Python standard library only. The one file it writes is the preset (.launchpad-models.ini in the project folder),
+Python standard library only. The one file it writes is the preset (config/.launchpad-models.ini),
 replaced whole each time.
 """
 from __future__ import annotations
@@ -65,6 +65,7 @@ def preset_ini(rows: list, shared: dict) -> str:
 
 
 def write_preset(path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
     hardware.write_atomic(path, text)
 
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """local-ai-launchpad: which local-LLM tools are installed on this computer?
 
-Checks for Ollama, llama.cpp, LM Studio and Unsloth on Windows, macOS and Linux, and says
+Checks for Ollama, llama.cpp, LM Studio, Lemonade and Unsloth on Windows, macOS and Linux, and says
 *why* it thinks so: every finding lists the path or package it was based on.
 
 Python standard library only. Strictly read-only: it looks at PATH, a fixed list of well-known
@@ -22,7 +22,7 @@ Usage:
   detect_tools.py                    one line per tool
   detect_tools.py --json             machine-readable result (schema 1)
   detect_tools.py --verbose          also list every location that was checked
-  detect_tools.py --tool ollama      only these tools (repeatable): ollama, llama-cpp, lmstudio, unsloth
+  detect_tools.py --tool ollama      only these tools (repeatable): ollama, llama-cpp, lmstudio, lemonade, unsloth
   detect_tools.py --strict           exit 1 if any selected tool is not installed
   detect_tools.py --no-version       do not run any program (PATH and file checks only)
 """
@@ -149,13 +149,25 @@ def spec_lmstudio(p: Probe) -> dict:
                 version_args=["--version"], version_re=r"commit:\s*(\w+)")   # the CLI reports a commit id, not a release number
 
 
+def spec_lemonade(p: Probe) -> dict:
+    j = p.join
+    apps = {"Windows": [j(_local_appdata(p), "Programs", "Lemonade", "Lemonade.exe"),
+                        j(p.env.get("ProgramFiles", r"C:\Program Files"), "Lemonade", "lemonade-server.exe")],
+            "Darwin": ["/Applications/Lemonade.app", j(p.home, "Applications", "Lemonade.app")],
+            "Linux": [j(p.home, "Applications", "Lemonade*.AppImage")]}.get(p.system, [])
+    return dict(id="lemonade", label="Lemonade", path_names=["lemonade", "lemonade-server", "lemond"],
+                env_file="", exe_paths=[], app_globs=apps, packages=[], data_dirs=[j(p.home, ".lemonade")],
+                version_args=None, version_re="")
+
+
 def spec_unsloth(p: Probe) -> dict:
     return dict(id="unsloth", label="Unsloth", path_names=["unsloth"], env_file="", exe_paths=[],
                 app_globs=[], packages=["unsloth"], data_dirs=[p.join(p.home, ".unsloth")],
                 version_args=None, version_re="")       # never run: importing unsloth loads PyTorch
 
 
-SPECS = {"ollama": spec_ollama, "llama-cpp": spec_llamacpp, "lmstudio": spec_lmstudio, "unsloth": spec_unsloth}
+SPECS = {"ollama": spec_ollama, "llama-cpp": spec_llamacpp, "lmstudio": spec_lmstudio,
+         "lemonade": spec_lemonade, "unsloth": spec_unsloth}
 
 
 def env_site_packages(p: Probe) -> list:
@@ -299,7 +311,7 @@ def render(result: dict, verbose: bool = False) -> str:
 
 
 def main(argv: list | None = None, probe: Probe | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Check whether Ollama, llama.cpp, LM Studio and Unsloth are installed.")
+    ap = argparse.ArgumentParser(description="Check whether Ollama, llama.cpp, LM Studio, Lemonade and Unsloth are installed.")
     ap.add_argument("--json", action="store_true", help="print machine-readable JSON")
     ap.add_argument("--verbose", "-v", action="store_true", help="list every location that was checked")
     ap.add_argument("--tool", action="append", choices=sorted(SPECS), help="limit to this tool (repeatable)")

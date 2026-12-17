@@ -71,14 +71,14 @@ const until = (page, id, words) => page.waitForFunction(([i, w]) => document.que
       check(`engines idle at ${width}px (${scheme}): no sideways scroll, no null or undefined on screen, every control named`, (await inspect(page)).join("; "));
       check(`engines idle at ${width}px (${scheme}): no script errors or policy refusals`, errors.join("; "));
       const nav = await page.evaluate(() => { const n = document.querySelector(".site-nav"); return { scroll: n.scrollWidth, shown: n.clientWidth }; });
-      check(`engines idle at ${width}px (${scheme}): all five page links fit in the header without scrolling it`, nav.scroll <= nav.shown + 1 ? "" : JSON.stringify(nav));
+      check(`engines idle at ${width}px (${scheme}): all six page links fit in the header without scrolling it`, nav.scroll <= nav.shown + 1 ? "" : JSON.stringify(nav));
       await ctx.close();
     }
 
     const { page, ctx, errors } = await open(browser);
-    await scenario("the header has the five page links and marks Tools as the current section", async () => {
+    await scenario("the header has the six page links and marks Labs as the current section", async () => {
       const links = await page.$$eval(".site-nav a", (as) => as.map((a) => [a.textContent.trim(), a.getAttribute("href"), a.getAttribute("aria-current")]));
-      const want = JSON.stringify([["Home", "/", null], ["My models", "/#models", null], ["Discover", "/barometer", null], ["Tools", "/#tools", "page"], ["Guard", "/guard", null]]);
+      const want = JSON.stringify([["Home", "/", null], ["My models", "/#models", null], ["Discover", "/barometer", null], ["Labs", "/#labs", "page"], ["Settings", "/#settings", null], ["Guard", "/guard", null]]);
       return JSON.stringify(links) === want ? "" : JSON.stringify(links);
     });
     await scenario("before Start: both engines are Not running with their Start buttons, and Record is off with its reason", async () => {

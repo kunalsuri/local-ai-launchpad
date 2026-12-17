@@ -26,7 +26,7 @@ shows it under its own name, changes none of its code, name or marks, and does n
 
 | To | Do |
 | --- | --- |
-| Install | On the setup page's MLflow card (**Tools**, under **Apps you can install**) press **Install** (it shows the licence and the network warning first; pressing it is your consent), or run `launchpad app install mlflow` (it shows the same text and asks y/N) |
+| Install | On the setup page's MLflow card (**Settings**, under **Apps you can install**) press **Install** (it shows the licence and the network warning first; pressing it is your consent), or run `launchpad app install mlflow` (it shows the same text and asks y/N) |
 | Start | On the page press **Start** (no chat is needed), or `launchpad app start mlflow` in a terminal. Ctrl+C stops it |
 | Stop | **Stop** on the page. There is no `launchpad app stop`: stopping by process id could hit a reused id |
 | Open | **Open MLflow** on the page (a new tab), or `http://127.0.0.1:5055` |

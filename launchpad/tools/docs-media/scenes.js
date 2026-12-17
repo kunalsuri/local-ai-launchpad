@@ -106,7 +106,8 @@ async function setupPage(browser) {
     await finish(rec, "Choose a use on Home, get the recommended model and start chatting");
   }
   if (which.includes("views")) {
-    const views = [["#tools", "#tools-list .tool", "views-tools.png", "Tools links to OCR and Speech lab and shows installed programs and optional apps"],
+    const views = [["#settings", "#tools-list .tool", "views-settings.png", "Settings shows hardware, local programs and optional apps"],
+      ["#labs", "#whisper-card .tool", "views-labs.png", "Labs opens OCR and Speech lab and manages Whisper models"],
       // With a working llama-server there is no button, only what was found: wait for "Checking…" to be replaced.
       ["#llama", "#llama-body > :not(p.muted:only-child)", "views-llama.png", "Get llama.cpp: the llama-server found, or the build to install"],
       ["#models", "#models-sum:not(:empty)", "views-models.png", "My models puts local models above the compare and router controls"]];

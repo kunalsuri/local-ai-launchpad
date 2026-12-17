@@ -73,6 +73,7 @@ class UiBase(tms.Base):
         self.app.installer = self.app.make_installer(fetch_json=no_network)     # GitHub is never really asked (rule 2)
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), ui_server.make_handler(self.app))
         self.port = self.server.server_address[1]
+        self.app.follow.setup_port = self.port
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
@@ -709,10 +710,45 @@ class TestToolsApi(UiBase):
         data = self.get_json("/api/tools" + query)
         return data, {t["id"]: t for t in data["tools"]}
 
+    def test_read_only_inventory(self):
+        self.app.probe = FakeProbe("Darwin", env={"HF_HOME": str(self.tmp / "hf")})
+        self.app.probe.home = str(self.tmp)
+        self.app.ocr.model_installed = lambda: False
+        self.app.transcribe.model_installed = lambda: True
+        self.app.probe.env["OLLAMA_MODELS"] = str(self.tmp / "ollama")
+        for file in ("ollama/manifests/registry.ollama.ai/library/qwen/latest",
+                     ".lmstudio/models/org/model/text.gguf", ".lmstudio/models/org/model/mmproj-x.gguf",
+                     "hf/hub/models--google--Gemma/snapshots/123/model.gguf",
+                     "hf/hub/models--google--Gemma/snapshots/456/model.gguf",
+                     ".lmstudio/models/org/model/bad.gguf.part"):
+            path = self.tmp / file
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"test")
+        url = "/api/models?inventory=1"
+        self.assertEqual(self.call("GET", url)[0], 403)
+        d = self.get_json(url)
+        self.assertEqual(d["models"], [])
+        self.assertCountEqual([(m["source"], m["name"]) for m in d["other"]],
+                              [("Ollama", "qwen:latest"), ("LM Studio", "org/model/text.gguf"),
+                               ("Hugging Face", "google/Gemma/model.gguf"), ("Labs", "Nemotron 3.5 ASR")])
+        self.assertTrue(any(not check["count"] for check in d["searched"]))
+        self.assertNotIn("other", self.get_json("/api/models"))
+
+    def test_sync_machine(self):
+        old = self.app.hw
+        self.hw = ms.Hw(ram_mb=65536, cores=12, gpu_kind="none")
+        self.assertEqual(self.post("/api/hardware/sync", {}, token=False)[0], 403)
+        self.assertIs(self.app.hw, old)
+        code, result = self.post("/api/hardware/sync", {})
+        self.assertEqual((code, result["ram_gb"], self.app.hw), (200, 64, self.hw))
+        self.hw = ms.Hw(ram_mb=0, cores=1)
+        self.assertEqual(self.post("/api/hardware/sync", {})[0], 503)
+        self.assertEqual(self.app.state()["ram_gb"], 64)
+
     def test_reports_every_tool_with_status_and_version(self):
         data, by_id = self.tools()
         self.assertEqual(data["schema"], 1)
-        self.assertEqual(list(by_id), ["ollama", "llama-cpp", "lmstudio", "unsloth"])
+        self.assertEqual(list(by_id), ["ollama", "llama-cpp", "lmstudio", "lemonade", "unsloth"])
         self.assertEqual((by_id["ollama"]["status"], by_id["ollama"]["version"]), ("installed", "0.5.1"))
         self.assertEqual(by_id["unsloth"]["status"], "installed")
         self.assertEqual(by_id["lmstudio"]["status"], "data-only")
@@ -2854,7 +2890,7 @@ class TestRouteTable(UiBase):
     """A4: every route answers by the rule its table entry declares. App is mocked, so no network or disk is touched."""
 
     # The query that makes a query-dependent token rule apply, and one that leaves the route open.
-    GATED = {"/api/guard": ("full=1", "")}
+    GATED = {"/api/guard": ("full=1", ""), "/api/models": ("inventory=1", "")}
 
     def stub_app(self):
         for name in dir(self.app):
@@ -2896,13 +2932,13 @@ class TestRouteTable(UiBase):
                 else:
                     self.assertNotEqual(self.call(method, path)[0], 403)
 
-    def test_the_get_rules_are_exactly_the_old_list(self):
-        """The old condition at the top of do_GET, spelled out: these and only these GETs asked for the token."""
+    def test_only_designated_get_routes_require_a_token(self):
+        """Include the extended inventory, which reads model names from other local tools."""
         gated = {p for (m, p), r in ui_server.ROUTES.items() if m == "GET" and r.token}
-        self.assertEqual(gated, {"/api/more", "/api/llama", "/api/vision", "/api/guard"})
+        self.assertEqual(gated, {"/api/more", "/api/llama", "/api/vision", "/api/guard", "/api/models"})
         always = {p for (m, p), r in ui_server.ROUTES.items() if m == "GET" and r.token is True}
         self.assertEqual(always, {"/api/more", "/api/llama", "/api/vision"})
-        for path, query in (("/api/guard", "full=1"),):
+        for path, query in (("/api/guard", "full=1"), ("/api/models", "inventory=1")):
             rule = ui_server.ROUTES[("GET", path)].token
             self.assertTrue(rule(urllib.parse.parse_qs(query)), query)
             name = query.split("=")[0]
@@ -3406,7 +3442,7 @@ class TestServe(unittest.TestCase):
                 pass
 
         out = io.StringIO()
-        with unittest.mock.patch.object(ui_server, "App", lambda ms_: None), \
+        with unittest.mock.patch.object(ui_server, "App", lambda ms_: unittest.mock.Mock(trace_text="")), \
                 unittest.mock.patch.object(ui_server, "make_handler", lambda app: None), \
                 unittest.mock.patch.object(ui_server, "Server", FakeServer), \
                 unittest.mock.patch("sys.stdout", out):

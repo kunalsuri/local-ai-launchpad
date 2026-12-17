@@ -1,9 +1,9 @@
 // --- Views and the URL: every top-level view has an address, so browser Back/Forward and bookmarks work -------
-const NAV = { "": "home-btn", "#models": "models-btn", "#tools": "tools-btn" };
+const NAV = { "": "home-btn", "#models": "models-btn", "#labs": "labs-btn", "#settings": "tools-btn" };
 // Addresses of views that moved to the New models page (/barometer): old bookmarks and links still land there.
 const MOVED = { "#radar": "/barometer", "#history": "/barometer#changes" };
 const WIZARD = { "v-use": 1, "v-wait": 1, "v-pick": 1, "v-install": 2, "v-done": 3, "v-error": 2 };
-const AWAY = ["v-tools", "v-llama", "v-models"];
+const AWAY = ["v-labs", "v-tools", "v-llama", "v-models"];
 let view = "", jobLive = false, homeTimer, homeVersion = 0;
 let returnModel = null;
 const activeChat = (c) => c && ["starting", "running"].includes(c.state);
@@ -51,10 +51,10 @@ function navigate(hash) {
 }
 
 function route(fromHistory = false) {
-  const hash = location.hash || "";
+  const hash = location.hash === "#tools" ? "#settings" : location.hash || "";
   if (Object.hasOwn(MOVED, hash)) return location.replace(MOVED[hash]);
-  const open = { "#tools": openTools, "#llama": openLlama, "#models": openModels }[hash];
-  markNav(hash === "#llama" ? "#tools" : open ? hash : "");
+  const open = { "#labs": openLabs, "#settings": openTools, "#llama": openLlama, "#models": openModels }[hash];
+  markNav(hash === "#llama" ? "#settings" : open ? hash : "");
   return open ? open() : goHome(fromHistory);
 }
 window.addEventListener("hashchange", () => route(true));
@@ -74,15 +74,17 @@ async function goHome(fromHistory) {
 }
 
 function renderMachine() {
-  const gpu = S.gpu && S.mode === "gpu" ? S.gpu + (S.vram_gb ? ", " + S.vram_gb + " GB" : "") : "";
+  const gpu = S.gpu ? S.gpu + (S.vram_gb ? ", " + S.vram_gb + " GB" : "") : S.other_gpu || "";
   const summary = S.ram_gb + " GB memory · " + (gpu || (S.mode === "gpu" ? "GPU" : "CPU"));
-  $("#use-sub").textContent = "We’ll check which models fit this computer. " + summary + ".";
-  setKids($("#home-hardware"), icon(gpu ? "gpu" : "monitor"), summary);
+  $("#use-sub").textContent = "We’ll check which models fit this computer.";
+  setKids($("#machine-summary"), icon(gpu ? "gpu" : "monitor"), summary);
+  $("#machine-detail").textContent = [S.cores ? S.cores + " CPU threads" : "",
+    S.mode === "gpu" ? "GPU acceleration" : "CPU mode"].filter(Boolean).join(" · ");
 }
 
 function showChooser(on) {
   $("#chooser").hidden = !on;
-  for (const id of ["home-model", "home-actions", "home-hardware"]) $("#" + id).hidden = on;
+  for (const id of ["home-model", "home-actions"]) $("#" + id).hidden = on;
   $("#home-error").textContent = "";
 }
 
@@ -90,7 +92,7 @@ function showChooser(on) {
 async function loadHome(refreshChat = booted) {
   const version = ++homeVersion;
   clearTimeout(homeTimer);
-  const local = apiSoft("/api/models").catch(() => null);
+  const local = apiSoft("/api/models?inventory=1").catch(() => null);
   if (refreshChat) {
     try {
       const current = await apiSoft("/api/chat");
@@ -102,6 +104,7 @@ async function loadHome(refreshChat = booted) {
   if (version !== homeVersion) return;
   const models = ((data && data.models) || []).filter((m) => m.kind === "model")
     .sort((a, b) => (b.modified || 0) - (a.modified || 0));
+  const other = (data && data.other) || [];
   const readable = models.filter((m) => !m.header_error);
   const c = S.chat || {};
   const name = (c.model_path || "").split(/[\\/]/).pop();
@@ -109,7 +112,7 @@ async function loadHome(refreshChat = booted) {
     || readable.find((m) => m.id === S.installed || m.id === S.installed + ".gguf")
     || readable[0] || models[0];
   renderWarn();
-  if (!model && !activeChat(c) && c.state !== "failed") {
+  if (!model && !other.length && !activeChat(c) && c.state !== "failed") {
     renderUse();
     if (!data || data.error) $("#home-error").textContent = "Could not check your local models. Open My models to try again.";
     return;
@@ -117,35 +120,47 @@ async function loadHome(refreshChat = booted) {
   showChooser(false);
   const box = $("#home-model");
   box.replaceChildren();
-  if (model && !activeChat(c)) {
-    const open = async (selected, quick) => {
-      if (version !== homeVersion) return;
-      ++homeVersion;
-      clearTimeout(homeTimer);
-      use = "";
-      const selection = { local: true, id: "local:" + selected.id, title: selected.id };
-      await done(selection, quick);
-      if (!quick && view === "v-done" && lastDone === selection) {
-        const settings = $("#done-next").querySelector("#chat-settings");
-        if (settings) { settings.setAttribute("open", ""); settings.querySelector("summary").focus(); }
-      }
-    };
-    box.append(h("div", { class: "card launch" },
-      h("span", { class: "pill" }, icon("layers"), "On this computer"),
-      h("h2", {}, model.name || model.id.replace(/\.gguf$/i, "")),
-      h("p", { class: "muted" }, (model.name ? model.id + " · " : "") + fmtSize(model.size)),
-      model.header_error ? h("p", { class: "home-error" }, "Cannot read the model header. Check this file in My models.") : null,
-      S.llama_server && !model.header_error ? h("div", { class: "actions" },
-        h("button", { class: "btn primary", onclick: () => open(model, true) }, icon("chat"), "Start the Model"),
-        h("button", { class: "btn", onclick: () => open(model, false) }, "Settings")) : null));
-    const others = readable.filter((m) => m !== model).slice(0, 3);
-    if (S.llama_server && others.length) box.append(h("div", { class: "recent-models" }, h("h2", {}, "Other local models"),
-      others.map((m) => h("div", { class: "recent-model" },
-        h("span", { class: "model-name" }, m.id.replace(/\.gguf$/i, "")),
-        h("span", { class: "muted" }, fmtSize(m.size)),
-        h("button", { class: "btn small", "aria-label": "Start " + m.id, onclick: () => open(m, true) }, "Start")))));
+  const open = async (selected, quick) => {
+    if (version !== homeVersion || activeChat(S.chat)) return;
+    ++homeVersion;
+    clearTimeout(homeTimer);
+    use = "";
+    const selection = { local: true, id: "local:" + selected.id, title: selected.id };
+    await done(selection, quick);
+    if (!quick && view === "v-done" && lastDone === selection) {
+      const settings = $("#done-next").querySelector("#chat-settings");
+      if (settings) { settings.setAttribute("open", ""); settings.querySelector("summary").focus(); }
+    }
+  };
+  if (models.length) {
+    const ordered = [model, ...models.filter((m) => m !== model)];
+    box.append(h("section", { class: "inventory" },
+      h("h2", {}, "Launchpad models", h("span", { class: "pill" }, models.length)),
+      h("ul", { class: "card model-rows" }, ordered.map((m, i) => {
+        const running = activeChat(c) && m.id === name;
+        const ready = S.llama_server && !m.header_error && !activeChat(c);
+        return h("li", { class: "model-row" },
+          h("div", { class: "model-name" },
+            h("b", {}, m.name || m.id.replace(/\.gguf$/i, "")),
+            h("p", { class: "muted" }, [m.name ? m.id : "", fmtSize(m.size), m.arch].filter(Boolean).join(" · ")),
+            m.header_error ? h("p", { class: "home-error" }, "Cannot read the model header. Check this file in My models.") : null),
+          running ? h("span", { class: "pill" }, c.state === "running" ? "Running" : "Loading") : null,
+          ready ? h("div", { class: "row-actions" },
+            h("button", { class: "btn small", "aria-label": "Configure " + m.id, onclick: () => open(m, false) }, "Configure"),
+            h("button", { class: "btn small" + (i ? "" : " primary"), "aria-label": "Start the Model " + m.id, onclick: () => open(m, true) },
+              icon("chat"), "Start the Model")) : null);
+      }))));
   }
-  $("#view-library").textContent = models.length > 1 ? "View all models (" + models.length + ")" : "View library";
+  if (other.length) box.append(h("section", { class: "inventory" },
+    h("h2", {}, "Other local models", h("span", { class: "pill" }, other.length)),
+    h("ul", { class: "card model-rows" }, other.map((m) => h("li", { class: "model-row" },
+      h("b", { class: "model-name" }, m.name),
+      m.lab ? h("a", { class: "btn small", href: m.lab }, m.lab === "/ocr" ? "OCR" : "Speech lab")
+        : h("span", { class: "pill" }, m.source))))));
+  if (data && data.searched) box.append(h("details", { class: "stores" },
+    h("summary", {}, "Where we looked"), h("ul", {}, h("li", {}, data.dir),
+      ...data.searched.map((s) => h("li", {}, s.where + " · " + s.count + " found")))));
+  if (!data || data.error) $("#home-error").textContent = "Could not check your local models. Open My models to try again.";
   show("v-use");
   followHome();
 }
@@ -176,7 +191,7 @@ function followHome() {
       $("#home-error").textContent = "";
       if (chatViewKey(next) !== chatViewKey(S.chat)) {
         S.chat = next;
-        if (!activeChat(next) && view === "v-use" && $("#chooser").hidden) return loadHome(false);
+        if (view === "v-use" && $("#chooser").hidden) return loadHome(false);
         renderWarn();
       }
     }

@@ -96,6 +96,20 @@ function setFilter(p, f) {
 }
 
 (async () => {
+  await check("Discover defaults to ten featured makers and switches scope without another request", async () => {
+    const p = load(html, routes(view()), "#trending");
+    await settle();
+    const before = p.calls.length;
+    expect(!p.text("panel-trending").includes("Kimi-Plan"), "unattributed model on first open");
+    expect(p.text("panel-trending").includes("Qwen3"), "featured model missing");
+    const count = +countOf(p, "trending");
+    p.el("scope-all").click();
+    expect(p.text("panel-trending").includes("Kimi-Plan") && +countOf(p, "trending") > count, "cannot expand results");
+    p.el("scope-featured").click();
+    expect(!p.text("panel-trending").includes("Kimi-Plan") && +countOf(p, "trending") === count, "cannot restore defaults");
+    expect(p.calls.length === before, "scope fetched data");
+  });
+
   await check("P1 never refreshed: an explanation and the Refresh button, and nothing is asked of the Hub", async () => {
     const p = load(html, routes(EMPTY));
     await settle();
@@ -250,6 +264,8 @@ function setFilter(p, f) {
       new: [{ list: "maker:Google", key: "k3", name: "new-model", to: 2 }], gone: [{ list: "source:ggml-org", key: "k4", name: "gone-model", from: 5 }] }; });
     const q = load(html, routes(moved), "#changes");
     await settle();
+    expect(countOf(q, "changes") === "1", "hide unknown makers by default");
+    q.el("scope-all").click();
     const c = q.text("panel-changes");
     for (const w of ["New in a list (1)", "new-model", "Google: newest", "new, #2", "Moved up (1)", "Unsloth: trending", "from #4 to #1",
       "Moved down (1)", "Trending on Hugging Face", "from #1 to #3", "Left a list (1)", "ggml-org: trending", "was #5"]) expect(c.includes(w), w + ": " + c);
@@ -273,6 +289,8 @@ function setFilter(p, f) {
     });
     const p = load(html, routes(v), "#ollama");
     await settle();
+    expect(!p.text("panel-ollama").includes("ollama-only"), "no unmatched Ollama model by default");
+    p.el("scope-all").click();
     const t = p.text("panel-ollama");
     for (const w of ["gemma4", "2.7M", "qwen3.5", "4.1M", "ollama-only", "310K", "ollama.com/library", "Not found on Hugging Face"]) expect(t.includes(w), w + ": " + t);
     expect(!p.buttons("panel-ollama").some((b) => /Download/.test(b.textContent)), "no download button on Ollama rows");
@@ -306,6 +324,7 @@ function setFilter(p, f) {
     const v = view();
     const p = load(html, routes(v));
     await settle();
+    p.el("scope-all").click();
     const words = { ok: "Runs well", slow: "Slow", big: "Too big", nogguf: "No GGUF yet", gated: "Licence first" };   // the icon is an SVG next to the words, never an emoji
     let seen = 0;
     const codes = new Set();
@@ -485,6 +504,7 @@ function setFilter(p, f) {
     });
     const p = load(html, routes(v));
     await settle();
+    p.el("scope-all").click();
     for (const t of ["makers", "trending", "ollama", "europe", "changes", "runs"]) { p.el("tab-" + t).click(); }
     expect(p.text("panel-runs").includes(evil + " model"), "the name is on screen literally: " + p.text("panel-runs"));
     expect(p.text("panel-ollama").includes(evil), "ollama text is literal");
@@ -678,6 +698,7 @@ function setFilter(p, f) {
   await check("F5 Sorts: stable, and a row with nothing to compare goes last", async () => {
     const p = load(html, routes(view()), "#trending");
     await settle();
+    p.el("scope-all").click();
     setFilter(p, { sort: "smallest" });
     const small = namesIn(p, "panel-trending");
     expect(small[small.length - 1] === "someone/Kimi-Plan", "no file, last: " + small.join(" / "));
@@ -750,7 +771,11 @@ function setFilter(p, f) {
     for (const c of PARITY) {
       const v = view(c.variant === "same-day" ? sameDay : undefined);
       const id = c.variant + "/" + c.view;
-      if (!pages[id]) { pages[id] = load(html, routes(v), "#" + c.view); await settle(); }
+      if (!pages[id]) {
+        pages[id] = load(html, routes(v), "#" + c.view);
+        await settle();
+        pages[id].el("scope-all").click();  // CLI parity covers the full saved snapshot.
+      }
       const p = pages[id];
       setFilter(p, c.filter);
       const byName = keyByName(v);

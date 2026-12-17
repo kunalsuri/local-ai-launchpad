@@ -1,6 +1,6 @@
 # Read the text of a scan or a photo: the OCR page
 
-Open **Tools**, then **OCR**. Start the OCR model, drop a scanned PDF or a picture, and get its text back, as
+Open **Labs**, then **OCR**. Start the OCR model, drop a scanned PDF or a picture, and get its text back, as
 Markdown and as plain text. The reading is done on your computer, on the CPU, by the OCR engine (OCRia-nano, run by
 LiteParse). It is not a llama.cpp model: the setup page starts it as its own small program, next to the chat model if
 one is running, and stops it when you press **Stop OCR model** or close the setup page. Back to the
@@ -43,7 +43,7 @@ The last line downloads the model. Then press **Check again** on the OCR page.
 
 ## Start the OCR model
 
-1. Open the setup page (`./launchpad.sh`, or `launchpad.bat` / `launchpad.command`), then choose **Tools** → **OCR**.
+1. Open the setup page (`./launchpad.sh`, or `launchpad.bat` / `launchpad.command`), then choose **Labs** → **OCR**.
 2. Press **Start OCR model**. The page says *Starting the OCR model...*, then *Running*. The setup page picks a free
    port on 127.0.0.1 for the engine (8091 or the next free one); you never need it.
 3. **Stop OCR model** stops it. Closing the setup page (**Ctrl+C** in its window) stops it too.
