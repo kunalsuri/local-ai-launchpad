@@ -44,9 +44,10 @@ The installed app still serves one self-contained HTML file per page.
     `initGuardPill`), worked out by one function (`guardVerdict`) that the Guard page uses too. It is green ("Guard:
     all clear") only when the guard answered, a model is running and nothing was found. Before the first answer it
     says "checking"; when an answer fails or is still awaited at the next poll it says "no answer". Neither is green.
-13. **One navigation bar for the setup server.** Home, My models, Discover, Tools and Guard show in that order. OCR and
-    Speech lab are links at the top of Tools. Home offers use choices on the first run, start and settings for a
-    selected model, or the actions for a running model. My models puts the local model list before comparison and router controls.
+13. **One navigation bar.** Home, My models, Discover, Labs, Settings and Guard appear in that order. On narrow
+    screens the six links wrap into two rows. The guarded pages return to the setup server when it launched them.
+    Standalone CLI sessions have no setup server. Home keeps every model visible while one runs. My models manages
+    files, comparisons and routing. Labs groups OCR, Speech and Decisions. Settings groups hardware and local software.
 
 ## Tokens (light theme)
 

@@ -111,6 +111,55 @@ def scan(models_dir) -> list:
     return sorted(out, key=lambda e: (-e["size"], e["id"]))
 
 
+def external_models(probe, managed) -> tuple:
+    """Check only known model stores, at bounded depths. Report names without opening third-party files."""
+    home = Path(probe.home)
+    rows, searched, seen = [], [], set()
+    # Lemonade and other clients share this store. Do not attribute a cached file to one of them.
+    hf_home = Path(probe.env.get("HF_HOME") or home / ".cache/huggingface")
+    hub = Path(probe.env.get("HF_HUB_CACHE") or hf_home / "hub")
+    stores = [("LM Studio", home / ".lmstudio/models"),
+              ("LM Studio", home / ".cache/lm-studio/models"),
+              ("Hugging Face", hub),
+              ("Ollama", home / ".ollama/models")]
+    if probe.system == "Linux":
+        stores.append(("Ollama", Path("/usr/share/ollama/.ollama/models")))
+    if probe.env.get("OLLAMA_MODELS"):
+        stores.append(("Ollama", Path(probe.env["OLLAMA_MODELS"])))
+    for source, folder in stores:
+        before = len(rows)
+        if source == "Ollama":
+            folder = folder / "manifests"
+            patterns = ["*/*/*/*"]
+        elif source == "Hugging Face":
+            patterns = ["models--*/snapshots/*/*.gguf", "models--*/snapshots/*/*/*.gguf"]
+        else:
+            patterns = ["*.gguf", "*/*.gguf", "*/*/*.gguf"]
+        for pattern in patterns:
+            for file in sorted(folder.glob(pattern)):
+                if not file.is_file() or file.parent == managed:
+                    continue
+                parts = file.relative_to(folder).parts
+                if source == "Ollama":
+                    registry, owner, model, tag = parts
+                    prefix = "" if registry == "registry.ollama.ai" else registry + "/"
+                    name = prefix + ("" if owner == "library" else owner + "/") + model + ":" + tag
+                else:
+                    shard = gguf.SHARD.match(file.name)
+                    if is_projector(file.name) or (shard and shard.group("n") != "00001"):
+                        continue
+                    if source == "Hugging Face":
+                        # Revision directories may share a blob. List the logical repo/file once.
+                        parts = (parts[0].removeprefix("models--").replace("--", "/"), *parts[3:])
+                    name = "/".join(parts)
+                if (source, name) in seen:
+                    continue
+                seen.add((source, name))
+                rows.append({"source": source, "name": name})
+        searched.append({"where": str(folder), "count": len(rows) - before})
+    return rows, searched
+
+
 def projector_for(models_dir, model_id: str) -> str:
     """The vision projector downloaded from the same Hugging Face repo as this model -> its file name, or "".
     Pairing is by the .source record both files carry; a file dropped in by hand has none, so it is never guessed."""

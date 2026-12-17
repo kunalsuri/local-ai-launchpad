@@ -5,6 +5,7 @@
 *.onnx
 # The note the setup page writes beside a downloaded model (where it came from)
 *.gguf.source
+*.bin.source
 # ...except the tiny metadata-only headers the tests read (launchpad/tests/fixtures/make_gguf_fixtures.py)
 !launchpad/tests/fixtures/*.gguf
 
@@ -24,6 +25,8 @@ Thumbs.db
 _norton_/
 
 # Logs and local Claude Code state
+/logs/
+/config/
 *.log
 # the guard's older log files (.launchpad-guard.log.1 .. .3) and the temporary names of a rotation in progress
 *.log.[0-9]*
@@ -96,6 +99,3 @@ test-results/
 .launchpad-models.ini.*.tmp
 .hardware.env.*.tmp
 *.log.tip.tmp
-
-# This was showing up in commit.
-models/ggml-tiny.bin.source

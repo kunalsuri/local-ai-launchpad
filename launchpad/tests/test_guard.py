@@ -27,6 +27,21 @@ sys.path.insert(0, str(HERE.parent / "utils"))
 import guard  # noqa: E402
 from fakes import HOST_CASES  # noqa: E402
 
+class TestGuardFolder(unittest.TestCase):
+    def test_keep_an_existing_log_even_when_only_its_tip_remains(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(guard, "ROOT", Path(tmp)):
+            (Path(tmp) / (guard.LOG_NAME + ".tip")).touch()
+            self.assertEqual(guard.log_path({}), Path(tmp) / guard.LOG_NAME)
+
+    def test_log_and_signatures_stay_together(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(guard, "ROOT", Path(tmp)):
+            log = guard.log_path({})
+            self.assertEqual(log, Path(tmp) / "logs" / guard.LOG_NAME)
+            guard.Guard(log).record("info", "session", "start")
+            self.assertEqual(guard.verify_log(log), (True, 1, ""))
+            self.assertEqual(guard.log_path({"LP_GUARD_LOG": "custom"}), Path("custom"))
+
+
 PID = 4242
 
 ON_WINDOWS = os.name == "nt"
@@ -2026,6 +2041,19 @@ class TestAuditProxy(GuardBase):
                 self.assertEqual(self.get("/", **extra)[0], 403)
         self.assertEqual(self.post({"model": "m"}, **{"Sec-Fetch-Site": "same-site", **self.NAVIGATE})[0], 403,
                          "a form posted from another port is not a page being opened")
+
+    def test_only_setup_sessions_link_back_to_the_bound_port(self):
+        self.proxy.pages = guard.project_pages()
+        for name in ("tasks", "translation", "decisions"):
+            self.proxy.setup_port = 0
+            self.assertNotIn(b'href="http://127.0.0.1:', self.get(f"/{name}/")[2])
+            self.proxy.setup_port = 18926
+            status, headers, body = self.get(f"/{name}/")
+            self.assertEqual(status, 200)
+            self.assertIn("connect-src 'self'", headers["content-security-policy"])
+            self.assertNotIn(b"<!--LP-NAV", body)
+            for path in ("", "#models", "barometer", "#labs", "#settings", "guard"):
+                self.assertIn(f'href="http://127.0.0.1:18926/{path}"'.encode(), body)
 
     def test_the_project_pages_are_served_at_the_guarded_address(self):
         """With pages set, /translation/ and /tasks/ are this project's pages (so they talk to the model through the

@@ -1,6 +1,6 @@
 # Compare speech-to-text engines: the Speech lab
 
-Open **Tools**, then **Speech lab** to compare local engines. You speak once and the same
+Open **Labs**, then **Speech lab** to compare local engines. You speak once and the same
 microphone audio goes to every speech engine you started on this computer, and the page puts their text side by side
 with how fast each one answered. It does not type into other apps. To dictate into any app, use your system's own
 dictation. Back to the [documentation home](../README.md).
@@ -19,8 +19,8 @@ Seeing the two behave differently on the same sentence is the point.
 
 ## 1. Install whisper.cpp and download a model
 
-On the setup page, open **Tools** and find the **whisper.cpp** card
-([what it does](../setup-page.md#tools-tools)). Press **Install whisper.cpp** (Windows and Linux; macOS has no release
+On the setup page, open **Labs** and find the **whisper.cpp** card
+([what it does](../setup-page.md#labs-labs)). Press **Install whisper.cpp** (Windows and Linux; macOS has no release
 build of `whisper-server`), then **Download** one of the models. A model must be on this computer before **Speech lab**
 offers **Start whisper.cpp**.
 
@@ -36,7 +36,7 @@ You can skip either engine: the lab compares the ones that are running.
 
 ## 3. Start the engines
 
-1. Open the setup page and choose **Tools** → **Speech lab** (the address is `/speech`).
+1. Open the setup page and choose **Labs** → **Speech lab** (the address is `/speech`).
 2. In the **whisper.cpp** card choose a model (only downloaded models are listed) and press **Start whisper.cpp**.
 3. In the **transcribe.cpp** card press **Start transcribe.cpp**.
 
@@ -77,7 +77,7 @@ recording** each engine does a last pass over what it was given and the cards sa
 
 | You see | What to do |
 | --- | --- |
-| *whisper.cpp is not installed* | Press the link to the setup page and use **Install whisper.cpp** on the **Tools** tab. |
+| *whisper.cpp is not installed* | Press the link to the setup page and use **Install whisper.cpp** on the **Labs** tab. |
 | *No whisper model is downloaded* | **Download** a model on the same card, then press **Check again**. |
 | *The transcribe engine is not set up* | Run the commands the card shows once, then press **Check again**. |
 | The licence and a command, no **Start transcribe.cpp** | The model is not downloaded. Read the licence, run the command, press **Check again**. |

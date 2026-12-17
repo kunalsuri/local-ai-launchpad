@@ -13,7 +13,7 @@ A model file cannot act by itself: it turns text into more text. What can act is
   model     the chat template stored in the model file, which llama-server puts around every prompt: checked for
             hidden instructions, web addresses and invisible characters.
 
-What it records goes to the page and to a log file (LP_GUARD_LOG, default .launchpad-guard.log in the project). Each
+What it records goes to the page and to a log file (LP_GUARD_LOG, default logs/.launchpad-guard.log). Each
 log line carries an HMAC-SHA256 (key: a random file `<log>.key`, mode 0600) over the line and the mac of the line before
 it, so a line edited, added or removed shows (verify_log). `<log>.tip` keeps the line count and the last mac (signed too),
 so lines cut off the end show. Whoever can read the key can write a log that passes: this is not proof against the
@@ -143,7 +143,13 @@ def client_of(authorization, user_agent, app_keys=None) -> str:
 
 def log_path(environ=None) -> Path:
     env = os.environ if environ is None else environ
-    return Path(env.get("LP_GUARD_LOG") or ROOT / LOG_NAME)
+    if env.get("LP_GUARD_LOG"):
+        return Path(env["LP_GUARD_LOG"])
+    # Do not silently start a new chain on upgrade, including when a log is missing but its key or tip survives.
+    current = ROOT / "logs" / LOG_NAME
+    if not current.exists() and any(ROOT.glob(LOG_NAME + "*")):
+        return ROOT / LOG_NAME
+    return current
 
 
 # --- Addresses -------------------------------------------------------------------------------------------------
@@ -1262,6 +1268,8 @@ class Guard:
         cap goes into a new file (_rotate), whose first line chains to the old file's last."""
         self.rotate_error = ""
         try:
+            if self.log_file == ROOT / "logs" / LOG_NAME:
+                self.log_file.parent.mkdir(mode=0o700, exist_ok=True)
             try:
                 self.key = _make_key(self.log_file)
             except OSError as e:        # no key: the line is written unsigned, and verify_log says so from there on
@@ -2184,6 +2192,7 @@ class AuditProxy:
         self.guard, self.upstream = guard, upstream
         self.server, self.port = None, 0
         self.pages = {}
+        self.setup_port = 0
 
     def start(self, port: int = 0, strict: bool = False) -> int:
         """Listen on the first free port from `port` (0: any). -> the port, or 0 if none was free. strict: only
@@ -2232,6 +2241,11 @@ def _proxy_handler(proxy: AuditProxy):
                 html = Path(path).read_bytes()
             except OSError:
                 return self.fail(404, "This page is not in the project folder.")
+            # Only setup-launched sessions have a server to return to. Keep the model API on this origin.
+            if proxy.setup_port:
+                base = f'http://127.0.0.1:{proxy.setup_port}/'.encode()
+                html = re.sub(rb"<!--LP-NAV (.*?) LP-NAV-->", lambda m: m[1].replace(b'href="/', b'href="' + base),
+                              html, flags=re.S)
             nonce = secrets.token_urlsafe(18)
             body = re.sub(rb"<script(?=[\s>])", f'<script nonce="{nonce}"'.encode(), html)
             self.send_response(200)
@@ -2464,6 +2478,7 @@ class Follow:
 
     def __init__(self, guard: Guard, pages: dict | None = None):
         self.guard, self.proxy, self.pid = guard, None, None
+        self.setup_port = 0
         self.pages = project_pages() if pages is None else pages        # served at the audit address (AuditProxy.pages)
 
     def tick(self, pid, port: int = 0, name: str = "", model_path: str = "", key: str = "", listen: int = 0,
@@ -2487,6 +2502,7 @@ class Follow:
             proxy = AuditProxy(g, port)
             proxy.upstream_key = key        # llama-server's per-run --api-key ("" when none)
             proxy.pages = dict(self.pages)
+            proxy.setup_port = self.setup_port
             if proxy.start(listen, strict):
                 self.proxy = proxy
                 g.record("info", "session", f"Guarded address for agents: http://127.0.0.1:{proxy.port}/v1")

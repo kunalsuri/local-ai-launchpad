@@ -5,11 +5,11 @@ Reads this machine's RAM, CPU and GPU (and whether your llama.cpp build can use 
 Used by model_setup.py, and by launchpad/scripts/dev-setup.ps1 to write a report file.
 
 Python standard library only. Read-only: it runs nvidia-smi / sysctl / llama-server --list-devices,
-reads the OS memory counters, and (when asked) writes one file: <project>/.hardware.env.
+reads the OS memory counters, and (when asked) writes one file: <project>/config/.hardware.env.
 It records no host name, user name, serial numbers or IP addresses.
 
 Usage:
-  hardware.py                 write <project>/.hardware.env and print a one-line summary
+  hardware.py                 write <project>/config/.hardware.env and print a one-line summary
   hardware.py --out FILE      write the report somewhere else
   hardware.py --print         print the report instead of writing it
 
@@ -318,13 +318,14 @@ def write_report(path: Path, hw: Hw) -> None:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Detect RAM, CPU and GPU and write a report file.")
-    ap.add_argument("--out", type=Path, default=ROOT / REPORT_NAME, help=f"report file (default: <project>/{REPORT_NAME})")
+    ap.add_argument("--out", type=Path, default=ROOT / "config" / REPORT_NAME, help=f"report file (default: <project>/config/{REPORT_NAME})")
     ap.add_argument("--print", action="store_true", dest="show", help="print the report instead of writing it")
     args = ap.parse_args(argv)
     hw = detect_hw()
     if args.show:
         sys.stdout.write(render_report(hw))
         return 0
+    args.out.parent.mkdir(parents=True, exist_ok=True)
     write_report(args.out, hw)
     gpu = f"{hw.gpu_name}, {hw.vram_mb // 1024} GB" if hw.gpu_kind in ("nvidia", "gpu") else hw.gpu_name or "no GPU"
     print(f"{gb(hw.ram_mb)} GB RAM, {hw.cores} threads, {gpu} -> {args.out}")

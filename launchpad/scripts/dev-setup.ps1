@@ -4,7 +4,7 @@
 #      installed; the same bootstrap every launcher runs, and it never uses a Python from the system
 #   3. detects llama.cpp, Ollama and LM Studio
 #   4. audits the project's imports against requirements.in
-#   5. writes everything it found to <project>\.system.env
+#   5. writes everything it found to <project>\config\.system.env
 #
 # Usage:  launchpad\scripts\dev-setup.ps1 [-Fix] [-Recreate]
 #   -Fix          append third-party imports missing from requirements.in
@@ -18,7 +18,9 @@ $RootDir  = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $VenvDir  = Join-Path $RootDir '.venv'
 $VenvPy   = Join-Path $VenvDir 'Scripts\python.exe'
 $ReqFile  = Join-Path $RootDir 'launchpad\requirements.in'
-$EnvFile  = Join-Path $RootDir '.system.env'
+$ConfigDir = Join-Path $RootDir 'config'
+[void][System.IO.Directory]::CreateDirectory($ConfigDir)
+$EnvFile  = Join-Path $ConfigDir '.system.env'
 
 try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {}
 
@@ -88,7 +90,7 @@ if ($LmFound) { Ok 'LM Studio' ((@($LmApp, $LmsCli) | Where-Object { $_ }) -join
 
 # --- Hardware report (detection lives in utils\hardware.py) -------------------------------------
 Step 'Hardware'
-$HwFile = Join-Path $RootDir '.hardware.env'
+$HwFile = Join-Path $ConfigDir '.hardware.env'
 $hwOut  = Invoke-Native $VenvPy @((Join-Path $RootDir 'launchpad\utils\hardware.py'), '--out', $HwFile)
 if ($LASTEXITCODE -eq 0 -and (Test-Path $HwFile)) {
     $hw = @{}

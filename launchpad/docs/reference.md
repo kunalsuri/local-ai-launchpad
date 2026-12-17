@@ -34,12 +34,27 @@ q4_0, q4_1, iq4_nl, q5_0, q5_1) and refuses any other name. "Serve all my models
 `--discover` talks only to `huggingface.co` and reads each model's header (the first megabytes, by HTTP Range) to size
 its context cache exactly; when it cannot, the table marks the figure as a rough estimate.
 
+## Local files and upgrades
+
+New checkouts use `config/` for saved choices, the generated router preset and the `.hardware.env` and `.system.env`
+reports. Guard logs, rotations, alerts, the signing key and the signed end marker share `logs/`. Both directories
+are private to the checkout and ignored by Git. Keep the key private.
+
+Existing root-level profiles and Guard logs stay in use until moved. To organize them, stop every Launchpad session
+and download. From the project root, preview the moves with `.venv/bin/python launchpad/tools/organize_local.py`
+(Windows PowerShell uses `.\.venv\Scripts\python.exe launchpad\tools\organize_local.py`). Run the same command with
+`--apply` to move the files together. The tool refuses conflicts and custom `STATE_FILE` or `LP_GUARD_LOG` locations.
+Never combine two sets of signed logs. Keep a backup before moving an existing installation.
+
 ## Configuration
 
 Environment variables, on every platform:
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
+| `HF_HOME` | `~/.cache/huggingface` | Home checks its `hub` folder for cached GGUF files |
+| `HF_HUB_CACHE` | `hub` inside `HF_HOME` | Overrides the Hugging Face model cache path used for the inventory |
+| `OLLAMA_MODELS` | Ollama’s standard model folders | Additional local Ollama store to check for model manifests on Home |
 | `MODELS_DIR` | `models/` | Folder with your `.gguf` files |
 | `LLAMA_SERVER` | auto-detected | Path to the `llama-server` program |
 | `WHISPER_SERVER` | auto-detected | Path to whisper.cpp's `whisper-server` program (optional, for the Speech lab). The setup page starts it on `127.0.0.1` only, at port 8093 or the next free one |
@@ -56,7 +71,7 @@ Environment variables, on every platform:
 | `LLAMA_BENCH` | auto-detected | Path to the `llama-bench` program the speed test uses (it is looked for next to `llama-server`, on PATH and in `bin/` otherwise; a path that is not an executable file is skipped) |
 | `LP_BAROMETER_OLLAMA` | `1` | `0` = the barometer does not read ollama.com's library page (one read per refresh); its Ollama tab then says it is off |
 | `LP_HTTP_TIMEOUT` | `25` | Seconds to wait for each Hugging Face or Ollama lookup, as a whole number. A model download keeps its own fixed 60-second wait |
-| `STATE_FILE` | `.launchpad-state` in the project folder | The file where setup remembers your choices and the date of the last model check (lines of `key=value`). Keep the same path for launchers sharing a models folder. The adjacent `.lock` and `.download.lock` files coordinate writes and downloads. They can stay in place after exit. |
+| `STATE_FILE` | `config/.launchpad-state` | The file where setup remembers your choices and the date of the last model check (lines of `key=value`). Keep the same path for launchers sharing a models folder. The adjacent `.lock` and `.download.lock` files coordinate writes and downloads. They can stay in place after exit. |
 | `LP_RADAR_DIR` | `data/hf_history/` | Folder for Discover data. Snapshots go in `barometer/` inside it. Created when missing |
 | `MIN_DL` | `100` | The fewest downloads a Hugging Face repo needs to be suggested by the new-model check and by `--discover` |
 | `EXCLUDE_RE` | the words `abliterated`, `uncensored`, `nsfw` | A regular expression (case does not matter): repos whose name matches are not suggested by the new-model check or `--discover`, unless `INCLUDE_ALL=1` (or `--all` / `--author` for `--discover`) |
@@ -66,7 +81,7 @@ Environment variables, on every platform:
 | `HF_API` | `https://huggingface.co/api` | For developers and mirrors: the Hugging Face API address for setup's lookups, checksum lookups, Discover and `radar --download`. Read once when the program starts |
 | `CATALOG` | `launchpad/utils/models.catalog` | For developers: another curated model list to recommend from, in the same line format as that file (each line needs a `revision` and a `sha256`) |
 | `LP_GUARD` | `1` | `0` = `serve` starts `llama-server` without the guard (`serve` needs Python 3.14 or newer either way) |
-| `LP_GUARD_LOG` | `.launchpad-guard.log` | Where the guard keeps its log; its key (`.key`) and end marker (`.tip`) sit beside it |
+| `LP_GUARD_LOG` | `logs/.launchpad-guard.log` | Where the guard keeps its log; its key (`.key`) and end marker (`.tip`) sit beside it |
 | `LP_GUARD_LOG_CONTENT` | off | `1` = the log also keeps the first 2000 characters of each prompt and reply (otherwise only who, which model, how many tokens, how long). About the log only: text in traces is `LP_TRACE_CONTENT` |
 | `LP_TRACE_URL` | `http://127.0.0.1:5055` | Where the guard sends each exchange as a trace: a local MLflow ([Traces to MLflow](guides/security.md#traces-to-mlflow)). Only `http://127.0.0.1:PORT` or `http://localhost:PORT`; any other value is refused and nothing is sent. `off` = no traces, whatever the **Traces to MLflow** switch on the Guard page says (that switch is on by default and is remembered; [details](guides/security.md#traces-to-mlflow)) |
 | `LP_TRACE_CONTENT` | off | `1` = each trace also carries the first 2000 characters of the prompt and of the reply and the tool arguments (otherwise model, tokens, time, status and tool names only). Separate from `LP_GUARD_LOG_CONTENT` |

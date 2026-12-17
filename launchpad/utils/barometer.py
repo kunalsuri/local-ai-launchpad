@@ -829,7 +829,8 @@ def movers(prev, cur: dict) -> dict:
 
     def entry(lid, key, was, now):
         row = (cur["rows"].get(key) or (prev.get("rows") or {}).get(key) or {})
-        return {"list": lid, "key": key, "name": row.get("name", key), "from": was, "to": now}
+        return {"list": lid, "key": key, "name": row.get("name", key), "maker": row.get("maker", ""),
+                "from": was, "to": now}
     for lid in new:
         before = {k: i + 1 for i, k in enumerate(old.get(lid) or [])}
         for i, key in enumerate(new[lid]):

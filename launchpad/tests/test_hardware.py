@@ -64,6 +64,11 @@ class TestReport(unittest.TestCase):
         values = parse_env(hwmod.render_report(hw))
         self.assertEqual(values["HW_RAM_MB"], "1")
 
+    def test_default_report_folder(self):
+        with mock.patch.object(hwmod, "ROOT", self.tmp), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(hwmod.main([]), 0)
+        self.assertTrue((self.tmp / "config" / ".hardware.env").is_file())
+
     def test_main_writes_the_file_and_leaves_no_temp_file(self):
         out = self.tmp / ".hardware.env"
         with contextlib.redirect_stdout(io.StringIO()) as buf:

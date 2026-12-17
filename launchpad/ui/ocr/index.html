@@ -79,7 +79,7 @@
 
 /* --- Base --- */
 * { box-sizing: border-box; }
-html { scrollbar-gutter: stable; -webkit-text-size-adjust: 100%; }   /* no layout jump when Windows scrollbars appear */
+html { scroll-padding-top: 84px; scrollbar-gutter: stable; -webkit-text-size-adjust: 100%; }   /* no layout jump when Windows scrollbars appear */
 body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 var(--font); -webkit-font-smoothing: antialiased; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { background: none; border: 0; padding: 0; cursor: pointer; }
@@ -132,7 +132,8 @@ a.btn, a.nav { text-decoration: none; }
 .theme-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--h-sm); min-width: var(--h-sm); padding: 0 12px;
   border-radius: var(--r-sm); border: 1px solid var(--border); color: var(--text-2); font-size: var(--fs-sm); }
 .theme-btn:hover { background: var(--surface-2); color: var(--text); }
-@media (max-width: 1020px) {
+@media (max-width: 1140px) {
+  html { scroll-padding-top: 120px; }
   .site-header { padding: 8px 12px; gap: var(--s-2); }
   .site-nav { order: 3; width: 100%; justify-content: space-between; }
   .nav { padding: 0 9px; gap: 5px; }
@@ -144,7 +145,15 @@ a.btn, a.nav { text-decoration: none; }
   .header-end { gap: var(--s-1); }
   .theme-btn { padding: 0 8px; }
   .guard-pill { padding: 0 8px; }
-  .nav svg { display: none; }   /* five links with their icons are wider than a 390px phone: the words stay, the icons go */
+}
+@media (max-width: 640px) {
+  .nav svg { display: none; }
+  .nav { padding: 0 5px; }
+}
+@media (max-width: 460px) {
+  html { scroll-padding-top: 160px; }
+  .site-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-radius: var(--r-lg); }
+  .nav { justify-content: center; }
 }
 
 @media (max-width: 380px) {
@@ -330,7 +339,8 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
     <a class="nav" id="home-btn" href="/" data-page="setup"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Home</a>
     <a class="nav" id="models-btn" href="/#models" data-page="models"><svg viewBox="0 0 24 24"><path d="M21 8v13H3V8 M1 3h22v5H1z M10 12h4"/></svg>My models</a>
     <a class="nav" href="/barometer" data-page="barometer"><svg viewBox="0 0 24 24"><path d="M12 20a8 8 0 1 0-8-8m8 4a4 4 0 1 0-4-4m4 0V4m0 8 5.5-5.5"/></svg>Discover</a>
-    <a class="nav" aria-current="page" id="tools-btn" href="/#tools" data-page="tools"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>Tools</a>
+    <a class="nav" aria-current="page" id="labs-btn" href="/#labs" data-page="labs"><svg viewBox="0 0 24 24"><path d="M9 3h6 M10 3v7L4 19a1.4 1.4 0 0 0 1.2 2h13.6A1.4 1.4 0 0 0 20 19l-6-9V3 M8 14h8"/></svg>Labs</a>
+    <a class="nav" id="tools-btn" href="/#settings" data-page="settings"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>Settings</a>
     <a class="nav" href="/guard" data-page="guard"><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Guard</a>
   </nav>
   <div class="header-end"><a class="pill guard-pill" id="guard-pill" href="/guard" data-level="checking" title="Waiting for the guard's first answer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Guard: checking</a><button class="theme-btn" id="theme-btn" type="button"><svg viewBox="0 0 24 24" id="theme-icon"><path id="theme-path" d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6zm4 15h8m-4-4v4"/></svg><span class="label" id="theme-label">Auto</span></button></div>

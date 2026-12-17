@@ -42,7 +42,7 @@ SETUP_FEATURES = ("home", "recommendations", "operations", "tools", "library")
 MARKERS.update({name: (f"// LP-SETUP:{name} BEGIN", f"// LP-SETUP:{name} END") for name in SETUP_FEATURES})
 
 # page folder -> the shared blocks it carries. "header" is header-app.html (the five pages the setup server serves,
-# with links to each other) or header-solo.html (the pages the guarded address serves: other origins, so no links across).
+# with links to each other) or header-solo.html (the pages the guarded address serves: navigation enabled by the proxy only when setup is running).
 PAGES = {
     "setup": ("design", "core", "header:app", *SETUP_FEATURES),
     "barometer": ("design", "core", "header:app"),
@@ -61,7 +61,12 @@ def master_text(page: str, block: str) -> str:
         return (SETUP / f"{block}.js").read_text(encoding="utf-8").rstrip("\n")
     if block.startswith("header"):
         text = (SHARED / f"header-{block.split(':')[1]}.html").read_text(encoding="utf-8")
-        current_page = "tools" if page in {"ocr", "speech"} else page
+        if block == "header:solo":
+            # Keep CLI sessions standalone. The setup server passes its own port to the guard at launch.
+            app = (SHARED / "header-app.html").read_text(encoding="utf-8")
+            nav = app[app.index("<nav "):app.index("</nav>") + len("</nav>")]
+            text = text.replace("<!--LP-NAV-->", f"<!--LP-NAV {nav} LP-NAV-->")
+        current_page = "labs" if page in {"ocr", "speech"} else page
         lines = []
         for line in text.rstrip("\n").split("\n"):
             if f'data-page="{current_page}"' in line:               # the page's own link says where you are

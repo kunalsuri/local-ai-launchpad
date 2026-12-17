@@ -360,7 +360,7 @@ connect to is what the rest of this page watches.
 
 ## The log
 
-Every event is appended to `.launchpad-guard.log` in the project folder (set `LP_GUARD_LOG` to put it elsewhere). Each
+Every event is appended to `logs/.launchpad-guard.log` by default (set `LP_GUARD_LOG` to put it elsewhere). Each
 line is signed: it carries an HMAC-SHA256 over the line and the signature of the line before it. The key is 32 random
 bytes in a file of its own beside the log (`.launchpad-guard.log.key`, owner-only on macOS and Linux, never written into
 the log). A second small file (`.launchpad-guard.log.tip`) keeps the number of lines and the last signature, signed

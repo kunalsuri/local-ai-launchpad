@@ -1,6 +1,6 @@
 """The state file: key=value lines, parsed as data and never executed.
 
-Where it lives: the STATE_FILE environment variable, else .launchpad-state in the checkout (read at call time).
+Where it lives: the STATE_FILE environment variable, else config/.launchpad-state in the checkout (read at call time).
 Standard library plus hardware.write_atomic only. Callers write `import state` and then `state.get("key")`.
 
 The public names `all` and `set` shadow the builtins inside this module, so nothing here may use the builtins.
@@ -22,7 +22,13 @@ _lock = threading.Lock()
 
 
 def path() -> Path:
-    return Path(os.environ.get("STATE_FILE") or ROOT / ".launchpad-state")
+    override = os.environ.get("STATE_FILE")
+    if override:
+        return Path(override)
+    old = ROOT / ".launchpad-state"
+    current = ROOT / "config" / old.name
+    # Keep the existing profile and its lock files together until the user moves them with Launchpad stopped.
+    return old if not current.exists() and old.exists() else current
 
 
 @contextmanager

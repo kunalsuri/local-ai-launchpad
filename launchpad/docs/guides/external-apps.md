@@ -14,7 +14,7 @@ licence. What the recipe says is in [launchpad/external-apps/open-webui/README.m
 
 ## Install
 
-On the setup page, open **Tools**; under **Apps you can install** is the Open WebUI card. Press **Install**. The card shows the licence and a warning first;
+On the setup page, open **Settings**; under **Apps you can install** is the Open WebUI card. Press **Install**. The card shows the licence and a warning first;
 pressing **Install** is your consent. Or in a terminal:
 
 ```bash
@@ -125,7 +125,7 @@ use it.
 
 ### Install, start, open and stop
 
-On the setup page, open **Tools**; under **Apps you can install** is the MLflow card. Press **Install** (the card
+On the setup page, open **Settings**; under **Apps you can install** is the MLflow card. Press **Install** (the card
 shows the licence and what it may connect to first; pressing **Install** is your consent). Then **Start**, and
 **Open MLflow**: it opens `http://127.0.0.1:5055` in a new tab. **Stop** stops it. Or in a terminal:
 

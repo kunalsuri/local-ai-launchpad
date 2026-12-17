@@ -192,7 +192,7 @@ process.on("unhandledRejection", (e) => fake.results.push({ name: "the page thre
     const box = p.el("w-missing");
     if (box.hidden || !has(box.text(), "whisper.cpp is not installed")) return "words: " + box.text();
     const link = box.all().find((e) => e.tagName === "A");
-    if (!link || link.getAttribute("href") !== "/#tools" || !has(link.textContent, "Install it on the setup page")) return "link: " + (link && link.getAttribute("href"));
+    if (!link || link.getAttribute("href") !== "/#labs" || !has(link.textContent, "Install it on the setup page")) return "link: " + (link && link.getAttribute("href"));
     if (!p.el("w-select").hidden) return "the model choice is shown";
   });
 
@@ -203,7 +203,7 @@ process.on("unhandledRejection", (e) => fake.results.push({ name: "the page thre
     if (!p.el("w-start").hidden) return "Start whisper.cpp is shown with no model";
     const box = p.el("w-missing");
     if (box.hidden || !has(box.text(), "No whisper model is downloaded")) return "words: " + box.text();
-    if (!box.all().find((e) => e.tagName === "A" && e.getAttribute("href") === "/#tools")) return "no link to the tools";
+    if (!box.all().find((e) => e.tagName === "A" && e.getAttribute("href") === "/#labs")) return "no link to the tools";
   });
 
   await fake.check("whisper.cpp ready: the choice lists only downloaded models; Start posts that name with the token", async () => {

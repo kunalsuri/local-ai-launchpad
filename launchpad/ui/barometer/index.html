@@ -79,7 +79,7 @@
 
 /* --- Base --- */
 * { box-sizing: border-box; }
-html { scrollbar-gutter: stable; -webkit-text-size-adjust: 100%; }   /* no layout jump when Windows scrollbars appear */
+html { scroll-padding-top: 84px; scrollbar-gutter: stable; -webkit-text-size-adjust: 100%; }   /* no layout jump when Windows scrollbars appear */
 body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 var(--font); -webkit-font-smoothing: antialiased; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { background: none; border: 0; padding: 0; cursor: pointer; }
@@ -132,7 +132,8 @@ a.btn, a.nav { text-decoration: none; }
 .theme-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--h-sm); min-width: var(--h-sm); padding: 0 12px;
   border-radius: var(--r-sm); border: 1px solid var(--border); color: var(--text-2); font-size: var(--fs-sm); }
 .theme-btn:hover { background: var(--surface-2); color: var(--text); }
-@media (max-width: 1020px) {
+@media (max-width: 1140px) {
+  html { scroll-padding-top: 120px; }
   .site-header { padding: 8px 12px; gap: var(--s-2); }
   .site-nav { order: 3; width: 100%; justify-content: space-between; }
   .nav { padding: 0 9px; gap: 5px; }
@@ -144,7 +145,15 @@ a.btn, a.nav { text-decoration: none; }
   .header-end { gap: var(--s-1); }
   .theme-btn { padding: 0 8px; }
   .guard-pill { padding: 0 8px; }
-  .nav svg { display: none; }   /* five links with their icons are wider than a 390px phone: the words stay, the icons go */
+}
+@media (max-width: 640px) {
+  .nav svg { display: none; }
+  .nav { padding: 0 5px; }
+}
+@media (max-width: 460px) {
+  html { scroll-padding-top: 160px; }
+  .site-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-radius: var(--r-lg); }
+  .nav { justify-content: center; }
 }
 
 @media (max-width: 380px) {
@@ -296,6 +305,16 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
   .legend .sub svg { width: 14px; height: 14px; flex: none; margin-top: 2px; }
   @media (max-width: 820px) { .legend { flex-direction: row; flex-wrap: wrap; } }
 
+  .maker-scope details { padding: var(--s-2) var(--s-3); font-size: var(--fs-sm); color: var(--text-2); }
+  .maker-scope summary, .label-guide summary { cursor: pointer; min-height: var(--h-sm); padding-block: var(--s-2); }
+  .maker-scope p.sub { overflow-wrap: anywhere; }
+  @media (min-width: 821px) {
+    .rail { max-height: calc(100vh - 100px); overflow-y: auto; }
+  }
+  @media (min-width: 821px) and (max-width: 1140px) {
+    .rail { top: 120px; max-height: calc(100vh - 140px); }
+  }
+
   /* One filter bar for the lists: search and sort on one line, then the two groups of choices. */
   .filters { display: grid; gap: var(--s-3); }
   .f-line { display: flex; gap: var(--s-2) var(--s-3); flex-wrap: wrap; align-items: center; }
@@ -347,7 +366,8 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
     <a class="nav" id="home-btn" href="/" data-page="setup"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Home</a>
     <a class="nav" id="models-btn" href="/#models" data-page="models"><svg viewBox="0 0 24 24"><path d="M21 8v13H3V8 M1 3h22v5H1z M10 12h4"/></svg>My models</a>
     <a class="nav" aria-current="page" href="/barometer" data-page="barometer"><svg viewBox="0 0 24 24"><path d="M12 20a8 8 0 1 0-8-8m8 4a4 4 0 1 0-4-4m4 0V4m0 8 5.5-5.5"/></svg>Discover</a>
-    <a class="nav" id="tools-btn" href="/#tools" data-page="tools"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>Tools</a>
+    <a class="nav" id="labs-btn" href="/#labs" data-page="labs"><svg viewBox="0 0 24 24"><path d="M9 3h6 M10 3v7L4 19a1.4 1.4 0 0 0 1.2 2h13.6A1.4 1.4 0 0 0 20 19l-6-9V3 M8 14h8"/></svg>Labs</a>
+    <a class="nav" id="tools-btn" href="/#settings" data-page="settings"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>Settings</a>
     <a class="nav" href="/guard" data-page="guard"><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Guard</a>
   </nav>
   <div class="header-end"><a class="pill guard-pill" id="guard-pill" href="/guard" data-level="checking" title="Waiting for the guard's first answer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Guard: checking</a><button class="theme-btn" id="theme-btn" type="button"><svg viewBox="0 0 24 24" id="theme-icon"><path id="theme-path" d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6zm4 15h8m-4-4v4"/></svg><span class="label" id="theme-label">Auto</span></button></div>
@@ -381,7 +401,17 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
         </div>
       </div>
       <div>
-        <p class="rail-label">Labels</p>
+        <div class="maker-scope">
+          <p class="rail-label" id="scope-label">Model makers</p>
+          <div class="rail-list" role="group" aria-labelledby="scope-label">
+            <button type="button" class="rail-item" id="scope-featured" aria-pressed="true">Featured 10</button>
+            <button type="button" class="rail-item" id="scope-all" aria-pressed="false">All makers</button>
+          </div>
+          <details><summary>Who’s featured?</summary><p class="sub" id="featured-list"></p></details>
+        </div>
+      </div>
+      <details class="label-guide">
+        <summary class="rail-label">Model labels</summary>
         <div class="legend" id="legend" aria-label="What the labels mean">
           <span class="pill good"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14 M22 4 12 14.01l-3-3"/></svg>Runs well here</span>
           <span class="pill warn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg>Runs, but slowly</span>
@@ -392,7 +422,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
           <span class="sub"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8 M3 3v5h5 M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16 M16 16h5v5"/></svg>a kind of model this llama.cpp may not know</span>
           <span class="sub"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3 M12 17h.01"/></svg>file size not listed</span>
         </div>
-      </div>
+      </details>
     </aside>
     <div class="workspace-main">
       <form class="card hf-search" id="hf-form" role="search" aria-label="Search all of Hugging Face">
@@ -688,10 +718,28 @@ async function ensureToken() {
   if (!LP.token) LP.token = str((await api("/api/state")).token);
 }
 
+// Curated publishers in makers.json. Match the original maker, never a substring in a model name.
+const FEATURED = new Set(["Google", "Meta", "Qwen (Alibaba)", "Microsoft", "Mistral AI",
+  "Amazon", "NVIDIA", "DeepSeek", "IBM Granite", "Hugging Face (SmolLM)"]);
+let allMakers = false;
+$("#featured-list").textContent = [...FEATURED].join(", ") + ". This selection applies to saved lists. Online search covers all makers.";
+function chooseScope(all) {
+  allMakers = all;
+  $("#scope-featured").setAttribute("aria-pressed", String(!all));
+  $("#scope-all").setAttribute("aria-pressed", String(all));
+  focusKey = "";
+  renderAll();
+}
+$("#scope-featured").onclick = () => chooseScope(false);
+$("#scope-all").onclick = () => chooseScope(true);
+
 // --- rows ---
 const snap = () => obj(obj(data).snapshot);
 const rowsOf = () => obj(snap().rows);
 const rowAt = (key) => { const r = rowsOf()[key]; return r && typeof r === "object" ? r : null; };
+const included = (key) => allMakers || FEATURED.has(obj(rowAt(key)).maker);
+const ollamaRows = (o) => arr(o.rows).filter((r) => r && typeof r === "object" && included(r.hf_key));
+const changes = (mv, key) => arr(mv[key]).map(obj).filter((e) => included(e.key) || FEATURED.has(e.maker));
 const keysToRows = (keys) => arr(keys).map(rowAt).filter(Boolean);
 function labelOf(row) { return LABELS[str(row.label)] ? str(row.label) : "unknown"; }
 function pill(row) {
@@ -790,7 +838,7 @@ function viewKeys(view) {
       cmp(str(b.created), str(a.created)) || num(b.popularity) - num(a.popularity));
     keys = chosen.map(([k]) => k);
   }
-  return keys.filter((k, i) => typeof k === "string" && rowAt(k) && keys.indexOf(k) === i);
+  return keys.filter((k, i) => typeof k === "string" && rowAt(k) && included(k) && keys.indexOf(k) === i);
 }
 function matches(row, search) {
   const hay = [str(row.name), str(row.maker), str(obj(row.best).quant), ...arr(row.sources).map((s) => str(obj(s).repo))].join(" ").toLowerCase();
@@ -843,20 +891,20 @@ function renderRuns() {
     h("h2", {}, filtering() ? plural(entries.length, "model") + " that run here match" + (entries.length === 1 ? "es" : "") : "Runs on this computer"),
     entries.length ? itemList(entries, "Runs on this computer") : h("p", { class: "empty" }, filtering()
       ? "Nothing that runs here matches. Clear the filters, or look in another view."
-      : "Nothing in the last refresh runs on this computer. From the makers and Trending show every model, with what it would need."),
+      : allMakers ? "Nothing in the last refresh runs on this computer. Try From the makers or Trending." : "No featured model fits this computer. Choose All makers to check the rest."),
     entries.length ? h("p", { class: "sub" }, "Speeds are estimates from the file size and your memory speed; only the speed test after a download measures.") : null));
 }
 
 function makerNames() {
   const names = arr(obj(data).makers).map((m) => str(obj(m).name)).filter(Boolean);
   for (const k of Object.keys(obj(snap().makers))) if (!names.includes(k)) names.push(k);
-  return names;
+  return names.filter((name) => allMakers || FEATURED.has(name));
 }
 function makerCard(name) {
   const mi = obj(obj(snap().makers)[name]);
   if (!mi.name && !arr(mi.top).length)
     return h("section", { class: "card" }, h("h2", {}, name), h("p", { class: "empty" }, "Not part of the last refresh: it is looked at the next time you press Refresh now."));
-  const keys = arr(mi.top).filter((k) => rowAt(k));
+  const keys = arr(mi.top).filter((k) => rowAt(k) && included(k));
   return h("section", { class: "card" },
     h("h2", {}, name + ": " + (keys.length ? plural(keys.length, "newest model") + ", any size" : "nothing new")),
     mi.stale ? h("p", { class: "sub" }, "Hugging Face did not answer for this maker last time: this is the earlier answer.") : null,
@@ -882,7 +930,7 @@ function makerForm() {
     renderAll();
   };
   const add = h("button", { class: "btn primary", type: "button", id: "maker-add-btn", "aria-label": "Add maker" }, "Add maker");
-  add.onclick = () => send({ add: input.value }, "Added. It is looked at the next time you press Refresh now.");
+  add.onclick = () => send({ add: input.value }, "Added. Press Refresh now and choose All makers to see this account.");
   return h("div", { class: "card" },
     h("details", { open: makerNote || extra.length ? "" : null }, h("summary", {}, "Follow another maker"),
       h("div", { class: "add" }, h("label", { for: "maker-add" }, "Account on Hugging Face (not a repository)"), input, add),
@@ -900,12 +948,12 @@ function renderTrending() {
   if (!plain()) return fill(p, filteredList("trending", "Trending models"));
   const lists = obj(snap().lists);
   const section = (title, sub, keys) => {
-    keys = arr(keys).filter((k) => rowAt(k));
+    keys = arr(keys).filter((k) => rowAt(k) && included(k));
     return h("section", { class: "card" }, h("h2", {}, title), sub ? h("p", { class: "sub" }, sub) : null,
       keys.length ? itemList(keys.map((k) => [k, rowAt(k)]), title) : h("p", { class: "empty" }, "Nothing in this list in the last refresh."));
   };
   fill(p,
-    section("Trending GGUF models on Hugging Face", "Every account on Hugging Face, in its trending order.", lists.trending),
+    section("Trending GGUF models on Hugging Face", allMakers ? "Every account on Hugging Face, in its trending order." : "Featured makers in Hugging Face trending order.", lists.trending),
     SOURCES.map(([s, name]) => section(name + ": trending", "", lists["source:" + s])));
 }
 
@@ -926,7 +974,7 @@ function renderOllama() {
   if (!o || typeof o !== "object")
     return fill(p, h("div", { class: "card" }, h("h2", {}, "Ollama"), h("p", {}, "Ollama has not been checked yet."),
       h("p", { class: "muted" }, "This view only compares. Nothing is ever downloaded from Ollama here.")));
-  const rows = arr(o.rows).filter((r) => r && typeof r === "object");
+  const rows = ollamaRows(o);
   const status = str(o.status);
   fill(p, h("div", { class: "card" },
     h("h2", {}, "Popular on Ollama, for comparison only"),
@@ -971,7 +1019,7 @@ function renderChanges() {
   const mv = obj(snap().movers);
   if (!mv.available) return fill(p, h("div", { class: "card" }, h("h2", {}, "What changed"), h("p", { class: "empty" }, str(mv.reason) || "Nothing to compare with yet.")));
   const part = (key, title, where, cls) => {
-    const items = arr(mv[key]).map(obj);
+    const items = changes(mv, key);
     return items.length ? h("section", { class: "card" }, h("h2", {}, title + " (" + items.length + ")"),
       h("ul", { class: "items", "aria-label": title }, items.map((e) => h("li", { class: "item" },
         h("div", { class: "i-main" }, h("span", { class: "name" }, str(e.name) || str(e.key)), h("div", { class: "sub" }, listName(e.list))),
@@ -1060,8 +1108,8 @@ function viewCounts() {
   const o = snap().ollama, mv = obj(snap().movers);
   return {
     runs: viewKeys("runs").length, makers: viewKeys("makers").length, trending: viewKeys("trending").length, europe: viewKeys("europe").length,
-    ollama: o && typeof o === "object" ? arr(o.rows).filter((r) => r && typeof r === "object").length : null,
-    changes: mv.available ? ["new", "up", "down", "gone"].reduce((n, k) => n + arr(mv[k]).length, 0) : null,
+    ollama: o && typeof o === "object" ? ollamaRows(o).length : null,
+    changes: mv.available ? ["new", "up", "down", "gone"].reduce((n, k) => n + changes(mv, k).length, 0) : null,
   };
 }
 function renderCounts() {

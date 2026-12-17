@@ -112,7 +112,7 @@ so the running Guard picks up the fix for compressed chat pages.
 
 llama.cpp is also in `brew install llama.cpp` (macOS) and `winget install ggml.llamacpp` (Windows). To download a model by
 hand, put any `.gguf` in `models/` ([models/README.md](models/README.md)); files you add yourself are not
-checksum-verified. `launchpad detect` lists Ollama, llama.cpp, LM Studio and Unsloth if you want
+checksum-verified. `launchpad detect` lists Ollama, llama.cpp, LM Studio, Lemonade and Unsloth if you want
 to see what is already installed.
 
 </details>
@@ -124,19 +124,20 @@ to see what is already installed.
 The setup page (normally `http://127.0.0.1:8765/`) does all of this; the [full reference](launchpad/docs/setup-page.md) lists
 every option.
 
-- **Home** (`/`) starts the selected model, opens its **Settings** or shows actions for the running model. Choose
+- **Home** (`/`) lists local models and keeps the running model’s actions in reach. Choose
   **Get a model** for a recommendation, a resumable SHA-256-checked download and a local speed test.
-- **Settings** shows presets for short chats, long documents or fastest replies, with the memory each needs worked out
+- **Configure** beside a model shows presets for short chats, long documents or fastest replies, with the memory each needs worked out
   from the model file's own header. **Startup command** shows the command for your choices.
 - **Get and update llama.cpp** (`/#llama`): official build for your GPU (CUDA, Vulkan or CPU), verified before it is kept.
 - **Discover** (`/barometer`): what is new from the makers and trending on Hugging Face, rated for your computer
   with an icon and a word each (runs well, runs slowly, too big, no GGUF yet), with one filter bar (search, family, good
   for, mixture of experts, sort). The saved lists refresh only when you press **Refresh now**. `launchpad radar`
-  prints the same lists in a terminal.
+  prints the full lists in a terminal. The page starts with **Featured 10**. Choose **All makers** to widen the lists.
 - **My models** (`/#models`) shows models on disk and lets you choose which one to run. Below the model list you can
   compare models on the same prompts or serve several at one address.
-- **Tools** (`/#tools`) links to **OCR** and **Speech lab**, checks which local AI programs are installed and lets you
-  install apps such as Open WebUI and MLflow.
+- **Labs** (`/#labs`) opens **OCR** and **Speech lab**, manages Whisper downloads and links to **Decisions** when supported.
+- **Settings** (`/#settings`) shows your hardware, checks local AI programs and lets you install Open WebUI and MLflow.
+  Use **Sync hardware** to check memory, CPU and graphics again. See [local files and upgrades](launchpad/docs/reference.md#local-files-and-upgrades).
 - **Guard** (`/guard`): the verdict, connections, agent activity and the log. See below.
 
 Every command the page shows is for your OS and uses only programs it found.

@@ -109,6 +109,7 @@ INSTALL_HINTS = {
     "ollama": "Download it from ollama.com/download",
     "llama-cpp": _llama_cpp_install,
     "lmstudio": "Download it from lmstudio.ai",
+    "lemonade": "Download it from lemonade-server.ai",
     "unsloth": _unsloth_install,
 }
 
@@ -783,6 +784,20 @@ class App:
             self.trace_text = "Traces: off (switched off on the Guard page)."
         return 200, self.guard_status()
 
+    def sync_hardware(self) -> tuple:
+        """Repeat the startup probe, keeping the previous profile if the OS cannot report memory."""
+        with self.lock:
+            try:
+                hw = self.ms.detect_hw()
+                if not hw.ram_mb:
+                    return 503, {"error": "Could not read memory. Kept the previous hardware profile."}
+                self.hw_note = self.ms.hardware_change(hw) or self.hw_note
+            except OSError as e:
+                return 503, {"error": f"Could not sync this computer: {e}"}
+            self.hw = hw
+            self._version_cache = None
+        return 200, self.state()
+
     # --- read-only answers ------------------------------------------------------------------------
     def state(self) -> dict:
         ms, hw = self.ms, self.hw
@@ -791,6 +806,8 @@ class App:
         return {
             "token": self.token,
             "ram_gb": hardware.gb(hw.ram_mb),
+            "cores": hw.cores,
+            "other_gpu": getattr(hw, "other_gpu", ""),
             "gpu": hw.gpu_name if hw.gpu_kind != "none" else "",
             "vram_gb": hw.vram_mb // 1024,
             "gpu_unused": (hw.gpu_kind in ("nvidia", "gpu") and not hw.gpu_usable)
@@ -1051,7 +1068,23 @@ class App:
             return code, out
 
     # --- My models: the models folder, and deleting from it (local_models.py) ---------------------------------
-    def local_models(self) -> dict:
+    def other_models(self) -> dict:
+        """Display-only inventory. Never add another app's files to scan(), downloads or deletion plans."""
+        rows, searched = local_models.external_models(self.probe, self.ms.models_dir())
+        try:
+            whisper = whisper_server.local_models(self.ms.models_dir())
+        except OSError as e:
+            whisper = {"models": [], "looked": f"Could not check Whisper models: {e}"}
+        rows.extend({"source": "Whisper", "name": m["name"], "lab": "/speech"} for m in whisper["models"])
+        searched.append({"where": whisper["looked"], "count": len(whisper["models"])})
+        for engine, name, lab in ((self.ocr, "OCRia Nano", "/ocr"), (self.transcribe, "Nemotron 3.5 ASR", "/speech")):
+            found = engine.model_installed()
+            searched.append({"where": name, "count": int(bool(found))})
+            if found:
+                rows.append({"source": "Labs", "name": name, "lab": lab})
+        return {"other": rows, "searched": searched}
+
+    def local_models(self, inventory=False) -> dict:
         d = self.ms.models_dir()
         rows = []
         for e in local_models.scan(d):
@@ -1068,7 +1101,8 @@ class App:
             free = shutil.disk_usage(d if d.is_dir() else d.parent).free
         except OSError:
             free = 0
-        return {"dir": str(d), "models": rows, "total": sum(r["size"] for r in rows), "free": free}
+        return {"dir": str(d), "models": rows, "total": sum(r["size"] for r in rows), "free": free,
+                **(self.other_models() if inventory else {})}
 
     # The busy checks below are the ONLY place that decides whether files in the models folder may go: the plan, the
     # delete and the cleanup all use them, so what the page is told is blocked is exactly what is refused.
@@ -1161,7 +1195,7 @@ class App:
     # --- All my models at one address: llama-server's router mode (router.py) ---------------------------------
     @property
     def router_preset(self) -> Path:
-        return self._router_preset or detect_tools.ROOT / router.PRESET_NAME
+        return self._router_preset or detect_tools.ROOT / "config" / router.PRESET_NAME
 
     @router_preset.setter
     def router_preset(self, path) -> None:
@@ -1246,7 +1280,7 @@ class App:
         return self.compare.stop() if self.compare is not None else self.compare_status()
 
     def tools(self, ids=None, verbose: bool = False) -> dict:
-        """Which of Ollama / llama.cpp / LM Studio / Unsloth are installed: detect_tools.py, plus next-step hints."""
+        """Which of Ollama / llama.cpp / LM Studio / Lemonade / Unsloth are installed: detect_tools.py, plus next-step hints."""
         result = detect_tools.detect(self.probe, ids)
         system = self.probe.system
         for tool in result["tools"]:
@@ -1648,7 +1682,9 @@ ROUTES = {
     ("GET", "/api/chat"): Route(_chat_status, token=False),
     ("GET", "/api/llama"): Route(lambda app, q, body: (200, app.llama_info(check_update=True)),
                                  token=True, effects=True),
-    ("GET", "/api/models"): Route(lambda app, q, body: (200, app.local_models()), token=False),
+    ("GET", "/api/models"): Route(lambda app, q, body: (200, app.local_models(inventory=_flag(q, "inventory"))),
+                                  token=lambda q: _flag(q, "inventory")),
+    ("POST", "/api/hardware/sync"): Route(lambda app, q, body: app.sync_hardware(), token=True),
     ("GET", "/api/compare"): Route(lambda app, q, body: (200, app.compare_status()), token=False),
     ("GET", "/api/router"): Route(lambda app, q, body: (200, app.router_info()), token=False),
     ("GET", "/api/clients"): Route(lambda app, q, body: (200, app.clients()), token=False),
@@ -1875,6 +1911,7 @@ def serve(ms, port: int = 8765, open_browser: bool = True, initial_hash: str = "
     if server is None:
         print(f"Could not open a port between {port} and {port + 19}. Try --port N.")
         return 1
+    app.follow.setup_port = server.server_address[1]
     target = f"{initial_hash}" if initial_hash else ""
     url = f"http://127.0.0.1:{server.server_address[1]}/{target}"
     print(f"\n  local-ai-launchpad setup page: {url}\n  Only this computer can open it. Press Ctrl+C to stop.\n")

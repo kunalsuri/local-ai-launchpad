@@ -151,7 +151,44 @@ async function loadTools() {
     box.replaceChildren(...d.tools.map(toolCard));
   } catch (e) { box.replaceChildren(h("div", { class: "notice warn" }, icon("alert"), h("div", {}, "Could not check: " + e.message))); }
 }
-function openTools() { show("v-tools"); loadTools(); loadApps(); pollWhisper(0); }
+function openTools() { show("v-tools"); loadTools(); loadApps(); }
+
+async function syncMachine() {
+  const button = $("#sync-machine"), note = $("#sync-note");
+  button.disabled = true;
+  note.textContent = "Checking memory, CPU and graphics…";
+  try {
+    const fresh = await apiSoft("/api/hardware/sync", {});
+    if (fresh.error || !fresh.ram_gb) throw new Error(fresh.error || "No hardware reading.");
+    // A chat may have started or stopped while the hardware check was in flight.
+    S = { ...fresh, chat: S.chat };
+    renderMachine();
+    renderWarn();
+    note.textContent = "Hardware updated at " + new Date().toLocaleTimeString() + ".";
+    if (view === "v-tools") { loadTools(); loadApps(); }
+  } catch (e) {
+    note.textContent = "Sync failed. " + (e.message || UNREACHABLE);
+  } finally { button.disabled = false; }
+}
+
+let labVersion = 0;
+async function openLabs() {
+  show("v-labs");
+  pollWhisper(0);
+  const version = ++labVersion;
+  const box = $("#decision-lab");
+  box.textContent = "Checking for a decision model…";
+  let chat;
+  try { chat = (await apiSoft("/api/chat")).chat; } catch (e) {}
+  if (view !== "v-labs" || version !== labVersion) return;
+  const page = chat && chatPages(chat).find((p) => p.id === "decisions");
+  box.replaceChildren(page
+    ? h("a", { class: "tile", href: page.url, target: "_blank", rel: "noopener noreferrer" },
+        h("b", {}, "Open Decisions"), h("span", {}, "Ask typed questions with " + chat.model))
+    : h("div", { class: "card" }, h("b", {}, "System-1 decisions"),
+        h("p", { class: "muted" }, chat ? "Start a model that supports decisions to ask typed questions about text." : "Could not check the running model.")));
+}
+
 // --- whisper.cpp (utils/whisper_server.py, utils/llama_install.py WhisperInstaller): found or installed, and its models.
 // No Start or Stop here: the Speech lab page starts whisper-server. Everything the server says goes in as text.
 const WHISPER_BUSY = ["checking", "downloading", "verifying", "installing"];
@@ -202,7 +239,7 @@ function whisperModels(W) {
     }
     return h("div", { class: "card" }, ...kids);
   });
-  const out = [h("h3", { class: "cmd-label" }, "Models"), ...rows];
+  const out = [h("h3", { class: "section-title" }, "Whisper speech models"), ...rows];
   if (dl.state === "error" && dl.error && !(W.models || []).some((m) => m.name === dl.name && !m.local)) out.push(h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, dl.error)));
   for (const r of W.refused || []) out.push(h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, h("b", {}, r.name + ": "), r.reason)));
   out.push(h("p", { class: "muted" }, "Models come from huggingface.co/ggerganov/whisper.cpp; each file is checked against the SHA-256 Hugging Face publishes."));
@@ -240,10 +277,10 @@ function pollWhisper(delay) {
   clearTimeout(whisperTimer);
   const g = ++whisperGen;
   const tick = async () => {
-    if (g !== whisperGen || view !== "v-tools") return;
+    if (g !== whisperGen || view !== "v-labs") return;
     let W;
     try { W = await apiSoft("/api/whisper"); } catch (e) { whisperTimer = setTimeout(tick, 2000); return; }
-    if (g !== whisperGen || view !== "v-tools") return;
+    if (g !== whisperGen || view !== "v-labs") return;
     if (!Array.isArray(W.models)) { $("#whisper-card").replaceChildren(h("div", { class: "notice warn" }, icon("alert"), h("div", {}, "Could not check whisper.cpp: " + (W.error || "no answer")))); return; }
     renderWhisper(W);
     if (whisperBusy(W)) whisperTimer = setTimeout(tick, 700);
@@ -302,7 +339,7 @@ function appCard(a) {
   return h("div", { class: "card tool" }, ...kids.filter(Boolean));
 }
 function renderApps(apps) {
-  $("#apps-list").replaceChildren(...(apps.length ? [h("h2", { class: "cmd-label" }, "Apps you can install"), ...apps.map(appCard)] : []));
+  $("#apps-list").replaceChildren(...(apps.length ? [h("h2", { class: "section-title" }, "Apps you can install"), ...apps.map(appCard)] : []));
 }
 async function loadApps() {
   clearTimeout(appsTimer);
