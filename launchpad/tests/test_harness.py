@@ -1432,6 +1432,29 @@ class TestSharedUiIsInSync(unittest.TestCase):
                 self.assertIn(f"LP-SHARED:{name} BEGIN", text, f"ui/{page} lacks the {name} block: run python tools/ui_sync.py")
                 self.assertIn(f"LP-SHARED:{name} END", text, f"ui/{page} lacks the end of the {name} block")
 
+    def test_setup_feature_markers_are_checked_in_temporary_fixtures(self):
+        tool = self.sync_tool()
+        with tempfile.TemporaryDirectory() as tmp:
+            tool.UI = Path(tmp)
+            tool.SETUP = tool.UI / "setup" / "src"
+            tool.SETUP.mkdir(parents=True)
+            tool.PAGES = {"setup": ("home",)}
+            source = tool.SETUP / "home.js"
+            source.write_text("source home\n", encoding="utf-8")
+            begin, end = tool.MARKERS["home"]
+            page = f"{begin}\nold\n{end}\n"
+            target = tool.UI / "setup" / "index.html"
+            target.write_text(page, encoding="utf-8")
+            self.assertTrue(tool.drift())
+            expected = f"{begin}\nsource home\n{end}\n"
+            self.assertEqual(tool.sync_text("setup", page), (expected, []))
+            target.write_text(expected, encoding="utf-8")
+            self.assertEqual(tool.drift(), [])
+            for broken in (f"{begin}\nno end\n", f"{begin}\n{end}\n{begin}\n", f"{end}\n{begin}\n"):
+                self.assertTrue(tool.sync_text("setup", broken)[1])
+            source.unlink()
+            self.assertIn("home.js", tool.drift()[0])
+
 
 class TestImportLayers(unittest.TestCase):
     """A5: utils/ has three layers and an import may only go to its own layer or a lower one:

@@ -889,6 +889,12 @@ function terminalDetails(cmds, summary, open) {
     h("div", { class: "terminal-body" }, h("p", { class: "muted", style: "margin:0 0 4px" }, "Run from the local-ai-launchpad folder:"), commandList(cmds)));
 }
 
+const UNREACHABLE = "Could not reach the setup page's server. Is its window still open? Start it again, then press Try again.";
+// When the server sent no install text and there is no Install llama.cpp button: where the builds come from (the same
+// releases address as LLAMA_RELEASES in utils/ui_server.py).
+const LLAMA_BUILDS = "Download a build for your system from github.com/ggml-org/llama.cpp/releases and copy llama-server into this project's bin folder.";
+// Edit the feature files in ui/setup/src/, then run tools/ui_sync.py.
+// LP-SETUP:home BEGIN
 // --- Views and the URL: every top-level view has an address, so browser Back/Forward and bookmarks work -------
 const NAV = { "": "home-btn", "#models": "models-btn", "#tools": "tools-btn" };
 // Addresses of views that moved to the New models page (/barometer): old bookmarks and links still land there.
@@ -956,10 +962,165 @@ async function goHome() {
   await loadHome();
 }
 
-const UNREACHABLE = "Could not reach the setup page's server. Is its window still open? Start it again, then press Try again.";
-// When the server sent no install text and there is no Install llama.cpp button: where the builds come from (the same
-// releases address as LLAMA_RELEASES in utils/ui_server.py).
-const LLAMA_BUILDS = "Download a build for your system from github.com/ggml-org/llama.cpp/releases and copy llama-server into this project's bin folder.";
+function renderMachine() {
+  const gpu = S.gpu && S.mode === "gpu" ? S.gpu + (S.vram_gb ? ", " + S.vram_gb + " GB" : "") : "";
+  const summary = S.ram_gb + " GB memory · " + (gpu || (S.mode === "gpu" ? "GPU" : "CPU"));
+  $("#use-sub").textContent = "We’ll check which models fit this computer. " + summary + ".";
+  setKids($("#home-hardware"), icon(gpu ? "gpu" : "monitor"), summary);
+}
+
+function showChooser(on) {
+  $("#chooser").hidden = !on;
+  for (const id of ["home-model", "home-actions", "home-hardware"]) $("#" + id).hidden = on;
+  $("#home-error").textContent = "";
+}
+
+// The file list is authoritative. A previous download may have been removed or replaced.
+async function loadHome(refreshChat = booted) {
+  const version = ++homeVersion;
+  clearTimeout(homeTimer);
+  const local = apiSoft("/api/models").catch(() => null);
+  if (refreshChat) {
+    try {
+      const current = await apiSoft("/api/chat");
+      if (version !== homeVersion) return;
+      if (current.chat) S.chat = current.chat;
+    } catch (e) { /* a running model is checked again by followHome */ }
+  }
+  const data = await local;
+  if (version !== homeVersion) return;
+  const models = ((data && data.models) || []).filter((m) => m.kind === "model")
+    .sort((a, b) => (b.modified || 0) - (a.modified || 0));
+  const readable = models.filter((m) => !m.header_error);
+  const c = S.chat || {};
+  const name = (c.model_path || "").split(/[\\/]/).pop();
+  const model = readable.find((m) => m.id === name)
+    || readable.find((m) => m.id === S.installed || m.id === S.installed + ".gguf")
+    || readable[0] || models[0];
+  renderWarn();
+  if (!model && !activeChat(c) && c.state !== "failed") {
+    renderUse();
+    if (!data || data.error) $("#home-error").textContent = "Could not check your local models. Open My models to try again.";
+    return;
+  }
+  showChooser(false);
+  const box = $("#home-model");
+  box.replaceChildren();
+  if (model && !activeChat(c)) {
+    const open = async (selected, quick) => {
+      if (version !== homeVersion) return;
+      ++homeVersion;
+      clearTimeout(homeTimer);
+      use = "";
+      const selection = { local: true, id: "local:" + selected.id, title: selected.id };
+      await done(selection, quick);
+      if (!quick && view === "v-done" && lastDone === selection) {
+        const settings = $("#done-next").querySelector("#chat-settings");
+        if (settings) { settings.setAttribute("open", ""); settings.querySelector("summary").focus(); }
+      }
+    };
+    box.append(h("div", { class: "card launch" },
+      h("span", { class: "pill" }, icon("layers"), "On this computer"),
+      h("h2", {}, model.name || model.id.replace(/\.gguf$/i, "")),
+      h("p", { class: "muted" }, (model.name ? model.id + " · " : "") + fmtSize(model.size)),
+      model.header_error ? h("p", { class: "home-error" }, "Cannot read the model header. Check this file in My models.") : null,
+      S.llama_server && !model.header_error ? h("div", { class: "actions" },
+        h("button", { class: "btn primary", onclick: () => open(model, true) }, icon("chat"), "Start the Model"),
+        h("button", { class: "btn", onclick: () => open(model, false) }, "Settings")) : null));
+    const others = readable.filter((m) => m !== model).slice(0, 3);
+    if (S.llama_server && others.length) box.append(h("div", { class: "recent-models" }, h("h2", {}, "Other local models"),
+      others.map((m) => h("div", { class: "recent-model" },
+        h("span", { class: "model-name" }, m.id.replace(/\.gguf$/i, "")),
+        h("span", { class: "muted" }, fmtSize(m.size)),
+        h("button", { class: "btn small", "aria-label": "Start " + m.id, onclick: () => open(m, true) }, "Start")))));
+  }
+  $("#view-library").textContent = models.length > 1 ? "View all models (" + models.length + ")" : "View library";
+  show("v-use");
+  followHome();
+}
+
+// Do not replace links or take focus on unchanged polls. Ignore answers from a previous view or run.
+function followHome() {
+  clearTimeout(homeTimer);
+  if (view !== "v-use" || !activeChat(S.chat)) return;
+  const version = homeVersion;
+  const key = (c) => JSON.stringify([c.state, c.model, c.url, c.pages, c.guard_error, c.decision_only]);
+  homeTimer = setTimeout(async () => {
+    if (version !== homeVersion) return;
+    let next;
+    try { next = (await apiSoft("/api/chat")).chat; } catch (e) {}
+    if (version !== homeVersion) return;
+    if (!next) {
+      $("#home-error").textContent = UNREACHABLE;
+    } else {
+      $("#home-error").textContent = "";
+      if (key(next) !== key(S.chat)) {
+        S.chat = next;
+        if (!activeChat(next) && $("#chooser").hidden) return loadHome(false);
+        renderWarn();
+      }
+    }
+    followHome();
+  }, S.chat.state === "starting" ? 1000 : 3000);
+}
+
+async function stopHome() {
+  const version = ++homeVersion;
+  clearTimeout(homeTimer);
+  let result;
+  try { result = await apiSoft("/api/chat/stop", {}); } catch (e) {}
+  if (version !== homeVersion) return;
+  if (!result || result.error || !result.state) {
+    $("#home-error").textContent = (result && result.error) || UNREACHABLE;
+    followHome();
+    return;
+  }
+  S.chat = result;
+  renderWarn();
+  if (view === "v-use" && $("#chooser").hidden) await loadHome(false);
+}
+
+function renderWarn() {
+  const warn = $("#warn");
+  warn.replaceChildren();
+  const c = S.chat || {};
+  if (activeChat(c)) {
+    const running = c.state === "running";
+    const pages = chatPages(c);
+    const links = pages.map((p, i) => h("a", { class: "btn" + (i ? "" : " primary"), href: p.url,
+      target: "_blank", rel: "noopener noreferrer", "data-page": p.id }, icon(NEXT[p.id][0]), NEXT[p.id][1]));
+    if (running && !links.length && !c.decision_only && c.url) links.push(openChatLink(c, "btn primary"));
+    warn.append(h("div", { class: "card launch" },
+      h("span", { class: "pill" + (running ? " good" : ""), role: "status" }, icon(running ? "checkCircle" : "hourglass"),
+        running ? "Running locally" : "Loading model…"),
+      h("h2", {}, c.model),
+      c.decision_only && c.decision_note ? h("p", { class: "muted" }, c.decision_note) : null,
+      running && !links.length ? guardMissing(c) : null,
+      h("div", { class: "actions" }, ...links, h("button", { class: "btn", onclick: stopHome }, "Stop")),
+      running && c.api_url ? clientsPanel() : null));
+  } else if (c.state === "failed") {
+    warn.append(h("div", { class: "notice warn", role: "alert" }, icon("alert"),
+      h("div", { class: "notice-body" }, h("b", {}, "Model stopped. "), c.error || "Check the model and its settings before trying again.", chatLog(c, false))));
+  }
+
+  if (!S.llama_server) {
+    const li = S.llama_install || {};
+    const broken = S.llama && S.llama.need === "broken";
+    const button = llamaButton("Install llama.cpp");
+    warn.append(h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" },
+      h("b", {}, broken ? "llama-server was found at " + S.llama.found + ", but it does not start. " : "llama.cpp is not installed yet. "),
+      "You can download models now; running them and the speed test need llama.cpp. ",
+      button ? h("div", { class: "actions" }, button) : li.install_cmd ? ["Install it with:", cmdRow(li.install_cmd)] : li.install || LLAMA_BUILDS)));
+  } else if (S.gpu_unused) {
+    const button = llamaButton("Get a build that uses it");
+    warn.append(h("div", { class: "notice info", role: "status" }, icon("info"), h("div", { class: "notice-body" },
+      "This llama.cpp build cannot use your graphics card, so models will run on the processor.",
+      button ? h("div", { class: "actions" }, button) : null)));
+  }
+}
+// LP-SETUP:home END
+
+// LP-SETUP:recommendations BEGIN
 let gen = 0;
 
 const VERDICT_TONE = { smooth: "good", usable: "warn", slow: "bad", tight: "bad" };      // the pill colour of each verdict; the words say the same
@@ -1117,7 +1278,9 @@ async function more(everything) {
   o.append(wrap);
   b.textContent = failed ? "Try again" : "Search again"; $("#more-wrap").hidden = !failed;
 }
+// LP-SETUP:recommendations END
 
+// LP-SETUP:operations BEGIN
 let installPending = false, downloadJob = null, stopRequested = false;
 let stopAttempt = 0, watchGen = 0, timer = null, lastTermKey = "", doneGen = 0;
 
@@ -1652,6 +1815,58 @@ function fail(msgOrJob, recovery = {}) {
   say(heading + ". " + text);
 }
 
+// --- What to type into other programs to use the running llama-server (utils/clients.py) -----------------------
+function clientsPanel() {
+  const body = h("div", { class: "terminal-body" }, h("p", { class: "muted" }, "Loading…"));
+  loadClients(body);
+  return h("details", { class: "explain" }, h("summary", {}, icon("layers"), "Use it from other programs"), body);
+}
+// What to do with the running model. The server lists the pages (c.pages): llama.cpp's own chat, then this project's
+// Translation, Tasks and (for a model that reports decisions) Decisions pages, all on the guarded address, so each talks to this model through the guard. Only pages the
+// server listed are shown (rule 3): none while the chat starts, or when there is no guarded address.
+const NEXT = {
+  chat: ["chat", "Open the chat", "Ask anything in llama.cpp's own chat page"],
+  translation: ["translation", "Translate", "Between languages, formal or informal"],
+  tasks: ["layers", "Tasks", "Summarize, explain code or rewrite; drop a file in"],
+  decisions: ["checkCircle", "Open Decisions", "Typed questions about a text, answered with probabilities"],
+};
+// The use picked on the first screen comes first (Translation -> Translate); the others stay, in the server's order.
+const FIRST_FOR_USE = { translation: "translation" };
+function chatPages(c) {
+  const pages = c.state === "running" ? (c.pages || []).filter((p) => NEXT[p.id]) : [];
+  const first = FIRST_FOR_USE[use];
+  return first ? pages.filter((p) => p.id === first).concat(pages.filter((p) => p.id !== first)) : pages;
+}
+function nextSteps(c) {
+  const pages = chatPages(c);
+  if (!pages.length) return null;
+  return h("div", { class: "next-steps", id: "next-steps" },
+    h("p", {}, h("b", {}, "What would you like to do? "), "Each opens in a new tab and uses " + c.model + "."),
+    h("div", { class: "tiles" }, ...pages.map((p) => h("a", { class: "tile", href: p.url, target: "_blank", rel: "noopener noreferrer", "data-page": p.id },
+      h("span", { class: "tile-icon" }, icon(NEXT[p.id][0])), h("b", {}, NEXT[p.id][1]), h("span", {}, NEXT[p.id][2])))));
+}
+
+// "Open the chat" goes to the guarded address. When that could not be opened, c.url is null and the way out is said.
+function openChatLink(c, cls) {
+  return c.url ? h("a", { class: cls, href: c.url, target: "_blank", rel: "noopener noreferrer" }, icon("external"), "Open the chat") : null;
+}
+function guardMissing(c) {
+  return h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, c.guard_error || "The chat has no address to open."));
+}
+async function loadClients(body) {
+  let d = null;
+  try { d = await apiSoft("/api/clients"); } catch (e) {}
+  if (!d || !Array.isArray(d.clients)) { body.replaceChildren(h("p", { class: "muted" }, (d && d.error) || "Could not get the details.")); return; }
+  body.replaceChildren(...d.clients.flatMap((c) => [
+    h("p", { class: "cmd-label" }, c.label),
+    c.kind === "missing" ? h("p", { class: "note" }, c.text)
+      : c.kind === "cmd" ? cmdRow(c.text)
+      : h("div", { class: "cmd" }, h("pre", { class: "snippet" }, c.text), copyBtn(c.text)),
+    c.note ? h("p", { class: "muted" }, c.note) : null].filter(Boolean)));
+}
+// LP-SETUP:operations END
+
+// LP-SETUP:tools BEGIN
 // --- Installing llama.cpp (utils/llama_install.py): what was found, why to install, how, and the install itself --
 let llamaTimer = null, llamaGen = 0, lastDone = null;
 const LLAMA_BUSY = ["checking", "downloading", "verifying", "installing"];
@@ -1981,7 +2196,9 @@ async function appAct(name, what) {
   if (r.error) say(r.error);
   loadApps();
 }
+// LP-SETUP:tools END
 
+// LP-SETUP:library BEGIN
 // --- My models (utils/local_models.py): what is in the models folder; deleting needs a second, explicit click ----
 const KIND = { model: "", incomplete: "Split model with parts missing: it cannot load", projector: "Image support file (mmproj) for a model",
   partial: "Unfinished download: Get the model again to continue it" };
@@ -2167,56 +2384,6 @@ async function deleteModel(id) {
   if (!r.error) modelsExpanded.delete(id);
   say(r.error ? r.error : "Deleted " + id);            // a partial delete says what went wrong
 }
-// --- What to type into other programs to use the running llama-server (utils/clients.py) -----------------------
-function clientsPanel() {
-  const body = h("div", { class: "terminal-body" }, h("p", { class: "muted" }, "Loading…"));
-  loadClients(body);
-  return h("details", { class: "explain" }, h("summary", {}, icon("layers"), "Use it from other programs"), body);
-}
-// What to do with the running model. The server lists the pages (c.pages): llama.cpp's own chat, then this project's
-// Translation, Tasks and (for a model that reports decisions) Decisions pages, all on the guarded address, so each talks to this model through the guard. Only pages the
-// server listed are shown (rule 3): none while the chat starts, or when there is no guarded address.
-const NEXT = {
-  chat: ["chat", "Open the chat", "Ask anything in llama.cpp's own chat page"],
-  translation: ["translation", "Translate", "Between languages, formal or informal"],
-  tasks: ["layers", "Tasks", "Summarize, explain code or rewrite; drop a file in"],
-  decisions: ["checkCircle", "Open Decisions", "Typed questions about a text, answered with probabilities"],
-};
-// The use picked on the first screen comes first (Translation -> Translate); the others stay, in the server's order.
-const FIRST_FOR_USE = { translation: "translation" };
-function chatPages(c) {
-  const pages = c.state === "running" ? (c.pages || []).filter((p) => NEXT[p.id]) : [];
-  const first = FIRST_FOR_USE[use];
-  return first ? pages.filter((p) => p.id === first).concat(pages.filter((p) => p.id !== first)) : pages;
-}
-function nextSteps(c) {
-  const pages = chatPages(c);
-  if (!pages.length) return null;
-  return h("div", { class: "next-steps", id: "next-steps" },
-    h("p", {}, h("b", {}, "What would you like to do? "), "Each opens in a new tab and uses " + c.model + "."),
-    h("div", { class: "tiles" }, ...pages.map((p) => h("a", { class: "tile", href: p.url, target: "_blank", rel: "noopener noreferrer", "data-page": p.id },
-      h("span", { class: "tile-icon" }, icon(NEXT[p.id][0])), h("b", {}, NEXT[p.id][1]), h("span", {}, NEXT[p.id][2])))));
-}
-
-// "Open the chat" goes to the guarded address. When that could not be opened, c.url is null and the way out is said.
-function openChatLink(c, cls) {
-  return c.url ? h("a", { class: cls, href: c.url, target: "_blank", rel: "noopener noreferrer" }, icon("external"), "Open the chat") : null;
-}
-function guardMissing(c) {
-  return h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, c.guard_error || "The chat has no address to open."));
-}
-async function loadClients(body) {
-  let d = null;
-  try { d = await apiSoft("/api/clients"); } catch (e) {}
-  if (!d || !Array.isArray(d.clients)) { body.replaceChildren(h("p", { class: "muted" }, (d && d.error) || "Could not get the details.")); return; }
-  body.replaceChildren(...d.clients.flatMap((c) => [
-    h("p", { class: "cmd-label" }, c.label),
-    c.kind === "missing" ? h("p", { class: "note" }, c.text)
-      : c.kind === "cmd" ? cmdRow(c.text)
-      : h("div", { class: "cmd" }, h("pre", { class: "snippet" }, c.text), copyBtn(c.text)),
-    c.note ? h("p", { class: "muted" }, c.note) : null].filter(Boolean)));
-}
-
 // --- All my models at one address (utils/router.py): llama-server's router mode over the models folder ----------
 let routerInfo = null, routerTimer = null, routerGen = 0;
 function idleText(r) {         // said only when the flag is in the command shown (r.idle_seconds is 0 otherwise)
@@ -2304,6 +2471,7 @@ async function openModels() {
     }),
   ]);
 }
+// LP-SETUP:library END
 
 // Keep the anchor destinations usable in a new tab. Normal clicks stay in this document.
 for (const [hash, id] of Object.entries(NAV)) {
@@ -2326,162 +2494,6 @@ $("#again").onclick = renderUse;
 $("#i-stop").onclick = stopDownload;
 $("#e-home").onclick = renderUse;
 
-function renderMachine() {
-  const gpu = S.gpu && S.mode === "gpu" ? S.gpu + (S.vram_gb ? ", " + S.vram_gb + " GB" : "") : "";
-  const summary = S.ram_gb + " GB memory · " + (gpu || (S.mode === "gpu" ? "GPU" : "CPU"));
-  $("#use-sub").textContent = "We’ll check which models fit this computer. " + summary + ".";
-  setKids($("#home-hardware"), icon(gpu ? "gpu" : "monitor"), summary);
-}
-
-function showChooser(on) {
-  $("#chooser").hidden = !on;
-  for (const id of ["home-model", "home-actions", "home-hardware"]) $("#" + id).hidden = on;
-  $("#home-error").textContent = "";
-}
-
-// The file list is authoritative. A previous download may have been removed or replaced.
-async function loadHome(refreshChat = booted) {
-  const version = ++homeVersion;
-  clearTimeout(homeTimer);
-  const local = apiSoft("/api/models").catch(() => null);
-  if (refreshChat) {
-    try {
-      const current = await apiSoft("/api/chat");
-      if (version !== homeVersion) return;
-      if (current.chat) S.chat = current.chat;
-    } catch (e) { /* a running model is checked again by followHome */ }
-  }
-  const data = await local;
-  if (version !== homeVersion) return;
-  const models = ((data && data.models) || []).filter((m) => m.kind === "model")
-    .sort((a, b) => (b.modified || 0) - (a.modified || 0));
-  const readable = models.filter((m) => !m.header_error);
-  const c = S.chat || {};
-  const name = (c.model_path || "").split(/[\\/]/).pop();
-  const model = readable.find((m) => m.id === name)
-    || readable.find((m) => m.id === S.installed || m.id === S.installed + ".gguf")
-    || readable[0] || models[0];
-  renderWarn();
-  if (!model && !activeChat(c) && c.state !== "failed") {
-    renderUse();
-    if (!data || data.error) $("#home-error").textContent = "Could not check your local models. Open My models to try again.";
-    return;
-  }
-  showChooser(false);
-  const box = $("#home-model");
-  box.replaceChildren();
-  if (model && !activeChat(c)) {
-    const open = async (selected, quick) => {
-      if (version !== homeVersion) return;
-      ++homeVersion;
-      clearTimeout(homeTimer);
-      use = "";
-      const selection = { local: true, id: "local:" + selected.id, title: selected.id };
-      await done(selection, quick);
-      if (!quick && view === "v-done" && lastDone === selection) {
-        const settings = $("#done-next").querySelector("#chat-settings");
-        if (settings) { settings.setAttribute("open", ""); settings.querySelector("summary").focus(); }
-      }
-    };
-    box.append(h("div", { class: "card launch" },
-      h("span", { class: "pill" }, icon("layers"), "On this computer"),
-      h("h2", {}, model.name || model.id.replace(/\.gguf$/i, "")),
-      h("p", { class: "muted" }, (model.name ? model.id + " · " : "") + fmtSize(model.size)),
-      model.header_error ? h("p", { class: "home-error" }, "Cannot read the model header. Check this file in My models.") : null,
-      S.llama_server && !model.header_error ? h("div", { class: "actions" },
-        h("button", { class: "btn primary", onclick: () => open(model, true) }, icon("chat"), "Start the Model"),
-        h("button", { class: "btn", onclick: () => open(model, false) }, "Settings")) : null));
-    const others = readable.filter((m) => m !== model).slice(0, 3);
-    if (S.llama_server && others.length) box.append(h("div", { class: "recent-models" }, h("h2", {}, "Other local models"),
-      others.map((m) => h("div", { class: "recent-model" },
-        h("span", { class: "model-name" }, m.id.replace(/\.gguf$/i, "")),
-        h("span", { class: "muted" }, fmtSize(m.size)),
-        h("button", { class: "btn small", "aria-label": "Start " + m.id, onclick: () => open(m, true) }, "Start")))));
-  }
-  $("#view-library").textContent = models.length > 1 ? "View all models (" + models.length + ")" : "View library";
-  show("v-use");
-  followHome();
-}
-
-// Do not replace links or take focus on unchanged polls. Ignore answers from a previous view or run.
-function followHome() {
-  clearTimeout(homeTimer);
-  if (view !== "v-use" || !activeChat(S.chat)) return;
-  const version = homeVersion;
-  const key = (c) => JSON.stringify([c.state, c.model, c.url, c.pages, c.guard_error, c.decision_only]);
-  homeTimer = setTimeout(async () => {
-    if (version !== homeVersion) return;
-    let next;
-    try { next = (await apiSoft("/api/chat")).chat; } catch (e) {}
-    if (version !== homeVersion) return;
-    if (!next) {
-      $("#home-error").textContent = UNREACHABLE;
-    } else {
-      $("#home-error").textContent = "";
-      if (key(next) !== key(S.chat)) {
-        S.chat = next;
-        if (!activeChat(next) && $("#chooser").hidden) return loadHome(false);
-        renderWarn();
-      }
-    }
-    followHome();
-  }, S.chat.state === "starting" ? 1000 : 3000);
-}
-
-async function stopHome() {
-  const version = ++homeVersion;
-  clearTimeout(homeTimer);
-  let result;
-  try { result = await apiSoft("/api/chat/stop", {}); } catch (e) {}
-  if (version !== homeVersion) return;
-  if (!result || result.error || !result.state) {
-    $("#home-error").textContent = (result && result.error) || UNREACHABLE;
-    followHome();
-    return;
-  }
-  S.chat = result;
-  renderWarn();
-  if (view === "v-use" && $("#chooser").hidden) await loadHome(false);
-}
-
-function renderWarn() {
-  const warn = $("#warn");
-  warn.replaceChildren();
-  const c = S.chat || {};
-  if (activeChat(c)) {
-    const running = c.state === "running";
-    const pages = chatPages(c);
-    const links = pages.map((p, i) => h("a", { class: "btn" + (i ? "" : " primary"), href: p.url,
-      target: "_blank", rel: "noopener noreferrer", "data-page": p.id }, icon(NEXT[p.id][0]), NEXT[p.id][1]));
-    if (running && !links.length && !c.decision_only && c.url) links.push(openChatLink(c, "btn primary"));
-    warn.append(h("div", { class: "card launch" },
-      h("span", { class: "pill" + (running ? " good" : ""), role: "status" }, icon(running ? "checkCircle" : "hourglass"),
-        running ? "Running locally" : "Loading model…"),
-      h("h2", {}, c.model),
-      c.decision_only && c.decision_note ? h("p", { class: "muted" }, c.decision_note) : null,
-      running && !links.length ? guardMissing(c) : null,
-      h("div", { class: "actions" }, ...links, h("button", { class: "btn", onclick: stopHome }, "Stop")),
-      running && c.api_url ? clientsPanel() : null));
-  } else if (c.state === "failed") {
-    warn.append(h("div", { class: "notice warn", role: "alert" }, icon("alert"),
-      h("div", { class: "notice-body" }, h("b", {}, "Model stopped. "), c.error || "Check the model and its settings before trying again.", chatLog(c, false))));
-  }
-
-  if (!S.llama_server) {
-    const li = S.llama_install || {};
-    const broken = S.llama && S.llama.need === "broken";
-    const button = llamaButton("Install llama.cpp");
-    warn.append(h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" },
-      h("b", {}, broken ? "llama-server was found at " + S.llama.found + ", but it does not start. " : "llama.cpp is not installed yet. "),
-      "You can download models now; running them and the speed test need llama.cpp. ",
-      button ? h("div", { class: "actions" }, button) : li.install_cmd ? ["Install it with:", cmdRow(li.install_cmd)] : li.install || LLAMA_BUILDS)));
-  } else if (S.gpu_unused) {
-    const button = llamaButton("Get a build that uses it");
-    warn.append(h("div", { class: "notice info", role: "status" }, icon("info"), h("div", { class: "notice-body" },
-      "This llama.cpp build cannot use your graphics card, so models will run on the processor.",
-      button ? h("div", { class: "actions" }, button) : null)));
-  }
-}
 $("#llama-back").onclick = () => (lastDone && view === "v-llama" ? llamaContinue() : navigate(""));
 
 (async function init() {

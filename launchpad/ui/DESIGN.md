@@ -8,6 +8,13 @@ page's own CSS uses a raw colour, font size or radius instead of a token.
 The look is modelled on the llama.cpp chat UI (its `DESIGN.md`, "Llama UI"): calm, neutral, tool-like. It is not copied:
 the pages stay single-file, standard library, no build step, no downloaded fonts (system fonts only).
 
+## Editing setup
+
+Edit Home, recommendations, operations, the library and tools in `setup/src/*.js`. The setup page keeps the markup,
+styles and wiring. From the repository root, run `.venv/bin/python launchpad/tools/ui_sync.py` after changing those
+sources or `_shared/`, then commit the updated HTML alongside the sources. The `--check` option detects drift.
+The installed app still serves one self-contained HTML file per page.
+
 ## Rules
 
 1. **Greys build the UI; colour is for meaning only.** One accent, teal (`--accent`), and the status colours (`--good`,

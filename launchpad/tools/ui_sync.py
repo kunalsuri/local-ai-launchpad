@@ -11,7 +11,8 @@ share cannot be a served file. Instead they live once, in ui/_shared/ (never ser
     // LP-SHARED:history BEGIN ... // LP-SHARED:history END           ui/_shared/history.js      tasks + translation only
     <!-- LP-SHARED:header BEGIN --> ... <!-- LP-SHARED:header END --> ui/_shared/header-*.html   inside <body>
 
-Page-specific CSS and JS stay outside the markers. Edit the masters in ui/_shared/, then run:
+Setup has additional // LP-SETUP:<feature> BEGIN and END blocks copied from ui/setup/src/<feature>.js.
+Edit those sources or ui/_shared/ for the common blocks. From launchpad/, run:
 
     python tools/ui_sync.py            # rewrite every page
     python tools/ui_sync.py --check    # change nothing; exit 1 if a page differs from the masters (CI and tests use this)
@@ -34,10 +35,16 @@ MARKERS = {
 }
 MASTERS = {"design": "design.css", "core": "core.js", "history": "history.js"}
 
-# page folder -> the shared blocks it carries. "header" is header-app.html (the four pages the setup server serves,
+# Setup's feature modules are authored separately for the build and copied into the
+# served setup page. Keep them out of the shared UI masters.
+SETUP = UI / "setup" / "src"
+SETUP_FEATURES = ("home", "recommendations", "operations", "tools", "library")
+MARKERS.update({name: (f"// LP-SETUP:{name} BEGIN", f"// LP-SETUP:{name} END") for name in SETUP_FEATURES})
+
+# page folder -> the shared blocks it carries. "header" is header-app.html (the five pages the setup server serves,
 # with links to each other) or header-solo.html (the pages the guarded address serves: other origins, so no links across).
 PAGES = {
-    "setup": ("design", "core", "header:app"),
+    "setup": ("design", "core", "header:app", *SETUP_FEATURES),
     "barometer": ("design", "core", "header:app"),
     "guard": ("design", "core", "header:app"),
     "tasks": ("design", "core", "history", "header:solo"),
@@ -50,11 +57,14 @@ PAGES = {
 
 def master_text(page: str, block: str) -> str:
     """The text a page must carry for one block (no trailing newline)."""
+    if block in SETUP_FEATURES:
+        return (SETUP / f"{block}.js").read_text(encoding="utf-8").rstrip("\n")
     if block.startswith("header"):
         text = (SHARED / f"header-{block.split(':')[1]}.html").read_text(encoding="utf-8")
+        current_page = "tools" if page in {"ocr", "speech"} else page
         lines = []
         for line in text.rstrip("\n").split("\n"):
-            if f'data-page="{page}"' in line:                       # the page's own link says where you are
+            if f'data-page="{current_page}"' in line:               # the page's own link says where you are
                 line = line.replace('class="nav"', 'class="nav" aria-current="page"', 1)
             lines.append(line)
         return "\n".join(lines)
@@ -83,7 +93,12 @@ def sync_text(page: str, text: str) -> "tuple[str, list]":
             problems.append(f"ui/{page}/index.html has no (or a broken) {MARKERS[block.split(':')[0]][0]} ... END marker pair")
             continue
         start, end = found
-        text = text[:start] + master_text(page, block) + "\n" + text[end:]
+        try:
+            source = master_text(page, block)
+        except FileNotFoundError as e:
+            problems.append(f"Missing UI source: {e.filename}")
+            continue
+        text = text[:start] + source + "\n" + text[end:]
     return text, problems
 
 
@@ -96,7 +111,7 @@ def drift() -> list:
         new, problems = sync_text(page, text)
         out += problems
         if not problems and new != text:
-            out.append(f"ui/{page}/index.html differs from ui/_shared/: run python tools/ui_sync.py")
+            out.append(f"ui/{page}/index.html differs from its sources: run python tools/ui_sync.py")
     return out
 
 
@@ -110,14 +125,14 @@ def main(argv: list) -> int:
         problems += bad
         if not bad and new != text:
             if check:
-                problems.append(f"ui/{page}/index.html differs from ui/_shared/: run python tools/ui_sync.py")
+                problems.append(f"ui/{page}/index.html differs from its sources: run python tools/ui_sync.py")
             else:
                 path.write_text(new, encoding="utf-8", newline="\n")
                 print(f"updated ui/{page}/index.html")
     for p in problems:
         print(p, file=sys.stderr)
     if not problems and not check:
-        print("every page is in sync with ui/_shared/")
+        print("every page is in sync with its sources")
     return 1 if problems else 0
 
 
