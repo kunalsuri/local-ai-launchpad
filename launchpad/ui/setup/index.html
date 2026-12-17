@@ -902,10 +902,16 @@ const MOVED = { "#radar": "/barometer", "#history": "/barometer#changes" };
 const WIZARD = { "v-use": 1, "v-wait": 1, "v-pick": 1, "v-install": 2, "v-done": 3, "v-error": 2 };
 const AWAY = ["v-tools", "v-llama", "v-models"];
 let view = "", jobLive = false, homeTimer, homeVersion = 0;
+let returnModel = null;
 const activeChat = (c) => c && ["starting", "running"].includes(c.state);
+function chatViewKey(c = {}) {
+  return JSON.stringify([c.state, c.model, c.model_path, c.url, c.api_url, c.pages, c.router,
+    c.guard_error, c.decision_only, c.decision_note, c.error]);
+}
 
 function show(id) {
   const changed = id !== view;
+  if (!AWAY.includes(view) && AWAY.includes(id)) returnModel = view === "v-done" ? lastDone : null;
   view = id;
   if (id !== "v-use") { clearTimeout(homeTimer); homeVersion++; }
   const home = id === "v-use" && $("#chooser").hidden;
@@ -941,16 +947,16 @@ function navigate(hash) {
   return route();
 }
 
-function route() {
+function route(fromHistory = false) {
   const hash = location.hash || "";
   if (Object.hasOwn(MOVED, hash)) return location.replace(MOVED[hash]);
   const open = { "#tools": openTools, "#llama": openLlama, "#models": openModels }[hash];
   markNav(hash === "#llama" ? "#tools" : open ? hash : "");
-  return open ? open() : goHome();
+  return open ? open() : goHome(fromHistory);
 }
-window.addEventListener("hashchange", () => route());
+window.addEventListener("hashchange", () => route(true));
 
-async function goHome() {
+async function goHome(fromHistory) {
   if (view === "v-done" || view === "v-error") jobLive = false;
   const request = ++homeVersion;
   let j = { state: "idle" };
@@ -959,6 +965,8 @@ async function goHome() {
   if (["downloading", "testing"].includes(j.state) || (jobLive && ["done", "error", "cancelled"].includes(j.state))) {
     view = ""; watch(); return;
   }
+  // Browser Back restores the model settings. An explicit Home click opens the launcher.
+  if (fromHistory && returnModel && AWAY.includes(view)) return done(returnModel);
   await loadHome();
 }
 
@@ -1044,7 +1052,6 @@ function followHome() {
   clearTimeout(homeTimer);
   if (view !== "v-use" || !activeChat(S.chat)) return;
   const version = homeVersion;
-  const key = (c) => JSON.stringify([c.state, c.model, c.url, c.pages, c.guard_error, c.decision_only]);
   homeTimer = setTimeout(async () => {
     if (version !== homeVersion) return;
     let next;
@@ -1054,7 +1061,7 @@ function followHome() {
       $("#home-error").textContent = UNREACHABLE;
     } else {
       $("#home-error").textContent = "";
-      if (key(next) !== key(S.chat)) {
+      if (chatViewKey(next) !== chatViewKey(S.chat)) {
         S.chat = next;
         if (!activeChat(next) && $("#chooser").hidden) return loadHome(false);
         renderWarn();
@@ -1137,13 +1144,16 @@ function modelSource(m) {
   return h("p", { class: "repo" }, m.licence_url ? h("a", { class: "link", href: m.licence_url, target: "_blank", rel: "noopener noreferrer" }, m.repo) : m.repo,
     m.quant ? " · " + m.quant : null, m.licence_url ? " · " + licenceText(m) : null);
 }
+function localCheck(m) {
+  return "Checks the local file and downloads " + (m.size_h || "a copy") + " if it doesn’t match.";
+}
 function modelFacts(m) {
   const memory = m.need_mb ? (m.memory_bound === "at_most" ? "Up to " : "About ") + (m.need_mb / 1024).toFixed(1) + " GB memory" : "";
   const context = m.ctx ? " at " + (m.ctx === 4096 ? "4K" : m.ctx.toLocaleString()) + " context" : "";
   return h("ul", { class: "facts" },
     h("li", { class: "pill " + VERDICT_TONE[m.verdict] }, VERDICT[m.verdict] || ""),
     h("li", { class: "pill" }, icon(m.where === "gpu" ? "gpu" : "monitor"), where(m)),
-    m.size_h ? h("li", { class: "pill" }, icon(m.have ? "check" : "download"), m.have ? "Already downloaded · " + m.size_h : m.size_h + " download") : null,
+    m.size_h ? h("li", { class: "pill" }, icon(m.have ? "check" : "download"), m.have ? "Local file found · " + m.size_h : m.size_h + " download") : null,
     memory ? h("li", { class: "pill" }, memory + context) : null,
     m.tps ? h("li", { class: "pill" }, icon("fast"), m.tps + " tokens/s " + (m.tps_source === "measured" ? "measured" : "estimated")) : null);
 }
@@ -1202,7 +1212,7 @@ async function pick(u) {
       licenceNote(m),
       h("div", { class: "actions" },
         h("button", { class: "btn primary", onclick: () => install(m) }, icon(m.have ? "check" : "download"), m.have ? "Use this model" : "Get this model"),
-        h("span", { class: "muted" }, m.have ? "Checks the local file before use" : "Downloads into the models folder")),
+        h("span", { class: "muted" }, m.have ? localCheck(m) : "Downloads into the models folder")),
       explainCard(m),
       terminalDetails(m.commands)));
     if (ms.length > 1) $("#others").append(list("Other catalog options", ms.slice(1)));
@@ -1253,7 +1263,8 @@ function explainCard(m) {
 function list(title, ms) {
   const rows = h("div", { class: "rows" });
   for (const m of ms)
-    rows.append(h("div", { class: "row" }, h("div", { class: "t" }, h("b", {}, m.title), modelSource(m), modelFacts(m), licenceNote(m)),
+    rows.append(h("div", { class: "row" }, h("div", { class: "t" }, h("b", {}, m.title), modelSource(m), modelFacts(m), licenceNote(m),
+      m.have ? h("p", { class: "muted" }, localCheck(m)) : null),
       h("button", { class: "btn small", "aria-label": (m.have ? "Use " : "Get ") + m.title, onclick: () => install(m) }, m.have ? "Use" : "Get")));
   return h("div", {}, h("p", { class: "rows-title" }, title), rows);
 }
@@ -1391,6 +1402,7 @@ function watch(initial) {
     stopAttempt++;
     stopRequested = false;
     if (away) return;
+    jobLive = false;
     if (j.state === "done") return done(j);
     if (["error", "cancelled"].includes(j.state)) return fail(j);
     if (j.state === "idle" && ["v-install", "v-error"].includes(view)) return renderUse();
@@ -2367,6 +2379,7 @@ async function loadModels(current) {
     modelsData = data;
     modelsAsk = ""; modelsError = {};
     renderModels();
+    renderRouter();
     $("#models-folder").replaceChildren(modelsData.dir ? h("details", { class: "library-details" },
       h("summary", {}, "Models folder"), h("p", { class: "muted" }, modelsData.dir)) : "");
   }
@@ -2424,7 +2437,7 @@ async function startRouter() {
 }
 async function stopRouter() {
   try { S.chat = await apiSoft("/api/chat/stop", {}); } catch (e) { return; }
-  routerGen++; renderRouter(); renderWarn(); renderModels();
+  renderRouter(); renderWarn(); renderModels(); pollRouter();
 }
 function pollRouter() {
   clearTimeout(routerTimer);
@@ -2432,16 +2445,23 @@ function pollRouter() {
   const tick = async () => {
     if (g !== routerGen || view !== "v-models") return;
     let d;
-    try { d = await apiSoft("/api/chat"); } catch (e) { routerTimer = setTimeout(tick, 2000); return; }
+    try { d = await apiSoft("/api/chat"); } catch (e) {
+      if (g === routerGen && view === "v-models") routerTimer = setTimeout(tick, 2000);
+      return;
+    }
     if (g !== routerGen || view !== "v-models") return;
-    S.chat = d.chat || {};
-    renderRouter(); renderWarn(); renderModels();
-    if (S.chat.state === "starting") routerTimer = setTimeout(tick, 1000);
+    if (d.chat && chatViewKey(d.chat) !== chatViewKey(S.chat || {})) {
+      S.chat = d.chat;
+      renderRouter(); renderWarn(); renderModels();
+    }
+    routerTimer = setTimeout(tick, S.chat && S.chat.state === "starting" ? 1000 : 3000);
   };
-  routerTimer = setTimeout(tick, 1000);
+  routerTimer = setTimeout(tick, S.chat && S.chat.state === "starting" ? 1000 : 3000);
 }
 
 async function openModels() {
+  ++routerGen;
+  clearTimeout(routerTimer);
   show("v-models");
   const g = ++modelsGen;
   const current = () => g === modelsGen && view === "v-models";
@@ -2458,8 +2478,7 @@ async function openModels() {
       renderModels();
       renderRouter();
       renderWarn();
-      if (S.chat && S.chat.state === "starting") pollRouter();
-    }),
+    }).finally(() => { if (current()) pollRouter(); }),
     apiSoft("/api/router").then((info) => {
       if (current()) { routerInfo = info; renderRouter(); }
     }),

@@ -5,10 +5,16 @@ const MOVED = { "#radar": "/barometer", "#history": "/barometer#changes" };
 const WIZARD = { "v-use": 1, "v-wait": 1, "v-pick": 1, "v-install": 2, "v-done": 3, "v-error": 2 };
 const AWAY = ["v-tools", "v-llama", "v-models"];
 let view = "", jobLive = false, homeTimer, homeVersion = 0;
+let returnModel = null;
 const activeChat = (c) => c && ["starting", "running"].includes(c.state);
+function chatViewKey(c = {}) {
+  return JSON.stringify([c.state, c.model, c.model_path, c.url, c.api_url, c.pages, c.router,
+    c.guard_error, c.decision_only, c.decision_note, c.error]);
+}
 
 function show(id) {
   const changed = id !== view;
+  if (!AWAY.includes(view) && AWAY.includes(id)) returnModel = view === "v-done" ? lastDone : null;
   view = id;
   if (id !== "v-use") { clearTimeout(homeTimer); homeVersion++; }
   const home = id === "v-use" && $("#chooser").hidden;
@@ -44,16 +50,16 @@ function navigate(hash) {
   return route();
 }
 
-function route() {
+function route(fromHistory = false) {
   const hash = location.hash || "";
   if (Object.hasOwn(MOVED, hash)) return location.replace(MOVED[hash]);
   const open = { "#tools": openTools, "#llama": openLlama, "#models": openModels }[hash];
   markNav(hash === "#llama" ? "#tools" : open ? hash : "");
-  return open ? open() : goHome();
+  return open ? open() : goHome(fromHistory);
 }
-window.addEventListener("hashchange", () => route());
+window.addEventListener("hashchange", () => route(true));
 
-async function goHome() {
+async function goHome(fromHistory) {
   if (view === "v-done" || view === "v-error") jobLive = false;
   const request = ++homeVersion;
   let j = { state: "idle" };
@@ -62,6 +68,8 @@ async function goHome() {
   if (["downloading", "testing"].includes(j.state) || (jobLive && ["done", "error", "cancelled"].includes(j.state))) {
     view = ""; watch(); return;
   }
+  // Browser Back restores the model settings. An explicit Home click opens the launcher.
+  if (fromHistory && returnModel && AWAY.includes(view)) return done(returnModel);
   await loadHome();
 }
 
@@ -147,7 +155,6 @@ function followHome() {
   clearTimeout(homeTimer);
   if (view !== "v-use" || !activeChat(S.chat)) return;
   const version = homeVersion;
-  const key = (c) => JSON.stringify([c.state, c.model, c.url, c.pages, c.guard_error, c.decision_only]);
   homeTimer = setTimeout(async () => {
     if (version !== homeVersion) return;
     let next;
@@ -157,7 +164,7 @@ function followHome() {
       $("#home-error").textContent = UNREACHABLE;
     } else {
       $("#home-error").textContent = "";
-      if (key(next) !== key(S.chat)) {
+      if (chatViewKey(next) !== chatViewKey(S.chat)) {
         S.chat = next;
         if (!activeChat(next) && $("#chooser").hidden) return loadHome(false);
         renderWarn();

@@ -14,13 +14,16 @@ function modelSource(m) {
   return h("p", { class: "repo" }, m.licence_url ? h("a", { class: "link", href: m.licence_url, target: "_blank", rel: "noopener noreferrer" }, m.repo) : m.repo,
     m.quant ? " · " + m.quant : null, m.licence_url ? " · " + licenceText(m) : null);
 }
+function localCheck(m) {
+  return "Checks the local file and downloads " + (m.size_h || "a copy") + " if it doesn’t match.";
+}
 function modelFacts(m) {
   const memory = m.need_mb ? (m.memory_bound === "at_most" ? "Up to " : "About ") + (m.need_mb / 1024).toFixed(1) + " GB memory" : "";
   const context = m.ctx ? " at " + (m.ctx === 4096 ? "4K" : m.ctx.toLocaleString()) + " context" : "";
   return h("ul", { class: "facts" },
     h("li", { class: "pill " + VERDICT_TONE[m.verdict] }, VERDICT[m.verdict] || ""),
     h("li", { class: "pill" }, icon(m.where === "gpu" ? "gpu" : "monitor"), where(m)),
-    m.size_h ? h("li", { class: "pill" }, icon(m.have ? "check" : "download"), m.have ? "Already downloaded · " + m.size_h : m.size_h + " download") : null,
+    m.size_h ? h("li", { class: "pill" }, icon(m.have ? "check" : "download"), m.have ? "Local file found · " + m.size_h : m.size_h + " download") : null,
     memory ? h("li", { class: "pill" }, memory + context) : null,
     m.tps ? h("li", { class: "pill" }, icon("fast"), m.tps + " tokens/s " + (m.tps_source === "measured" ? "measured" : "estimated")) : null);
 }
@@ -79,7 +82,7 @@ async function pick(u) {
       licenceNote(m),
       h("div", { class: "actions" },
         h("button", { class: "btn primary", onclick: () => install(m) }, icon(m.have ? "check" : "download"), m.have ? "Use this model" : "Get this model"),
-        h("span", { class: "muted" }, m.have ? "Checks the local file before use" : "Downloads into the models folder")),
+        h("span", { class: "muted" }, m.have ? localCheck(m) : "Downloads into the models folder")),
       explainCard(m),
       terminalDetails(m.commands)));
     if (ms.length > 1) $("#others").append(list("Other catalog options", ms.slice(1)));
@@ -130,7 +133,8 @@ function explainCard(m) {
 function list(title, ms) {
   const rows = h("div", { class: "rows" });
   for (const m of ms)
-    rows.append(h("div", { class: "row" }, h("div", { class: "t" }, h("b", {}, m.title), modelSource(m), modelFacts(m), licenceNote(m)),
+    rows.append(h("div", { class: "row" }, h("div", { class: "t" }, h("b", {}, m.title), modelSource(m), modelFacts(m), licenceNote(m),
+      m.have ? h("p", { class: "muted" }, localCheck(m)) : null),
       h("button", { class: "btn small", "aria-label": (m.have ? "Use " : "Get ") + m.title, onclick: () => install(m) }, m.have ? "Use" : "Get")));
   return h("div", {}, h("p", { class: "rows-title" }, title), rows);
 }

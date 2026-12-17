@@ -500,7 +500,8 @@ def banner() -> None:
 
 def print_rows(rows: list) -> None:
     for i, m in enumerate(rows, 1):
-        download = "local file" if m.get("have") else f"{human_size(m['size'])} download"
+        size = human_size(m["size"])
+        download = f"local file (downloads {size} if it doesn't match)" if m.get("have") else f"{size} download"
         speed_source = "measured" if m.get("tps_source") == "measured" else "estimated"
         say(f"  {Style.B}{i}){Style.R} {m['name']:<34} {download}  "
             f"{verdict_label(m['verdict'])}  {Style.D}{m['tps']} t/s {speed_source}{Style.R}")

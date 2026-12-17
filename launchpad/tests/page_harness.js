@@ -187,6 +187,9 @@ const scenarios = {
     await p.click("tools-back");
     if (p.visible() !== "v-done") return "Back should show the finished job, got " + p.visible();
     if (!p.text("d-text").includes("Qwen is downloaded")) return "result text missing: " + p.text("d-text");
+    await p.click("tools-btn");
+    await p.click("home-btn");
+    if (p.visible() !== "v-use") return "Home replayed an already seen download result";
   },
 
   async "a download that fails while the tools view is open is shown after Back"() {
@@ -855,13 +858,26 @@ const scenarios = {
     if (!details.contains(p.button("models-list", "Delete"))) return "file management is outside its disclosure";
   },
 
+  async "My models: a late folder scan reveals why serving all files is unavailable"() {
+    let finish;
+    const p = makePage({ hash: "#models", routes: idle((path) => {
+      if (path === "/api/models") return new Promise((resolve) => { finish = resolve; });
+      if (path === "/api/router") return { available: false, why: "Missing router support" };
+      return {};
+    }) });
+    await p.start();
+    finish({ total: 1e9, free: 2e9, models: [{ id: "a.gguf", size: 1e9, kind: "model" }] });
+    await p.settle();
+    if (!p.text("router-box").includes("Missing router support")) return "lost the explanation when the scan finished";
+  },
+
   async "My models: the running file opens the advertised page for that model"() {
     const list = { dir: "C:\\models", total: 3e9, free: 50e9, models: [
       { id: "example-q4.gguf", kind: "model", name: "Example 3B", size: 2e9, files: ["example-q4.gguf"] },
       { id: "example-q8.gguf", kind: "model", name: "Example 3B", size: 1e9, files: ["example-q8.gguf"] },
     ] };
     const page = { id: "decisions", url: "http://127.0.0.1:8081/decisions/" };
-    const chat = { state: "running", model: "Example 3B", model_path: "C:\\models\\example-q8.gguf", pages: [page] };
+    let chat = { state: "running", model: "Example 3B", model_path: "C:\\models\\example-q8.gguf", pages: [page] };
     const p = makePage({ hash: "#models", routes: idle((path) => {
       if (path === "/api/models") return list;
       if (path === "/api/chat") return { chat };
@@ -872,6 +888,14 @@ const scenarios = {
     if (links.length !== 1 || links[0].getAttribute("href") !== page.url) return "the running model's Decisions link is missing or duplicated";
     if (!p.el("models-list").lastChild.contains(links[0])) return "the link is on the other file with the same model name";
     if (!p.el("models-list").lastChild.text().includes("Running")) return "the running row has no status";
+    await p.advance(3100);
+    if (!p.el("models-list").contains(links[0])) return "unchanged polling replaced a focused link";
+    chat = { ...chat, model_path: "C:\\models\\example-q4.gguf" };
+    await p.advance(3100);
+    if (!p.el("models-list").firstChild.text().includes("Running")) return "running link did not move to the new file";
+    chat = { state: "stopped" };
+    await p.advance(3100);
+    if (p.el("models-list").querySelector("a")) return "stopped model still offers a live link";
   },
 
   async "Compare: pick two models, run, and see their answers side by side with their speed"() {
@@ -944,6 +968,11 @@ const scenarios = {
     p.button("router-box", "Stop").click(); await p.settle();
     if (posts[1] !== "/api/chat/stop") return "Stop did not stop: " + JSON.stringify(posts);
     if (p.text("router-box").includes("Serving 2 models")) return "still shown as serving after Stop";
+    chat = { state: "running", model_path: "/p/models/alpha.gguf", model: "alpha" };
+    await p.advance(3100);
+    if (!p.text("models-list").includes("Running")) return "library stopped following models after stopping the router";
+    chat = { state: "stopped" };
+    await p.advance(3100);
     // Review finding: a router that failed to start went back to the button without saying why.
     p.button("router-box", "Serve all my models").click(); await p.settle();
     chat = { ...chat, state: "failed", error: "llama-server stopped before it was ready (exit code 1).", log: ["error: unknown argument: --models-preset"] };
@@ -970,12 +999,15 @@ const scenarios = {
       need_mb: 3072, ctx: 4096, size_h: "2 GB", tps: 12, tps_source: "measured", have: true, choice_reason: "reuse" };
     const other = { ...model, title: "Download model", repo: "other/Download-GGUF", need_mb: 4096,
       licence_url: "https://huggingface.co/other/Download-GGUF", tps: 20, tps_source: "estimate", size_h: "3 GB", have: false };
-    const p = makePage({ routes: idle((path) => (path === "/api/recommend" ? { models: [model, other] } : {})) });
+    const localAlt = { ...model, id: "o/Alt|a.gguf", title: "Another local model", size_h: "1 GB" };
+    const p = makePage({ routes: idle((path) => (path === "/api/recommend" ? { models: [model, other, localAlt] } : {})) });
     await p.start();
     p.button("tiles", "General chat").click(); await p.settle();
     if (p.visible() !== "v-pick") return "the pick view did not open: " + p.visible();
     const top = p.text("top"), alternatives = p.text("others");
-    for (const [copy, expected] of [[top, ["Already downloaded", "3.0 GB", "4K context", "12 tokens/s measured", "o/Local-GGUF"]],
+    if (!top.includes("downloads 2 GB if") || !alternatives.includes("downloads 1 GB if"))
+      return "a failed file check can trigger a download without showing its size";
+    for (const [copy, expected] of [[top, ["Local file found", "3.0 GB", "4K context", "12 tokens/s measured", "o/Local-GGUF"]],
       [alternatives, ["3 GB download", "4.0 GB", "4K context", "20 tokens/s estimated", "other/Download-GGUF", "Licence: apache-2.0"]]]) {
       if (expected.some((value) => !copy.includes(value))) return "missing comparisons: " + copy;
     }

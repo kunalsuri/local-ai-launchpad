@@ -166,6 +166,7 @@ async function loadModels(current) {
     modelsData = data;
     modelsAsk = ""; modelsError = {};
     renderModels();
+    renderRouter();
     $("#models-folder").replaceChildren(modelsData.dir ? h("details", { class: "library-details" },
       h("summary", {}, "Models folder"), h("p", { class: "muted" }, modelsData.dir)) : "");
   }
@@ -223,7 +224,7 @@ async function startRouter() {
 }
 async function stopRouter() {
   try { S.chat = await apiSoft("/api/chat/stop", {}); } catch (e) { return; }
-  routerGen++; renderRouter(); renderWarn(); renderModels();
+  renderRouter(); renderWarn(); renderModels(); pollRouter();
 }
 function pollRouter() {
   clearTimeout(routerTimer);
@@ -231,16 +232,23 @@ function pollRouter() {
   const tick = async () => {
     if (g !== routerGen || view !== "v-models") return;
     let d;
-    try { d = await apiSoft("/api/chat"); } catch (e) { routerTimer = setTimeout(tick, 2000); return; }
+    try { d = await apiSoft("/api/chat"); } catch (e) {
+      if (g === routerGen && view === "v-models") routerTimer = setTimeout(tick, 2000);
+      return;
+    }
     if (g !== routerGen || view !== "v-models") return;
-    S.chat = d.chat || {};
-    renderRouter(); renderWarn(); renderModels();
-    if (S.chat.state === "starting") routerTimer = setTimeout(tick, 1000);
+    if (d.chat && chatViewKey(d.chat) !== chatViewKey(S.chat || {})) {
+      S.chat = d.chat;
+      renderRouter(); renderWarn(); renderModels();
+    }
+    routerTimer = setTimeout(tick, S.chat && S.chat.state === "starting" ? 1000 : 3000);
   };
-  routerTimer = setTimeout(tick, 1000);
+  routerTimer = setTimeout(tick, S.chat && S.chat.state === "starting" ? 1000 : 3000);
 }
 
 async function openModels() {
+  ++routerGen;
+  clearTimeout(routerTimer);
   show("v-models");
   const g = ++modelsGen;
   const current = () => g === modelsGen && view === "v-models";
@@ -257,8 +265,7 @@ async function openModels() {
       renderModels();
       renderRouter();
       renderWarn();
-      if (S.chat && S.chat.state === "starting") pollRouter();
-    }),
+    }).finally(() => { if (current()) pollRouter(); }),
     apiSoft("/api/router").then((info) => {
       if (current()) { routerInfo = info; renderRouter(); }
     }),

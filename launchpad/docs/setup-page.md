@@ -18,7 +18,7 @@ the available actions for that model and **Stop**. To choose another model from 
   picks from a short built-in list (Qwen3 1.7B and 4B), and **See other options** searches Hugging Face for more.
 - **Get this model** downloads the files. For downloads started in the browser, **Stop download** keeps the partial
   file, **Resume download** continues it, and **Retry download** is available after a failure. **Use this model** uses
-  a file already on disk after checking it.
+  a file already on disk after checking it. If the file does not match, Launchpad downloads a copy of the size shown.
   When available, `llama-bench` measures speed on this computer separately from the estimate.
 - **The licence is shown before you download.** Each card says *Licence:* and the licence id its Hugging Face page
   states (`apache-2.0` for both built-in models). When that is not a common open licence (Apache-2.0, MIT, BSD, ISC), or

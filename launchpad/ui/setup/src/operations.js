@@ -108,6 +108,7 @@ function watch(initial) {
     stopAttempt++;
     stopRequested = false;
     if (away) return;
+    jobLive = false;
     if (j.state === "done") return done(j);
     if (["error", "cancelled"].includes(j.state)) return fail(j);
     if (j.state === "idle" && ["v-install", "v-error"].includes(view)) return renderUse();
