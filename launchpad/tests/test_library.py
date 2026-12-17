@@ -1,0 +1,181 @@
+"""Temporary stores, real GGUF headers and the setup server's guarded launch boundary."""
+import os
+import shutil
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from test_ui_server import UiBase, HERE
+import library
+
+
+class TestLibrary(UiBase):
+    def setUp(self):
+        super().setUp()
+        self.tmp = self.tmp.resolve()
+        self.drive = self.tmp / "SSD 日本"
+        self.drive.mkdir()
+        self.file = self.drive / "Model 4B-Q4_K_M.gguf"
+        shutil.copy(HERE / "fixtures/llama-shape.gguf", self.file)
+        self.lib = self.app.library
+        self.found_server = "fake"
+
+    def add(self, path=None, **kw):
+        code, result = self.post("/api/library", dict(action="add", path=str(path or self.drive), **kw))
+        self.assertEqual(code, 200, result)
+        self.lib.worker.join(10)
+        self.assertFalse(self.lib.worker.is_alive())
+        self.assertFalse(self.lib.error)
+        return self.lib.locations()[0]["id"]
+
+    def rows(self):
+        return [r for r in self.app.local_models()["models"] if r.get("library")]
+
+    def test_external_launch_read_only_and_reconnect(self):
+        self.file.chmod(0o444)
+        self.addCleanup(self.file.chmod, 0o644)
+        key = self.add(external=True)
+        row, = self.rows()
+        self.assertEqual(row["availability"], "Ready to run")
+        mid = row["id"]
+        with patch.object(self.app.chat, "start", return_value=(202, {})) as start:
+            self.assertEqual(self.app.chat_start({"id": mid})[0], 202)
+            self.assertEqual(start.call_args.args[0], self.file)
+        self.assertEqual(self.app.chat_start({"id": str(self.file)})[0], 404)
+        self.assertEqual(self.app.delete_model({"id": mid})[0], 404)
+        away = self.drive.rename(self.tmp / "away")
+        self.assertEqual(self.rows()[0]["availability"], "Storage offline")
+        self.assertNotEqual(self.app.chat_start({"id": mid})[0], 202)
+        away.rename(self.drive)
+        self.assertEqual(self.rows()[0]["availability"], "Ready to run")
+        self.assertEqual(self.post("/api/library", {"action": "remove", "id": key})[0], 200)
+        self.assertFalse(self.rows())
+        self.assertTrue(self.file.exists())
+
+    def test_split_and_duplicates(self):
+        nested = self.drive / "sub"
+        nested.mkdir()
+        os.link(self.file, nested / "alias.gguf")
+        for i in (1, 2):
+            shutil.copy(self.file, nested / f"a-{i:05}-of-00002.gguf")
+        shutil.copy(self.file, nested / "b-00002-of-00002.gguf")
+        (nested / "bad.gguf.part").touch()
+        (nested / "other.safetensors").touch()
+        self.add()
+        rows = self.rows()
+        self.assertEqual(len(rows), 5)
+        self.assertEqual(sum(r["availability"] == "Ready to run" for r in rows), 2)
+        self.assertEqual(sum(r["availability"] == "Missing model components" for r in rows), 2)
+        self.assertIn("Incompatible format", [r["availability"] for r in rows])
+
+    def test_boundaries_and_incremental_scan(self):
+        for path in ["../", str(self.tmp / "gone")]:
+            self.assertEqual(self.post("/api/library", {"action":"add", "path":path})[0], 400)
+        self.assertEqual(self.post("/api/library", {"action":"add", "path":str(self.drive)}, token=False)[0], 403)
+        if os.name != "nt":
+            (self.drive / "escape").symlink_to(self.tmp, target_is_directory=True)
+        for i in range(250):
+            shutil.copy(self.file, self.drive / f"{i}.gguf")
+        self.add()
+        self.assertEqual(len(self.rows()), 251)
+        self.assertTrue(self.rows()[0]["duplicate"])
+        with patch("gguf.read_file", side_effect=AssertionError):
+            self.post("/api/library", {"action":"scan"})
+            self.lib.worker.join(10)
+            self.assertFalse(self.lib.error)
+        self.assertEqual(len(library.Library(self.app).locations()), 1)
+
+    def test_download_destination_and_projector(self):
+        proj = self.drive / ("mmproj-" + self.file.name)
+        shutil.copy(self.file, proj)
+        key = self.add()
+        self.assertEqual(self.app._projector(self.file), proj)
+        self.assertEqual(self.post("/api/library", {"action":"default", "id":key})[0], 200)
+        with self.lib.destination():
+            self.assertEqual(self.app.ms.models_dir().parent, self.drive)
+        self.assertNotEqual(self.app.ms.models_dir().parent, self.drive)
+        self.assertEqual(self.post("/api/library", {"action":"toggle", "id":key})[0], 200)
+        self.assertFalse(self.rows())
+
+    def test_folder_scope_changed_file_and_foreign_storage(self):
+        self.app.probe.home = str(self.tmp)
+        store = self.tmp / ".lmstudio/models"
+        store.mkdir(parents=True)
+        other = store / self.file.name
+        shutil.copy(self.file, other)
+        key = self.add(store)
+        row, = self.rows()
+        self.assertEqual(row["source"], "LM Studio")
+        self.assertEqual(self.post("/api/library", {"action": "default", "id": key})[0], 400)
+        other.write_bytes(b"changed")
+        self.assertEqual(self.app.chat_start({"id": row["id"]})[0], 409)
+        self.add(self.file)
+        self.assertEqual(len(self.rows()), 2)
+        self.assertEqual(len(set(r["id"] for r in self.rows())), 2)
+
+    def test_hugging_face_cache_and_escape(self):
+        root = self.tmp / "hub"
+        self.app.probe.env["HF_HUB_CACHE"] = str(root)
+        repo = root / "models--org--model"
+        blobs = repo / "blobs"
+        blobs.mkdir(parents=True)
+        blob = blobs / "hash"
+        shutil.copy(self.file, blob)
+        for version in ["v1", "v2"]:
+            folder = repo / "snapshots" / version
+            folder.mkdir(parents=True)
+            file = folder / "model.gguf"
+            if os.name == "nt":
+                os.link(blob, file)
+            else:
+                file.symlink_to(blob)
+                (folder / "escape.gguf").symlink_to(self.file)
+        self.add(root)
+        row, = self.rows()
+        self.assertEqual(row["source"], "Hugging Face")
+        self.assertTrue(self.lib.resolve(row["id"])[0].samefile(blob))
+
+    def test_ollama_manifest_is_not_a_model(self):
+        self.app.probe.env["OLLAMA_MODELS"] = str(self.drive)
+        self.file.unlink()
+        (self.drive / "blobs").mkdir()
+        (self.drive / "blobs/sha256-a").write_bytes(b"{}")
+        manifest = self.drive / "manifests/registry.ollama.ai/library/model/latest"
+        manifest.parent.mkdir(parents=True)
+        manifest.write_text("{}")
+        self.add()
+        row, = self.rows()
+        self.assertEqual(row["availability"], "Managed by another application")
+        self.assertEqual(self.app.chat_start({"id": row["id"]})[0], 409)
+
+    def test_cancel_keeps_previous_results_and_token_required_for_inventory(self):
+        self.add()
+        self.assertEqual(self.call("GET", "/api/models?library=1")[0], 403)
+        self.assertEqual(self.get_json("/api/models")["models"], [])
+        before = self.rows()
+        shutil.copy(self.file, self.drive / "extra.gguf")
+        self.lib.cancel.set()
+        self.lib.scan(list(self.lib.roots.values()))
+        self.assertEqual(self.rows(), before)
+
+    def test_duplicate_between_launchpad_and_drive(self):
+        folder = self.app.ms.models_dir()
+        folder.mkdir(exist_ok=True)
+        shutil.copy(self.file, folder / "renamed.gguf")
+        self.add()
+        self.assertTrue(all(r["duplicate"] for r in self.app.local_models()["models"]))
+
+    def test_projector_source_and_split_completeness(self):
+        proj = self.drive / "mmproj-f16.gguf"
+        shutil.copy(self.file, proj)
+        for file in [proj, self.file]:
+            file.with_name(file.name + ".source").write_text("org/Model")
+        for i in [1, 3]:
+            shutil.copy(self.file, self.drive / f"bad-{i:05}-of-00002.gguf")
+        self.add()
+        self.assertEqual(self.app._projector(self.file), proj)
+        self.assertIn("Missing model components", [r["availability"] for r in self.rows()])
+
+    def test_drive_letter(self):
+        with patch.object(os, "listmounts", create=True, return_value=["F:/"]):
+            self.assertEqual(library.mounted({"volume":"guid", "relative":"AI", "path":"E:/AI"}), Path("F:/AI"))

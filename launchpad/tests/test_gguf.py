@@ -33,6 +33,10 @@ class CountingStream(io.BytesIO):
 
 
 class TestReadHeader(unittest.TestCase):
+    def test_parameter_count(self):
+        data = gguf_with_tensors([("a", [8], F32, 0), ("b", [4, 2], F32, 32)], 64)
+        self.assertEqual(gguf.read_header(io.BytesIO(data), tensors=True)["__parameters__"], 16)
+
     def test_reads_the_shape_the_reference_writer_wrote(self):
         meta = gguf.read_file(FIX / "llama-shape.gguf")
         self.assertEqual(meta["general.architecture"], "llama")

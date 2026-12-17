@@ -17,6 +17,7 @@ hf_radar. It writes only inside models_dir() (the claim file, the .part file, th
 from __future__ import annotations
 
 import collections
+from contextvars import ContextVar
 import os
 import shutil
 import time
@@ -32,7 +33,12 @@ ROOT = Path(__file__).resolve().parents[2]   # the repository (models, bin, stat
 PROGRESS_EVERY = 0.5            # seconds between the state-file writes of a download's progress (the page polls at 500 ms)
 
 
+destination = ContextVar("destination", default=None)
+
+
 def models_dir() -> Path:
+    if path := destination.get():
+        return path
     return Path(os.environ.get("MODELS_DIR") or ROOT / "models")
 
 
