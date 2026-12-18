@@ -274,7 +274,7 @@ function watchStorage(data) {
 
 function openTools() {
   show("v-tools"); loadTools(); loadApps();
-  $("#location-actions").replaceChildren(libButton("Add folder", () => chooseLocation("folder"), true),
+  $("#location-actions").replaceChildren(libButton("Add folder", () => chooseLocation("folder")),
     libButton("Add external drive", () => chooseLocation("drive")), libButton("Rescan all locations", () => locations("scan")));
   locations(); managedStats();
   if (pendingAdd) { chooseLocation(pendingAdd); pendingAdd = ""; }
@@ -364,9 +364,9 @@ function whisperModels(W) {
       kids.push(h("div", { class: "actions" }, button));
       if (dl.state === "error" && dl.name === m.name && dl.error) kids.push(h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, dl.error)));
     }
-    return h("div", { class: "card" }, ...kids);
+    return h("div", { class: "wm-row" }, ...kids);
   });
-  const out = [h("h3", { class: "section-title" }, "Whisper speech models"), ...rows];
+  const out = [h("h3", { class: "section-title" }, "Whisper speech models"), h("div", { class: "card wm-list" }, ...rows)];
   if (dl.state === "error" && dl.error && !(W.models || []).some((m) => m.name === dl.name && !m.local)) out.push(h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, dl.error)));
   for (const r of W.refused || []) out.push(h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, h("b", {}, r.name + ": "), r.reason)));
   out.push(h("p", { class: "muted" }, "Models come from huggingface.co/ggerganov/whisper.cpp; each file is checked against the SHA-256 Hugging Face publishes."));
