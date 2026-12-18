@@ -314,11 +314,19 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
   /* New models page only. Everything shared (tokens, header, buttons, cards, tabs, pills, fields, notice) is in the block above. */
   .sub { color: var(--text-3); font-size: var(--fs-sm); overflow-wrap: anywhere; }
   main { max-width: 1040px; margin: 0 auto; padding: var(--s-6) var(--s-4) 96px; display: grid; gap: var(--s-5); }
-  .top { display: flex; gap: var(--s-3) var(--s-4); align-items: center; flex-wrap: wrap; }
-  .top .grow { flex: 1 1 260px; min-width: 0; }
+  /* The page header: title and facts, Refresh now on the right, and the Hugging Face search across the whole card. */
+  .top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-4); align-items: start; }
+  .top .grow { display: grid; gap: var(--s-1); min-width: 0; }
+  .top .grow > * { margin: 0; }
+  .top #progress:empty { display: none; }
+  .top .hf-search { grid-column: 1 / -1; padding-top: var(--s-4); border-top: 1px solid var(--border); }
+  @media (max-width: 600px) { .top { grid-template-columns: minmax(0, 1fr); } .top > .btn { justify-self: start; } }
   .top h1 { font-size: var(--fs-heading); font-weight: 600; letter-spacing: -.03em; }   /* the tool-page heading (.page-title elsewhere); the plain <h1> is what TestBarometerApi looks for */
   .card h2 { font-size: var(--fs-title); font-weight: 600; }
   .notice { margin: 0; }
+  /* the hardware warning, inside the list card above its heading; the heading keeps its usual space below */
+  .card > .notice:first-child { margin-bottom: var(--s-4); }
+  .card > .notice:first-child + h2 { margin-bottom: 10px; }
   .notice ul { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 4px; font-size: var(--fs-sm); overflow-wrap: anywhere; }
   .progress { display: flex; gap: 10px; align-items: center; min-height: 1.4em; }
   .bar { flex: 0 1 160px; height: 6px; border-radius: var(--r-full); background: var(--surface-3); overflow: hidden; }
@@ -350,7 +358,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
   .f-line { display: flex; gap: var(--s-2) var(--s-3); flex-wrap: wrap; align-items: center; }
   .f-line input[type=search] { flex: 1 1 240px; min-width: 0; }
   .f-line select { flex: 0 1 200px; min-width: 0; }
-  .f-end { display: flex; gap: var(--s-2) var(--s-3); flex-wrap: wrap; align-items: center; justify-content: space-between; }
+  .rail-note { padding: 0 12px; font-size: var(--fs-caption); }
   .panel { display: grid; gap: var(--s-5); }
 
   /* The list and, beside it, the chosen model (Lemonade's model manager). Below 1100px the panel goes above the list. */
@@ -361,6 +369,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
   .detail h2 { margin: 0; }
   .detail .chips { margin: 0; }
   .detail .rail-label { padding: 0; margin: var(--s-1) 0 0; }
+  .detail .d-act .btn { width: 100%; }
   .facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--s-1) var(--s-3); font-size: var(--fs-sm); }
   .facts .f-key { color: var(--text-3); }
   .sources { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-1); font-size: var(--fs-sm); }
@@ -369,8 +378,20 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
     .discover-split { grid-template-columns: minmax(0, 1fr); }
     .detail { position: static; order: -1; }
   }
-  .items { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-  .item { display: flex; gap: 8px 14px; flex-wrap: wrap; align-items: flex-start; padding: var(--s-3); border: 1px solid var(--border); border-radius: var(--r-sm); min-width: 0; }
+  /* A list is one column of rows split by hairlines, not a box per row. The rows reach into the card's padding, so a
+     row's words start on the same line as the card's heading. */
+  .items { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+  .card > .items { margin-inline: calc(-1 * var(--s-3)); }
+  .item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px var(--s-4); align-items: center; padding: var(--s-3);
+    border-bottom: 1px solid var(--border); border-radius: var(--r-sm); min-width: 0; }
+  .items > .item:last-child { border-bottom: 0; }
+  /* The name and its facts, with a download button top right; under them, across the row, the label, speed and file;
+     then a sentence (why it is not offered), across the row. Every row keeps that order. */
+  .item > .i-main { grid-column: 1; grid-row: 1; }
+  .item > .i-here, .item > .i-act { grid-column: 1 / -1; }
+  .item > .i-act:has(> .btn) { grid-column: 2; grid-row: 1; align-self: start; }
+  .item > .i-act:empty { display: none; }
+  .i-here { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-3); }
   .item.here { background: var(--surface-2); border-color: var(--border-strong); }
   /* The name chooses the row: it stretches over the row; the row's link and button sit above it. */
   .item { position: relative; }
@@ -381,9 +402,8 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
   .item .name:focus-visible { outline: none; }
   .item:has(.name:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
   .item .btn, .item [role=link], .item .lock { position: relative; z-index: 1; }
-  .i-main { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
-  .i-here { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
-  .i-act { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+  .i-main, .i-here, .i-act { min-width: 0; overflow-wrap: anywhere; }
+  .i-act .sub { font-size: var(--fs-caption); }
   .name { font-weight: 600; }
   .lock { display: inline-flex; vertical-align: -2px; color: var(--good); }
   .chips { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
@@ -437,7 +457,16 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
       <p class="when figure" id="last">Loading…</p>
       <div class="progress" id="progress" role="status" aria-live="polite"></div>
     </div>
-    <button class="btn primary" id="refresh-btn" type="button">Refresh now</button>
+    <button class="btn" id="refresh-btn" type="button">Refresh now</button>
+    <form class="hf-search" id="hf-form" role="search" aria-label="Search all of Hugging Face">
+      <div class="hf-line">
+        <label for="hf-q">Search all of Hugging Face</label>
+        <input id="hf-q" type="search" autocomplete="off" spellcheck="false" maxlength="100" placeholder="Model name, e.g. Bonsai or Qwen3">
+        <button class="btn" id="hf-btn" type="submit">Search Hugging Face</button>
+      </div>
+      <p class="sub">One search of a few requests to Hugging Face. The filter box below only narrows the lists already saved here.</p>
+      <div class="progress" id="hf-busy" role="status" aria-live="polite"></div>
+    </form>
   </section>
   <section class="notice warn" id="banner" hidden aria-label="Problems"></section>
 
@@ -473,6 +502,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
           <p class="rail-label" id="kind-name">Good for</p>
           <div class="rail-list" id="kind" role="group" aria-labelledby="kind-name"></div>
         </div>
+        <p class="sub rail-note" id="f-note">Family, Good for and Mixture of experts are read from each model's name and type, not tested.</p>
       </div>
       <details class="label-guide">
         <summary class="rail-label">Model labels</summary>
@@ -489,15 +519,6 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
       </details>
     </aside>
     <div class="workspace-main">
-      <form class="card hf-search" id="hf-form" role="search" aria-label="Search all of Hugging Face">
-        <div class="hf-line">
-          <label for="hf-q">Search all of Hugging Face</label>
-          <input id="hf-q" type="search" autocomplete="off" spellcheck="false" maxlength="100" placeholder="Model name, e.g. Bonsai or Qwen3">
-          <button class="btn primary" id="hf-btn" type="submit">Search Hugging Face</button>
-        </div>
-        <p class="sub">This asks Hugging Face, one search of a few requests. The box under it only filters the lists already saved here.</p>
-        <div class="progress" id="hf-busy" role="status" aria-live="polite"></div>
-      </form>
       <section class="card hf-results" id="hf-results" aria-label="Search results" hidden></section>
       <form class="filters" id="filters" role="search" aria-label="Filter the saved lists" hidden>
         <div class="f-line">
@@ -505,10 +526,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
           <input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="Filter the lists below by name, maker or quantization">
           <label class="sr-only" for="sort">Sort</label>
           <select id="sort"></select>
-        </div>
-        <div class="f-end">
-          <p class="sub" id="f-note">Family, Good for and Mixture of experts are read from each model's name and type, not tested.</p>
-          <button class="btn small" id="f-clear" type="button" hidden>Clear filters</button>
+          <button class="btn" id="f-clear" type="button" hidden>Clear filters</button>
         </div>
       </form>
       <div class="discover-split">
@@ -846,7 +864,7 @@ async function download(row, button) {
 }
 function actionOf(row) {
   if (eligible(row)) {
-    const b = h("button", { class: "btn small primary", type: "button" }, "Download & test");
+    const b = h("button", { class: curPanel === "detail" ? "btn primary" : "btn small", type: "button" }, "Download & test");
     b.setAttribute("aria-label", "Download and test " + (str(row.name) || "this model"));
     b.onclick = () => download(row, b);
     return b;
@@ -1005,7 +1023,7 @@ function renderRuns() {
       h("p", { class: "muted" }, "Downloads are offered only for files whose SHA-256 Hugging Face publishes.")));
   }
   const entries = select("runs", filt);
-  fill(p, staleNotice(), h("div", { class: "card" },
+  fill(p, h("div", { class: "card" }, staleNotice(),
     h("h2", {}, filtering() ? plural(entries.length, "model") + " that run here match" + (entries.length === 1 ? "es" : "") : "Runs on this computer"),
     entries.length ? itemList(entries, "Runs on this computer") : h("p", { class: "empty" }, filtering()
       ? "Nothing that runs here matches. Clear the filters, or look in another view."
@@ -1047,7 +1065,7 @@ function makerForm() {
     catch (e) { makerNote = e.message || "That did not work."; }
     renderAll();
   };
-  const add = h("button", { class: "btn primary", type: "button", id: "maker-add-btn", "aria-label": "Add maker" }, "Add maker");
+  const add = h("button", { class: "btn", type: "button", id: "maker-add-btn", "aria-label": "Add maker" }, "Add maker");
   add.onclick = () => send({ add: input.value }, "Added. Press Refresh now and choose All makers to see this account.");
   return h("div", { class: "card" },
     h("details", { open: makerNote || extra.length ? "" : null }, h("summary", {}, "Follow another maker"),
