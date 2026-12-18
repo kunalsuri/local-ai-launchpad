@@ -1258,7 +1258,7 @@ class TestCli(Base):
             part.parent.mkdir(parents=True, exist_ok=True)
             make_sparse_file(part, size)
 
-        def fetch(url, part, size, on_progress=None):
+        def fetch(url, part, size, on_progress=None, free_bytes=None):
             write(url, part, size)
             return pins[url.rsplit("/", 1)[-1]]
         q = mock.patch.object(hub, "fetch_file", fetch)

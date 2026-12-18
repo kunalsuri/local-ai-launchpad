@@ -178,6 +178,22 @@ The Guard sends each exchange it checked to MLflow as a trace: it connects **out
 - **It cannot slow or break a chat.** Traces are sent from a thread of their own after the reply has gone to the
   program; when MLflow does not answer, the reply and the log line are the same as without it.
 
+## The Speech lab's whisper-server
+
+whisper.cpp's `whisper-server` has no password and does not check the Host header. Every answer it sends allows every
+web origin (`Access-Control-Allow-Origin: *`), and its `POST /load` takes a file path and stops the server when the
+file is not a whisper model (its `examples/server/server.cpp`, read on 2026-12-18). On a port, any web page open in
+your browser could stop it, use it, and find out whether a file exists on this computer.
+
+- **macOS and Linux, whisper.cpp v1.9.6 or newer:** the setup page starts it on a Unix socket, in a new folder that only
+  your user can open (`lp-whisper-…` in the temporary folder). No web page can reach a Unix socket, and the folder is
+  removed when the program stops. The setup page asks the program's own `--help` whether it can do this.
+- **Windows, or an older build:** whisper.cpp offers no Unix socket there, so it listens on `127.0.0.1`, at port 8093
+  or the next free one. The Speech lab's log says so when it starts. Stop it when you do not use it, or update
+  whisper.cpp on macOS or Linux.
+
+A program running as you can reach the socket too, as it can every other part of the launchpad.
+
 ## The setup page's token
 
 Every action of the setup page that changes something (start or stop a chat, download or delete a model, install

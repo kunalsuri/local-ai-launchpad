@@ -13,8 +13,12 @@ Standard library only. Facts read from ggml-org/whisper.cpp at c331e9c, examples
                   full 0.5 s of audio ("one two ..."), nothing for all-zero samples; --text TEXT fixes it.
   POST /load      multipart field `model`: a path that exists gets 200 "Load was successful!"
 Knobs: --delay SECONDS, --fail-inference (500), --exit CODE (before listening), --die-on-inference (exit 3, no answer),
---record PATH (one JSON line per request: method, path, fields, values, file_bytes). Binds 127.0.0.1 only. The body is
+--record PATH (one JSON line per request: method, path, fields, values, file_bytes). Binds 127.0.0.1 only (or the
+Unix socket, with --sockets). The body is
 read before any refusal (rule 8); replies are written in 64 KB pieces (rule 9).
+--sockets       a build like whisper.cpp v1.9.6 (examples/server/server.cpp, read 2026-12-18): its usage says --host
+                takes "a unix socket path ending in .sock", and a --host ending in .sock listens on that Unix socket
+                (no TCP port). Without the knob, an older build: the usage has no such words and --host is an address.
 """
 import argparse
 import email.parser
@@ -22,6 +26,7 @@ import email.policy
 import io
 import json
 import os
+import socketserver
 import sys
 import threading
 import time
@@ -40,6 +45,8 @@ options:
              --inference-path P  [/inference] the path of the inference endpoint
              --convert           [false    ] convert audio to WAV, requires ffmpeg on the server
 """
+SOCKET_USAGE = USAGE.replace("the IP address to listen on",
+                             "Hostname/ip-adress for the server, or a unix socket path ending in .sock")
 
 
 def encode_multipart(fields: dict, files: dict, boundary="----fakeboundary7MA4YWxkTrZu0gW"):
@@ -104,6 +111,17 @@ class Server(ThreadingHTTPServer):
         self.server_name, self.server_port = "127.0.0.1", self.server_address[1]
 
 
+if hasattr(socketserver, "ThreadingUnixStreamServer"):
+    class UnixServer(socketserver.ThreadingUnixStreamServer):
+        daemon_threads = True
+
+        def get_request(self):
+            conn, _ = super().get_request()
+            return conn, ("unix", 0)        # BaseHTTPRequestHandler wants a (host, port) pair to name the client
+else:
+    UnixServer = None
+
+
 def build_parser():
     p = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
     p.add_argument("-h", "--help", action="store_true")
@@ -119,17 +137,19 @@ def build_parser():
     p.add_argument("--exit", type=int, default=None)
     p.add_argument("--die-on-inference", action="store_true")
     p.add_argument("--record", default=None)
+    p.add_argument("--sockets", action="store_true")
     return p
 
 
 def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     args, unknown = build_parser().parse_known_args(argv)
+    usage = SOCKET_USAGE if args.sockets else USAGE
     if args.help:
-        sys.stderr.write(USAGE)
+        sys.stderr.write(usage)
         return 0
     if unknown:
-        sys.stderr.write(f"error: unknown argument: {unknown[0]}\n{USAGE}")
+        sys.stderr.write(f"error: unknown argument: {unknown[0]}\n{usage}")
         return 0
     print("fake whisper-server args: " + json.dumps(argv), flush=True)
     if args.exit is not None:
@@ -214,12 +234,17 @@ def main(argv=None) -> int:
                 return self.json(400, {"error": "model not found!"})
             self.answer(200, b"Load was successful!", "application/text")
 
+    on_socket = args.sockets and args.host.endswith(".sock")
     try:
-        server = Server(("127.0.0.1", args.port), Handler)
+        if on_socket:
+            server = UnixServer(args.host, Handler)
+        else:
+            server = Server(("127.0.0.1", args.port), Handler)
     except OSError as e:
-        print(f"error: could not listen on 127.0.0.1:{args.port}: {e}", flush=True)
+        print(f"error: could not listen on {args.host if on_socket else f'127.0.0.1:{args.port}'}: {e}", flush=True)
         return 1
-    print(f"Fake whisper-server is ready at http://127.0.0.1:{args.port}/", flush=True)
+    print(f"Fake whisper-server is ready at {'unix://' + args.host if on_socket else f'http://127.0.0.1:{args.port}/'}",
+          flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

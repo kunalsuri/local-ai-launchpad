@@ -32,6 +32,11 @@ import state  # noqa: E402
 import term  # noqa: E402
 
 
+def shutil_usage(free: int):
+    """What shutil.disk_usage answers, with only `free` mattering (rule 2: the test's disk is pinned)."""
+    return shutil._ntuple_diskusage(free * 4, free * 3, free)
+
+
 def sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
@@ -387,7 +392,7 @@ class TestVerification(Base):
     def test_a_dropped_connection_is_named_network_and_keeps_the_part(self):
         self.add("m.gguf", b"x" * 1000)
 
-        def fetch(url, part, size, on_progress=None):
+        def fetch(url, part, size, on_progress=None, free_bytes=None):
             part.write_bytes(b"x" * 100)
             raise urllib.error.URLError("down")
         with mock.patch.object(hub, "fetch_file", fetch):
@@ -467,11 +472,29 @@ class TestTheHashIsTakenWhileTheBytesArrive(Base):
         self.assertEqual(seen, [], "neither the .part file nor the finished file is read after it was written")
         self.assertEqual(res.paths[0].read_bytes(), data)
 
+    def test_a_part_with_no_listed_size_is_fetched_with_the_free_space_of_models(self):
+        """Seen in an audit: a part listed with size 0 was fetched with no bound. downloads gives hub.fetch_file the
+        free space of models/, so the fetch can stop before the disk fills (hub.DISK_RESERVE)."""
+        data = bytes(range(256)) * 5000
+        self.add("m.gguf", data)
+        self.serve()
+        res, _ = self.run_job([("m.gguf", 0)])
+        self.assertTrue(res.ok, res)
+        self.assertEqual(res.paths[0].read_bytes(), data)
+        (self.models() / "m.gguf").unlink()
+        downloads.source_file(self.models() / "m.gguf").unlink()
+        with mock.patch.object(downloads.shutil, "disk_usage",
+                               lambda _p: shutil_usage(hub.DISK_RESERVE + 500_000)):
+            res, said = self.run_job([("m.gguf", 0)])
+        self.assertEqual(res.error, "network", said)
+        self.assertIn("would leave less than", said)
+        self.assertEqual((self.models() / "m.gguf.part").stat().st_size, 0, "the partial file is emptied")
+
     def test_a_download_is_accepted_on_the_digest_the_fetch_hands_back_not_on_a_second_reading(self):
         self.add("m.gguf", b"x" * 1000)
         calls = []
 
-        def fetch(url, part, size, on_progress=None):
+        def fetch(url, part, size, on_progress=None, free_bytes=None):
             calls.append(url)
             part.parent.mkdir(parents=True, exist_ok=True)
             part.write_bytes(b"x" * 1000)
@@ -482,7 +505,7 @@ class TestTheHashIsTakenWhileTheBytesArrive(Base):
         self.assertTrue(res.ok, res)
         self.assertEqual(seen, [])
 
-        def lying(url, part, size, on_progress=None):
+        def lying(url, part, size, on_progress=None, free_bytes=None):
             part.write_bytes(b"x" * 1000)                  # the bytes are right, the digest it reports is not
             return "0" * 64
         (self.models() / "m.gguf").unlink()
@@ -666,7 +689,7 @@ class TestTheStateFile(Base):
     """track=... makes run() write the dl_* keys the setup page shows for a download started anywhere."""
 
     def fake_fetch(self, at_part_start=None):
-        def fetch(url, part, size, on_progress=None):
+        def fetch(url, part, size, on_progress=None, free_bytes=None):
             name = url.rsplit("/", 1)[-1]
             data = self.payloads[name]
             if at_part_start is not None:
@@ -776,7 +799,7 @@ class TestTheStateFile(Base):
     def test_an_unexpected_exception_still_clears_the_active_flag(self):
         self.add("m.gguf", b"x" * 1000)
 
-        def boom(url, part, size, on_progress=None):
+        def boom(url, part, size, on_progress=None, free_bytes=None):
             raise RuntimeError("boom")
         with mock.patch.object(hub, "fetch_file", boom), self.assertRaises(RuntimeError):
             self.run_job(["m.gguf"], track={})
@@ -790,7 +813,7 @@ class TestProgressAndStart(Base):
             self.add(n, data[n])
         self.put(names[0], data[names[0]], source=self.REPO)
 
-        def fetch(url, part, size, on_progress=None):
+        def fetch(url, part, size, on_progress=None, free_bytes=None):
             part.parent.mkdir(parents=True, exist_ok=True)
             part.write_bytes(data[names[1]])
             for done in (100, 200, 300):

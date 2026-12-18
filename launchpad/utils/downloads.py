@@ -206,7 +206,8 @@ def download_part(repo: str, file: str, size: int, expected: str, on_progress=No
     err(f"{Style.ORANGE}●{Style.R} Downloading {dest.name} ({human_size(size)})")
     claim_file(dest, repo)                              # so a resume, or another repo, knows whose bytes these are
     try:
-        digest = hub.fetch_file(hub.hf_resolve_url(repo, file, revision or "main"), part, size, on_progress)
+        digest = hub.fetch_file(hub.hf_resolve_url(repo, file, revision or "main"), part, size, on_progress,
+                                free_bytes=lambda: shutil.disk_usage(models_dir()).free)    # bounds a part of size 0
     except (urllib.error.URLError, OSError) as e:
         err(f"{Style.RED}Download failed{Style.R} ({e}). Run the command again to resume.")
         raise Failed("network") from e

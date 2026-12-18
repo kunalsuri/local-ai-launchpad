@@ -60,7 +60,7 @@ Environment variables, on every platform:
 | `OLLAMA_MODELS` | Ollama’s standard model folders | Additional local Ollama store to check for model manifests on Home |
 | `MODELS_DIR` | `models/` | Folder with your `.gguf` files |
 | `LLAMA_SERVER` | auto-detected | Path to the `llama-server` program |
-| `WHISPER_SERVER` | auto-detected | Path to whisper.cpp's `whisper-server` program (optional, for the Speech lab). The setup page starts it on `127.0.0.1` only, at port 8093 or the next free one |
+| `WHISPER_SERVER` | auto-detected | Path to whisper.cpp's `whisper-server` program (optional, for the Speech lab). On macOS and Linux, when its `--help` offers it (whisper.cpp v1.9.6 or newer), the setup page starts it on a private Unix socket that no web page can reach. Otherwise (Windows, or an older build) it starts it on `127.0.0.1` only, at port 8093 or the next free one, and the Speech lab's log says that any web page in your browser can reach it there ([security guide](guides/security.md#the-speech-labs-whisper-server)) |
 | `PORT` | `8080` | The chat's port. With `serve`, the address you open: the Guard answers there, and `llama-server` itself is there only with `LP_GUARD=0`. With the setup page, `llama-server`'s own port; the guarded address is the next port up |
 | `UI` | ask | `default`, `translation` or `tasks` (skips the menu) |
 | `OPEN_BROWSER` | `1` | Open the browser when the server starts |
