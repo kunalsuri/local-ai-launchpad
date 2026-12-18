@@ -591,6 +591,38 @@ class TestClaims(unittest.TestCase):
                     self.assertRegex(row, r"Install llama\.cpp\*\*.*Install with Homebrew")
 
 
+class TestPullRequestTemplate(unittest.TestCase):
+    """GitHub fills every new pull request's description from .github/pull_request_template.md. A pull request once grew
+    from one commit to eleven while its title and description still described only the first (2026-12-18): the template
+    asks for the whole change, what was checked and what was not run, and the pre-push skill says to rewrite the title
+    and description after each push to an open pull request."""
+    TEMPLATE = ROOT / ".github" / "pull_request_template.md"
+    SKILL = ROOT / ".claude" / "skills" / "pre-push" / "SKILL.md"
+
+    def test_the_template_asks_for_what_a_reviewer_needs(self):
+        self.assertTrue(self.TEMPLATE.is_file(), ".github/pull_request_template.md is missing")
+        text = self.TEMPLATE.read_text(encoding="utf-8")
+        heads = re.findall(r"(?m)^## (.+?)\s*$", text)
+        self.assertEqual(heads, ["What changes", "Why", "How it was checked", "Ledger and documentation", "Findings",
+                                 "Before asking for review"])
+        self.assertRegex(text, r"(?i)title and this description cover every commit")
+        self.assertRegex(text, r"(?m)^- Not run:")
+        self.assertRegex(text, r"(?i)rewrite the title")
+
+    def test_the_template_has_no_link_a_pull_request_cannot_follow_and_no_ledger_id(self):
+        """Its text is copied into each pull request's description, where a relative link points nowhere; and nothing
+        outside dev/ cites a ledger ID (AGENTS.md rule 16)."""
+        text = self.TEMPLATE.read_text(encoding="utf-8")
+        relative = [t for t in links_in(text) if not re.match(r"[a-z]+:", t)]
+        self.assertEqual(relative, [], "a relative link does not resolve in a pull request's description")
+        self.assertNotRegex(text, r"\b[BD]-\d+\b")
+
+    def test_the_pre_push_skill_keeps_the_title_and_description_current(self):
+        flat = " ".join(self.SKILL.read_text(encoding="utf-8").split())
+        self.assertIn(".github/pull_request_template.md", flat)
+        self.assertRegex(flat, r"(?i)rewrite its title and description[^.]*every commit")
+
+
 class TestDevLedger(unittest.TestCase):
     """dev/ is the project's memory between sessions: what was found, what is open, what the owner decided and must
     not be undone. It only works if it stays small, parseable and true, so the format is checked (AGENTS.md rule 16).

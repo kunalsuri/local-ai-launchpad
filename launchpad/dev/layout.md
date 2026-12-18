@@ -20,6 +20,7 @@ local-ai-launchpad/
 ├── .gitattributes             # Line endings per file type (the launchers need LF or CRLF)
 ├── .github/workflows/ci.yml   # Matrix CI: {ubuntu, macos, windows} on 3.14, coverage, personas, real browser
 ├── .github/dependabot.yml     # Weekly update PRs for the pinned GitHub Actions
+├── .github/pull_request_template.md # What every pull request's description holds; GitHub fills new ones from it
 ├── .github/assets/banner.svg  # The README's animated pixel-art banner (drawn by hand, not a program capture)
 ├── .github/assets/illustrations.json # What each drawing there shows and how it was made (test_docs.TestIllustrations)
 ├── .claude/                   # Claude Code settings (permissions, the push hook), hooks/pre_push_gate.py, rules/ per area, and the one skill: pre-push
