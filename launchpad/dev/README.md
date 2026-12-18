@@ -8,6 +8,7 @@ keep it short. It starts empty at v0.1.
 | --- | --- |
 | [backlog.md](backlog.md) | One row per thing found and not fixed: what, where, who found it and how, open or done. |
 | [decisions.md](decisions.md) | What the owner decided and why. One append-only file. Binding. |
+| [features.md](features.md) | What ships: one row per feature, with its code, its documentation and the PR that added it. Updated in the same ledger pass when a feature ships. |
 | [layout.md](layout.md) | The file-by-file map, which a test keeps true. |
 
 ## The procedure
