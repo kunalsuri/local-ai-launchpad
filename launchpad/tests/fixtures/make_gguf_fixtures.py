@@ -64,8 +64,44 @@ def per_layer(w):
     w.add_value_length(64)
 
 
+def qwen3moe(w):
+    # Qwen3-30B-A3B's shape (its config.json): 48 layers, 128 experts of width 768, 8 used per token, 4 key/value heads.
+    w.add_name("Tiny Qwen3 MoE Shape")
+    w.add_block_count(48)
+    w.add_context_length(40960)
+    w.add_embedding_length(2048)
+    w.add_head_count(32)
+    w.add_head_count_kv(4)
+    w.add_key_length(128)
+    w.add_value_length(128)
+    w.add_expert_count(128)
+    w.add_expert_used_count(8)
+    w.add_expert_feed_forward_length(768)
+    w.add_token_list([f"t{i}" for i in range(100)])
+
+
+def gpt_oss(w):
+    # gpt-oss-20b's shape (its config.json): 24 layers, 32 experts of width 2880, 4 used per token, sliding-window layers.
+    # Nothing in the name "gpt-oss-20b" says it is a mixture of experts: only these keys do.
+    w.add_name("Tiny gpt-oss Shape")
+    w.add_block_count(24)
+    w.add_context_length(131072)
+    w.add_embedding_length(2880)
+    w.add_head_count(64)
+    w.add_head_count_kv(8)
+    w.add_key_length(64)
+    w.add_value_length(64)
+    w.add_sliding_window(128)
+    w.add_expert_count(32)
+    w.add_expert_used_count(4)
+    w.add_expert_feed_forward_length(2880)
+    w.add_token_list([f"t{i}" for i in range(100)])
+
+
 if __name__ == "__main__":
     write("llama-shape.gguf", "llama", llama)
     write("gemma3-shape.gguf", "gemma3", gemma3)
     write("per-layer-shape.gguf", "openelm", per_layer)
+    write("qwen3moe-shape.gguf", "qwen3moe", qwen3moe)
+    write("gpt-oss-shape.gguf", "gpt-oss", gpt_oss)
     print("wrote", sorted(p.name for p in HERE.glob("*.gguf")))

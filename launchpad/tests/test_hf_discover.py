@@ -161,6 +161,28 @@ class TestFit(unittest.TestCase):
         part = hd.speed(size, "partial", 0.6, f)
         self.assertTrue(f(size, "cpu") < part < f(size, "gpu"))
 
+    def test_partial_speed_is_not_cut_by_rounding_each_half_first(self):
+        """Qwen3-14B Q4_K_M (9.0 GB) on an 8 GB card: three quarters on the GPU. Each half's speed used to be rounded
+        down to a whole number before the two were added, so the CPU half (1.78 t/s) counted as 1 and the estimate
+        fell from 6 to 3 t/s: 'slow' instead of 'usable'."""
+        hw = self.hw(32768, 8192, "nvidia", True)
+        size = 9_001_753_984
+        mb = size // MB
+        gpu, cpu = 2500 * 102 / mb, 150 * 102 / mb            # bench.default_tps without its rounding
+        exact = 1 / (0.75 / gpu + 0.25 / cpu)
+        self.assertEqual(int(exact), 6)
+        self.assertEqual(hd.speed(size, "partial", 0.75, tps_for(hw)), 6)
+
+    def test_a_cpu_half_under_one_token_a_second_is_not_counted_as_one(self):
+        """A CPU half of 0.53 t/s was rounded to 0 and then raised to 1, so a 30 GB model with a fifth on the GPU
+        was given 1 t/s instead of 0.66 (and passed a 1 t/s floor it does not reach)."""
+        hw = self.hw(65536, 8192, "nvidia", True)
+        size = 30 * GB
+        mb = size // MB
+        exact = 1 / (0.2 / (2500 * 102 / mb) + 0.8 / (150 * 102 / mb))
+        self.assertLess(exact, 1)
+        self.assertEqual(hd.speed(size, "partial", 0.2, tps_for(hw)), 0)
+
     def test_budget_and_prefilter(self):
         cpu = self.hw(8192)
         self.assertTrue(hd.plausibly_fits("a/Tiny-1B-GGUF", cpu))
@@ -426,6 +448,55 @@ class TestDiscoverCommand(tms.Base):
         m = data["models"][0]
         self.assertEqual(m["kv_mb"], 4096)
         self.assertNotEqual(m["mode"], "gpu", "5 GB weights + 4 GB cache do not fit an 8 GB card")
+
+    # --- a model the rough guess turns away gets its header read before it is dropped ---
+    OSS = {"id": "ggml-org/Oss-20B-GGUF", "downloads": 50000, "likes": 100}
+    OSS_DETAIL = detail([("oss-20b-MXFP4.gguf", 12_109_566_624)], arch="gpt-oss", total=20_914_757_184)
+
+    def with_oss(self):
+        """gpt-oss-20b's file on a 32 GB computer with an 8 GB card. Its name has no 'A3B', so the guess takes it
+        for a dense 21B model split between GPU and CPU: under 3 t/s, dropped as too slow."""
+        self.LIST = self.LIST + [self.OSS]
+        self.DETAIL = dict(self.DETAIL, **{self.OSS["id"]: self.OSS_DETAIL})
+        self.hw16 = ms.Hw(ram_mb=32768, cores=8, gpu_kind="nvidia", gpu_name="Test", vram_mb=8192, gpu_usable=True)
+
+    def test_the_guess_alone_drops_a_mixture_of_experts_it_cannot_recognise(self):
+        self.with_oss()
+        data = self.models([])                                      # offline for headers (Base)
+        self.assertNotIn(self.OSS["id"], [m["repo"] for m in data["models"]])
+        self.assertEqual(data["skipped"].get("too-slow"), 1)
+
+    def test_its_header_shows_the_experts_and_the_model_is_kept(self):
+        self.with_oss()
+        self.header_file = HERE / "fixtures" / "gpt-oss-shape.gguf"
+        data = self.models([])
+        oss = [m for m in data["models"] if m["repo"] == self.OSS["id"]]
+        self.assertEqual(len(oss), 1, "kept once its header is read")
+        m = oss[0]
+        self.assertEqual(m["memory_from"], "header")
+        self.assertTrue(m["moe"])
+        self.assertGreater(m["moe_ratio"], 4, "about 4B of 21B parameters are read per token")
+        self.assertGreaterEqual(m["tps"], hd.USABLE_TPS)
+        self.assertNotIn("too-slow", data["skipped"])
+        reads = [u for u, _ in self.opened if "Oss-20B" in u]
+        self.assertEqual(len(reads), 1, "its header is read once, not again for the shown rows")
+
+    def test_a_header_that_does_not_change_the_verdict_keeps_the_model_out(self):
+        self.with_oss()
+        self.header_file = HERE / "fixtures" / "llama-shape.gguf"   # a dense shape: still too slow
+        data = self.models([])
+        self.assertNotIn(self.OSS["id"], [m["repo"] for m in data["models"]])
+        self.assertEqual(data["skipped"].get("too-slow"), 1)
+
+    def test_only_a_few_turned_away_models_have_their_header_read(self):
+        """One request each: the number is capped so a search of hopeless models stays quick."""
+        self.with_oss()
+        many = [{"id": f"ggml-org/Oss{i}-20B-GGUF", "downloads": 50000 - i, "likes": 1} for i in range(12)]
+        self.LIST = self.LIST + many
+        self.DETAIL = dict(self.DETAIL, **{m["id"]: self.OSS_DETAIL for m in many})
+        self.models([])                                             # offline for headers: every try fails
+        tried = {u.split("/resolve/")[0] for u, _ in getattr(self, "opened", []) if "Oss" in u}
+        self.assertEqual(len(tried), ms.MAX_HEADER_RECHECKS)
 
 
 

@@ -179,6 +179,7 @@ def read_file(path) -> dict:
 
 # --- The model's shape and its memory ---------------------------------------------------------------------
 MAX_LAYERS, MAX_WIDTH, MAX_CTX = 4096, 1 << 20, 1 << 26      # far beyond any real model; anything larger is junk
+MAX_EXPERTS = 1 << 16                                         # experts in one layer (real models: up to a few hundred)
 
 
 def _int(value, hi: int, default=None) -> int:
@@ -234,6 +235,38 @@ def _shape(meta: dict):
     return {"arch": arch, "n_layer": n_layer, "n_embd": n_embd, "n_head_kv": n_head_kv, "k_len": k_len,
             "v_len": v_len, "train_ctx": _int(g("context_length"), MAX_CTX, 0), "notes": notes,
             "name": meta.get("general.name") or ""}
+
+
+def active_params(meta: dict, total: float):
+    """A mixture of experts: the parameters one token reads -> a number, or None for a dense model or a header that
+    does not say enough (nothing is guessed). The name may not say it is one (gpt-oss-20b); the header does.
+    In llama.cpp each mixture-of-experts layer holds expert_count copies of three matrices of embedding_length x
+    expert_feed_forward_length (gate, up, down: src/models/qwen3moe.cpp and openai-moe.cpp, ggml-org/llama.cpp master
+    at ef5421c), and a token uses expert_used_count of them. Shared experts, attention and embeddings are read for every
+    token, so they stay in. Layers before leading_dense_block_count have no experts, and with interleave_moe_layer_step
+    or moe_every_n_layers only every n-th layer has them. total: the file's parameter count (the Hub's gguf "total")."""
+    arch = meta.get("general.architecture") if isinstance(meta, dict) else None
+    if not isinstance(arch, str) or not arch or not total or total <= 0:
+        return None
+    g = lambda k: meta.get(f"{arch}.{k}")                    # noqa: E731
+    try:
+        n_layer = _int(g("block_count"), MAX_LAYERS)
+        n_embd = _int(g("embedding_length"), MAX_WIDTH)
+        n_expert = _int(g("expert_count"), MAX_EXPERTS, 0)
+        used = _int(g("expert_used_count"), MAX_EXPERTS, 0)
+        width = g("expert_feed_forward_length")
+        width = _per_layer(width, n_layer)[-1] if width is not None else 0
+        lead = _int(g("leading_dense_block_count"), n_layer, 0)
+        step = max(_int(g("interleave_moe_layer_step"), MAX_LAYERS, 1), _int(g("moe_every_n_layers"), MAX_LAYERS, 1), 1)
+    except ValueError:
+        return None
+    if not (0 < used < n_expert) or not width:
+        return None
+    expert_layers = (n_layer - lead) // step
+    experts = expert_layers * n_expert * 3 * n_embd * width
+    if not 0 < experts < total:
+        return None
+    return total - experts * (n_expert - used) // n_expert
 
 
 def cache_type_bytes(name: str) -> float:

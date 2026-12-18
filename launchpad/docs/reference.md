@@ -31,8 +31,11 @@ python launchpad/utils/compare.py models/A.gguf models/B.gguf                   
 q4_0, q4_1, iq4_nl, q5_0, q5_1) and refuses any other name. "Serve all my models" adds `--sleep-idle-seconds 600`
 (llama-server sleeps after 10 idle minutes) only when your llama-server's `--help` lists it.
 
-`--discover` talks only to `huggingface.co` and reads each model's header (the first megabytes, by HTTP Range) to size
-its context cache exactly; when it cannot, the table marks the figure as a rough estimate.
+`--discover` talks only to `huggingface.co` and reads each shown model's header (the first megabytes, by HTTP Range) to
+size its context cache exactly; when it cannot, the table marks the figure as a rough estimate. The header's expert
+counts also show a mixture of experts whose name does not say so (gpt-oss-20b), and its speed then follows the
+parameters a token reads. Up to 5 models the first guess turned away as too big or too slow, whose weights could fit,
+also get their header read, and are listed when it shows they run.
 
 ## Local files and upgrades
 
