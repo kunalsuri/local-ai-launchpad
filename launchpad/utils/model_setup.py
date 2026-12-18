@@ -269,7 +269,11 @@ def remote_header(repo: str, file: str):
 def refine_memory(row: dict, hw: Hw, ctx: int) -> dict:
     """Replace a discovered model's guessed context cache with the one its own header gives (utils/gguf.py).
     Where it runs and how fast follow from the new figure. When the header cannot be read, the guess stays and
-    the row says why (memory_from "estimate", memory_note)."""
+    the row says why (memory_from "estimate", memory_note). The header's expert counts also show a mixture of experts
+    whose name does not say so (gpt-oss-20b), and its speed then follows the parameters a token reads.
+    A row whose header was already read (memory_from "header") is returned as it is."""
+    if row.get("memory_from") == "header":
+        return row
     meta, why = remote_header(row["repo"], row["files"][0][0])
     s = gguf.shape(meta) if meta else None
     if not s:
@@ -277,11 +281,17 @@ def refine_memory(row: dict, hw: Hw, ctx: int) -> dict:
     ctx = min(ctx, s["train_ctx"]) if s["train_ctx"] else ctx
     e = gguf.estimate(s, row["size"], ctx)
     mode, share = hf_discover.place(e["need_mb"], hw)
+    moe, ratio = row.get("moe", False), row.get("moe_ratio", 1.0)
+    if not moe:                                             # the name gave no active count: the header may
+        active = gguf.active_params(meta, row.get("params_b", 0) * 1e9)
+        if active:
+            moe, ratio = True, row["params_b"] * 1e9 / active
     out = dict(row, kv_mb=e["kv_mb"], need_mb=e["need_mb"], ctx=e["ctx"], memory_from="header",
-               memory_bound=e["bound"], memory_note=" ".join(gguf.NOTE_TEXT[n] for n in e["notes"]))
-    if (mode, round(share, 2)) != (row["mode"], row["gpu_share"]):
+               memory_bound=e["bound"], memory_note=" ".join(gguf.NOTE_TEXT[n] for n in e["notes"]),
+               moe=moe, moe_ratio=ratio)
+    if (mode, round(share, 2), ratio) != (row["mode"], row["gpu_share"], row.get("moe_ratio", 1.0)):
         tps = hf_discover.speed(row["size"], mode, share, lambda size, m: est_tps(size, m, hw),
-                                row.get("moe_ratio", 1.0)) if mode not in ("no", "tight") else 0
+                                ratio) if mode not in ("no", "tight") else 0
         out.update(mode=mode, gpu_share=round(share, 2), tps=tps)
     return out
 
@@ -646,20 +656,39 @@ def discover_candidates(a, hw: Hw, note) -> list | None:
     return rows[: a.max_lookups]
 
 
+MAX_HEADER_RECHECKS = 5     # turned-away models whose own header is read (one request each) before they are dropped
+
+
 def discover_check(cands: list, hw: Hw, a, on_progress=None):
     """Inspect each candidate repo (one request each, a few at once) -> (results, skipped-reason counts).
-    on_progress(i, n) is called with i = 0..n in order, as when the repos were asked one after another."""
+    on_progress(i, n) is called with i = 0..n in order, as when the repos were asked one after another.
+    The Hub lists no layer or expert counts, so the first verdict rests on a guess that can be wrong both ways (a
+    mixture of experts whose name does not say so looks too slow). A model turned away as too big or too slow whose
+    weights could fit gets its header read (refine_memory), for the most popular MAX_HEADER_RECHECKS of them, and is
+    kept when the header shows it runs here."""
     results, skipped, n = [], {}, len(cands)
     if on_progress and n:
         on_progress(0, n)
     details = hub.fetch_many(lambda rid: hub.http_json(f"{hub.HF_API}/models/{rid}?blobs=true"), [row["id"] for row in cands],
                          on_done=(lambda c: on_progress(c, n) if c < n else None) if on_progress else None)
+    recheck = []
     for row, detail in zip(cands, details):
-        found, why = hf_discover.evaluate_repo(row["id"], detail, hw, tps_fn(hw), a.ctx, a.min_tps)
-        if found:
+        found, why = hf_discover.evaluate_repo(row["id"], detail, hw, tps_fn(hw), a.ctx, a.min_tps, keep_misses=True)
+        if found and not why:
             found["downloads"] = found["downloads"] or row["downloads"]
             found["likes"] = found["likes"] or row["likes"]
             results.append(found)
+        elif (found and why in ("too-big", "too-slow") and len(recheck) < MAX_HEADER_RECHECKS
+              and found["size"] // hf_discover.MIB + hf_discover.OVERHEAD_MB <= hf_discover.budget_mb(hw)):
+            recheck.append((row, found, why))
+        else:
+            skipped[why] = skipped.get(why, 0) + 1
+    for row, found, why in recheck:
+        r = refine_memory(found, hw, a.ctx)
+        if r["memory_from"] == "header" and r["mode"] in ("gpu", "partial", "cpu") and r["tps"] >= a.min_tps:
+            r["downloads"] = r["downloads"] or row["downloads"]
+            r["likes"] = r["likes"] or row["likes"]
+            results.append(r)
         else:
             skipped[why] = skipped.get(why, 0) + 1
     if on_progress:

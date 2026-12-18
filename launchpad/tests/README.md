@@ -1,7 +1,7 @@
 # Tests
 
 Entry point for agents: [AGENTS.md](../../AGENTS.md). What to run before you say "done": the
-[pre-push skill](../../.claude/skills/pre-push/SKILL.md).
+[pre-push skill](../../.agents/skills/pre-push/SKILL.md).
 
 One command, same on Windows, macOS, Linux and in CI (standard library only):
 

@@ -8,7 +8,7 @@ change as the file ([AGENTS.md](../../AGENTS.md) section 2 says where things are
 
 ```text
 local-ai-launchpad/
-├── AGENTS.md                  # Canonical agent guide and numbered rules (this file)
+├── AGENTS.md                  # The agents' entry point: a short map, the rules in one line each
 ├── launchpad.bat              # THE launcher on Windows: no word opens the setup page; serve, setup, radar, detect run the rest
 ├── launchpad.sh               # The same for macOS and Linux (mode 100755)
 ├── launchpad.command          # The same, double-clickable in macOS Finder (mode 100755)
@@ -23,8 +23,12 @@ local-ai-launchpad/
 ├── .github/pull_request_template.md # What every pull request's description holds; GitHub fills new ones from it
 ├── .github/assets/banner.svg  # The README's animated pixel-art banner (drawn by hand, not a program capture)
 ├── .github/assets/illustrations.json # What each drawing there shows and how it was made (test_docs.TestIllustrations)
-├── .claude/                   # Claude Code settings (permissions, the push hook), hooks/pre_push_gate.py, rules/ per area, and the one skill: pre-push
-│   └── skills/pre-push/SKILL.md # The one "before you say done" checklist
+├── .agents/                   # Everything an agent needs, for any tool (Claude Code, Codex, Antigravity): the full text behind AGENTS.md
+│   ├── README.md              # What is here and when to read it
+│   ├── skills/pre-push/SKILL.md # The one "before you say done" checklist, as an Agent Skill
+│   ├── rules/                 # Rules per area, read before editing it: utils.md, ui-and-tests.md, launchers.md
+│   └── reference/             # The full text: golden-rules.md, project.md, testing.md, ci.md
+├── .claude/                   # Claude Code's own settings only: settings.json (permissions, the push hook) and hooks/pre_push_gate.py
 ├── .python-version            # 3.14, for uv and pyenv
 ├── .python/                   # Managed Python runtimes installed by uv; its contents are git-ignored
 │   └── README.md              # What goes here

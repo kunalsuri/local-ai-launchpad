@@ -33,11 +33,10 @@ _norton_/
 *.log.rotating
 *.log.new
 *.log.lock
-# .claude/: share settings.json and skills; keep personal settings and anything else local
+# .claude/: share settings.json and the push hook; keep personal settings and anything else local.
+# Instructions for agents live in AGENTS.md and .agents/, for every tool.
 .claude/*
 !.claude/settings.json
-!.claude/skills/
-!.claude/rules/
 !.claude/hooks/
 .mypy_cache/
 .webui_secret_key

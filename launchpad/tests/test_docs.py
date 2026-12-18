@@ -28,7 +28,7 @@ GUIDES = ([ROOT / "AGENTS.md", ROOT / "CLAUDE.md", HERE / "README.md", ROOT / "C
            ROOT / "models" / "README.md", ROOT / "models" / "engines" / "README.md",
            ROOT / ".engines" / "README.md", ROOT / ".external-apps" / "README.md", ROOT / ".python" / "README.md"]
           + sorted((APP / "dev").glob("*.md")) + sorted((ROOT / "docs" / "dev").rglob("*.md"))
-          + sorted((ROOT / ".claude" / "skills").rglob("*.md"))
+          + sorted((ROOT / ".agents").rglob("*.md"))
           + sorted((APP / "engines").rglob("README.md")) + [APP / "lab" / "README.md"])
 LINK = re.compile(r"!?\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)|<(?:img|video|source|a)\b[^>]*?(?:src|href)=\"([^\"]+)\"")
 MEDIA_TYPES = {".png", ".gif", ".mp4", ".webm", ".cast", ".svg", ".jpg", ".jpeg", ".webp"}
@@ -366,8 +366,9 @@ class TestClaims(unittest.TestCase):
         """`file.py:123` rots with the next edit (the old goals audit cited a commit that is gone and most of its places
         had moved). A document names a function or a heading. The Where column of dev/backlog.md has the same rule."""
         problems = []
-        for page in [ROOT / "README.md", ROOT / "SECURITY.md", ROOT / "CONTRIBUTING.md", ROOT / "AGENTS.md",
-                     ROOT / "models" / "README.md"] + sorted(DOCS.rglob("*.md")) + sorted((APP / "dev").glob("*.md")):
+        for page in ([ROOT / "README.md", ROOT / "SECURITY.md", ROOT / "CONTRIBUTING.md", ROOT / "AGENTS.md",
+                      ROOT / "models" / "README.md"] + sorted(DOCS.rglob("*.md")) + sorted((APP / "dev").glob("*.md"))
+                     + sorted((ROOT / ".agents").rglob("*.md"))):
             for hit in re.findall(r"\b[\w/.-]+\.(?:py|js|md|sh|ps1|bat|html|json|css|command|catalog):\d+", page.read_text(encoding="utf-8")):
                 problems.append(f"{page.relative_to(ROOT)}: {hit}")
         self.assertEqual(problems, [])
@@ -597,7 +598,7 @@ class TestPullRequestTemplate(unittest.TestCase):
     asks for the whole change, what was checked and what was not run, and the pre-push skill says to rewrite the title
     and description after each push to an open pull request."""
     TEMPLATE = ROOT / ".github" / "pull_request_template.md"
-    SKILL = ROOT / ".claude" / "skills" / "pre-push" / "SKILL.md"
+    SKILL = ROOT / ".agents" / "skills" / "pre-push" / "SKILL.md"
 
     def test_the_template_asks_for_what_a_reviewer_needs(self):
         self.assertTrue(self.TEMPLATE.is_file(), ".github/pull_request_template.md is missing")
@@ -695,7 +696,7 @@ class TestDevLedger(unittest.TestCase):
         self.assertRegex(flat, r"(?i)final pass")
         for answer in ("write", "edit", "skip"):
             self.assertIn(f"**{answer}**", flat)
-        skill = " ".join((ROOT / ".claude" / "skills" / "pre-push" / "SKILL.md").read_text(encoding="utf-8").split())
+        skill = " ".join((ROOT / ".agents" / "skills" / "pre-push" / "SKILL.md").read_text(encoding="utf-8").split())
         self.assertRegex(skill, r"(?i)ledger pass")
         self.assertIn("dev/README.md", skill)
         agents = " ".join((ROOT / "AGENTS.md").read_text(encoding="utf-8").split())
@@ -748,7 +749,7 @@ class TestAgentGuide(unittest.TestCase):
         for needed in ("docs/README.md", "dev/layout.md", "TestAgentGuide"):
             self.assertIn(needed, page_row)
     START_HERE_LINKS = ("README.md", "launchpad/docs/README.md", "launchpad/docs/reference.md", "launchpad/docs/guides/security.md",
-                        "launchpad/docs/guides/serve.md", "launchpad/tests/README.md", ".claude/skills/pre-push/SKILL.md", "launchpad/dev/backlog.md",
+                        "launchpad/docs/guides/serve.md", "launchpad/tests/README.md", ".agents/skills/pre-push/SKILL.md", "launchpad/dev/backlog.md",
                         "launchpad/dev/decisions.md")
 
     def text(self):
@@ -830,6 +831,49 @@ class TestAgentGuide(unittest.TestCase):
         self.assertNotRegex(text, r"(?m)^- `LP_[A-Z_]+`", "docs/reference.md is the one list of settings")
         self.assertNotIn("Where the rest lives", text, "section 0 is the map now")
 
+    # The owner's rule (2026-12-18): the owner works on this repository with Claude Code, Antigravity and ChatGPT, so
+    # every instruction for an agent is in AGENTS.md or the .agents/ folder, which any tool can read. CLAUDE.md is the
+    # one page for Claude Code only (it imports AGENTS.md); .claude/ keeps Claude Code's own configuration (its
+    # settings and the push hook they start), never instructions. AGENTS.md is the short map; detail is in .agents/.
+    CLAUDE_CONFIG = {".claude/settings.json", ".claude/hooks/pre_push_gate.py"}
+    AGENTS_DIR = ROOT / ".agents"
+    MAX_AGENTS_LINES = 110
+
+    def test_claude_folder_holds_configuration_and_no_instructions(self):
+        files, _ = repo_tree()
+        claude = {f for f in files if f.startswith(".claude/") and "__pycache__" not in f}
+        self.assertEqual(claude - self.CLAUDE_CONFIG, set(), "instructions for agents go in .agents/, not .claude/")
+
+    def test_agents_md_is_a_short_map_and_links_every_page_in_the_agents_folder(self):
+        text = self.text()
+        self.assertLessEqual(len(text.splitlines()), self.MAX_AGENTS_LINES, "AGENTS.md is the map; detail goes in .agents/")
+        linked = {(ROOT / t.partition("#")[0]).resolve() for t in links_in(text)}
+        pages = sorted(self.AGENTS_DIR.rglob("*.md"))
+        self.assertTrue(pages, ".agents/ holds the detail")
+        for page in pages:
+            if page.name == "SKILL.md" or page.parent == self.AGENTS_DIR / "skills":
+                continue
+            self.assertIn(page.resolve(), linked, f"AGENTS.md does not link {page.relative_to(ROOT).as_posix()}")
+
+    def test_every_skill_follows_the_agent_skills_specification(self):
+        """agentskills.io's specification (github.com/agentskills/agentskills docs/specification.mdx at 83021e2): a
+        skill is a folder with SKILL.md, whose frontmatter has `name` (1-64 characters of a-z, 0-9 and single hyphens,
+        not at either end, equal to the folder's name) and `description` (1-1024 characters); keep SKILL.md under 500
+        lines. Skills shared between tools live in .agents/skills/ (docs/client-implementation/adding-skills-support.mdx)."""
+        skills = sorted((self.AGENTS_DIR / "skills").glob("*/SKILL.md"))
+        self.assertIn(self.AGENTS_DIR / "skills" / "pre-push" / "SKILL.md", skills)
+        for path in skills:
+            text = path.read_text(encoding="utf-8")
+            self.assertLess(len(text.splitlines()), 500, path)
+            head = re.match(r"---\n(.*?)\n---\n", text, re.S)
+            self.assertTrue(head, f"{path}: no frontmatter")
+            fields = dict(re.findall(r"(?m)^([a-z-]+):\s*(.*)$", head.group(1)))
+            name, description = fields.get("name", ""), fields.get("description", "")
+            self.assertRegex(name, r"^[a-z0-9]+(-[a-z0-9]+)*$", path)
+            self.assertLessEqual(len(name), 64, path)
+            self.assertEqual(name, path.parent.name, f"{path}: name must equal the folder's name")
+            self.assertTrue(0 < len(description) <= 1024, f"{path}: description is 1-1024 characters")
+
     def test_claude_md_imports_agents_and_points_at_section_0_and_nothing_else(self):
         lines = [l for l in (ROOT / "CLAUDE.md").read_text(encoding="utf-8").splitlines() if l.strip()]
         self.assertEqual(lines[0], "@AGENTS.md")
@@ -857,7 +901,7 @@ class TestAgentGuide(unittest.TestCase):
             self.assertNotIn("pip install coverage", text, f"{page.relative_to(ROOT)}: the line is -r requirements.txt")
 
     def test_pre_push_is_the_one_done_checklist(self):
-        skill = (ROOT / ".claude" / "skills" / "pre-push" / "SKILL.md").read_text(encoding="utf-8")
+        skill = (ROOT / ".agents" / "skills" / "pre-push" / "SKILL.md").read_text(encoding="utf-8")
         head = skill.split("---")[1]
         self.assertNotRegex(head, r"(?i)repeat", "the body runs no --repeat: AGENTS.md section 4 says only for a flaky test")
         self.assertIn("../../../AGENTS.md", skill, "the skill points back at the entry point")

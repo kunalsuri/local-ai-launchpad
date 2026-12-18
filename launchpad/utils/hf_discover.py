@@ -232,13 +232,20 @@ def place(need_mb: int, hw):
     return "no", 0.0
 
 
+_PRECISION = 64     # speed() asks tps_fn about 1/64 of the bytes, so a whole-number answer keeps two more digits
+
+
 def speed(size_bytes: int, mode: str, share: float, tps_fn, moe_ratio: float = 1.0) -> int:
     """Estimated tokens/s. tps_fn(size_bytes, mode) is model_setup.est_tps. A split model is limited by its
     slow half, so the GPU and CPU times add up. A mixture-of-experts model only reads its active experts,
     so the bytes read per token shrink BEFORE tps_fn truncates to an integer (18 GiB dense = 0 t/s, 5 as MoE)."""
     size_bytes = int(size_bytes / max(moe_ratio * 0.7, 1.0))
     if mode == "partial":
-        t = share / max(tps_fn(size_bytes, "gpu"), 1) + (1 - share) / max(tps_fn(size_bytes, "cpu"), 1)
+        # tps_fn answers in whole tokens/s. Rounding each half before adding them made a 1.78 t/s CPU half count as 1
+        # (Qwen3-14B on an 8 GB card: 3 t/s instead of 6) and a 0.5 t/s half as 1. Speed is bandwidth / bytes read, so
+        # the speed of 1/64 of the bytes, divided by 64, is the same speed with its fraction kept.
+        part = max(size_bytes // _PRECISION, 1)
+        t = share / max(tps_fn(part, "gpu") / _PRECISION, 1e-9) + (1 - share) / max(tps_fn(part, "cpu") / _PRECISION, 1e-9)
         tps = 1 / t
     else:
         tps = tps_fn(size_bytes, mode)

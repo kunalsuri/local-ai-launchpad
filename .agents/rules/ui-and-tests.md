@@ -1,11 +1,4 @@
----
-paths:
-  - "launchpad/ui/**"
-  - "launchpad/tests/**"
-  - "launchpad/tools/ui_sync.py"
----
-
-# Pages and tests (loaded when you touch ui/ or tests/)
+# Pages and tests: read before you edit `launchpad/ui/`, `launchpad/tests/` or `launchpad/tools/ui_sync.py`
 
 - Never edit between `LP-SHARED` markers in a page: change `launchpad/ui/_shared/` and run `python launchpad/tools/ui_sync.py` (rule 15).
   Icons plus words, never emoji, for state.

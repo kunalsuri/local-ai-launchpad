@@ -1,9 +1,4 @@
----
-paths:
-  - "launchpad/utils/**"
----
-
-# The program (loaded when you touch utils/)
+# The program: read before you edit `launchpad/utils/`
 
 - Python standard library only (rule 12). `launchpad/tests/test_source_audit.py` is the static security audit; its rules are its
   docstrings, and it names which programs a module may start (`uv`, `docker`, `py` are not among them).

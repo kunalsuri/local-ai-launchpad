@@ -222,6 +222,46 @@ class TestMemory(unittest.TestCase):
         self.assertEqual(gguf.estimate(s, 0, 10)["bound"], "at_least", "the recurrent state is not counted")
 
 
+class TestActiveParameters(unittest.TestCase):
+    """A mixture of experts reads only the experts it uses for each token, so its speed follows its active parameters.
+    The header says how many experts there are, how many a token uses and how wide each is; the name may not."""
+
+    def test_qwen3_30b_a3b_reads_about_three_billion_per_token(self):
+        # Qwen's published figure is 3.3B active of 30.5B (the Hub's gguf "total" for the Q4_K_M file).
+        active = gguf.active_params(gguf.read_file(FIX / "qwen3moe-shape.gguf"), 30_532_122_624)
+        self.assertAlmostEqual(active / 1e9, 3.35, delta=0.05)
+
+    def test_gpt_oss_20b_is_found_from_its_header_although_its_name_says_nothing(self):
+        # 21B total, about 4B read per token (OpenAI states 3.6B active; the rest is embeddings, counted here as read).
+        active = gguf.active_params(gguf.read_file(FIX / "gpt-oss-shape.gguf"), 20_914_757_184)
+        self.assertAlmostEqual(active / 1e9, 4.2, delta=0.1)
+
+    def test_a_dense_model_has_no_active_count(self):
+        self.assertIsNone(gguf.active_params(gguf.read_file(FIX / "llama-shape.gguf"), 8e9))
+
+    def test_dense_leading_layers_and_interleaved_experts_are_not_counted_as_experts(self):
+        base = {"general.architecture": "x", "x.block_count": 10, "x.embedding_length": 1000, "x.expert_count": 10,
+                "x.expert_used_count": 1, "x.expert_feed_forward_length": 1000}
+        per_layer = 10 * 3 * 1000 * 1000                         # one MoE layer's experts: 30M
+        total = 400_000_000
+        self.assertEqual(gguf.active_params(base, total), total - 10 * per_layer * 9 // 10)
+        lead = dict(base, **{"x.leading_dense_block_count": 2})
+        self.assertEqual(gguf.active_params(lead, total), total - 8 * per_layer * 9 // 10)
+        step = dict(base, **{"x.interleave_moe_layer_step": 2})
+        self.assertEqual(gguf.active_params(step, total), total - 5 * per_layer * 9 // 10)
+
+    def test_a_header_that_does_not_add_up_gives_no_count(self):
+        base = {"general.architecture": "x", "x.block_count": 10, "x.embedding_length": 1000, "x.expert_count": 10,
+                "x.expert_used_count": 1, "x.expert_feed_forward_length": 1000}
+        self.assertIsNone(gguf.active_params(base, 100_000_000), "more expert weights than the whole model")
+        self.assertIsNone(gguf.active_params(dict(base, **{"x.expert_used_count": 10}), 4e8), "every expert used")
+        self.assertIsNone(gguf.active_params(dict(base, **{"x.expert_used_count": 0}), 4e8))
+        self.assertIsNone(gguf.active_params(dict(base, **{"x.expert_feed_forward_length": "wide"}), 4e8))
+        self.assertIsNone(gguf.active_params({k: v for k, v in base.items() if "feed_forward" not in k}, 4e8),
+                          "no expert width: not guessed")
+        self.assertIsNone(gguf.active_params(base, 0), "no total: nothing to subtract from")
+
+
 F32, Q6_K, UNKNOWN_TYPE = 0, 14, 999
 
 
