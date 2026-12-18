@@ -407,6 +407,8 @@ class Library:
                 status = "Image support"
             elif r["kind"] != "model" or r.get("header_error"):
                 status = "Incompatible format"
+            elif r.setdefault("draft", gguf.draft_why(r.get("arch"))):
+                status = "Speed-up draft only"                 # llama-server runs it only next to its target model
             elif not engine:
                 status = "llama.cpp unavailable"
             elif shape and r["memory"] > budget:

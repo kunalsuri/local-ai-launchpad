@@ -1076,6 +1076,9 @@ class App:
             found, refused = self._chat_model(body.get("id"))
             if refused:
                 return refused
+            draft = self._describe(found[0]).get("draft")       # llama-server would stop: "requires ctx_other"
+            if draft:
+                return 409, {"error": draft}
             used, args, why = self._settings_for(found[0], preset, ctx, spec, think)
             if why:
                 return 409, {"error": why}
@@ -1108,9 +1111,10 @@ class App:
         d = self.ms.models_dir()
         rows = []
         for e in local_models.scan(d):
-            row = dict(e, header_error="")
+            row = dict(e, header_error="", draft="")
             if e["kind"] == "model":
                 info = self._describe(d / e["files"][0])
+                row["draft"] = info.get("draft", "")
                 if info.get("error"):
                     row["header_error"] = info["error"]
                 else:

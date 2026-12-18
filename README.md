@@ -130,8 +130,8 @@ every option.
   from the model file's own header. **Startup command** shows the command for your choices.
 - **Get and update llama.cpp** (`/#llama`): official build for your GPU (CUDA, Vulkan or CPU), verified before it is kept.
 - **Discover** (`/barometer`): what is new from the makers and trending on Hugging Face, rated for your computer
-  with an icon and a word each (runs well, runs slowly, too big, no GGUF yet), with one filter bar (search, family, good
-  for, mixture of experts, sort). The saved lists refresh only when you press **Refresh now**. `launchpad radar`
+  with an icon and a word each (runs well, runs slowly, too big, no GGUF yet). Filters with counts on the left (family,
+  good for, mixture of experts), search and sort above the list, and a panel with everything about the chosen model. The saved lists refresh only when you press **Refresh now**. `launchpad radar`
   prints the full lists in a terminal. The page starts with **Featured 10**. Choose **All makers** to widen the lists.
 - **My models** (`/#models`) shows models on disk and lets you choose which one to run. Below the model list you can
   compare models on the same prompts or serve several at one address.

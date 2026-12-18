@@ -52,6 +52,27 @@ class TestLibrary(UiBase):
         self.assertFalse(self.rows())
         self.assertTrue(self.file.exists())
 
+    def test_a_draft_file_is_not_ready_to_run_and_says_why(self):
+        """Reported 2026-12-18: a DFlash draft in the models folder showed "Ready to run" and "Use this model", and
+        llama-server stopped with "dflash requires ctx_other to be set". The page shows the button only for
+        "Ready to run", in the Launchpad folder and in an added folder alike."""
+        from test_gguf import gguf_with_arch
+        models = self.app.ms.models_dir()
+        models.mkdir(parents=True, exist_ok=True)
+        (models / "dflash-Qwen4-35B-A3B-Q8_0.gguf").write_bytes(gguf_with_arch("dflash"))
+        (self.drive / "eagle-draft.gguf").write_bytes(gguf_with_arch("eagle3"))
+        self.add()
+        by = {Path(r["path"]).name: r for r in self.app.local_models()["models"]}
+        for name in ("dflash-Qwen4-35B-A3B-Q8_0.gguf", "eagle-draft.gguf"):
+            with self.subTest(name=name):
+                self.assertEqual(by[name]["availability"], "Speed-up draft only")
+                self.assertIn("draft", by[name]["draft"])
+        self.assertEqual(by["Model 4B-Q4_K_M.gguf"]["availability"], "Ready to run")
+        mid = by["eagle-draft.gguf"]["id"]
+        with patch.object(self.app.chat, "start", return_value=(202, {})) as start:
+            self.assertEqual(self.app.chat_start({"id": mid})[0], 409)
+            start.assert_not_called()
+
     def test_split_and_duplicates(self):
         nested = self.drive / "sub"
         nested.mkdir()

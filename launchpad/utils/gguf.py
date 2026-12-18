@@ -317,6 +317,22 @@ def weights_bytes(path: Path) -> int:
     return total
 
 
+# Speculative-decoding drafts: llama.cpp loads one only next to its target model (llama-server -m TARGET -md DRAFT),
+# never on its own: alone, llama-server stops with "<arch> requires ctx_other to be set". Names from src/llama-arch.cpp,
+# the check from src/llama-context.cpp and the use from docs/speculative.md (ggml-org/llama.cpp master, read 2026-12-18).
+# DFlash2, DSpark and LiliCorr drafts are DFlash backbones and carry the dflash architecture (docs/speculative.md).
+DRAFT_ARCHS = {"dflash": "DFlash", "eagle3": "EAGLE-3", "gemma4-assistant": "Gemma 4 assistant"}
+
+
+def draft_why(arch) -> str:
+    """Why a file of this architecture cannot run on its own, or "" when it can."""
+    kind = DRAFT_ARCHS.get(arch) if isinstance(arch, str) else None
+    if not kind:
+        return ""
+    return (f"This is a {kind} draft file, not a model you can chat with. It only makes its own target model reply "
+            "faster: llama-server loads it next to that model (-md), never alone.")
+
+
 def describe(path) -> dict:
     """Everything the page and the CLI show about one local model file -> dict (with "error" if unreadable)."""
     path = Path(path)
@@ -329,6 +345,7 @@ def describe(path) -> dict:
            "need_bytes": meta["__need_bytes__"], "parameters": meta["__parameters__"],
            "author": meta.get("general.author"), "label": meta.get("general.size_label"),
            "file_type": meta.get("general.file_type")}
+    out["draft"] = draft_why(out["arch"])
     have = path.stat().st_size
     if have < out["need_bytes"]:
         out["incomplete"] = {"have": have, "need": out["need_bytes"]}

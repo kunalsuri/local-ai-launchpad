@@ -2,7 +2,6 @@
 const KIND = { model: "", incomplete: "Split model with parts missing: it cannot load", projector: "Image support file (mmproj) for a model",
   partial: "Unfinished download: Get the model again to continue it" };
 let modelsData = null, modelsAsk = "", modelsError = {}, modelsGen = 0;
-const modelsExpanded = new Set();
 // The kinds the filter offers: [key, words, which file sets]. An unfinished download and a split model with parts
 // missing are one kind to a person: neither can load.
 const MODEL_KINDS = [["all", "All", () => true], ["model", "Models", (m) => m.kind === "model"],
@@ -21,62 +20,137 @@ function activeLibraryFile() {
   const file = slash(c.model_path);
   return file.startsWith(root) ? file.slice(root.length) : "";
 }
+// Three parts, as in Lemonade's model manager: filters in the rail (#models-rail), one short row per file set in the
+// list (#models-list), and everything about the chosen one in the panel beside it (#model-detail). A row keeps its
+// primary action (Use this model, or the running model's page); the panel holds the rest: facts, Favourite, Pick to
+// compare and Delete with its second click.
+let modelSelected = "";
 function modelDetailsChange(id, action) {
-  modelsExpanded.add(id);
+  modelSelected = id;
   renderModels();
-  const row = Array.from($("#models-list").children).find((el) => el.getAttribute("data-file") === id);
-  const target = row ? row.querySelector(action) : $("#models-title");
+  const target = $("#model-detail").querySelector(action) || $("#model-detail").querySelector("h2") || $("#models-title");
   if (target) target.focus();
 }
-function modelCard(m) {
-  const asking = modelsAsk === m.id;
+function selectModel(id) {
+  modelDetailsChange(id, "h2");
+  const panel = $("#model-detail");
+  if (panel.scrollIntoView && window.matchMedia && window.matchMedia("(max-width: 1099px)").matches) panel.scrollIntoView({ block: "start" });
+}
+function modelName(m) {
   const complete = m.kind === "model";
-  const name = m.library ? m.name : complete ? m.name || m.id.replace(/(?:-\d{5}-of-\d{5})?\.gguf$/i, "") : m.id;
-  const active = complete && (m.library ? activeChat(S.chat) && S.chat.model_path === m.path : activeLibraryFile() === m.id);
+  return m.library ? m.name : complete ? m.name || m.id.replace(/(?:-\d{5}-of-\d{5})?\.gguf$/i, "") : m.id;
+}
+function modelActive(m) {
+  return m.kind === "model" && (m.library ? activeChat(S.chat) && S.chat.model_path === m.path : activeLibraryFile() === m.id);
+}
+function modelPrimary(m, cls) {
+  const active = modelActive(m);
   const pages = active ? chatPages(S.chat) : [];
+  if (pages.length) return h("a", { class: cls, href: pages[0].url, target: "_blank", rel: "noopener noreferrer", "data-page": pages[0].id },
+    icon(NEXT[pages[0].id][0]), NEXT[pages[0].id][1]);
+  return m.kind === "model" && S.llama_server && (!m.availability || m.availability === "Ready to run")
+    ? h("button", { class: cls, onclick: () => useLocalModel(m) }, icon("chat"), active ? "Manage model" : "Use this model") : null;
+}
+// A short status for the row and the panel: words always, colour only as a second signal (DESIGN.md rule 10).
+function modelStatus(m) {
+  if (modelActive(m)) return [S.chat.state === "running" ? "Running" : "Starting", "good"];
+  if (m.availability) return [m.availability, m.availability === "Ready to run" ? "good" : "warn"];
+  if (m.kind === "model") return [m.header_error ? "Cannot read the file" : "Ready to run", m.header_error ? "warn" : "good"];
+  return [{ incomplete: "Missing parts", projector: "Image support", partial: "Unfinished download" }[m.kind] || m.kind, m.kind === "projector" ? "" : "warn"];
+}
+function modelRow(m) {
   const picked = comparePicked.includes(m.id);
-  const openPage = (p, cls) => h("a", { class: cls, href: p.url, target: "_blank", rel: "noopener noreferrer", "data-page": p.id },
-    icon(NEXT[p.id][0]), NEXT[p.id][1]);
-  const useButton = (label, cls) => h("button", { class: cls, onclick: () => useLocalModel(m) }, icon("chat"), label);
-  const primary = pages.length ? openPage(pages[0], "btn small primary")
-    : complete && S.llama_server && (!m.availability || m.availability === "Ready to run") ? useButton(active ? "Manage model" : "Use this model", "btn small primary") : null;
-  const shape = m.arch ? [m.arch, m.layers ? m.layers + " layers" : "", m.train_ctx ? m.train_ctx.toLocaleString("en-US") + "-token context" : ""].filter(Boolean).join(" · ") : "";
+  const [status, tone] = modelStatus(m);
+  const chosen = m.id === modelSelected;
+  return h("article", { class: "model-row" + (modelActive(m) ? " is-active" : "") + (chosen ? " is-selected" : ""), "data-file": m.id },
+    h("div", { class: "model-overview" },
+      h("div", { class: "model-heading" },
+        h("h2", {}, h("button", { type: "button", class: "model-name", "aria-pressed": String(chosen),
+          "aria-controls": "model-detail", onclick: () => selectModel(m.id) }, modelName(m))),
+        h("p", { class: "model-meta" }, [m.library ? m.path : modelName(m) !== m.id ? m.id : "", fmtSize(m.size),
+          m.quant, m.arch, m.favourite ? "Favourite" : "", picked ? "Picked for comparison" : ""].filter(Boolean).join(" · "))),
+      h("span", { class: "pill dot" + (tone ? " " + tone : "") }, status),
+      modelPrimary(m, "btn small")));                   // the panel holds the one primary button (DESIGN.md rule 2)
+}
+function libraryFacts(m) {
+  const rows = [["File", m.library ? m.path : m.id], ["From", m.repo], ["Maker", m.maker],
+    ["Parameters", m.params || (m.parameters ? m.parameters.toLocaleString() : "")], ["Quantization", m.quant],
+    ["Family", m.arch], ["Layers", m.layers ? String(m.layers) : ""],
+    ["Trained context", m.train_ctx ? m.train_ctx.toLocaleString("en-US") + " tokens" : ""],
+    ["Memory at 2,048 tokens", m.memory ? "about " + fmtSize(m.memory * 1048576) : ""],
+    ["Storage", m.library ? [m.source, m.external ? "External" : "Internal"].filter(Boolean).join(" · ") : ""]];
+  return h("dl", { class: "model-facts" }, ...rows.filter(([, v]) => v).flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]));
+}
+function modelDetail(m) {
+  if (!m) return [h("p", { class: "muted" }, "Choose a model to see its details.")];
+  const complete = m.kind === "model";
+  const asking = modelsAsk === m.id;
+  const pages = modelActive(m) ? chatPages(S.chat) : [];
+  const picked = comparePicked.includes(m.id);
+  const [status, tone] = modelStatus(m);
+  const chips = [h("span", { class: "pill dot" + (tone ? " " + tone : "") }, status),
+    complete && !m.header_error && !m.draft ? h("span", { class: "pill" }, "llama.cpp") : null,
+    complete && !m.header_error && !m.draft ? h("span", { class: "pill" }, m.vision ? "Text and images" : "Text") : null,
+    h("span", { class: "pill" }, fmtSize(m.size)), m.duplicate ? h("span", { class: "pill" }, "Possible duplicate") : null];
+  const files = (m.files || []).filter((file) => file !== m.id);
   const del = m.library ? null : asking
     ? h("div", { class: "notice warn", role: "alert" }, icon("alert"), h("div", { class: "notice-body" },
         h("b", {}, "Delete " + m.id + " (" + fmtSize(m.size) + ")?"), " It is removed from this computer; you can download it again later.",
         h("div", { class: "model-controls" }, h("button", { class: "btn small danger", onclick: () => deleteModel(m.id) }, "Yes, delete"),
           h("button", { class: "btn small", onclick: () => { modelsAsk = ""; modelDetailsChange(m.id, ".model-delete"); } }, "Cancel"))))
-    : h("div", { class: "model-controls" },
-        complete && S.llama_server ? h("button", { class: "btn small model-pick", "aria-pressed": String(picked),
-          onclick: () => togglePick(m.id) }, picked ? "Picked" : "Pick to compare") : null,
-        h("button", { class: "btn small model-delete", "aria-label": "Delete " + m.id,
-          onclick: () => { modelsAsk = m.id; modelDetailsChange(m.id, ".danger"); } }, "Delete"),
-        pages.length ? useButton("Manage model", "btn small") : null,
-        ...pages.slice(1).map((p) => openPage(p, "btn small")));
-  const files = (m.files || []).filter((file) => file !== m.id);
-  return h("article", { class: "model-row" + (active ? " is-active" : ""), "data-file": m.id },
-    h("div", { class: "model-overview" },
-      h("div", { class: "model-heading" }, h("h2", {}, name),
-        h("p", { class: "model-meta" }, m.library ? m.path + " · " : name !== m.id ? m.id + " · " : "", fmtSize(m.size),
-          active ? h("span", { class: "model-status" }, S.chat.state === "running" ? " · Running" : " · Starting") : null,
-          picked ? " · Picked for comparison" : "")),
-      m.availability && libButton(m.favourite ? "Unfavourite" : "Favourite", () => favourite(m)), primary),
-    m.availability && h("p", { class: "model-meta" }, [m.availability, m.source, m.external ? "External" : "",
-      m.maker, m.params || (m.parameters ? m.parameters.toLocaleString() + " parameters" : ""), m.quant, m.arch, complete && !m.header_error ? "llama.cpp · " + (m.vision ? "Text and images" : "Text") : "",
-      m.duplicate ? "Possible duplicate" : ""].filter(Boolean).join(" · ")),
+    : null;
+  const shape = complete && m.header_error ? h("p", { class: "model-meta" }, "Could not read the model file: " + m.header_error) : null;
+  return [
+    h("h2", { tabindex: "-1" }, modelName(m)),
+    h("div", { class: "model-chips" }, ...chips.filter(Boolean)),
+    h("div", { class: "model-controls" },
+      modelPrimary(m, "btn small primary"),
+      pages.length ? h("button", { class: "btn small", onclick: () => useLocalModel(m) }, icon("chat"), "Manage model") : null,
+      ...pages.slice(1).map((p) => h("a", { class: "btn small", href: p.url, target: "_blank", rel: "noopener noreferrer", "data-page": p.id },
+        icon(NEXT[p.id][0]), NEXT[p.id][1])),
+      m.availability ? libButton(m.favourite ? "Unfavourite" : "Favourite", () => favourite(m)) : null,
+      complete && S.llama_server && !m.draft && !m.library ? h("button", { class: "btn small model-pick", "aria-pressed": String(picked),
+        onclick: () => togglePick(m.id) }, picked ? "Picked" : "Pick to compare") : null,
+      m.library || asking ? null : h("button", { class: "btn small model-delete", "aria-label": "Delete " + m.id,
+        onclick: () => { modelsAsk = m.id; modelDetailsChange(m.id, ".danger"); } }, "Delete")),
+    m.draft ? h("p", { class: "model-draft" }, m.draft) : null,
     m.kind === "incomplete" && m.need ? h("p", {}, "Incomplete file: " + fmtSize(m.size) + " of " + fmtSize(m.need) + ". It cannot load: delete it, or get the model again.")
       : KIND[m.kind] ? h("p", {}, KIND[m.kind]) : null,
     modelsError[m.id] ? h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, modelsError[m.id])) : null,
-    h("details", { class: "library-details", open: modelsExpanded.has(m.id), ontoggle: ({ currentTarget }) => {
-      if (currentTarget.open) modelsExpanded.add(m.id); else modelsExpanded.delete(m.id);
-    } },
-      h("summary", { "aria-label": "File details for " + (m.library ? m.name : m.id) }, "File details"),
-      m.repo ? h("p", { class: "model-meta" }, "From " + m.repo) : null,
-      m.memory ? h("p", { class: "model-meta" }, "Estimated memory at 2,048 tokens · " + fmtSize(m.memory * 1048576)) : null,
-      shape ? h("p", { class: "model-meta" }, shape) : m.header_error && complete
-        ? h("p", { class: "model-meta" }, "Could not read the model file: " + m.header_error) : null,
-      files.length ? h("ul", { class: "reasons" }, files.map((file) => h("li", {}, file))) : null,
-      del));
+    del,
+    h("h3", { class: "rail-label" }, "Details"), libraryFacts(m), shape,
+    files.length ? h("h3", { class: "rail-label" }, "Other files") : null,
+    files.length ? h("ul", { class: "reasons" }, files.map((file) => h("li", {}, file))) : null];
+}
+// The rail's groups: [label, [key, words, test]]. A file set is shown when it passes the chosen item of every group.
+function modelGroups(models) {
+  const unique = (key) => [...new Set(models.map((m) => m[key]).filter(Boolean))].sort();
+  const status = [["Ready to run", (m) => m.availability === "Ready to run" || (!m.availability && m.kind === "model" && !m.header_error)],
+    ["Favourites", (m) => m.favourite], ["Possible duplicates", (m) => m.duplicate],
+    ["Speed-up draft only", (m) => !!m.draft], ["Storage offline", (m) => m.offline],
+    ["Internal storage", (m) => m.availability && !m.external], ["External storage", (m) => m.external]];
+  return [["Status", status.filter(([, test]) => models.some(test))],
+    ["Family", unique("arch").map((a) => [a, (m) => m.arch === a])],
+    ["Application", unique("source").length > 1 ? unique("source").map((s) => [s, (m) => m.source === s]) : []]];
+}
+let modelsPick = {};                       // group label -> the chosen item's words ("" or missing: any)
+function renderRail(d) {
+  const shown = MODEL_KINDS.find((k) => k[0] === modelsShow) || MODEL_KINDS[0];
+  const filter = $("#models-filter");
+  filter.replaceChildren(...MODEL_KINDS.map(([key, label, test], index) => h("button", {
+    class: "rail-item", type: "button", "aria-pressed": String(key === shown[0]),
+    onclick: () => { modelsShow = key; renderModels(); filter.children[index].focus(); } }, label, h("span", { class: "count" }, String(d.models.filter(test).length)))));
+  const groups = modelGroups(d.models).filter(([, items]) => items.length);
+  for (const [label] of modelGroups(d.models)) if (!groups.some(([l, items]) => l === label && items.some(([w]) => w === modelsPick[label]))) delete modelsPick[label];
+  $("#models-groups").replaceChildren(...groups.map(([label, items]) => h("div", {},
+    h("p", { class: "rail-label" }, label),
+    h("div", { class: "rail-list", role: "group", "aria-label": label }, ...items.map(([words, test]) => h("button", {
+      class: "rail-item", type: "button", "aria-pressed": String(modelsPick[label] === words),
+      onclick: (e) => { modelsPick[label] = modelsPick[label] === words ? "" : words; limit = 60; renderModels();
+        const again = Array.from($("#models-groups").querySelectorAll("button")).find((b) => b.getAttribute("data-key") === label + "|" + words);
+        if (again) again.focus(); }, "data-key": label + "|" + words },
+      words, h("span", { class: "count" }, String(d.models.filter(test).length))))))));
+  return (m) => shown[2](m) && groups.every(([label, items]) => !modelsPick[label] || items.find(([w]) => w === modelsPick[label])[1](m));
 }
 function renderModels() {
   const d = modelsData;
@@ -85,19 +159,20 @@ function renderModels() {
     ? plural(d.models.length, "file set") + " · " + fmtSize(d.total) + " · " + fmtSize(d.free) + " free in Launchpad"
     : "Nothing in the models folder yet. " + fmtSize(d.free) + " free.";
   $("#models-runtime").hidden = S.llama_server || !d.models.some((m) => m.kind === "model");
-  const shown = MODEL_KINDS.find((k) => k[0] === modelsShow) || MODEL_KINDS[0];
-  const filter = $("#models-filter");
-  filter.replaceChildren(...MODEL_KINDS.map(([key, label, test], index) => h("button", {
-    class: "rail-item", type: "button", "aria-pressed": String(key === shown[0]),
-    onclick: () => { modelsShow = key; renderModels(); filter.children[index].focus(); } }, label, h("span", { class: "count" }, String(d.models.filter(test).length)))));
+  const passes = renderRail(d);
   comparePicked = comparePicked.filter((id) => d.models.some((m) => m.id === id && m.kind === "model"));
-  const rows = d.models.filter(shown[2]).filter(matchesModel);
+  const rows = d.models.filter(passes).filter(matchesModel);
   if (sorting) rows.sort((a, b) => sorting === "Name" ? (a.name || a.id).localeCompare(b.name || b.id)
     : sorting === "Size" ? b.size - a.size : b.modified - a.modified);
   const ordered = sorting ? rows : rows.filter((m) => m.kind === "model").concat(rows.filter((m) => m.kind !== "model"));
-  $("#models-list").replaceChildren(...(ordered.length || !d.models.length ? ordered.slice(0, limit).map(modelCard)
+  const shown = ordered.slice(0, limit);
+  if (!shown.some((m) => m.id === modelSelected))
+    modelSelected = (shown.find(modelActive) || shown[0] || {}).id || "";
+  $("#models-list").replaceChildren(...(ordered.length || !d.models.length ? shown.map(modelRow)
     : [h("p", { class: "muted" }, "Nothing here matches your filters.")]));
   if (ordered.length > limit) $("#models-list").append(libButton("Show more", () => { limit += 60; renderModels(); }));
+  $("#model-detail").hidden = !d.models.length;
+  $("#model-detail").replaceChildren(...modelDetail(shown.find((m) => m.id === modelSelected)).filter(Boolean));
   renderCompare();
 }
 
@@ -136,7 +211,7 @@ function renderCompare() {
     const help = box.querySelector("#compare-help");
     kids.push(h("details", { class: "library-details", id: "compare-help", open: help && help.getAttribute("open") !== null },
       h("summary", {}, "Compare models"),
-      h("p", { class: "muted" }, "Open File details on two or three models and choose Pick to compare. They answer the same prompts one after another.")),
+      h("p", { class: "muted" }, "Choose a model, then Pick to compare in the panel. Do this for two or three models: they answer the same prompts one after another.")),
       comparePicked.length ? h("p", { class: "muted" }, plural(comparePicked.length, "model") + " picked") : null,
       comparePicked.length >= 2 ? h("div", { class: "actions" }, h("button", { class: "btn small primary", onclick: startCompare }, "Compare these")) : null);
   }
@@ -171,7 +246,7 @@ async function loadModels(current) {
     if (!current()) return;
     if (!data || !Array.isArray(data.models)) throw new Error("Missing file list");
     modelsData = data;
-    libraryFilters(data.models);
+    libraryFilters();
     watchStorage(data);
     modelsAsk = ""; modelsError = {};
     renderModels();
@@ -189,8 +264,7 @@ async function deleteModel(id) {
   modelsAsk = "";
   if (r.error && !r.models) { modelsError = { [id]: r.error }; modelDetailsChange(id, ".model-delete"); say(r.error); return; }
   modelsData = r; modelsError = r.error ? { [id]: r.error } : {};
-  modelDetailsChange(id, ".model-delete");
-  if (!r.error) modelsExpanded.delete(id);
+  modelDetailsChange(id, ".model-delete");     // a deleted model is gone from the list: the panel moves to the first one
   say(r.error ? r.error : "Deleted " + id);            // a partial delete says what went wrong
 }
 // --- All my models at one address (utils/router.py): llama-server's router mode over the models folder ----------

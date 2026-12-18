@@ -76,15 +76,24 @@ load.
 | Ollama | For comparison only (a row links to the same model on Hugging Face when it is found); nothing is downloaded from Ollama |
 | What changed | What entered, left or moved in each list since the refresh before |
 
-The filter bar above the four model lists narrows them all at once:
+The page has three parts, like My models: the views and filters on the left, the list in the middle, and a panel on
+the right for the chosen model. On a narrow window the panel goes above the list, and on a phone the left side goes on
+top and its groups scroll sideways. The filters narrow the four model lists all at once:
 
-- **Search**: every word must be in the model's name, its maker, its quantization or a source repository (any case).
-- **Family** (Qwen, Llama, DeepSeek, Gemma, Mistral, Phi) and **Good for** (Coding, Reasoning, Agents, Creative, Chat)
-  are read from the model's name, and **Mixture of experts** from its name, its architecture or its parameter counts
-  (fewer active than total). They are not tested. A model counts for every family its name shows: *DeepSeek-R1-Distill-Qwen-7B* is DeepSeek and Qwen.
+- **Search** (the bar above the list): every word must be in the model's name, its maker, its quantization or a source
+  repository (any case).
+- **Family** (Qwen, Llama, DeepSeek, Gemma, Mistral, Phi) and **Good for** (Coding, Reasoning, Agents, Creative, Chat,
+  Mixture of experts), on the left, each with how many models of the open view it would leave. Family and Good for are
+  read from the model's name, and Mixture of experts from its name, its architecture or its parameter counts (fewer
+  active than total). They are not tested. A model counts for every family its name shows: *DeepSeek-R1-Distill-Qwen-7B* is DeepSeek and Qwen.
 - **Sort**: the view's own order, most popular (downloads plus 20 per like), newest, fastest here (estimated), smallest
   file, or name. A model with nothing to compare (no file yet) goes last.
 - **Clear filters** puts everything back. A filter stays as you move between views.
+
+Choose a model's name (or press Enter on it) to show it in the panel: its labels, **Download & test** when it is
+offered, its maker, parameters, uses, licence, release date, estimated speed here, best file, and the repositories it
+comes from with their downloads. The first model of the list is shown when the page opens; a search shows its first
+result.
 
 Each row carries one label, an icon and words: a green tick "Runs well here", an amber triangle "Runs, but slowly", a
 red cross "Too big here" (with what it needs and what this computer can give a model), an hourglass "No GGUF yet". A
@@ -221,6 +230,13 @@ places it looked.
 
 ## My models (`/#models`)
 
+The screen has three parts. On the left, **Show** picks the kind of file (All, Models, Image support, Unfinished), and
+**Status**, **Family** and **Application** narrow the list further; each shows how many files it holds, and choosing
+it again clears it. In the middle, one row per model gives its name, file, size, status and *Use this model*. Choose a
+row to see everything about it in the panel on the right: its file, source, maker, parameters, quantization, family,
+layers, trained context and estimated memory, with **Favourite**, **Pick to compare** and **Delete**. On a narrow
+window the panel sits above the list.
+
 Use **Add models** to find downloads, choose one file or scan an existing folder. In **Settings**, open
 **Model locations** and choose **Add external drive** for removable storage. Paste a full path (including a mounted
 network share) or choose **Browse**. Choose whether to include subfolders before scanning. To refresh after adding
@@ -245,14 +261,18 @@ With llama-server available, choose *Use this model* on a complete model, then *
 If another model is running, choose *Stop* first. Once the selected model loads, open chat, Translate
 or Tasks from this screen. Each uses the running model. Switching models requires no new download.
 
+A file marked *Speed-up draft only* (a DFlash, EAGLE-3 or Gemma 4 assistant file) has no *Use this model* button.
+It is not a model you can chat with: llama-server loads it only next to the model it was made for (`-md`), to make
+that model reply faster. Started alone, llama-server stops with "requires ctx_other to be set".
+
 - A file that ends before its last tensor (an interrupted download copied in, a full disk) is shown as
   *Incomplete file: 1.6 GB of 23.4 GB*, read from the tensor table in its header. It cannot be compared or served;
   delete it or get the model again. `python launchpad/utils/gguf.py FILE` says the same and exits with 1.
 
-- **File details** shows the model's files and metadata. **Delete** asks first, then removes its files inside the models
-  folder. **Models folder** shows the folder path.
-- **Compare models** below the list explains how to compare models. Use **Pick to compare** in each model's
-  **File details**, then **Compare these**. Two or three models answer the same prompts one after another, with one
+- **Delete**, in the panel, asks first, then removes the model's files inside the models folder. **Models folder**
+  shows the folder path.
+- **Compare models** below the list explains how to compare models. Choose a model, choose **Pick to compare** in the
+  panel, repeat for a second or third model, then choose **Compare these**. Two or three models answer the same prompts one after another, with one
   model in memory at a time. The page shows the answers side by side with llama-server's speed figures so you can
   judge the answers yourself.
 - **All my models at one address** below the list offers **Serve all my models**, which starts one llama-server for every

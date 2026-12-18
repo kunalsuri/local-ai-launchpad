@@ -229,25 +229,19 @@ async function locations(action = "status", options = {}) {
   } catch (e) { note.textContent = e.message; }
 }
 
-let query = "", storage = "", source = "", family = "", sorting = "", limit = 60;
-function libraryFilters(rows) {
+// Search and order sit above the list; status, family and application are the rail's groups (library.js, modelGroups).
+let query = "", sorting = "", limit = 60;
+function libraryFilters() {
   const update = () => { limit = 60; renderModels(); };
-  const select = (label, values, change) => h("select", { "aria-label": label, onchange: e => { change(e.target.value); update(); } },
-    h("option", { value: "" }, label), ...values.map(v => h("option", { value: v }, v)));
-  const unique = key => [...new Set(rows.map(m => m[key]).filter(Boolean))].sort();
-  source = family = storage = sorting = query = "";
+  sorting = query = "";
+  modelsPick = {};
   $("#library-tools").replaceChildren(
     h("input", { type: "search", placeholder: "Search models", "aria-label": "Search models", oninput: e => { query = e.target.value.toLowerCase(); update(); } }),
-    select("All models", ["Ready to run", "Favourites", "Internal storage", "External storage", "Storage offline", "Possible duplicates"], v => storage = v),
-    select("Application", unique("source"), v => source = v), select("Model family", unique("arch"), v => family = v),
-    select("Sort by", ["Name", "Size", "Newest"], v => sorting = v));
+    h("select", { "aria-label": "Sort by", onchange: e => { sorting = e.target.value; update(); } },
+      h("option", { value: "" }, "Sort by"), ...["Name", "Size", "Newest"].map(v => h("option", { value: v }, v))));
 }
 function matchesModel(m) {
-  return (!source || m.source === source) && (!family || m.arch === family)
-    && [m.id, m.name, m.path, m.maker, m.quant, m.arch].join(" ").toLowerCase().includes(query)
-    && (!storage || storage === m.availability || (storage === "Favourites" && m.favourite)
-      || (storage === "Internal storage" && !m.external) || (storage === "External storage" && m.external)
-      || (storage === "Possible duplicates" && m.duplicate));
+  return [m.id, m.name, m.path, m.maker, m.quant, m.arch].join(" ").toLowerCase().includes(query);
 }
 async function favourite(m) {
   try {
@@ -280,7 +274,7 @@ function watchStorage(data) {
 
 function openTools() {
   show("v-tools"); loadTools(); loadApps();
-  $("#location-actions").replaceChildren(libButton("Add folder", () => chooseLocation("folder"), true),
+  $("#location-actions").replaceChildren(libButton("Add folder", () => chooseLocation("folder")),
     libButton("Add external drive", () => chooseLocation("drive")), libButton("Rescan all locations", () => locations("scan")));
   locations(); managedStats();
   if (pendingAdd) { chooseLocation(pendingAdd); pendingAdd = ""; }
@@ -370,9 +364,9 @@ function whisperModels(W) {
       kids.push(h("div", { class: "actions" }, button));
       if (dl.state === "error" && dl.name === m.name && dl.error) kids.push(h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, dl.error)));
     }
-    return h("div", { class: "card" }, ...kids);
+    return h("div", { class: "wm-row" }, ...kids);
   });
-  const out = [h("h3", { class: "section-title" }, "Whisper speech models"), ...rows];
+  const out = [h("h3", { class: "section-title" }, "Whisper speech models"), h("div", { class: "card wm-list" }, ...rows)];
   if (dl.state === "error" && dl.error && !(W.models || []).some((m) => m.name === dl.name && !m.local)) out.push(h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, dl.error)));
   for (const r of W.refused || []) out.push(h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, h("b", {}, r.name + ": "), r.reason)));
   out.push(h("p", { class: "muted" }, "Models come from huggingface.co/ggerganov/whisper.cpp; each file is checked against the SHA-256 Hugging Face publishes."));
