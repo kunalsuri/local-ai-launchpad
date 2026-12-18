@@ -814,7 +814,9 @@ function setFilter(p, f) {
     expect(!p.el("hf-btn").disabled && p.text("hf-busy") === "", "enabled again, busy line gone: " + p.text("hf-busy"));
     expect(!p.el("hf-results").hidden && p.text("hf-results").includes("Search results for “Bonsai”") && p.text("hf-results").includes("Found 1 model. Looked at 3 places."), p.text("hf-results"));
     const lis = p.items("hf-results");
-    expect(lis.length === 1 && nameOf(lis[0]) === "Bonsai-8B" && lis[0].textContent.includes("Runs well") && lis[0].textContent.includes("Q1_0") && lis[0].textContent.includes("x"), "the row: " + p.text("hf-results"));
+    expect(lis.length === 1 && nameOf(lis[0]) === "Bonsai-8B" && lis[0].textContent.includes("Runs well") && lis[0].textContent.includes("Q1_0"), "the row: " + p.text("hf-results"));
+    // Where to get it is in the panel beside the list, which shows a new search's first result.
+    expect(p.text("detail").includes("Bonsai-8B") && p.text("detail").includes("x/Bonsai-8B-GGUF") && p.text("detail").includes("5 downloads"), "the panel: " + p.text("detail"));
     expect(lis[0].textContent.includes("A 1-bit file: llama.cpp runs it from April 2026 on."), "the quant note is shown: " + lis[0].textContent);
     expect(!FORBIDDEN.test(p.text("hf-results")), p.text("hf-results"));
     const btn = lis[0].all().find((e) => e.tagName === "BUTTON");
@@ -986,6 +988,51 @@ function setFilter(p, f) {
     release(GUARD_IDLE);
     await settle();
     expect(pill(p).level === "idle", "its late answer is shown when it comes: " + JSON.stringify(pill(p)));
+  });
+
+  // --- The rail's filters and the panel beside the list (Lemonade's model manager layout, 2026-12-18) ---
+  await check("D1 Family and Good for sit in the rail with counts for the open view, and only where the filter bar is", async () => {
+    const v = view();
+    const p = load(html, routes(v));
+    await settle();
+    const count = (group, value) => p.el(group).all().find((e) => e.tagName === "BUTTON" && e.getAttribute("data-value") === value).lastChild.textContent;
+    const runs = namesIn(p, "panel-runs").length;
+    expect(!p.el("rail-filters").hidden && count("family", "") === String(runs), "Any counts the whole view: " + count("family", "") + " of " + runs);
+    setFilter(p, { family: "qwen" });
+    expect(count("family", "qwen") === String(namesIn(p, "panel-runs").length), "Qwen's count is what choosing it shows");
+    expect(count("kind", "") === String(namesIn(p, "panel-runs").length), "Anything counts with the family filter applied");
+    for (const t of ["ollama", "changes"]) { p.el("tab-" + t).click(); expect(p.el("rail-filters").hidden, t + " has no rail filters"); }
+  });
+
+  await check("D2 choosing a row shows it in the panel: facts, where to get it, and the same download", async () => {
+    const v = view();
+    const calls = [];
+    const p = load(html, routes(v, { "/api/install": (o) => { calls.push(o); return { ok: true }; } }));
+    await settle();
+    const lis = p.items("panel-runs");
+    expect(!p.el("detail").hidden && p.text("detail").includes(nameOf(lis[0])), "the first row is shown when the page opens: " + p.text("detail"));
+    const [key, row] = first(v, "ok");
+    const li = lis.find((e) => nameOf(e) === row.name);
+    const name = li.all().find((e) => e.hasClass && e.hasClass("name"));
+    name.onkeydown({ key: "Enter" });
+    expect(p.text("detail").includes(row.name) && name.getAttribute("aria-pressed") === "true" && li.hasClass("chosen"), "Enter on the name chooses it");
+    expect(lis.filter((e) => e.hasClass("chosen")).length === 1, "one row is marked");
+    const repo = ((row.sources || [])[0] || {}).repo || "";
+    expect(!repo || p.text("detail").includes(repo), "where to get it: " + p.text("detail"));
+    expect(!FORBIDDEN.test(p.text("detail")), p.text("detail"));
+    const b = p.el("detail").all().find((e) => e.tagName === "BUTTON" && e.textContent === "Download & test");
+    expect(b, "the panel offers the row's download");
+    b.click();
+    await settle();
+    expect(calls.length === 1 && JSON.parse(calls[0].body).id === "offer-" + key, JSON.stringify(calls));
+    const big = load(html, routes(view()));
+    await settle();
+    big.el("tab-trending").click();
+    const tooBig = big.items("panel-trending").find((e) => e.textContent.includes("Too big"));
+    tooBig.all().find((e) => e.hasClass && e.hasClass("name")).onclick();
+    expect(!big.el("detail").all().some((e) => e.tagName === "BUTTON"), "no button in the panel for a row that cannot run");
+    big.el("tab-ollama").click();
+    expect(big.el("detail").hidden, "Ollama has no panel");
   });
 
   fake.finish();

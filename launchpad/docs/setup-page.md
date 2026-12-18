@@ -76,15 +76,24 @@ load.
 | Ollama | For comparison only (a row links to the same model on Hugging Face when it is found); nothing is downloaded from Ollama |
 | What changed | What entered, left or moved in each list since the refresh before |
 
-The filter bar above the four model lists narrows them all at once:
+The page has three parts, like My models: the views and filters on the left, the list in the middle, and a panel on
+the right for the chosen model. On a narrow window the panel goes above the list, and on a phone the left side goes on
+top and its groups scroll sideways. The filters narrow the four model lists all at once:
 
-- **Search**: every word must be in the model's name, its maker, its quantization or a source repository (any case).
-- **Family** (Qwen, Llama, DeepSeek, Gemma, Mistral, Phi) and **Good for** (Coding, Reasoning, Agents, Creative, Chat)
-  are read from the model's name, and **Mixture of experts** from its name, its architecture or its parameter counts
-  (fewer active than total). They are not tested. A model counts for every family its name shows: *DeepSeek-R1-Distill-Qwen-7B* is DeepSeek and Qwen.
+- **Search** (the bar above the list): every word must be in the model's name, its maker, its quantization or a source
+  repository (any case).
+- **Family** (Qwen, Llama, DeepSeek, Gemma, Mistral, Phi) and **Good for** (Coding, Reasoning, Agents, Creative, Chat,
+  Mixture of experts), on the left, each with how many models of the open view it would leave. Family and Good for are
+  read from the model's name, and Mixture of experts from its name, its architecture or its parameter counts (fewer
+  active than total). They are not tested. A model counts for every family its name shows: *DeepSeek-R1-Distill-Qwen-7B* is DeepSeek and Qwen.
 - **Sort**: the view's own order, most popular (downloads plus 20 per like), newest, fastest here (estimated), smallest
   file, or name. A model with nothing to compare (no file yet) goes last.
 - **Clear filters** puts everything back. A filter stays as you move between views.
+
+Choose a model's name (or press Enter on it) to show it in the panel: its labels, **Download & test** when it is
+offered, its maker, parameters, uses, licence, release date, estimated speed here, best file, and the repositories it
+comes from with their downloads. The first model of the list is shown when the page opens; a search shows its first
+result.
 
 Each row carries one label, an icon and words: a green tick "Runs well here", an amber triangle "Runs, but slowly", a
 red cross "Too big here" (with what it needs and what this computer can give a model), an hourglass "No GGUF yet". A
