@@ -20,6 +20,7 @@ not accepted at the moment ([CONTRIBUTING.md](CONTRIBUTING.md)). `CLAUDE.md` onl
 | Know what ships, where its code is and which PR added it | [launchpad/dev/features.md](launchpad/dev/features.md) |
 | See what is open or decided | [launchpad/dev/backlog.md](launchpad/dev/backlog.md) (open work) and [launchpad/dev/decisions.md](launchpad/dev/decisions.md) (the owner's decisions, binding) |
 | Plan a future feature | [Local AI ecosystem roadmap](docs/dev/README.md) (proposals, dependencies and acceptance tests). Start with the requested feature. |
+| Answer the owner | In Simple Technical English: [section 5](#5-how-to-talk-to-the-owner-the-owners-rule-2026-12-18) |
 | Record a finding you are not fixing | Under "Findings" in your final report; the owner approves the backlog row in the pre-push ledger pass (rule 16, [launchpad/dev/README.md](launchpad/dev/README.md)) |
 | Check a claim about settings, ports or the Guard | [launchpad/docs/reference.md](launchpad/docs/reference.md) (every setting: [Configuration](launchpad/docs/reference.md#configuration)) and [launchpad/docs/guides/security.md](launchpad/docs/guides/security.md) |
 
@@ -158,3 +159,18 @@ The test runner pins the storage ones (`STATE_FILE`, `MODELS_DIR`, `LP_RADAR_DIR
 - **Reproduce CI failures locally first** (`launchpad/tests/run.py --as <persona>`, or the failing step's command against a scratch repo with the same git object format) and show the failure, then the fix passing (rule 1).
 - **A green CI run proves only what was run.** Report it as "N jobs passed on commit X", name what was not run, and do not claim the suite catches every bug: for a new guard, show it red against the broken state and green against the fixed one.
 - **A hardcoded allowlist in a guard test (such as `SHA256_CAPABLE_CHECKOUTS`) is a maintained fact.** When the pin moves, read the new release's source, then add its commit with a comment on what you verified.
+
+---
+
+## 5. How to talk to the owner (the owner's rule, 2026-12-18)
+
+Write your answers to the owner in Simple Technical English (STE):
+
+- Use short sentences. Put one idea in each sentence.
+- Use the active voice and common words.
+- Use lists, not long paragraphs.
+- Give the result and the decision the owner must make. Do not add more detail.
+- The owner asks when they want more detail.
+
+This rule is for chat answers and final reports. Commit messages, pull request descriptions and the files in `dev/`
+follow their own rules in this file.
