@@ -943,6 +943,13 @@ class TestApi(UiBase):
         self.app.guard.review("/v1/chat/completions", b"{}", b"{}", False)       # a reply that does not say keeps the last figure
         self.assertEqual(self.get_json("/api/now", token=False)["speed"], {"tps": 17.2, "model": ""})
 
+    def test_now_shares_one_reading_between_pages_that_poll_together(self):
+        """Home and the Guard page both poll /api/now every 5 seconds, and a reading may run nvidia-smi: the server's
+        sampler hands a reading under 2 seconds old to the next page instead of reading again (live_stats.Sampler)."""
+        app = ui_server.App(ms, probe=FakeProbe("Linux"))
+        self.assertGreaterEqual(app.now.fresh, 2.0)
+        self.assertLess(app.now.fresh, 5.0, "a page polling every 5 s must still get a new reading each time")
+
     def test_state(self):
         s = self.get_json("/api/state")
         self.assertEqual((s["ram_gb"], s["vram_gb"], s["mode"]), (16, 8, "gpu"))

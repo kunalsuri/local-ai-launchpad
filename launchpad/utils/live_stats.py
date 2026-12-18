@@ -13,14 +13,21 @@ the processor's use on the first read (a use is the change between two reads), a
 from __future__ import annotations
 
 import ctypes
+import json
 import os
 import platform
 import shutil
 import threading
+import time
 
 import hardware
 
 GPU_QUERY = ["nvidia-smi", "--query-gpu=name,utilization.gpu,memory.used,memory.total", "--format=csv,noheader,nounits"]
+
+
+def _copy(reading: dict) -> dict:
+    """A reading's own copy for each caller (the server adds to it): plain JSON data, so a JSON round trip copies it."""
+    return json.loads(json.dumps(reading))
 
 
 def _read_text(path: str):
@@ -131,9 +138,13 @@ class MacApi:
 
 class Sampler:
     """One per server. read() -> {"memory", "cpu", "gpus", "looked"}. It keeps the last processor sample (under a lock:
-    the page's polls may overlap), so each read gives the use since the read before."""
+    the page's polls may overlap), so each read gives the use since the read before.
 
-    def __init__(self, system=None, read_text=None, run=None, which=None, win=None, mac=None):
+    fresh: seconds a reading is handed out again instead of reading anew (0: every call reads). The setup server sets
+    it, because Home and the Guard page each poll every 5 seconds and a reading may run nvidia-smi (macOS: sysctl);
+    within the window every page gets a copy of the same reading."""
+
+    def __init__(self, system=None, read_text=None, run=None, which=None, win=None, mac=None, fresh=0.0, clock=None):
         self.system = system or platform.system()
         self.read_text = read_text or _read_text
         self.run = run or hardware.run_cmd
@@ -144,12 +155,18 @@ class Sampler:
         self.cores = os.cpu_count() or 1
         self.lock = threading.Lock()
         self.last_cpu = None
+        self.fresh, self.clock = fresh, clock or time.monotonic
+        self.last = None                                    # (when, reading) of the newest reading
 
     def read(self) -> dict:
         looked = []
         with self.lock:
-            return {"memory": self._memory(looked), "cpu": self._cpu(looked), "gpus": self._gpus(looked),
-                    "looked": looked}
+            now = self.clock()
+            if self.fresh > 0 and self.last and now - self.last[0] < self.fresh:
+                return _copy(self.last[1])
+            out = {"memory": self._memory(looked), "cpu": self._cpu(looked), "gpus": self._gpus(looked), "looked": looked}
+            self.last = (now, out)
+            return _copy(out)
 
     def _memory(self, looked: list):
         if self.system == "Windows":
