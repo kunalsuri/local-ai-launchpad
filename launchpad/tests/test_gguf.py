@@ -281,6 +281,43 @@ def gguf_with_tensors(tensors, data_len, alignment=None) -> bytes:
     return out + b"\1" * data_len
 
 
+def gguf_with_arch(arch: str, n_layer: int = 2) -> bytes:
+    """A whole GGUF v3 header-only file of this architecture, with the keys shape() needs and no tensors."""
+    s = lambda text: struct.pack("<Q", len(text.encode())) + text.encode()   # noqa: E731
+    u32 = lambda n: struct.pack("<II", 4, n)                                  # noqa: E731
+    kv = [s("general.architecture") + struct.pack("<I", 8) + s(arch),
+          s(f"{arch}.block_count") + u32(n_layer), s(f"{arch}.embedding_length") + u32(64),
+          s(f"{arch}.attention.head_count") + u32(4)]
+    out = b"GGUF" + struct.pack("<IQQ", 3, 0, len(kv)) + b"".join(kv)
+    return out + b"\0" * (-len(out) % 32)                                     # padded to the default alignment
+
+
+class TestDraftOnly(unittest.TestCase):
+    """Reported 2026-12-18: dflash-Qwen4-35B-A3B-Q8_0.gguf was offered with "Use this model", and llama-server stopped
+    with "dflash requires ctx_other to be set". A DFlash, EAGLE-3 or Gemma 4 assistant file is a speculative-decoding
+    draft: llama.cpp loads it only next to its target model (-md), never on its own (src/llama-context.cpp,
+    docs/speculative.md, ggml-org/llama.cpp master, read 2026-12-18)."""
+
+    def test_draft_architectures_say_why_they_cannot_run_alone(self):
+        for arch in ("dflash", "eagle3", "gemma4-assistant"):
+            with self.subTest(arch=arch):
+                self.assertIn("draft", gguf.draft_why(arch))
+
+    def test_ordinary_architectures_are_not_drafts(self):
+        for arch in ("llama", "qwen3moe", "gemma3", "", None):
+            with self.subTest(arch=arch):
+                self.assertEqual(gguf.draft_why(arch), "")
+
+    def test_describe_marks_a_draft_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d, "dflash-Qwen4-35B-A3B-Q8_0.gguf")
+            p.write_bytes(gguf_with_arch("dflash"))
+            info = gguf.describe(p)
+            self.assertEqual(info["arch"], "dflash")
+            self.assertIn("draft", info["draft"])
+        self.assertEqual(gguf.describe(FIX / "llama-shape.gguf")["draft"], "")
+
+
 class TestComplete(unittest.TestCase):
     """A model file cut short (an interrupted download copied in by hand, a full disk) must not look like a model:
     llama-server cannot load it. The tensor table in the header says where the last tensor ends."""

@@ -171,6 +171,21 @@ const scenarios = {
     if (!p.text("models-list").includes("Storage offline")) return "missing availability";
     if (p.button("models-list", "Delete") || p.button("models-list", "Use this model")) return "unsafe action";
   },
+  async "A speed-up draft file says why and offers no Use or Compare button"() {
+    // Reported 2026-12-18: a DFlash draft offered "Use this model", and llama-server stopped ("requires ctx_other").
+    const why = "This is a DFlash draft file, not a model you can chat with.";
+    const models = [{ id: "dflash-Qwen4-35B-A3B-Q8_0.gguf", kind: "model", arch: "dflash", size: 411,
+      availability: "Speed-up draft only", draft: why },
+      { id: "Real-8B.gguf", kind: "model", size: 500, availability: "Ready to run", draft: "" }];
+    const base = chatRoutes({ state: { ...STATE, llama_server: true }, progress: { state: "idle" }, chats: [IDLE_CHAT] });
+    const p = makePage({ hash: "#models", routes: (path, ...args) => path === "/api/models" ? { models } : base(path, ...args) });
+    await p.start();
+    const text = p.text("models-list");
+    if (!text.includes("Speed-up draft only") || !text.includes(why)) return "the reason is not shown: " + text;
+    if (p.button("models-list", "Use this model", 1)) return "the draft offers Use this model";
+    if (!p.button("models-list", "Use this model")) return "the real model lost its Use button";
+    if (p.button("models-list", "Pick to compare", 1)) return "the draft can be picked to compare";
+  },
   async "Home lists all complete models while idle, without a runtime and while running"() {
     const models = Array.from({ length: 8 }, (_, i) => ({ kind: "model", id: "Model-" + i + ".gguf", size: 12345 }));
     models[6].header_error = "invalid";

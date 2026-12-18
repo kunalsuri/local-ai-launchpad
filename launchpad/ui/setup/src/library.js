@@ -47,7 +47,7 @@ function modelCard(m) {
         h("div", { class: "model-controls" }, h("button", { class: "btn small danger", onclick: () => deleteModel(m.id) }, "Yes, delete"),
           h("button", { class: "btn small", onclick: () => { modelsAsk = ""; modelDetailsChange(m.id, ".model-delete"); } }, "Cancel"))))
     : h("div", { class: "model-controls" },
-        complete && S.llama_server ? h("button", { class: "btn small model-pick", "aria-pressed": String(picked),
+        complete && S.llama_server && !m.draft ? h("button", { class: "btn small model-pick", "aria-pressed": String(picked),
           onclick: () => togglePick(m.id) }, picked ? "Picked" : "Pick to compare") : null,
         h("button", { class: "btn small model-delete", "aria-label": "Delete " + m.id,
           onclick: () => { modelsAsk = m.id; modelDetailsChange(m.id, ".danger"); } }, "Delete"),
@@ -62,8 +62,9 @@ function modelCard(m) {
           picked ? " · Picked for comparison" : "")),
       m.availability && libButton(m.favourite ? "Unfavourite" : "Favourite", () => favourite(m)), primary),
     m.availability && h("p", { class: "model-meta" }, [m.availability, m.source, m.external ? "External" : "",
-      m.maker, m.params || (m.parameters ? m.parameters.toLocaleString() + " parameters" : ""), m.quant, m.arch, complete && !m.header_error ? "llama.cpp · " + (m.vision ? "Text and images" : "Text") : "",
+      m.maker, m.params || (m.parameters ? m.parameters.toLocaleString() + " parameters" : ""), m.quant, m.arch, complete && !m.header_error && !m.draft ? "llama.cpp · " + (m.vision ? "Text and images" : "Text") : "",
       m.duplicate ? "Possible duplicate" : ""].filter(Boolean).join(" · ")),
+    m.draft ? h("p", { class: "model-draft" }, m.draft) : null,
     m.kind === "incomplete" && m.need ? h("p", {}, "Incomplete file: " + fmtSize(m.size) + " of " + fmtSize(m.need) + ". It cannot load: delete it, or get the model again.")
       : KIND[m.kind] ? h("p", {}, KIND[m.kind]) : null,
     modelsError[m.id] ? h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, modelsError[m.id])) : null,

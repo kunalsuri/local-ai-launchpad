@@ -245,6 +245,10 @@ With llama-server available, choose *Use this model* on a complete model, then *
 If another model is running, choose *Stop* first. Once the selected model loads, open chat, Translate
 or Tasks from this screen. Each uses the running model. Switching models requires no new download.
 
+A file marked *Speed-up draft only* (a DFlash, EAGLE-3 or Gemma 4 assistant file) has no *Use this model* button.
+It is not a model you can chat with: llama-server loads it only next to the model it was made for (`-md`), to make
+that model reply faster. Started alone, llama-server stops with "requires ctx_other to be set".
+
 - A file that ends before its last tensor (an interrupted download copied in, a full disk) is shown as
   *Incomplete file: 1.6 GB of 23.4 GB*, read from the tensor table in its header. It cannot be compared or served;
   delete it or get the model again. `python launchpad/utils/gguf.py FILE` says the same and exits with 1.

@@ -35,7 +35,7 @@ import test_hf_discover as thd  # noqa: E402  (module import: its test classes a
 import test_model_setup as tms  # noqa: E402
 import ui_server  # noqa: E402
 from fakes import HOST_CASES, FakeProbe, PublishesAny, fake_fetch, make_sparse_file, wait_until, write_model_header  # noqa: E402
-from test_gguf import F32, gguf_with_tensors  # noqa: E402
+from test_gguf import F32, gguf_with_arch, gguf_with_tensors  # noqa: E402
 
 REAL_PART = downloads.download_part                  # UiBase replaces it with a fake; the checksum tests need the real one
 REAL_PUBLISHED = hub.published_hashes                 # likewise: UiBase stubs the Hub check the fake download skips
@@ -2055,6 +2055,18 @@ class TestModelsApi(UiBase):
         self.assertEqual(d["dir"], str(self.dir))
         self.assertGreater(d["free"], 0)
         self.assertEqual(d["total"], sum(m["size"] for m in d["models"]))
+
+    def test_a_draft_only_file_is_listed_with_why_and_is_refused_before_llama_server_starts(self):
+        """Reported 2026-12-18: a DFlash draft was started alone and llama-server failed with "dflash requires
+        ctx_other to be set". The page must say why, and the start is refused without running llama-server."""
+        (self.dir / "dflash-Qwen4-35B-A3B-Q8_0.gguf").write_bytes(gguf_with_arch("dflash"))
+        by = {m["id"]: m for m in self.get_json("/api/models")["models"]}
+        self.assertIn("draft", by["dflash-Qwen4-35B-A3B-Q8_0.gguf"]["draft"])
+        self.assertEqual(by["shape.gguf"]["draft"], "")
+        status, body = self.app.chat_start({"id": "local:dflash-Qwen4-35B-A3B-Q8_0.gguf"})
+        self.assertEqual(status, 409, body)
+        self.assertIn("draft", body["error"])
+        self.assertNotEqual(self.app.chat.status().get("state"), "starting")
 
     def test_a_model_file_cut_short_is_listed_as_incomplete_and_cannot_be_compared(self):
         whole = gguf_with_tensors([("a", [8], F32, 0)], 32)
