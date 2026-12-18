@@ -34,7 +34,7 @@ import test_guard_traces as tgt  # noqa: E402  (module import: its stand-in MLfl
 import test_hf_discover as thd  # noqa: E402  (module import: its test classes are not collected twice)
 import test_model_setup as tms  # noqa: E402
 import ui_server  # noqa: E402
-from fakes import HOST_CASES, FakeProbe, PublishesAny, fake_fetch, make_sparse_file, wait_until  # noqa: E402
+from fakes import HOST_CASES, FakeProbe, PublishesAny, fake_fetch, make_sparse_file, wait_until, write_model_header  # noqa: E402
 from test_gguf import F32, gguf_with_tensors  # noqa: E402
 
 REAL_PART = downloads.download_part                  # UiBase replaces it with a fake; the checksum tests need the real one
@@ -50,6 +50,10 @@ class PublishesCatalogOrAny(PublishesAny):
 
 
 class UiBase(tms.Base):
+    # True: a stand-in download starts with a readable GGUF header (a language model, no tensors), so Home shows it
+    # ready to run. False keeps it all zeros, which the page calls "Incompatible format".
+    readable_downloads = False
+
     def setUp(self):
         super().setUp()
         hw = ms.Hw(ram_mb=16384, cores=8, gpu_kind="nvidia", gpu_name="Test GPU", vram_mb=8192, gpu_usable=True)
@@ -91,6 +95,8 @@ class UiBase(tms.Base):
         path.parent.mkdir(parents=True, exist_ok=True)
         # A fake transfer still has the advertised length and digest. Use a sparse file, not GB of test data.
         make_sparse_file(path, size)
+        if self.readable_downloads:
+            write_model_header(path, name=Path(f).stem)
         if pin := ms.catalog_pin(repo, [(f, size)]):
             self.enterContext(unittest.mock.patch.object(hub, "local_digest", return_value=pin[1][f]))
         downloads.claim_file(path, repo)
