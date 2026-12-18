@@ -245,7 +245,7 @@ Keep installers isolated, versioned and verifiable. Explain which data an update
 ## Handoff for a future implementation PR
 
 Use this short template when turning one proposal into a task. Replace every placeholder with evidence from the
-current checkout. Follow the [test guide](../../launchpad/tests/README.md) and [pre-push checklist](../../.claude/skills/pre-push/SKILL.md).
+current checkout. Follow the [test guide](../../launchpad/tests/README.md) and [pre-push checklist](../../.agents/skills/pre-push/SKILL.md).
 
 ```text
 Requested outcome and user action

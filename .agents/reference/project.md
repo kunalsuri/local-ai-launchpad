@@ -1,0 +1,32 @@
+# The project and its folders
+
+Entry point: [AGENTS.md](../../AGENTS.md). This page is the full text; AGENTS.md has the short form.
+
+## Mission and runtime
+
+**`local-ai-launchpad`** is a zero-friction, cross-platform launcher, recommender, and runner for local LLMs powered by `llama.cpp`'s `llama-server`.
+
+- **Core Mantra**: *"Local AI in one command."*
+- **Target Platforms**: Windows (PowerShell 5.1+ / 7 & `.bat`), macOS (Bash & `.command`), and Linux (Bash).
+- **Zero Third-Party Runtime Dependencies**: Everything inside `utils/` runs strictly on the **Python standard library**. **Python 3.14 is the minimum and the only version CI tests**: `term.MIN_PYTHON` is its single source, `term.require_python()` is called by every program with a command line, and `serve` does not start without it (it judges `EXTRA_ARGS` and runs the guard; `LP_GUARD=0` turns only the guard off). No `pip` packages are permitted for the runtime application; `launchpad/requirements.txt` and `launchpad/package.json` are for developer/test tooling only.
+- **The project runs on its own Python, never the system's.** Every launcher calls `launchpad/scripts/lib/bootstrap.bat` or `launchpad/scripts/lib/bootstrap.sh`, which on each start checks that `uv` is on the PATH (the one tool from outside; no download is done for it), that `.venv` was built from the Python 3.14 uv installed under `.python/` (`launchpad/scripts/lib/venv_check.py`), and that `launchpad/requirements.txt` is installed in it, and sets up only what is missing. Launchers then run `.venv`'s Python. Only the bootstrap names `uv`: `utils/` never does (`test_source_audit`).
+
+## Folders
+
+The file-by-file map is [launchpad/dev/layout.md](../../launchpad/dev/layout.md); `test_docs.TestAgentGuide` fails when it drifts. The folders:
+
+| Folder | What is in it |
+| --- | --- |
+| `utils/` | The program. Python standard library only, one module per job, each with a `launchpad/tests/test_<name>.py`. |
+| `ui/` | The six single-file pages. `launchpad/ui/_shared/` is the one source of the common look (rule 15). |
+| `scripts/` | The bootstrap every launcher calls (`lib`) and the Windows developer setup (`dev-setup.ps1`). The launchers themselves are `launchpad.bat`, `launchpad.sh` and `launchpad.command` in the repository root. |
+| `tests/` | The offline suite and its doubles ([launchpad/tests/README.md](../../launchpad/tests/README.md)). |
+| `tools/` | Developer tools, not part of the app (`ui_sync.py`, the documentation media). |
+| `docs/` | User documentation, checked by `launchpad/tests/test_docs.py`. |
+| `dev/` | The ledger that survives sessions: backlog, decisions, layout (rule 16). |
+| `engines/` | Programs that run a model llama.cpp does not (OCR first), each in its own environment, outside `utils/`. The contract: [launchpad/engines/README.md](../../launchpad/engines/README.md); `launchpad/utils/engines.py --check` enforces it. |
+| `external-apps/` | Recipes of apps that use the model (Open WebUI first), installed on demand into `.external-apps/` and never shipped with the code. The rules: [launchpad/external-apps/README.md](../../launchpad/external-apps/README.md). |
+| `lab/` | Experiments, never shipped or started by the launchers ([launchpad/lab/README.md](../../launchpad/lab/README.md)). |
+| `models/`, `bin/`, `data/`, `.venv/`, `.python/`, `.engines/`, `.external-apps/` | Made or filled at run time, git-ignored (models, llama.cpp, New models snapshots, the project's own Python, the engines' environments, installed external apps). |
+
+A model llama.cpp runs, including a vision model with its `mmproj` file, is not an engine: it stays on the `llama-server` path.

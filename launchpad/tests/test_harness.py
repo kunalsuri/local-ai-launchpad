@@ -560,6 +560,7 @@ class TestPythonMinimum(unittest.TestCase):
         old = re.compile(r"(?i)python(?:\.python)?[ .]?3[ .](?:[0-9]|1[0-3])\b|python-version:\s*[\"']?3\.(?:[0-9]|1[0-3])\b")
         app_line = re.compile(r"Open WebUI")
         files = [REPO / "README.md", REPO / "AGENTS.md", REPO / "CONTRIBUTING.md", REPO / ".github" / "workflows" / "ci.yml"]
+        files += sorted((REPO / ".agents").rglob("*.md"))
         files += sorted(p for p in (ROOT / "scripts").rglob("*.*") if p.suffix in (".sh", ".bat", ".ps1", ".py", ".command")) + sorted(REPO.glob("launchpad.*")) + sorted((ROOT / "docs").glob("*.md"))
         files += sorted((ROOT / "docs" / "guides").glob("*.md")) + sorted((ROOT / "utils").glob("*.py"))
         for path in files:

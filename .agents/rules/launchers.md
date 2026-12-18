@@ -1,10 +1,4 @@
----
-paths:
-  - "launchpad.*"
-  - "launchpad/scripts/**"
----
-
-# Launchers (loaded when you touch the root `launchpad.*` files or `launchpad/scripts/`)
+# Launchers: read before you edit the root `launchpad.*` files or `launchpad/scripts/`
 
 - There is one launcher, `launchpad`, for Windows, macOS and Linux (`launchpad.bat`, `launchpad.command`, `launchpad.sh` in the repository root); a new
   command is a word after it, not a new file. It goes through the

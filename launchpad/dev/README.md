@@ -19,7 +19,7 @@ keep it short. It starts empty at v0.1.
    goes under a "Findings" heading in your final report or the pull request body. That survives the session; a scratch
    file in the tree does not.
 3. **Final pass, once, at the end.** After the tests pass and the work is clean, the last step of the
-   [pre-push skill](../../.claude/skills/pre-push/SKILL.md) lists what you propose: new backlog rows, new decisions, rows
+   [pre-push skill](../../.agents/skills/pre-push/SKILL.md) lists what you propose: new backlog rows, new decisions, rows
    to close. The owner answers **write**, **edit** or **skip**. Only on write do the entries go in, in one commit that
    touches `dev/` and nothing else. On skip, nothing is written and the final report says so.
 4. **IDs are assigned in that pass**: the next number after the highest in that file (`B-01`, `D-01`), never reused. If a
