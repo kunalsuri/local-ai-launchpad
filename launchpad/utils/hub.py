@@ -26,6 +26,7 @@ HF_API = os.environ.get("HF_API", "https://huggingface.co/api")
 HF_BASE = os.environ.get("HF_BASE", "https://huggingface.co")
 COMMIT = re.compile(r"[0-9a-f]{40}")          # a Hugging Face commit id (the catalog's revision)
 HF_FILE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]{0,200}(/[A-Za-z0-9_][A-Za-z0-9._-]{0,200}){0,4}")
+DISK_RESERVE = 1 << 30            # a download whose size is not listed stops while this much of the disk is still free
 USER_AGENT = "local-ai-launchpad/1.0 (https://github.com/kunalsuri/local-ai-launchpad)"
 
 
@@ -278,11 +279,14 @@ def local_digest(path: Path) -> str:
     return digest
 
 
-def fetch_file(url: str, dest_part: Path, size: int, on_progress=None) -> str:
+def fetch_file(url: str, dest_part: Path, size: int, on_progress=None, free_bytes=None) -> str:
     """Download with resume (HTTP Range) and a progress bar on stderr. on_progress(done_bytes) is optional.
     Returns the SHA-256 (hex) of the whole .part file, taken while the bytes arrive: no second reading of a big file.
     A resume hashes the bytes already there once, before the request; if the server ignores Range and sends the file
-    from the start, the old bytes and their hash are dropped together."""
+    from the start, the old bytes and their hash are dropped together. A file with a listed size never grows past it;
+    one with no listed size (0) stops, emptied, before it would leave less than DISK_RESERVE free: free_bytes() says
+    how much is free (downloads.py passes it; this module does not measure the disk). Without it, such a file is
+    refused at its first chunk rather than fetched without a bound."""
     have = dest_part.stat().st_size if dest_part.exists() else 0
     if size and have == size:
         return local_digest(dest_part)
@@ -311,6 +315,12 @@ def fetch_file(url: str, dest_part: Path, size: int, on_progress=None) -> str:
                     break
                 if size and done + len(chunk) > size:       # never past the listed size: a server must not fill the disk
                     raise OSError(f"the server sent more than the {size} bytes Hugging Face lists for this file")
+                if not size and (free_bytes is None or free_bytes() - len(chunk) < DISK_RESERVE):
+                    out.truncate(0)                         # no listed size: stop before the disk is full, keep nothing
+                    why = ("no way to check the free disk space was given" if free_bytes is None else
+                           f"it would leave less than {_human_size(DISK_RESERVE)} free on the disk")
+                    raise OSError(f"the file has no listed size and {why}, so the download was stopped and the "
+                                  "partial file emptied")
                 out.write(chunk)
                 digest.update(chunk)
                 done += len(chunk)

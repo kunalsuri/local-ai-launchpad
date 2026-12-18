@@ -435,6 +435,31 @@ class TestRealFetch(unittest.TestCase):
         self.assertIn("more than", str(cm.exception))
         self.assertLessEqual(part.stat().st_size, 1_000_000)
 
+    def test_a_file_with_no_listed_size_stops_before_the_disk_is_full_and_keeps_nothing(self):
+        """Seen in an audit: with no listed size (0, as hf_discover gives for a projector the listing has no size for),
+        nothing capped the bytes, so a server that kept sending could fill the disk. It stops while DISK_RESERVE is
+        still free, and the .part is emptied: its bytes cannot be the file, and they would hold the space."""
+        data = bytes(range(256)) * 5000                    # 1.28 MB: the first 1 MiB chunk would cross the reserve
+        part = self.tmp / "f.part"
+        with self.assertRaises(OSError) as cm:
+            hub.fetch_file(self.serve(data), part, 0, free_bytes=lambda: hub.DISK_RESERVE + 500_000)
+        self.assertIn("would leave less than 1.0 GB free", str(cm.exception))
+        self.assertEqual(part.stat().st_size, 0, "nothing is kept")
+
+    def test_a_file_with_no_listed_size_and_no_free_space_check_is_refused(self):
+        part = self.tmp / "f.part"
+        with self.assertRaises(OSError) as cm:
+            hub.fetch_file(self.serve(b"x" * 1000), part, 0)
+        self.assertIn("no way to check the free disk space", str(cm.exception))
+        self.assertEqual(part.stat().st_size, 0)
+
+    def test_a_file_with_no_listed_size_downloads_whole_when_there_is_room(self):
+        data = bytes(range(256)) * 5000
+        part = self.tmp / "f.part"
+        self.assertEqual(hub.fetch_file(self.serve(data), part, 0, free_bytes=lambda: hub.DISK_RESERVE + 10 * len(data)),
+                         hashlib.sha256(data).hexdigest())
+        self.assertEqual(part.read_bytes(), data)
+
     def test_the_digest_it_returns_is_the_sha256_of_the_whole_part_file(self):
         """P5b: the hash is taken while the bytes stream in, and covers the whole .part file: fresh, resumed (the bytes
         that were already there are hashed once, first) and restarted (the server ignored Range: the old bytes and their

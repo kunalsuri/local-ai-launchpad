@@ -145,10 +145,10 @@ def write_model_header(path, name="Test Model", arch="qwen3", layers=36, width=2
 def fake_fetch(write, digest=ANY_SHA):
     """A stand-in for hub.fetch_file. write(url, part, size) puts the bytes in the .part file; the stand-in then
     hands back what the real one does, the SHA-256 of the whole .part file: `digest`, or (digest=None) the real
-    SHA-256 of the bytes written. It takes the progress callback the real one takes."""
+    SHA-256 of the bytes written. It takes the progress callback and the free-space function the real one takes."""
     import hashlib
 
-    def fetch(url, part, size, on_progress=None):
+    def fetch(url, part, size, on_progress=None, free_bytes=None):
         write(url, part, size)
         return digest if digest is not None else hashlib.sha256(part.read_bytes()).hexdigest()
     return fetch
