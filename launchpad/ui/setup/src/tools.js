@@ -229,25 +229,19 @@ async function locations(action = "status", options = {}) {
   } catch (e) { note.textContent = e.message; }
 }
 
-let query = "", storage = "", source = "", family = "", sorting = "", limit = 60;
-function libraryFilters(rows) {
+// Search and order sit above the list; status, family and application are the rail's groups (library.js, modelGroups).
+let query = "", sorting = "", limit = 60;
+function libraryFilters() {
   const update = () => { limit = 60; renderModels(); };
-  const select = (label, values, change) => h("select", { "aria-label": label, onchange: e => { change(e.target.value); update(); } },
-    h("option", { value: "" }, label), ...values.map(v => h("option", { value: v }, v)));
-  const unique = key => [...new Set(rows.map(m => m[key]).filter(Boolean))].sort();
-  source = family = storage = sorting = query = "";
+  sorting = query = "";
+  modelsPick = {};
   $("#library-tools").replaceChildren(
     h("input", { type: "search", placeholder: "Search models", "aria-label": "Search models", oninput: e => { query = e.target.value.toLowerCase(); update(); } }),
-    select("All models", ["Ready to run", "Favourites", "Internal storage", "External storage", "Storage offline", "Possible duplicates"], v => storage = v),
-    select("Application", unique("source"), v => source = v), select("Model family", unique("arch"), v => family = v),
-    select("Sort by", ["Name", "Size", "Newest"], v => sorting = v));
+    h("select", { "aria-label": "Sort by", onchange: e => { sorting = e.target.value; update(); } },
+      h("option", { value: "" }, "Sort by"), ...["Name", "Size", "Newest"].map(v => h("option", { value: v }, v))));
 }
 function matchesModel(m) {
-  return (!source || m.source === source) && (!family || m.arch === family)
-    && [m.id, m.name, m.path, m.maker, m.quant, m.arch].join(" ").toLowerCase().includes(query)
-    && (!storage || storage === m.availability || (storage === "Favourites" && m.favourite)
-      || (storage === "Internal storage" && !m.external) || (storage === "External storage" && m.external)
-      || (storage === "Possible duplicates" && m.duplicate));
+  return [m.id, m.name, m.path, m.maker, m.quant, m.arch].join(" ").toLowerCase().includes(query);
 }
 async function favourite(m) {
   try {

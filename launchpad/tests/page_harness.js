@@ -162,6 +162,9 @@ function chatRoutes({ state = STATE, progress, chats, preview = PREVIEW, posts =
   };
 }
 
+// My models: the row whose name button reads exactly `name` (choosing it fills the panel, #model-detail).
+const chooseRow = (p, name) => p.el("models-list").querySelectorAll(".model-name").find((b) => b.text() === name);
+
 const scenarios = {
   async "Library: disconnected storage stays visible without a destructive or launch action"() {
     const models = [{ id: "lib:42", name: "Travel", library: true, path: "/ssd/a.gguf", kind: "model",
@@ -169,7 +172,9 @@ const scenarios = {
     const p = makePage({ hash: "#models", routes: idle(path => path === "/api/models" ? { models } : {}) });
     await p.start();
     if (!p.text("models-list").includes("Storage offline")) return "missing availability";
-    if (p.button("models-list", "Delete") || p.button("models-list", "Use this model")) return "unsafe action";
+    if (!p.text("model-detail").includes("Travel")) return "the panel does not show the offline model: " + p.text("model-detail");
+    for (const where of ["models-list", "model-detail"])
+      if (p.button(where, "Delete") || p.button(where, "Use this model")) return "unsafe action in " + where;
   },
   async "A speed-up draft file says why and offers no Use or Compare button"() {
     // Reported 2026-12-18: a DFlash draft offered "Use this model", and llama-server stopped ("requires ctx_other").
@@ -180,11 +185,13 @@ const scenarios = {
     const base = chatRoutes({ state: { ...STATE, llama_server: true }, progress: { state: "idle" }, chats: [IDLE_CHAT] });
     const p = makePage({ hash: "#models", routes: (path, ...args) => path === "/api/models" ? { models } : base(path, ...args) });
     await p.start();
-    const text = p.text("models-list");
-    if (!text.includes("Speed-up draft only") || !text.includes(why)) return "the reason is not shown: " + text;
-    if (p.button("models-list", "Use this model", 1)) return "the draft offers Use this model";
+    if (!p.text("models-list").includes("Speed-up draft only")) return "the row has no status: " + p.text("models-list");
+    if (!p.text("model-detail").includes(why)) return "the reason is not shown: " + p.text("model-detail");
+    if (p.button("models-list", "Use this model", 1) || p.button("model-detail", "Use this model")) return "the draft offers Use this model";
     if (!p.button("models-list", "Use this model")) return "the real model lost its Use button";
-    if (p.button("models-list", "Pick to compare", 1)) return "the draft can be picked to compare";
+    if (p.button("model-detail", "Pick to compare")) return "the draft can be picked to compare";
+    chooseRow(p, "Real-8B").click(); await p.settle();
+    if (!p.button("model-detail", "Pick to compare")) return "the real model cannot be picked to compare";
   },
   async "Home lists all complete models while idle, without a runtime and while running"() {
     const models = Array.from({ length: 8 }, (_, i) => ({ kind: "model", id: "Model-" + i + ".gguf", size: 12345 }));
@@ -1093,22 +1100,31 @@ const scenarios = {
     await p.start();
     if (p.visible() !== "v-models") return "the /#models link did not open My models: " + p.visible();
     const t = p.text("models-list");
-    for (const want of ["shape.gguf", "o/Shape-GGUF", "2.4 GB", "llama", "32 layers", "Unfinished download",
-                        "Incomplete file: 1.6 GB of 23.4 GB", "cannot load"])
-      if (!t.includes(want)) return `missing "${want}": ` + t;
-    if (t.includes("Split model")) return "a single file cut short is described as a split model: " + t;
-    if (!p.button("models-list", "Pick to compare") || p.button("models-list", "Pick to compare", 1))
-      return "only the whole model can be picked to compare";
+    for (const want of ["shape.gguf", "2.4 GB", "llama", "Unfinished download", "x.gguf.part", "cut.gguf"])
+      if (!t.includes(want)) return `missing "${want}" in the list: ` + t;
+    const d = p.text("model-detail");                    // the first runnable file is chosen when the page opens
+    for (const want of ["shape", "o/Shape-GGUF", "2.4 GB", "llama", "Layers 32", "131,072 tokens"])
+      if (!d.includes(want)) return `missing "${want}" in the panel: ` + d;
+    if (!p.button("model-detail", "Pick to compare")) return "the whole model cannot be picked to compare";
     if (!p.text("models-sum").includes("46.6 GB free")) return "free space not shown: " + p.text("models-sum");
-    p.button("models-list", "Delete").click(); await p.settle();
+    chooseRow(p, "cut.gguf").click(); await p.settle();
+    const c = p.text("model-detail");
+    if (!c.includes("Incomplete file: 1.6 GB of 23.4 GB") || !c.includes("cannot load")) return "the cut file does not say why: " + c;
+    if (c.includes("Split model")) return "a single file cut short is described as a split model: " + c;
+    if (p.button("model-detail", "Pick to compare")) return "only the whole model can be picked to compare";
+    chooseRow(p, "x.gguf.part").click(); await p.settle();
+    if (p.button("model-detail", "Pick to compare")) return "an unfinished download can be picked to compare";
+    chooseRow(p, "shape").click(); await p.settle();
+    p.button("model-detail", "Delete").click(); await p.settle();
     if (posts.length) return "deleted on the first click";
-    if (!p.text("models-list").includes("Delete shape.gguf (2.4 GB)?")) return "no confirmation: " + p.text("models-list");
-    p.button("models-list", "Cancel").click(); await p.settle();
-    if (posts.length || p.text("models-list").includes("Delete shape.gguf (2.4 GB)?")) return "Cancel did not cancel";
-    p.button("models-list", "Delete").click(); await p.settle();
-    p.button("models-list", "Yes, delete").click(); await p.settle();
+    if (!p.text("model-detail").includes("Delete shape.gguf (2.4 GB)?")) return "no confirmation: " + p.text("model-detail");
+    p.button("model-detail", "Cancel").click(); await p.settle();
+    if (posts.length || p.text("model-detail").includes("Delete shape.gguf (2.4 GB)?")) return "Cancel did not cancel";
+    p.button("model-detail", "Delete").click(); await p.settle();
+    p.button("model-detail", "Yes, delete").click(); await p.settle();
     if (posts.length !== 1 || posts[0].id !== "shape.gguf") return "the delete was not sent once with the id: " + JSON.stringify(posts);
-    if (p.text("models-list").includes("o/Shape-GGUF")) return "the list was not refreshed: " + p.text("models-list");
+    if (p.text("models-list").includes("shape.gguf")) return "the list was not refreshed: " + p.text("models-list");
+    if (p.text("model-detail").includes("o/Shape-GGUF")) return "the panel still shows the deleted model: " + p.text("model-detail");
   },
 
   async "My models: each filter shows its count and narrows the list to that kind"() {
@@ -1144,7 +1160,7 @@ const scenarios = {
     if (!/Nothing here/.test(p.text("models-list"))) return "empty kind: " + p.text("models-list");
   },
 
-  async "My models: runnable files come first with their model names and the primary action outside details"() {
+  async "My models: runnable files come first with their model names, the primary action on the row and file management in the panel"() {
     const list = { dir: "/p/models", total: 3e9, free: 50e9, models: [
       { id: "interrupted.gguf.part", kind: "partial", size: 2e9, files: ["interrupted.gguf.part"] },
       { id: "example-Q4_K_M.gguf", kind: "model", name: "Example 3B", size: 1e9, files: ["example-Q4_K_M.gguf"] },
@@ -1153,10 +1169,35 @@ const scenarios = {
     await p.start();
     const first = p.el("models-list").firstChild;
     if (!first.text().includes("Example 3B") || !first.text().includes("example-Q4_K_M.gguf")) return "first row: " + first.text();
-    const details = first.querySelector("details");
     const use = p.button("models-list", "Use this model");
-    if (!details || !use || details.contains(use)) return "the primary action is hidden in the file details";
-    if (!details.contains(p.button("models-list", "Delete"))) return "file management is outside its disclosure";
+    if (!use || !first.contains(use)) return "the primary action is not on the runnable row";
+    if (p.button("models-list", "Delete")) return "a destructive action sits in the list";
+    if (!p.text("model-detail").includes("Example 3B") || !p.button("model-detail", "Delete"))
+      return "the panel does not hold the chosen model's file management: " + p.text("model-detail");
+    chooseRow(p, "interrupted.gguf.part").click(); await p.settle();
+    if (!p.text("model-detail").includes("interrupted.gguf.part")) return "choosing a row did not change the panel";
+    if (chooseRow(p, "interrupted.gguf.part").getAttribute("aria-pressed") !== "true") return "the chosen row is not marked";
+  },
+  async "My models: the rail's groups count and narrow the list, and a second click clears the choice"() {
+    const list = { dir: "/p/models", total: 3e9, free: 50e9, models: [
+      { id: "a.gguf", kind: "model", size: 1e9, arch: "llama", availability: "Ready to run", favourite: true, files: ["a.gguf"] },
+      { id: "b.gguf", kind: "model", size: 1e9, arch: "qwen3moe", availability: "Ready to run", files: ["b.gguf"] },
+      { id: "c.gguf", kind: "model", size: 1e9, arch: "llama", availability: "Insufficient hardware", files: ["c.gguf"] }] };
+    const p = makePage({ hash: "#models", routes: idle((path) => (path === "/api/models" ? list : {})) });
+    await p.start();
+    const item = (label) => p.button("models-groups", label);
+    for (const [label, n] of [["Ready to run", "2"], ["Favourites", "1"], ["llama", "2"], ["qwen3moe", "1"]])
+      if (!item(label) || !item(label).textContent.includes(n)) return label + ": " + p.text("models-groups");
+    if (item("Possible duplicates")) return "an empty group item is offered";
+    item("llama").click(); await p.settle();
+    let t = p.text("models-list");
+    if (!t.includes("a.gguf") || !t.includes("c.gguf") || t.includes("b.gguf") || t.includes("qwen3moe")) return "Family llama shows: " + t;
+    item("Ready to run").click(); await p.settle();
+    t = p.text("models-list");
+    if (t.includes("Insufficient hardware") || !t.includes("llama")) return "two groups are not combined: " + t;
+    if (item("Ready to run").getAttribute("aria-pressed") !== "true") return "the choice is not marked";
+    item("Ready to run").click(); await p.settle();
+    if (!p.text("models-list").includes("Insufficient hardware")) return "a second click did not clear the choice";
   },
 
   async "My models: a late folder scan reveals why serving all files is unavailable"() {
@@ -1218,8 +1259,10 @@ const scenarios = {
     if (p.button("compare-box", "Compare these")) return "Compare is offered before two models are picked";
     const help = p.el("compare-box").querySelector("details");
     if (!help || help.getAttribute("open") !== null) return "comparison instructions are expanded by default";
-    p.button("models-list", "Pick to compare", 0).click(); await p.settle();
-    p.button("models-list", "Pick to compare", 0).click(); await p.settle();   // the first is now "Picked"
+    p.button("model-detail", "Pick to compare").click(); await p.settle();     // a.gguf, chosen when the page opens
+    if (!p.button("model-detail", "Picked") || !p.text("models-list").includes("Picked for comparison")) return "the pick is not shown";
+    chooseRow(p, "b").click(); await p.settle();
+    p.button("model-detail", "Pick to compare").click(); await p.settle();
     const go = p.button("compare-box", "Compare these");
     if (!go) return "no Compare button with two picked: " + p.text("compare-box");
     go.click(); await p.settle();
@@ -1287,10 +1330,10 @@ const scenarios = {
     const p = makePage({ hash: "#models", routes: idle((path) => (path === "/api/models" ? list
       : path === "/api/models/delete" ? { error: "The chat is using this model. Stop the chat first, then delete it." } : {})) });
     await p.start();
-    p.button("models-list", "Delete").click(); await p.settle();
-    p.button("models-list", "Yes, delete").click(); await p.settle();
-    const t = p.text("models-list");
-    if (!t.includes("Stop the chat first") || !t.includes("a.gguf")) return "the reason is not shown: " + t;
+    p.button("model-detail", "Delete").click(); await p.settle();
+    p.button("model-detail", "Yes, delete").click(); await p.settle();
+    const t = p.text("model-detail");
+    if (!t.includes("Stop the chat first") || !p.text("models-list").includes("a.gguf")) return "the reason is not shown: " + t;
   },
 
   // --- Plain-language explanations next to the choice they affect ----------------------------------------------

@@ -221,6 +221,13 @@ places it looked.
 
 ## My models (`/#models`)
 
+The screen has three parts. On the left, **Show** picks the kind of file (All, Models, Image support, Unfinished), and
+**Status**, **Family** and **Application** narrow the list further; each shows how many files it holds, and choosing
+it again clears it. In the middle, one row per model gives its name, file, size, status and *Use this model*. Choose a
+row to see everything about it in the panel on the right: its file, source, maker, parameters, quantization, family,
+layers, trained context and estimated memory, with **Favourite**, **Pick to compare** and **Delete**. On a narrow
+window the panel sits above the list.
+
 Use **Add models** to find downloads, choose one file or scan an existing folder. In **Settings**, open
 **Model locations** and choose **Add external drive** for removable storage. Paste a full path (including a mounted
 network share) or choose **Browse**. Choose whether to include subfolders before scanning. To refresh after adding
@@ -253,10 +260,10 @@ that model reply faster. Started alone, llama-server stops with "requires ctx_ot
   *Incomplete file: 1.6 GB of 23.4 GB*, read from the tensor table in its header. It cannot be compared or served;
   delete it or get the model again. `python launchpad/utils/gguf.py FILE` says the same and exits with 1.
 
-- **File details** shows the model's files and metadata. **Delete** asks first, then removes its files inside the models
-  folder. **Models folder** shows the folder path.
-- **Compare models** below the list explains how to compare models. Use **Pick to compare** in each model's
-  **File details**, then **Compare these**. Two or three models answer the same prompts one after another, with one
+- **Delete**, in the panel, asks first, then removes the model's files inside the models folder. **Models folder**
+  shows the folder path.
+- **Compare models** below the list explains how to compare models. Choose a model, choose **Pick to compare** in the
+  panel, repeat for a second or third model, then choose **Compare these**. Two or three models answer the same prompts one after another, with one
   model in memory at a time. The page shows the answers side by side with llama-server's speed figures so you can
   judge the answers yourself.
 - **All my models at one address** below the list offers **Serve all my models**, which starts one llama-server for every
