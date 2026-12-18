@@ -32,7 +32,9 @@ Then:
    failure, a timeout or a crash of the hook blocks the push), then read CI
    (`.github/workflows/ci.yml` runs {ubuntu, macos, windows} on 3.14, coverage, the personas and the real-browser
    check). CI starts only on a pull request or a push to `main`: a pushed branch needs a pull request (ask the owner
-   before opening one). Real macOS and Linux are only covered by CI. Say which step of a failed job failed (section 4b).
+   before opening one). GitHub fills a new pull request's description from `.github/pull_request_template.md`: fill in
+   every section. When the branch already has an open pull request, rewrite its title and description after the push so
+   they cover every commit, not only the first. Real macOS and Linux are only covered by CI. Say which step of a failed job failed (section 4b).
 3. The ledger pass (rule 16, procedure in [launchpad/dev/README.md](../../../launchpad/dev/README.md)), once, after the tests pass and CI is green. List what you propose: new backlog rows (findings you did not fix), new decisions, rows to close with their PR or commit. Ask the owner: **write**, **edit** or **skip**. Only on write, commit the `launchpad/dev/` entries alone; on skip, write nothing and say so in the report. Nothing in `launchpad/dev/` is written before this step.
 4. Report plainly, in these words: which runs passed, which failed, and which were **not run** locally (usually
    everything except the host OS: the `--as` personas and coverage are left to CI; the Playwright checks are skipped
