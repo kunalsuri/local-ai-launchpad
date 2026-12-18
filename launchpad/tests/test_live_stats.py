@@ -193,6 +193,40 @@ class TestGraphicsCard(unittest.TestCase):
         self.assertTrue(any("could not read" in line for line in out["looked"]), out["looked"])
 
 
+class TestSharedReading(unittest.TestCase):
+    """Home and the Guard page each poll /api/now every 5 seconds. A reading may run nvidia-smi (macOS: sysctl), so a
+    reading younger than the sharing window is handed to the next caller instead of reading again."""
+
+    def setup(self, fresh):
+        self.asked, self.t = [], [100.0]
+        s = sampler(run=lambda argv: self.asked.append(argv) or GPU, which=lambda name: "/usr/bin/nvidia-smi",
+                    files={"/proc/meminfo": MEMINFO, "/proc/stat": [STAT_1, STAT_2]})
+        s.fresh, s.clock = fresh, lambda: self.t[0]
+        return s
+
+    def test_two_pages_inside_the_window_share_one_reading(self):
+        s = self.setup(fresh=2.0)
+        first = s.read()
+        self.t[0] += 1.9
+        self.assertEqual(s.read(), first)
+        self.assertEqual(len(self.asked), 1, "nvidia-smi ran again inside the sharing window")
+        self.t[0] += 0.2
+        second = s.read()
+        self.assertEqual(len(self.asked), 2, "a reading older than the window was handed out again")
+        self.assertEqual(second["cpu"], {"percent": 25})
+
+    def test_a_caller_that_changes_its_reading_does_not_change_the_next_callers(self):
+        s = self.setup(fresh=2.0)
+        s.read()["gpus"].clear()
+        self.assertEqual(len(s.read()["gpus"]), 1)
+
+    def test_with_no_window_every_call_reads(self):
+        s = self.setup(fresh=0)
+        s.read()
+        s.read()
+        self.assertEqual(len(self.asked), 2)
+
+
 class TestItOnlyReads(unittest.TestCase):
     def test_no_writes_no_network_and_no_program_of_its_own(self):
         """It reads /proc and asks Windows; the one program it runs, nvidia-smi, goes through hardware.run_cmd."""

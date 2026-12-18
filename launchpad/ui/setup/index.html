@@ -20,34 +20,34 @@
   color-scheme: light;
   --font: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Cantarell, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", "Segoe UI Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
-  /* One corner scale (modelled on llama.cpp's Llama UI): controls 8, menus 10, cards 14, big surfaces 16-24; full only for pills. */
-  --r-3xl: 24px; --r-2xl: 16px; --r-lg: 14px; --r: 10px; --r-sm: 8px; --r-full: 999px;
+  /* One corner scale (modelled on llama.cpp's Llama UI): controls 4, menus 6, cards 6, big surfaces 8-12; full only for pills. */
+  --r-3xl: 12px; --r-2xl: 8px; --r-lg: 6px; --r: 6px; --r-sm: 4px; --r-full: 999px;
   --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px;
   /* Control heights: 36 (small) and 40 (default). Never smaller: tap targets. */
   --h-sm: 36px; --h-md: 40px;
   /* Type roles: use these, never a raw px size. */
   --fs-caption: 12px; --fs-sm: 14px; --fs-body: 16px; --fs-title: 18px; --fs-heading: 24px; --fs-display: 30px;
 
-  /* Greys build the UI. One accent (teal) marks the primary action, the current page and focus; status (good, warn, bad)
-     is the only other colour. Teal, not green, so the accent never reads as "All clear". Every pair clears WCAG AA. */
-  --bg: #fafafa;
+  /* Greys build the UI. One accent (lime or olive) marks the primary action, the current page and focus; status (good, warn, bad)
+     is the only other colour. Guard keeps its own labelled states. Every pair clears WCAG AA. */
+  --bg: #f4f6f1;
   --surface: #ffffff;
-  --surface-2: #f4f4f5;
-  --surface-3: #e9e9ec;
-  --border: #e4e4e7;
-  --border-strong: #d1d1d6;
-  --text: #0a0a0b;
-  --text-2: #52525b;
-  --text-3: #71717a;
+  --surface-2: #eef1e9;
+  --surface-3: #e3e8db;
+  --border: #d8dfd1;
+  --border-strong: #b0b9a6;
+  --text: #161914;
+  --text-2: #42483d;
+  --text-3: #545c4e;
 
-  --accent: #0f766e;
-  --accent-hover: #115e59;
-  --accent-soft: #e6f4f2;
-  --accent-text: #0f766e;
+  --accent: #496700;
+  --accent-hover: #395200;
+  --accent-soft: #e8f2d3;
+  --accent-text: #496700;
   --on-accent: #ffffff;
 
-  --good: #15803d; --good-soft: #eaf7ef;
-  --warn: #a16207; --warn-soft: #fbf5e4;
+  --good: #166534; --good-soft: #eaf7ef;
+  --warn: #854d0e; --warn-soft: #fbf5e4;
   --bad: #b91c1c;  --bad-soft: #fbeeee;
 
   --shadow-1: 0 1px 2px rgb(0 0 0 / .05);
@@ -57,10 +57,10 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --bg: #0f0f10; --surface: #171718; --surface-2: #1f1f21; --surface-3: #29292c;
-    --border: #2a2a2d; --border-strong: #3d3d42;
-    --text: #fafafa; --text-2: #b4b4ba; --text-3: #8a8a93;
-    --accent: #2dd4bf; --accent-hover: #5eead4; --accent-soft: #0f2a28; --accent-text: #5eead4; --on-accent: #042f2e;
+    --bg: #0b0d0a; --surface: #131610; --surface-2: #1b2017; --surface-3: #252b20;
+    --border: #303528; --border-strong: #58604c;
+    --text: #f2f6ec; --text-2: #c1c9b5; --text-3: #acb39f;
+    --accent: #cbff49; --accent-hover: #dcff86; --accent-soft: #283517; --accent-text: #dcff86; --on-accent: #111609;
     --good: #4ade80; --good-soft: #10261a; --warn: #fbbf24; --warn-soft: #2a2110; --bad: #f87171; --bad-soft: #2c1414;
     --shadow-1: 0 1px 2px rgb(0 0 0 / .4); --shadow-2: 0 1px 3px rgb(0 0 0 / .5), 0 8px 20px -8px rgb(0 0 0 / .6);
     --ring: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
@@ -68,10 +68,10 @@
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0f0f10; --surface: #171718; --surface-2: #1f1f21; --surface-3: #29292c;
-  --border: #2a2a2d; --border-strong: #3d3d42;
-  --text: #fafafa; --text-2: #b4b4ba; --text-3: #8a8a93;
-  --accent: #2dd4bf; --accent-hover: #5eead4; --accent-soft: #0f2a28; --accent-text: #5eead4; --on-accent: #042f2e;
+  --bg: #0b0d0a; --surface: #131610; --surface-2: #1b2017; --surface-3: #252b20;
+  --border: #303528; --border-strong: #58604c;
+  --text: #f2f6ec; --text-2: #c1c9b5; --text-3: #acb39f;
+  --accent: #cbff49; --accent-hover: #dcff86; --accent-soft: #283517; --accent-text: #dcff86; --on-accent: #111609;
   --good: #4ade80; --good-soft: #10261a; --warn: #fbbf24; --warn-soft: #2a2110; --bad: #f87171; --bad-soft: #2c1414;
   --shadow-1: 0 1px 2px rgb(0 0 0 / .4); --shadow-2: 0 1px 3px rgb(0 0 0 / .5), 0 8px 20px -8px rgb(0 0 0 / .6);
   --ring: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
@@ -282,7 +282,52 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
   :focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
   input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid Highlight; outline-offset: 0; }   /* box-shadow is dropped here, and the field rule above sets outline: none */
 }
+
+/* Technical console. Keep descriptions in the native UI font. */
+.site-nav, .site-header .nav { border-radius: var(--r-sm); }
+.site-header .brand, .pill, .section-title {
+  font-family: var(--mono);
+  letter-spacing: .015em;
+}
+/* The Guard pill keeps the UI font: in monospace its longer states ("all clear", "take a look") wrapped the header to two lines at 1280-1440px. */
+.site-header .guard-pill { font-family: var(--font); letter-spacing: normal; }
+.site-header .brand { overflow-wrap: anywhere; }
+.card { box-shadow: none; }
+
+/* Classes the pages put on their own elements (the shared file never names a page's ids):
+   .figure     monospace small text for a status, a reading or a model name that must wrap;
+   .page-title the tight heading of a tool page;
+   .status-line the status card that a screen reader announces, with a thicker start edge;
+   .task-input the text box a task or translation page types into, which keeps a visible focus outline. */
+.figure {
+  font: var(--fs-sm)/1.5 var(--mono);
+  overflow-wrap: anywhere;
+}
+.pill.figure { font-weight: 400; }   /* a figure in a pill (the tool pages' model badge) stays regular weight, as before */
+.page-title { letter-spacing: -.03em; }
+.card.status-line { border-inline-start-width: var(--s-1); }
+.composer:focus-within, .task-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: var(--s-1);
+}
 /* LP-SHARED:design END */
+
+/* Setup and transfers */
+#chooser h1, #v-install .operation-title, #v-done .operation-title,
+#v-models h1, #v-tools h1, #v-labs h1, #v-llama h1 {
+  letter-spacing: -.03em;
+  font-weight: 600;
+}
+#v-install .progress-meta, #v-install #i-pct, #speed-notes, #models-sum,
+#models-runtime, #machine-detail, #v-pick .pill {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+#v-install #bar { border-radius: var(--r-sm); background: var(--surface-3); }
+#v-install #bar-i { background: var(--accent); }
+#models-list .model-row { border-bottom: 1px solid var(--border); }
+#v-tools .section-title, #v-labs .section-title { letter-spacing: .04em; text-transform: uppercase; }
 
   /* Setup page only. Everything shared (tokens, header, buttons, cards, tabs, pills, notices, inputs) is in the block above. */
   .view { animation: enter .2s ease-out; }
@@ -308,6 +353,109 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
   .launch .muted { margin: var(--s-2) 0 0; }
   .launch .actions { margin-top: var(--s-4); gap: var(--s-2); }
   .launch .btn { white-space: normal; }
+
+  /* Technical Home. Leave the chooser and configuration width alone. */
+  main:has(#home-model:not([hidden])):has(#v-use:not([hidden])) { max-width: 1140px; }
+  #home-model:not([hidden]) { display: grid; gap: var(--s-4); grid-template-columns: minmax(0, 1fr); }
+  #home-model .inventory { min-width: 0; }
+  #home-model h2, #home-title { font: 600 var(--fs-sm)/1.5 var(--mono); letter-spacing: .06em; text-transform: uppercase; }
+  .console-system { padding: var(--s-4); background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--r-lg); font: var(--fs-sm)/1.55 var(--mono); overflow-wrap: anywhere; }
+  .console-system p { margin: 0; padding-block: var(--s-2); border-top: 1px solid var(--border); }
+  #warn .launch h2 { font-size: var(--fs-display); letter-spacing: -.035em; }
+  .console-wave { display: flex; align-items: center; justify-content: space-between; height: 72px; color: var(--accent); pointer-events: none; }
+  .console-wave > i { width: 2%; background: currentColor; }
+  @media (min-width: 960px) {
+    #home-model:has(.console-system):not([hidden]) { grid-template-columns: minmax(0, 1fr) 260px; align-items: start; }
+    .console-system { grid-column: 2; grid-row: 1; }
+    #home-model > :not(.console-system) { grid-column: 1; }
+    #warn .launch .console-wave { float: right; width: 36%; margin-left: var(--s-4); }
+  }
+    .console-wave > i:nth-child(1) { height: 8%; }
+    .console-wave > i:nth-child(2) { height: 15%; }
+    .console-wave > i:nth-child(3) { height: 23%; }
+    .console-wave > i:nth-child(4) { height: 36%; }
+    .console-wave > i:nth-child(5) { height: 26%; }
+    .console-wave > i:nth-child(6) { height: 18%; }
+    .console-wave > i:nth-child(7) { height: 11%; }
+    .console-wave > i:nth-child(8) { height: 26%; }
+    .console-wave > i:nth-child(9) { height: 48%; }
+    .console-wave > i:nth-child(10) { height: 75%; }
+    .console-wave > i:nth-child(11) { height: 92%; }
+    .console-wave > i:nth-child(12) { height: 78%; }
+    .console-wave > i:nth-child(13) { height: 56%; }
+    .console-wave > i:nth-child(14) { height: 33%; }
+    .console-wave > i:nth-child(15) { height: 18%; }
+    .console-wave > i:nth-child(16) { height: 10%; }
+    .console-wave > i:nth-child(17) { height: 19%; }
+    .console-wave > i:nth-child(18) { height: 32%; }
+    .console-wave > i:nth-child(19) { height: 49%; }
+    .console-wave > i:nth-child(20) { height: 68%; }
+    .console-wave > i:nth-child(21) { height: 58%; }
+    .console-wave > i:nth-child(22) { height: 40%; }
+    .console-wave > i:nth-child(23) { height: 26%; }
+    .console-wave > i:nth-child(24) { height: 16%; }
+    .console-wave > i:nth-child(25) { height: 8%; }
+    .console-wave > i:nth-child(26) { height: 15%; }
+    .console-wave > i:nth-child(27) { height: 27%; }
+    .console-wave > i:nth-child(28) { height: 42%; }
+    .console-wave > i:nth-child(29) { height: 37%; }
+    .console-wave > i:nth-child(30) { height: 22%; }
+    .console-wave > i:nth-child(31) { height: 12%; }
+    .console-wave > i:nth-child(32) { height: 5%; }
+  /* Home hero, model rows and load meters. Monospace only on labels, meta, sizes and the System panel. */
+  .console-hero, #warn .launch { position: relative; overflow: hidden; padding: var(--s-6);
+    background-color: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg);
+    background-image: radial-gradient(color-mix(in srgb, var(--text-3) 35%, transparent) 1px, transparent 1px);
+    background-size: var(--s-4) var(--s-4); }
+  .console-hero { margin-bottom: var(--s-2); }
+  .console-hero > :not(.console-wave), #warn .launch > :not(.console-wave) { position: relative; }
+  .console-hero .console-wave, #warn .launch .console-wave { position: absolute; right: 4%; top: 12%; width: 48%; height: 76%;
+    opacity: .45; float: none; margin: 0; -webkit-mask-image: linear-gradient(90deg, transparent, currentColor 40%); mask-image: linear-gradient(90deg, transparent, currentColor 40%); }
+  .console-wave > i { width: 1.6%; background: repeating-linear-gradient(currentColor 0 4px, transparent 4px 6px); }
+  .console-hero .console-wave { color: var(--border-strong); }   /* nothing runs yet: grey; the running card keeps the accent */
+  .console-label { display: flex; align-items: center; gap: var(--s-2); margin: 0; color: var(--accent-text);
+    font: var(--fs-sm)/1.5 var(--mono); letter-spacing: .12em; text-transform: uppercase; }
+  .console-label::before { content: ""; width: var(--s-2); height: var(--s-2); border-radius: var(--r-full); background: var(--accent); }
+  .console-label.quiet { color: var(--text-2); }
+  .console-label.quiet::before { background: var(--text-3); }
+  #home-model .console-name, #warn .launch h2 { text-transform: none; font-family: var(--font); font-weight: 600; margin: var(--s-4) 0 var(--s-3); font-size: calc(var(--fs-display) * 1.6); line-height: 1.05; letter-spacing: -.05em; overflow-wrap: anywhere; }
+  .console-meta { margin: 0; color: var(--text-2); font: var(--fs-sm)/1.55 var(--mono); white-space: pre-wrap; }
+  .console-actions { display: flex; flex-wrap: wrap; gap: var(--s-3); margin-top: var(--s-5); }
+  .console-actions .btn { min-height: calc(var(--h-md) + var(--s-3)); padding: 0 var(--s-5); font-weight: 600; }
+  .console-actions .btn.ghost { border-color: transparent; background: none; }
+  #home-model .console-rows { list-style: none; margin: 0; padding: 0; }
+  #home-model .console-rows .model-row + .model-row { border-top: 0; }
+  .console-rows .model-row { margin: 0; border-radius: 0; display: flex; align-items: center; gap: var(--s-3); padding: var(--s-4); border-bottom: 1px solid var(--border); }
+  .console-rows .model-row.selected { background: var(--surface-2); }   /* a selected list row stays grey (DESIGN.md rule 2) */
+  .console-rows .model-name { min-width: 0; }
+  .console-rows .model-name p { margin: var(--s-1) 0 0; }
+  .row-icon { width: var(--s-5); height: var(--s-5); flex: none; }
+  .row-size { margin-left: auto; color: var(--text-2); white-space: nowrap; font-family: var(--mono); }
+  .console-system h2 { margin: 0 0 var(--s-3); }
+  .console-system .sys-meter p { display: flex; justify-content: space-between; margin: var(--s-4) 0 var(--s-2); padding: 0; border: 0; color: var(--text-2); }
+  .console-system .sys-meter b { color: var(--text); font-weight: 600; }
+  .sys-bar { height: var(--s-3); background: repeating-linear-gradient(90deg, var(--border) 0 6px, transparent 6px 9px); }
+  .sys-bar i { display: block; height: 100%; background: repeating-linear-gradient(90deg, var(--accent) 0 6px, transparent 6px 9px); }
+  .console-system .sys-spec { margin-top: var(--s-4); border: 0; color: var(--text-2); }
+  @media (min-width: 960px) {
+    #home-model:has(.console-system):not([hidden]) { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--s-6); }
+    #home-model > .console-hero { grid-column: 1 / -1; grid-row: 1; }
+    #home-model:has(.console-hero) > .console-system { grid-row: 2; }
+    #home-model:has(.inventory) > .console-system { margin-top: var(--s-5); }   /* level with the list's heading beside it */
+  }
+  @media (max-width: 959px) {   /* below 960px the panel follows the list: keep it off the buttons under it */
+    .console-system { margin-top: var(--s-4); margin-bottom: var(--s-4); }
+  }
+  #home-model .console-name.long { font-size: var(--fs-display); }   /* a long name stays readable without filling the screen */
+  @media (max-width: 640px) {
+    .console-hero, #warn .launch { padding: var(--s-5); }
+    #home-model .console-name.long { font-size: var(--fs-heading); }
+    .console-hero .console-wave, #warn .launch .console-wave { display: none; }   /* on a phone it would sit behind the words and buttons */
+    .console-rows .model-row { flex-wrap: wrap; padding: var(--s-3) var(--s-1); }
+    .console-rows .model-name { flex: 1 1 0; }
+    .console-rows .row-actions { width: 100%; }
+  }
   .inventory { margin-bottom: var(--s-4); }
   .inventory h2, .section-title { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-title);
     font-weight: 600; margin: var(--s-5) 0 var(--s-3); }
@@ -915,6 +1063,7 @@ function initGuardPill() {
 let S = {}, use = "", booted = false;
 
 Object.assign(ICONS, {
+  arrowRight: "M5 12h14m-7-7 7 7-7 7",
   chat: "M7.9 20A9 9 0 1 0 4 16.1L2 22z",
   coding: "m18 16 4-4-4-4M6 8l-4 4 4 4m8.5-12-5 16",
   translation: "m5 8 6 6M4 14l6-6 2-3M2 5h12M7 2h1M22 22l-5-10-5 10M14 18h6",
@@ -967,7 +1116,8 @@ const NAV = { "": "home-btn", "#models": "models-btn", "#labs": "labs-btn", "#se
 const MOVED = { "#radar": "/barometer", "#history": "/barometer#changes" };
 const WIZARD = { "v-use": 1, "v-wait": 1, "v-pick": 1, "v-install": 2, "v-done": 3, "v-error": 2 };
 const AWAY = ["v-labs", "v-tools", "v-llama", "v-models"];
-let view = "", jobLive = false, homeTimer, homeVersion = 0;
+let view = "", jobLive = false, homeTimer, nowTimer, homeVersion = 0;
+const NOW_MS = 5000;   // how often Home reads /api/now while it is open: the Guard page's pace
 let returnModel = null;
 const activeChat = (c) => c && ["starting", "running"].includes(c.state);
 function chatViewKey(c = {}) {
@@ -979,7 +1129,7 @@ function show(id) {
   const changed = id !== view;
   if (!AWAY.includes(view) && AWAY.includes(id)) returnModel = view === "v-done" ? lastDone : null;
   view = id;
-  if (id !== "v-use") { clearTimeout(homeTimer); homeVersion++; }
+  if (id !== "v-use") { clearTimeout(homeTimer); clearTimeout(nowTimer); homeVersion++; }
   const home = id === "v-use" && $("#chooser").hidden;
   $("#home-title").hidden = !home;
   document.querySelectorAll(".view").forEach((v) => (v.hidden = v.id !== id));
@@ -1055,7 +1205,9 @@ function showChooser(on) {
 async function loadHome(refreshChat = booted) {
   const version = ++homeVersion;
   clearTimeout(homeTimer);
+  clearTimeout(nowTimer);
   const local = apiSoft("/api/models?inventory=1").catch(() => null);
+  const nowSoft = apiSoft("/api/now").catch(() => null);   // the Guard page's live readings; read again every NOW_MS while Home is open
   if (refreshChat) {
     try {
       const current = await apiSoft("/api/chat");
@@ -1072,6 +1224,8 @@ async function loadHome(refreshChat = booted) {
   const readable = models.filter((m) => !m.header_error);
   const c = S.chat || {};
   const name = (c.model_path || "").split(/[\\/]/).pop();
+  friendlyNames = new Map();   // path or file name -> the name from the GGUF header, for the running-model card
+  for (const m of models) if (m.name) friendlyNames.set(m.path || m.id, m.name);
   const model = readable.find((m) => m.path ? m.path === c.model_path : m.id === name)
     || readable.find((m) => m.id === S.installed || m.id === S.installed + ".gguf")
     || readable.find(m => m.availability === "Ready to run") || readable[0] || models[0];
@@ -1098,22 +1252,68 @@ async function loadHome(refreshChat = booted) {
   };
   if (models.length) {
     const ordered = [model, ...models.filter((m) => m !== model)];
-    box.append(h("section", { class: "inventory" },
-      h("h2", {}, "Launchpad models", h("span", { class: "pill" }, models.length)),
-      h("ul", { class: "card model-rows" }, ordered.map((m, i) => {
+    const label = (m) => m.library ? m.name : m.id;
+    const title = (m) => m.name || m.id.replace(/\.gguf$/i, "");
+    const isReady = (m) => S.llama_server && !m.header_error && (!m.availability || m.availability === "Ready to run") && !activeChat(c);
+    const lead = isReady(ordered[0]) ? ordered[0] : null;
+    // The first ready model is shown large; it keeps the same two actions, so each model still has them exactly once.
+    if (lead) box.append(h("section", { class: "console-hero" }, consoleWave(),
+      // After a failed start the server does not say which model failed, so the hero does not call any model ready.
+      c.state === "failed" ? h("p", { class: "console-label quiet" }, "Not running") : h("p", { class: "console-label" }, "Ready on this computer"),
+      h("h2", { class: "console-name" + (title(lead).length > 24 ? " long" : "") }, title(lead)),
+      h("p", { class: "console-meta" }, [lead.quant, lead.params, fmtSize(lead.size), S.mode === "gpu" ? "GPU" : S.mode === "cpu" ? "CPU" : ""].filter(Boolean).join("  /  ")),
+      h("div", { class: "console-actions" },
+        h("button", { class: "btn primary", "aria-label": "Start the Model " + label(lead), onclick: () => open(lead, true) }, "Start the Model", icon("arrowRight")),
+        h("button", { class: "btn ghost", "aria-label": "Configure " + label(lead), onclick: () => open(lead, false) }, "Configure"))));
+    // The lead model is not listed again below its hero: the list holds the others.
+    const rest = lead ? ordered.slice(1) : ordered;
+    if (rest.length) box.append(h("section", { class: "inventory" },
+      h("h2", {}, lead ? "More Launchpad models" : "Launchpad models", h("span", { class: "pill" }, rest.length)),
+      h("ul", { class: "model-rows console-rows" }, rest.map((m) => {
         const running = activeChat(c) && (m.path ? m.path === c.model_path : m.id === name);
-        const ready = S.llama_server && !m.header_error && (!m.availability || m.availability === "Ready to run") && !activeChat(c);
-        return h("li", { class: "model-row" },
+        const ready = isReady(m);
+        return h("li", { class: "model-row" + (running ? " selected" : "") },
+          icon("layers", "row-icon"),
           h("div", { class: "model-name" },
-            h("b", {}, m.name || m.id.replace(/\.gguf$/i, "")),
-            h("p", { class: "muted" }, [m.library ? m.path : m.name ? m.id : "", fmtSize(m.size), m.arch, m.availability].filter(Boolean).join(" · ")),
+            h("b", {}, title(m)),
+            h("p", { class: "muted" }, [m.library ? m.path : m.name ? m.id : "", m.params, m.quant, m.availability].filter(Boolean).join(" · ")),
             m.header_error ? h("p", { class: "home-error" }, "Cannot read the model header. Check this file in My models.") : null),
+          h("span", { class: "row-size" }, fmtSize(m.size)),
           running ? h("span", { class: "pill" }, c.state === "running" ? "Running" : "Loading") : null,
           ready ? h("div", { class: "row-actions" },
-            h("button", { class: "btn small", "aria-label": "Configure " + (m.library ? m.name : m.id), onclick: () => open(m, false) }, "Configure"),
-            h("button", { class: "btn small" + (i ? "" : " primary"), "aria-label": "Start the Model " + (m.library ? m.name : m.id), onclick: () => open(m, true) },
+            h("button", { class: "btn small", "aria-label": "Configure " + label(m), onclick: () => open(m, false) }, "Configure"),
+            h("button", { class: "btn small", "aria-label": "Start the Model " + label(m), onclick: () => open(m, true) },
               icon("chat"), "Start the Model")) : null);
       }))));
+  }
+  if (models.length || activeChat(c)) {
+    // The panel is drawn now; the readings (which may run nvidia-smi) fill it in when they come, so they never hold up Home.
+    const spec = [S.ram_gb ? S.ram_gb + " GB RAM" : "", S.gpu || S.other_gpu || "", S.cores ? S.cores + " threads" : "",
+      S.mode === "gpu" ? "GPU acceleration" : S.mode === "cpu" ? "CPU mode" : ""].filter(Boolean).join(" · ");
+    const meterBox = h("div", { class: "sys-meters" });
+    const panel = h("aside", { class: "console-system" }, h("h2", {}, "This computer"), meterBox, spec ? h("p", { class: "sys-spec" }, spec) : null);
+    if (spec) box.append(panel);
+    const fillMeters = (now) => {
+      if (version !== homeVersion) return;
+      const num = (v) => typeof v === "number" && isFinite(v);
+      const pct = (v) => num(v) ? Math.max(0, Math.min(100, Math.round(v))) : null;
+      const mem = now && now.memory, gpu = now && Array.isArray(now.gpus) ? now.gpus[0] : null, cpu = now && now.cpu;
+      const meters = [
+        ["Memory", mem && num(mem.used_mb) && num(mem.total_mb) && mem.total_mb > 0 ? pct(100 * mem.used_mb / mem.total_mb) : null],
+        ["GPU", gpu ? pct(gpu.percent) : null],
+        ["CPU", cpu ? pct(cpu.percent) : null],
+      ].filter(([, v]) => v !== null);
+      // Each reading replaces the last; a figure that stops coming is left out, never kept from an older reading.
+      meterBox.replaceChildren(...meters.map(([k, v]) => h("div", { class: "sys-meter" },
+        h("p", {}, k, h("b", {}, v + "%")),
+        h("div", { class: "sys-bar", "aria-hidden": "true" }, h("i", { style: "width:" + v + "%" })))));
+      if (meters.length && !panel.isConnected) box.append(panel);
+      clearTimeout(nowTimer);
+      nowTimer = setTimeout(() => {
+        if (version === homeVersion && view === "v-use" && $("#chooser").hidden) apiSoft("/api/now").catch(() => null).then(fillMeters);
+      }, NOW_MS);
+    };
+    nowSoft.then(fillMeters);
   }
   if (other.length) box.append(h("section", { class: "inventory" },
     h("h2", {}, "Other local models", h("span", { class: "pill" }, other.length)),
@@ -1179,6 +1379,16 @@ async function stopHome() {
   if (view === "v-use" && $("#chooser").hidden) await loadHome(false);
 }
 
+function consoleWave() {
+  return h("span", { class: "console-wave", "aria-hidden": "true" },
+    ...Array.from({ length: 32 }, () => h("i", {})));
+}
+// The server titles a model started from Home by its file stem; the model list has the friendly name.
+let friendlyNames = new Map();
+function runningTitle(c) {
+  const file = (c.model_path || "").split(/[\\/]/).pop();
+  return friendlyNames.get(c.model_path) || friendlyNames.get(file) || c.model;
+}
 function renderWarn() {
   const warn = $("#warn");
   warn.replaceChildren();
@@ -1189,10 +1399,10 @@ function renderWarn() {
     const links = pages.map((p, i) => h("a", { class: "btn" + (i ? "" : " primary"), href: p.url,
       target: "_blank", rel: "noopener noreferrer", "data-page": p.id }, icon(NEXT[p.id][0]), NEXT[p.id][1]));
     if (running && !links.length && !c.decision_only && c.url) links.push(openChatLink(c, "btn primary"));
-    warn.append(h("div", { class: "card launch" },
+    warn.append(h("div", { class: "card launch" }, consoleWave(),
       h("span", { class: "pill" + (running ? " good" : ""), role: "status" }, icon(running ? "checkCircle" : "hourglass"),
         running ? "Running locally" : "Loading model…"),
-      h("h2", {}, c.model),
+      h("h2", {}, runningTitle(c)),
       c.model_path && h("p", { class: "muted" }, "Keep storage connected until you stop the model. It may still need its files."),
       c.decision_only && c.decision_note ? h("p", { class: "muted" }, c.decision_note) : null,
       running && !links.length ? guardMissing(c) : null,

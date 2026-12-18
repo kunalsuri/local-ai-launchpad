@@ -20,34 +20,34 @@
   color-scheme: light;
   --font: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Cantarell, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", "Segoe UI Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
-  /* One corner scale (modelled on llama.cpp's Llama UI): controls 8, menus 10, cards 14, big surfaces 16-24; full only for pills. */
-  --r-3xl: 24px; --r-2xl: 16px; --r-lg: 14px; --r: 10px; --r-sm: 8px; --r-full: 999px;
+  /* One corner scale (modelled on llama.cpp's Llama UI): controls 4, menus 6, cards 6, big surfaces 8-12; full only for pills. */
+  --r-3xl: 12px; --r-2xl: 8px; --r-lg: 6px; --r: 6px; --r-sm: 4px; --r-full: 999px;
   --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px;
   /* Control heights: 36 (small) and 40 (default). Never smaller: tap targets. */
   --h-sm: 36px; --h-md: 40px;
   /* Type roles: use these, never a raw px size. */
   --fs-caption: 12px; --fs-sm: 14px; --fs-body: 16px; --fs-title: 18px; --fs-heading: 24px; --fs-display: 30px;
 
-  /* Greys build the UI. One accent (teal) marks the primary action, the current page and focus; status (good, warn, bad)
-     is the only other colour. Teal, not green, so the accent never reads as "All clear". Every pair clears WCAG AA. */
-  --bg: #fafafa;
+  /* Greys build the UI. One accent (lime or olive) marks the primary action, the current page and focus; status (good, warn, bad)
+     is the only other colour. Guard keeps its own labelled states. Every pair clears WCAG AA. */
+  --bg: #f4f6f1;
   --surface: #ffffff;
-  --surface-2: #f4f4f5;
-  --surface-3: #e9e9ec;
-  --border: #e4e4e7;
-  --border-strong: #d1d1d6;
-  --text: #0a0a0b;
-  --text-2: #52525b;
-  --text-3: #71717a;
+  --surface-2: #eef1e9;
+  --surface-3: #e3e8db;
+  --border: #d8dfd1;
+  --border-strong: #b0b9a6;
+  --text: #161914;
+  --text-2: #42483d;
+  --text-3: #545c4e;
 
-  --accent: #0f766e;
-  --accent-hover: #115e59;
-  --accent-soft: #e6f4f2;
-  --accent-text: #0f766e;
+  --accent: #496700;
+  --accent-hover: #395200;
+  --accent-soft: #e8f2d3;
+  --accent-text: #496700;
   --on-accent: #ffffff;
 
-  --good: #15803d; --good-soft: #eaf7ef;
-  --warn: #a16207; --warn-soft: #fbf5e4;
+  --good: #166534; --good-soft: #eaf7ef;
+  --warn: #854d0e; --warn-soft: #fbf5e4;
   --bad: #b91c1c;  --bad-soft: #fbeeee;
 
   --shadow-1: 0 1px 2px rgb(0 0 0 / .05);
@@ -57,10 +57,10 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --bg: #0f0f10; --surface: #171718; --surface-2: #1f1f21; --surface-3: #29292c;
-    --border: #2a2a2d; --border-strong: #3d3d42;
-    --text: #fafafa; --text-2: #b4b4ba; --text-3: #8a8a93;
-    --accent: #2dd4bf; --accent-hover: #5eead4; --accent-soft: #0f2a28; --accent-text: #5eead4; --on-accent: #042f2e;
+    --bg: #0b0d0a; --surface: #131610; --surface-2: #1b2017; --surface-3: #252b20;
+    --border: #303528; --border-strong: #58604c;
+    --text: #f2f6ec; --text-2: #c1c9b5; --text-3: #acb39f;
+    --accent: #cbff49; --accent-hover: #dcff86; --accent-soft: #283517; --accent-text: #dcff86; --on-accent: #111609;
     --good: #4ade80; --good-soft: #10261a; --warn: #fbbf24; --warn-soft: #2a2110; --bad: #f87171; --bad-soft: #2c1414;
     --shadow-1: 0 1px 2px rgb(0 0 0 / .4); --shadow-2: 0 1px 3px rgb(0 0 0 / .5), 0 8px 20px -8px rgb(0 0 0 / .6);
     --ring: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
@@ -68,10 +68,10 @@
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0f0f10; --surface: #171718; --surface-2: #1f1f21; --surface-3: #29292c;
-  --border: #2a2a2d; --border-strong: #3d3d42;
-  --text: #fafafa; --text-2: #b4b4ba; --text-3: #8a8a93;
-  --accent: #2dd4bf; --accent-hover: #5eead4; --accent-soft: #0f2a28; --accent-text: #5eead4; --on-accent: #042f2e;
+  --bg: #0b0d0a; --surface: #131610; --surface-2: #1b2017; --surface-3: #252b20;
+  --border: #303528; --border-strong: #58604c;
+  --text: #f2f6ec; --text-2: #c1c9b5; --text-3: #acb39f;
+  --accent: #cbff49; --accent-hover: #dcff86; --accent-soft: #283517; --accent-text: #dcff86; --on-accent: #111609;
   --good: #4ade80; --good-soft: #10261a; --warn: #fbbf24; --warn-soft: #2a2110; --bad: #f87171; --bad-soft: #2c1414;
   --shadow-1: 0 1px 2px rgb(0 0 0 / .4); --shadow-2: 0 1px 3px rgb(0 0 0 / .5), 0 8px 20px -8px rgb(0 0 0 / .6);
   --ring: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
@@ -282,6 +282,34 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
   :focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
   input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid Highlight; outline-offset: 0; }   /* box-shadow is dropped here, and the field rule above sets outline: none */
 }
+
+/* Technical console. Keep descriptions in the native UI font. */
+.site-nav, .site-header .nav { border-radius: var(--r-sm); }
+.site-header .brand, .pill, .section-title {
+  font-family: var(--mono);
+  letter-spacing: .015em;
+}
+/* The Guard pill keeps the UI font: in monospace its longer states ("all clear", "take a look") wrapped the header to two lines at 1280-1440px. */
+.site-header .guard-pill { font-family: var(--font); letter-spacing: normal; }
+.site-header .brand { overflow-wrap: anywhere; }
+.card { box-shadow: none; }
+
+/* Classes the pages put on their own elements (the shared file never names a page's ids):
+   .figure     monospace small text for a status, a reading or a model name that must wrap;
+   .page-title the tight heading of a tool page;
+   .status-line the status card that a screen reader announces, with a thicker start edge;
+   .task-input the text box a task or translation page types into, which keeps a visible focus outline. */
+.figure {
+  font: var(--fs-sm)/1.5 var(--mono);
+  overflow-wrap: anywhere;
+}
+.pill.figure { font-weight: 400; }   /* a figure in a pill (the tool pages' model badge) stays regular weight, as before */
+.page-title { letter-spacing: -.03em; }
+.card.status-line { border-inline-start-width: var(--s-1); }
+.composer:focus-within, .task-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: var(--s-1);
+}
 /* LP-SHARED:design END */
   /* Decisions page only. Everything shared (tokens, header, buttons, pills, inputs, notices, focus ring) is in the block above.
      A decision model answers typed questions about a text with probabilities, not with words: one card for the text
@@ -360,8 +388,8 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
 <!-- LP-SHARED:header END -->
 <main id="main">
   <div class="top">
-    <h1>Decisions</h1>
-    <div class="pill outline model-badge" title="The model answering"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4a2 2 0 0 0 1-1.7Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg><span id="model">connecting...</span></div>
+    <h1 class="page-title">Decisions</h1>
+    <div class="pill outline model-badge figure" title="The model answering"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4a2 2 0 0 0 1-1.7Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg><span id="model">connecting...</span></div>
   </div>
   <p class="lead">A decision model answers typed questions about a text with probabilities, not with sentences. Text only: this page cannot send images.</p>
   <div class="notice warn" id="licence" role="note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg><div class="notice-body">Check this model's licence on its Hugging Face page before you use its answers: several decision models are for non-commercial use only (CC-BY-NC-4.0).</div></div>

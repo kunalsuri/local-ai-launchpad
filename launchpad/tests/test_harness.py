@@ -1380,6 +1380,16 @@ class TestDesignSpec(unittest.TestCase):
         css = "\n".join(re.findall(r"<style[^>]*>(.*?)</style>", text, re.S))
         return re.findall(r"\{([^{}]*)\}", css)
 
+    def test_the_shared_stylesheet_names_no_page_ids(self):
+        """A shared file that names a page's internal IDs breaks silently when that page renames one: classes only."""
+        css = re.sub(r"/\*.*?\*/", "", source(ROOT / "ui" / "_shared" / "design.css"), flags=re.S)
+        for selector in re.findall(r"([^{}]+)\{", css):
+            selector = selector.strip()
+            if selector.startswith("@"):
+                continue
+            self.assertIsNone(re.search(r"#[A-Za-z]", selector),
+                              f"design.css selector `{' '.join(selector.split())[:100]}` names a page ID: use a class and put the class on the element")
+
     def test_a_pages_own_css_has_no_raw_colour(self):
         for page in self.PAGES:
             for body in self.own_css(page):
@@ -1398,6 +1408,30 @@ class TestDesignSpec(unittest.TestCase):
             for body in self.own_css(page):
                 bad = re.search(r"font-weight:\s*(bold(er)?|[7-9]\d\d|6[1-9]\d)\b", body)
                 self.assertIsNone(bad, f"ui/{page}: `{bad and bad.group(0)}` in `{body.strip()[:80]}`: headings and labels are 500-600")
+
+    def test_status_colours_clear_aa_on_every_surface_in_both_themes(self):
+        """WCAG AA (4.5:1) for status text: good, warn and bad sit on every surface, and the light palette's surface-2 made good and warn fail."""
+        css = source(ROOT / "ui" / "_shared" / "design.css")
+        light = re.search(r":root \{(.*?)\}", css, re.S).group(1)
+        dark = re.search(r':root\[data-theme="dark"\] \{(.*?)\}', css, re.S).group(1)
+
+        def luminance(hex_value):
+            channels = []
+            for i in (1, 3, 5):
+                c = int(hex_value[i:i + 2], 16) / 255
+                channels.append(c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4)
+            return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
+
+        def ratio(a, b):
+            la, lb = luminance(a), luminance(b)
+            return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+
+        for theme, block in (("light", light), ("dark", dark)):
+            tokens = {k: v for k, v in re.findall(r"--([a-z0-9-]+):\s*(#[0-9a-fA-F]{6})", block)}
+            for fg in ("good", "warn", "bad"):
+                for bg in ("bg", "surface", "surface-2", "surface-3", f"{fg}-soft"):
+                    found = ratio(tokens[fg], tokens[bg])
+                    self.assertGreaterEqual(found, 4.5, f"{theme} theme: --{fg} ({tokens[fg]}) on --{bg} ({tokens[bg]}) is {round(found, 2)}:1, below WCAG AA 4.5:1")
 
 
 class TestSharedUiIsInSync(unittest.TestCase):

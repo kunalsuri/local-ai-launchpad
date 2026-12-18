@@ -35,8 +35,21 @@ async function inspect(page, phone) {
         (culprit ? ` (widest: <${culprit.tagName.toLowerCase()} class="${culprit.className}">)` : "") +
         (leaf ? ` (content spills out of <${leaf.tagName.toLowerCase()} class="${leaf.className}">: "${(leaf.innerText || "").slice(0, 40)}")` : ""));
     }
+    // The decorative waveform sits behind the model's name, details and buttons: on a phone it must not be drawn at all,
+    // and on Home's idle hero it is grey, because the accent there would say something runs when nothing does.
+    for (const w of document.querySelectorAll(".console-wave")) {
+      const shown = getComputedStyle(w).display !== "none" && w.getClientRects().length > 0;
+      if (phone && shown) problems.push(`the waveform is drawn behind the words on a phone (in .${w.parentElement.className})`);
+      const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
+      const probe = document.createElement("i");
+      probe.style.color = accent;
+      document.body.append(probe);
+      const accentRgb = getComputedStyle(probe).color;
+      probe.remove();
+      if (shown && w.closest(".console-hero") && getComputedStyle(w).color === accentRgb) problems.push("the idle hero's waveform wears the accent");
+    }
     const text = document.body.innerText;
-    const leaked = text.match(/\b((?:null)+|undefined|NaN|\[object Object\])\b/);
+    const leaked =text.match(/\b((?:null)+|undefined|NaN|\[object Object\])\b/);
     if (leaked) problems.push(`"${leaked[0]}" is shown on the page`);
     const visible = (e) => e.offsetParent !== null && getComputedStyle(e).visibility !== "hidden";
     // ui/DESIGN.md, held in the rendered page (the merged restyle left the Open WebUI card with a browser-blue licence
@@ -138,6 +151,20 @@ async function chatFlow(browser) {
       await resume.waitFor({ state: "hidden", timeout: 15000 });
       await home.close();
       problems = problems.concat(await inspect(page, label === "phone"));
+      // Stopped, with the model on disk and llama-server found: Home shows it large and idle. inspect() holds its
+      // waveform to the rules (grey, not drawn on a phone).
+      const idle = await context.newPage();
+      idle.on("pageerror", (e) => errors.push(String(e)));
+      await idle.goto(BASE);
+      try {
+        await idle.locator("#home-model .console-hero").waitFor({ timeout: 15000 });
+        const label0 = (await idle.locator("#home-model .console-label").innerText()).trim();
+        if (!/ready on this computer/i.test(label0)) problems.push(`the stopped model's hero says "${label0}"`);
+        problems = problems.concat(await inspect(idle, label === "phone"));
+      } catch (e) {
+        problems.push("Home did not show the stopped model ready to run: " + (await idle.locator("#home-model").innerText()).replace(/\s+/g, " ").slice(0, 300));
+      }
+      await idle.close();
     } catch (e) {
       // Say what the page showed when it broke: the chat panel's state and llama-server's output are in there.
       const seen = await page.evaluate(() => ["#done-next", "#chat-box"].map((s) => {

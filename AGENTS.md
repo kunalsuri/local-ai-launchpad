@@ -17,6 +17,7 @@ not accepted at the moment ([CONTRIBUTING.md](CONTRIBUTING.md)). `CLAUDE.md` onl
 | Follow the rules | Section 3: binding, and each exists because of a real bug |
 | Run tests | `python launchpad/tests/run.py -k <what you changed>` while you work, one full run at the end: [Spend test time once](#spend-test-time-once-the-owners-rule-2026-12-12). Flags, test doubles and the browser checks: [launchpad/tests/README.md](launchpad/tests/README.md) |
 | Say "done" | The [pre-push skill](.claude/skills/pre-push/SKILL.md): the only checklist |
+| Know what ships, where its code is and which PR added it | [launchpad/dev/features.md](launchpad/dev/features.md) |
 | See what is open or decided | [launchpad/dev/backlog.md](launchpad/dev/backlog.md) (open work) and [launchpad/dev/decisions.md](launchpad/dev/decisions.md) (the owner's decisions, binding) |
 | Plan a future feature | [Local AI ecosystem roadmap](docs/dev/README.md) (proposals, dependencies and acceptance tests). Start with the requested feature. |
 | Record a finding you are not fixing | Under "Findings" in your final report; the owner approves the backlog row in the pre-push ledger pass (rule 16, [launchpad/dev/README.md](launchpad/dev/README.md)) |

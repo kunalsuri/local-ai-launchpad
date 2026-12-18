@@ -119,6 +119,29 @@ def make_sparse_file(path, size):
         f.truncate(size)
 
 
+def write_model_header(path, name="Test Model", arch="qwen3", layers=36, width=2560, heads=32, kv_heads=8, ctx=40960):
+    """Write a small GGUF v3 header at the start of `path`, leaving the rest of the file (and its length) as it is.
+
+    A sparse stand-in download is all zeros, so the setup page calls it "Incompatible format" and Home never shows a
+    model ready to run. With this header gguf.describe reads a language model (architecture, layers, width, heads,
+    trained context, name) and no tensors, so the file counts as complete at any length."""
+    import struct
+
+    def s(text):
+        b = text.encode()
+        return struct.pack("<Q", len(b)) + b
+
+    def u32(key, value):
+        return s(key) + struct.pack("<II", 4, value)
+    kv = [s("general.architecture") + struct.pack("<I", 8) + s(arch), s("general.name") + struct.pack("<I", 8) + s(name),
+          u32(arch + ".block_count", layers), u32(arch + ".embedding_length", width),
+          u32(arch + ".attention.head_count", heads), u32(arch + ".attention.head_count_kv", kv_heads),
+          u32(arch + ".context_length", ctx)]
+    head = b"GGUF" + struct.pack("<IQQ", 3, 0, len(kv)) + b"".join(kv)
+    with open(path, "r+b") as f:
+        f.write(head)
+
+
 def fake_fetch(write, digest=ANY_SHA):
     """A stand-in for hub.fetch_file. write(url, part, size) puts the bytes in the .part file; the stand-in then
     hands back what the real one does, the SHA-256 of the whole .part file: `digest`, or (digest=None) the real

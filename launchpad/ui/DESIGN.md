@@ -17,16 +17,14 @@ The installed app still serves one self-contained HTML file per page.
 
 ## Rules
 
-1. **Greys build the UI; colour is for meaning only.** One accent, teal (`--accent`), and the status colours (`--good`,
-   `--warn`, `--bad`) are the only colours. No gradient decoration, no second brand colour. The accent is teal, not
-   green, so it never reads as the Guard's "All clear".
-2. **The accent marks three things and nothing else:** the primary action (`.btn.primary`), the current page in the top
-   bar (`--accent-soft` fill, `--accent-text` words), and keyboard focus. Links use `--accent-text`. Other selected
+1. **Greys build the UI; colour is for meaning only.** One accent, lime in dark mode and olive in light mode (`--accent`), and the status colours (`--good`,
+   `--warn`, `--bad`) are the only colours. No gradient decoration, no second brand colour. Guard states always include words and retain their status colours. The accent stays apart from the Guard's "All clear" green by hue (lime/olive 77°, `--good` 142°; the old teal was 172°, only 30° away), and a Guard state never rests on colour alone.
+2. **The accent marks these things only:** the primary action (`.btn.primary`), the current page in the top
+   bar (`--accent-soft` fill, `--accent-text` words), keyboard focus, the decorative waveform on the running model's card (on Home's idle model it is `--border-strong` grey, and on phones it is not drawn), and on Home the "Ready on this computer" label and the filled segments of the load meters. Links use `--accent-text`. Other selected
    states (tabs, segmented choices, list rows) stay a grey fill (`--surface-2` / `--surface-3`) or a 1px `--text` ring.
    Every accent pair clears WCAG AA (4.5:1) in both themes; check a new one before using it.
-3. **One corner scale.** Controls, fields and badges 8px (`--r-sm`), menus 10px (`--r`), cards 14px (`--r-lg`), large
-   surfaces 16 / 24px (`--r-2xl`, `--r-3xl`). `--r-full` only for pills, avatars, status dots and the page tabs in
-   the top bar (one rounded bar in the middle of the header, its links rounded inside it).
+3. **One corner scale.** Controls, fields and badges 4px (`--r-sm`), menus 6px (`--r`), cards 6px (`--r-lg`), large
+   surfaces 8 / 12px (`--r-2xl`, `--r-3xl`). `--r-full` only for pills, avatars, status dots. The top bar uses the control radius.
 4. **Two control heights, never smaller** (tap targets): 40px (`--h-md`) and 36px (`--h-sm`).
 5. **Type is set by role, never by a raw size.** Body 16, most UI text 14, captions 12, headings 18 / 24 / 30. Headings
    and labels are weight 500-600, not 700-800.
@@ -55,11 +53,11 @@ The dark theme overrides the colour tokens in `design.css`; sizes, radii and typ
 page's own CSS (`var(--r-sm)`), never its value. This block is checked against `design.css`.
 
 ```css
---r-3xl: 24px;
---r-2xl: 16px;
---r-lg: 14px;
---r: 10px;
---r-sm: 8px;
+--r-3xl: 12px;
+--r-2xl: 8px;
+--r-lg: 6px;
+--r: 6px;
+--r-sm: 4px;
 --r-full: 999px;
 --h-sm: 36px;
 --h-md: 40px;
@@ -69,22 +67,22 @@ page's own CSS (`var(--r-sm)`), never its value. This block is checked against `
 --fs-title: 18px;
 --fs-heading: 24px;
 --fs-display: 30px;
---bg: #fafafa;
+--bg: #f4f6f1;
 --surface: #ffffff;
---surface-2: #f4f4f5;
---surface-3: #e9e9ec;
---border: #e4e4e7;
---border-strong: #d1d1d6;
---text: #0a0a0b;
---text-2: #52525b;
---text-3: #71717a;
---accent: #0f766e;
---accent-hover: #115e59;
---accent-soft: #e6f4f2;
---accent-text: #0f766e;
+--surface-2: #eef1e9;
+--surface-3: #e3e8db;
+--border: #d8dfd1;
+--border-strong: #b0b9a6;
+--text: #161914;
+--text-2: #42483d;
+--text-3: #545c4e;
+--accent: #496700;
+--accent-hover: #395200;
+--accent-soft: #e8f2d3;
+--accent-text: #496700;
 --on-accent: #ffffff;
---good: #15803d;
---warn: #a16207;
+--good: #166534;
+--warn: #854d0e;
 --bad: #b91c1c;
 ```
 

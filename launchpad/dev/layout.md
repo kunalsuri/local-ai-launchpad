@@ -147,6 +147,7 @@ local-ai-launchpad/
     ├── dev/                       # The ledger that survives sessions (rule 16)
     │   ├── README.md              # The procedure and the row format
     │   ├── backlog.md             # What was found, open or done
+    │   ├── features.md            # What ships: one row per feature, with its code, its documentation and the PR that added it
     │   └── decisions.md           # Owner decisions, binding
     ├── scripts/                   # The bootstrap every launcher calls, and the Windows developer setup
     │   ├── lib/                   # The bootstrap every launcher calls (bootstrap.bat, bootstrap.sh) and venv_check.py: uv, .python/, .venv, requirements.txt

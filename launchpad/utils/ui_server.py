@@ -311,13 +311,18 @@ NO_GUARD_ADDRESS = ("The guarded address could not be opened (no free port), and
                     "near it, then start the chat again.")
 
 
+NOW_SHARE_S = 2.0                                       # /api/now: seconds one reading is shared between pages
+
+
 class App:
     """Everything the page can ask for. `ms` is the model_setup module (passed in, so there is one copy of it)."""
 
     def __init__(self, ms, probe=None):
         self.ms = ms
         self.probe = probe or detect_tools.Probe()          # tests pass a fake computer
-        self.now = live_stats.Sampler()                     # the Guard page's "This computer now" card
+        # The Guard page's "This computer now" card and Home's "This computer" panel. Both poll every 5 s; a reading
+        # under 2 s old is shared, so two open pages run nvidia-smi once, not twice.
+        self.now = live_stats.Sampler(fresh=NOW_SHARE_S)
         self.library = library.Library(self)
         self.token = secrets.token_urlsafe(24)
         self.hw = ms.detect_hw()
