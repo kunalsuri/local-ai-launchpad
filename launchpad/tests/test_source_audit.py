@@ -29,6 +29,8 @@ ALLOWED_IMPORTS = {"__future__", "argparse", "contextlib", "csv", "ctypes", "dat
                    "fcntl", "msvcrt",                # guard.py: an OS lock on its log (fcntl on macOS/Linux, msvcrt on Windows)
                    "signal",                         # guard_run.py: Ctrl-C and SIGTERM stop llama-server and the guarded address
                    "tempfile",                       # chat_server.py: a private folder for llama-server's password file
+                   "socket",                         # whisper_server.py only, for its private Unix socket (the owner's
+                                                     # decision, 2026-12-18; test_no_dynamic_code_or_shell bans it elsewhere)
                    "hardware", "bench", "hf_discover", "ui_server", "detect_tools", "hf_radar", "model_setup", "state", "hub", "downloads", "term",
                    "chat_server", "llama_install", "gguf", "local_models", "compare", "router",
                    "clients", "guard", "guard_run",
@@ -147,6 +149,8 @@ class TestSourceAudit(unittest.TestCase):
                     self.assertNotEqual(kw.arg, "shell", f"{path.name}:{node.lineno} passes shell=")
             text = path.read_text(encoding="utf-8")
             for banned in ("pickle", "marshal", "base64", "socket", "ftplib", "smtplib", "telnetlib"):
+                if banned == "socket" and path.name == "whisper_server.py":
+                    continue                # its private Unix socket, and only that: see its own audit test
                 self.assertNotRegex(text, rf"(?m)^\s*(import|from)\s+{banned}\b", f"{path.name} imports {banned}")
 
     def test_subprocess_only_runs_known_programs_as_lists(self):
@@ -476,18 +480,30 @@ class TestSourceAudit(unittest.TestCase):
 
     def test_whisper_server_runs_only_the_whisper_server_it_found_and_talks_only_to_it(self):
         """whisper_server.py (the Speech lab) starts one program: the whisper-server hardware.find_whisper_server found, as a
-        list, with exactly --host 127.0.0.1, --port, -m and --inference-path (never --convert, which runs ffmpeg through
-        system(), and never /load). It writes no file, opens no connection but http.client to 127.0.0.1, and fetches a
-        model only through downloads.run (the published-SHA-256 gate)."""
+        list, with exactly --host and a private Unix socket, or --host 127.0.0.1 and --port; then -m and --inference-path
+        (never --convert, which runs ffmpeg through system(), and never /load). It talks to that program only: over
+        http.client to 127.0.0.1, or over the one AF_UNIX socket it made in a folder of its own (tempfile.mkdtemp,
+        mode 0700). The only files it removes are that socket and its folder (os.remove, os.rmdir). It fetches a model
+        only through downloads.run (the published-SHA-256 gate). The socket is the owner's decision (2026-12-18):
+        whisper-server has no password and answers every web origin, so on a port any web page could reach it."""
         text = (UTILS / "whisper_server.py").read_text(encoding="utf-8")
         self.assertEqual(text.count("subprocess.Popen("), 1, "one place starts a process: whisper-server")
         self.assertEqual(re.findall(r"subprocess\.Popen\((\w+)", text), ["argv"])
-        self.assertIn('argv = [program, "--host", "127.0.0.1", "--port", str(port), "-m", str(model_path), "--inference-path", "/inference"]', text)
+        self.assertEqual(re.findall(r"argv = (\[[^\]]*\])", text), [
+            '[program, "--host", sock, "-m", str(model_path), "--inference-path", "/inference"]',
+            '[program, "--host", "127.0.0.1", "--port", str(port), "-m", str(model_path), "--inference-path", "/inference"]'])
         self.assertEqual(re.findall(r"hardware\.find_whisper_server\(\)", text).count("hardware.find_whisper_server()"), 2)
         self.assertEqual(write_calls(text), [], "it writes nothing: the program's output is kept in memory")
+        self.assertEqual((text.count("os.remove"), text.count("os.rmdir")), (1, 1), "removes only in _remove_socket")
+        self.assertEqual(re.findall(r"\(\(os\.remove, (\w+)\), \(os\.rmdir, ([^)]*\))\)", text),
+                         [("path", "os.path.dirname(path)")], "the socket, then the folder that holds it")
+        self.assertEqual(text.count("tempfile.mkdtemp("), 1, "a private folder of its own, never the shared temporary one")
+        self.assertEqual(re.findall(r"socket\.socket\(([^)]*)\)", text), ["socket.AF_UNIX, socket.SOCK_STREAM"],
+                         "one socket, a Unix one: never a network socket")
+        self.assertEqual(set(re.findall(r"\bsocket\.(\w+)", text)) - {"socket"}, {"AF_UNIX", "SOCK_STREAM"})
         self.assertEqual(set(re.findall(r"HTTPConnection\(([^,]*)", text)), {'"127.0.0.1"'})
         self.assertNotRegex(text, r"https?://(?!127\.0\.0\.1)", "talks only to the program on this computer")
-        self.assertNotRegex(text, r"(urllib|run_cmd|os\.system|unlink|rmtree|os\.remove|hub\.fetch_file|socket)")
+        self.assertNotRegex(text, r"(urllib|run_cmd|os\.system|unlink|rmtree|hub\.fetch_file)")
         code = re.sub(r'"""[\s\S]*?"""', "", text)
         self.assertNotRegex(code, r"--convert|--public|\"/load\"", "no flag or route that runs ffmpeg or loads a path")
 

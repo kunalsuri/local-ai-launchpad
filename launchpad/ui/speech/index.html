@@ -404,6 +404,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
         <div id="w-msg" role="alert" hidden></div>
         <div id="w-error" hidden></div>
         <div id="w-missing" hidden></div>
+        <div id="w-open" hidden></div>
         <details id="w-log-box" hidden><summary>What whisper-server printed</summary><pre id="w-log-text"></pre></details>
       </article>
       <article class="card engine-card" id="t-card" aria-labelledby="t-h">
@@ -807,6 +808,9 @@ function initGuardPill() {
         ? note("warn", "alert", [h("p", null, "whisper.cpp is not installed on this computer, so the lab cannot start it."), safeLink("/#labs", "Install it on the setup page")])
         : note("warn", "alert", [h("p", null, "No whisper model is downloaded yet, so whisper.cpp cannot start. Download one, then press Check again."), safeLink("/#labs", "Download a model on the setup page")]);
     });
+    // On a port (Windows, or an older whisper.cpp) any web page can reach whisper-server: said while it runs.
+    var open = v.live ? words(s.open_to_pages) : "";
+    block("w-open", open, function () { return note("warn", "alert", open); });
     var lines = strings(s.log);
     var showLog = lines.length > 0 && (v.state === "starting" || v.state === "failed");
     $("#w-log-box").hidden = !showLog;

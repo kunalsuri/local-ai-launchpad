@@ -3,11 +3,21 @@ sends it a recording, and lists and downloads whisper.cpp's model files.
 
 Which program, and why: the one program this module starts is the Speech lab's whisper-server, the file
 hardware.find_whisper_server found (the WHISPER_SERVER setting, the PATH, or bin/whisper/ where the setup page installs
-whisper.cpp's official release). It is started as an argument list with no shell, on 127.0.0.1 only. Its network is
-watched by the Guard through the `watch` callback (the Guard watches speech programs' network only: no audit proxy).
+whisper.cpp's official release). It is started as an argument list with no shell, on a private Unix socket or on
+127.0.0.1 only. Its network is watched by the Guard through the `watch` callback (the Guard watches speech programs'
+network only: no audit proxy).
 
-Facts this file relies on, read from whisper.cpp's examples/server/server.cpp at c331e9c:
-  - flags used: --host, --port, -m, --inference-path (default /inference). No other flag is ever passed: not --convert
+Where it listens (the owner's decision, 2026-12-18). whisper-server has no password and no Host check, and it answers
+every web origin (Access-Control-Allow-Origin: *, examples/server/server.cpp on master, read 2026-12-18), so on a port
+any web page in the browser can use it, stop it with POST /load, and learn whether a file exists. So on macOS and
+Linux, when the program's --help says --host takes "a unix socket path ending in .sock" (whisper.cpp v1.9.6; v1.9.5
+and older do not), it listens on a Unix socket in a new folder from tempfile.mkdtemp (mode 0700), which no web page can
+reach; the socket and folder are removed when it stops. Windows (cpp-httplib's Unix socket code is #ifndef _WIN32) and
+older builds get a port on 127.0.0.1, and status()["open_to_pages"] and the log say, in words, what that leaves open.
+
+Facts this file relies on, read from whisper.cpp's examples/server/server.cpp at c331e9c (the socket: at v1.9.6):
+  - flags used: --host (an address, or a socket path ending in .sock), --port (only with an address), -m,
+    --inference-path (default /inference). No other flag is ever passed: not --convert
     (it makes the server run ffmpeg through system()), not --public, and the server has no API key option
   - GET /health answers 503 {"status": "loading model"} while the model loads, then 200
   - POST /inference is multipart/form-data with the field `file` (a WAV, when --convert is off) and optional
@@ -25,8 +35,10 @@ Rules this file keeps:
     list every place looked (rule 5) and say the setup page can install it
   - it only ever stops the one program it started (terminate, then kill), the same way on every OS
   - a busy port is never shared: the first free port from DEFAULT_PORT up is used
-  - it talks to the program on 127.0.0.1 only, with no Origin header; a recording is written in 64 KB pieces (rule 9)
-  - the program's output is kept in memory (the last LOG_LINES lines); nothing is written
+  - it talks to the program over its private socket or on 127.0.0.1 only, with no Origin header; a recording is
+    written in 64 KB pieces (rule 9)
+  - the program's output is kept in memory (the last LOG_LINES lines); nothing is written but the private socket's
+    folder (the program makes the socket in it)
   - a model file is fetched only by downloads.run, so its published-SHA-256 gate and every other check there applies
 
 Python standard library only.
@@ -37,9 +49,12 @@ import collections
 import http.client
 import json
 import os
+import platform
 import re
 import secrets
+import socket
 import subprocess
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -64,6 +79,15 @@ WATCH_EVERY = 5                      # seconds between the Guard's network check
 POLL = 0.1
 LAST_WORDS_WAIT = 2.0                # how long a failure waits for the program's output to end (see _fail)
 NOT_RUNNING = "whisper-server is not running. Start it first."
+# A private socket (see the module's docstring). The words whisper.cpp v1.9.6 prints for --host in its usage
+# (examples/server/server.cpp): a build that prints them listens on a Unix socket when --host ends in .sock.
+SOCKET_HELP = "unix socket path ending in .sock"
+SOCKET_NAME = "whisper.sock"
+SOCKET_PATH_MAX = 100                # a Unix socket's path: at most 104 bytes on macOS, 108 on Linux (sun_path)
+HELP_TIMEOUT = 5.0                   # `whisper-server --help` prints and exits at once; Start waits for it
+OPEN_TO_PAGES = ("whisper-server listens on 127.0.0.1:{port}, because {why}. It has no password, so any web page open "
+                 "in your browser can reach it: it can stop it, use it, and find out whether a file exists on this "
+                 "computer. Stop it when you do not use it.")
 
 
 def _model(file: str, size: int, label: str) -> dict:
@@ -146,11 +170,48 @@ def multipart(wav: bytes) -> tuple:
     return f"multipart/form-data; boundary={boundary}", [head, wav, tail.encode("ascii")]
 
 
-def forward(port: int, wav: bytes, timeout: float = READ_TIMEOUT) -> tuple:
-    """POST the recording to 127.0.0.1:port/inference -> (status, the program's JSON object), or 502 in words.
-    Host is 127.0.0.1:port (http.client's own) and no Origin header is sent."""
+class _UnixConnection(http.client.HTTPConnection):
+    """HTTP to whisper-server over the Unix socket this module made (WhisperServer._private_socket). The Host header
+    is 127.0.0.1, which whisper-server does not read."""
+
+    def __init__(self, path: str, timeout: float):
+        super().__init__("127.0.0.1", timeout=timeout)
+        self.socket_path = path
+
+    def connect(self):
+        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        sock.settimeout(self.timeout)
+        try:
+            sock.connect(self.socket_path)
+        except OSError:
+            sock.close()
+            raise
+        self.sock = sock
+
+
+def _connection(where, timeout: float):
+    """where: the program's Unix socket (a path) or its port on 127.0.0.1 (a number)."""
+    if isinstance(where, str):
+        return _UnixConnection(where, timeout)
+    return http.client.HTTPConnection("127.0.0.1", where, timeout=timeout)
+
+
+def _remove_socket(path: str) -> None:
+    """Remove a private socket and the folder made for it (nothing when it is already gone)."""
+    if not path:
+        return
+    for remove, target in ((os.remove, path), (os.rmdir, os.path.dirname(path))):
+        try:
+            remove(target)
+        except OSError:
+            pass
+
+
+def forward(where, wav: bytes, timeout: float = READ_TIMEOUT) -> tuple:
+    """POST the recording to the program's /inference (where: its socket path, or its port on 127.0.0.1) ->
+    (status, the program's JSON object), or 502 in words. No Origin header is sent."""
     ctype, parts = multipart(wav)
-    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
+    conn = _connection(where, timeout)
     try:
         conn.putrequest("POST", "/inference")
         conn.putheader("Content-Type", ctype)
@@ -174,9 +235,9 @@ def forward(port: int, wav: bytes, timeout: float = READ_TIMEOUT) -> tuple:
     return status, answer
 
 
-def health(port: int, timeout: float = 1.0):
-    """GET /health on 127.0.0.1:port -> (status, parsed JSON or None), or None when nothing answered."""
-    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
+def health(where, timeout: float = 1.0):
+    """GET /health on the program's socket or port -> (status, parsed JSON or None), or None when nothing answered."""
+    conn = _connection(where, timeout)
     try:
         conn.request("GET", "/health")
         reply = conn.getresponse()
@@ -196,11 +257,12 @@ class WhisperServer:
 
     watch(pid): called with the child's process id every watch_every seconds while it runs, from the thread that watches
     the child (the setup server gives it the Guard's network check). Everything that depends on the machine can be
-    passed in (rule 2): the interval and clock, the first port and the timeouts."""
+    passed in (rule 2): the interval and clock, the first port, the timeouts and the operating system's name."""
 
     def __init__(self, watch=None, watch_every: float = WATCH_EVERY, clock=time.monotonic, base_port: int = DEFAULT_PORT,
-                 start_timeout: float = START_TIMEOUT):
+                 start_timeout: float = START_TIMEOUT, system: str | None = None):
         self.watch, self.watch_every, self.clock = watch, watch_every, clock
+        self._system = system
         self.base_port = int(base_port)
         self.start_timeout = start_timeout
         self.lock = threading.Lock()
@@ -208,6 +270,24 @@ class WhisperServer:
         self.proc = None
         self.job = {"state": "idle"}
         self.log = collections.deque(maxlen=LOG_LINES)
+
+    @property
+    def system(self) -> str:
+        return self._system or platform.system()
+
+    def _private_socket(self, program: str) -> tuple:
+        """-> (the path of a Unix socket in a new folder only this user can open, ""), or ("", why a port is used).
+        whisper-server has no password, no Host check and answers every web origin: on a port, any web page in the
+        browser can reach it. No web page can reach a Unix socket. The program's own --help decides (rule 3)."""
+        if self.system == "Windows" or not hasattr(socket, "AF_UNIX"):
+            return "", "whisper.cpp's server cannot use a private socket on Windows"
+        if SOCKET_HELP not in llama_install.whisper_probe([program], timeout=HELP_TIMEOUT)[1]:
+            return "", "this whisper-server build cannot use a private socket (whisper.cpp v1.9.6 or newer can)"
+        path = os.path.join(tempfile.mkdtemp(prefix="lp-whisper-"), SOCKET_NAME)       # mkdtemp: mode 0700
+        if len(os.fsencode(path)) > SOCKET_PATH_MAX:
+            _remove_socket(path)
+            return "", f"the private socket's path is too long for this system ({path})"
+        return path, ""
 
     # --- status ---
     def status(self) -> dict:
@@ -218,6 +298,8 @@ class WhisperServer:
         live = job.get("state") in ("starting", "running")
         out = {"found": hardware.find_whisper_server(), "looked": looked, "state": job.get("state", "idle"),
                "model": job.get("model", ""), "port": job.get("port") if live else None,
+               "socket": job.get("socket") if live else None,
+               "open_to_pages": job.get("open_to_pages", "") if live else "",
                "pid": job.get("pid") if live else None, "error": job.get("error", ""), "log": log}
         return out
 
@@ -261,16 +343,23 @@ class WhisperServer:
         why = refusal(model_path)
         if why:
             return release(409, why)
-        port = next((p for p in range(self.base_port, min(self.base_port + PORT_TRIES + 1, 65536))
-                     if not chat_server.port_in_use(p) and not chat_server.held_for_a_strict_bind(p)), 0)
-        if not port:
-            return release(409, f"No free port was found for whisper-server (looked at 127.0.0.1, ports {self.base_port} "
-                                f"to {self.base_port + PORT_TRIES}). Stop a program that uses one of them and try again.")
-        argv = [program, "--host", "127.0.0.1", "--port", str(port), "-m", str(model_path), "--inference-path", "/inference"]
+        sock, why_port = self._private_socket(program)
+        port, open_to_pages = None, ""
+        if sock:
+            argv = [program, "--host", sock, "-m", str(model_path), "--inference-path", "/inference"]
+        else:
+            port = next((p for p in range(self.base_port, min(self.base_port + PORT_TRIES + 1, 65536))
+                         if not chat_server.port_in_use(p) and not chat_server.held_for_a_strict_bind(p)), 0)
+            if not port:
+                return release(409, f"No free port was found for whisper-server (looked at 127.0.0.1, ports {self.base_port} "
+                                    f"to {self.base_port + PORT_TRIES}). Stop a program that uses one of them and try again.")
+            open_to_pages = OPEN_TO_PAGES.format(port=port, why=why_port)
+            argv = [program, "--host", "127.0.0.1", "--port", str(port), "-m", str(model_path), "--inference-path", "/inference"]
         try:
             proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                     env=llama_install.program_env(program), text=True, encoding="utf-8", errors="replace")
         except OSError as e:
+            _remove_socket(sock)
             error = f"whisper-server could not be started: {e}"
             with self.lock:
                 self.job = {"state": "failed", "error": error, "model": str(model_path)}
@@ -278,10 +367,13 @@ class WhisperServer:
         with self.lock:
             self.proc = proc
             self.log.clear()
-            self.job = {"state": "starting", "model": str(model_path), "port": port, "pid": proc.pid, "started": time.time()}
+            if open_to_pages:
+                self.log.append("[launchpad] " + open_to_pages)
+            self.job = {"state": "starting", "model": str(model_path), "port": port, "socket": sock or None,
+                        "open_to_pages": open_to_pages, "pid": proc.pid, "started": time.time()}
         reader = threading.Thread(target=self._read, args=(proc,), daemon=True)
         reader.start()
-        threading.Thread(target=self._watch, args=(proc, port, reader), daemon=True).start()
+        threading.Thread(target=self._watch, args=(proc, sock or port, reader), daemon=True).start()
         return 202, self.status()
 
     def _read(self, proc) -> None:
@@ -304,22 +396,28 @@ class WhisperServer:
             reader.join(LAST_WORDS_WAIT)
         self._set(proc, ("starting", "running"), state="failed", error=why + self._tail(), exit_code=proc.poll())
 
-    def _watch(self, proc, port: int, reader) -> None:
+    def _watch(self, proc, where, reader) -> None:
+        """where: the program's socket path or port. Once the program has ended, its private socket goes too."""
+        sock = where if isinstance(where, str) else ""
         started, next_watch = self.clock(), None
         while True:
             code = proc.poll()
             with self.lock:
-                if proc is not self.proc:
-                    return
+                current = proc is self.proc
                 state = self.job.get("state")
+            if not current:
+                if code is not None:
+                    _remove_socket(sock)
+                return
             if code is not None:
                 if state in ("starting", "running"):
                     why = ("whisper-server stopped unexpectedly" if state == "running"
                            else "whisper-server stopped before it was ready")
                     self._fail(proc, f"{why} (exit code {code}).", reader)
+                _remove_socket(sock)
                 return
             if state == "starting":
-                answer = health(port)
+                answer = health(where)
                 if answer and answer[0] == 200:
                     with self.lock:
                         if proc is self.proc and self.job.get("state") == "starting":
@@ -329,6 +427,7 @@ class WhisperServer:
                     self._fail(proc, f"whisper-server did not finish loading the model within {self.start_timeout:g} "
                                      f"second{'s' if self.start_timeout != 1 else ''}, so it was stopped.", reader)
                     proc.wait(10)
+                    _remove_socket(sock)
                     return
             elif state == "running" and self.watch is not None:
                 now = self.clock()
@@ -348,7 +447,7 @@ class WhisperServer:
     def _stop(self) -> dict:
         """Stop the program this server started, and nothing else."""
         with self.lock:
-            proc = self.proc
+            proc, sock = self.proc, self.job.get("socket") or ""
             stoppable = proc is not None and self.job.get("state") in ("starting", "running")
             if stoppable:
                 self.job["state"] = "stopping"
@@ -361,6 +460,7 @@ class WhisperServer:
             except subprocess.TimeoutExpired:
                 proc.kill()
                 proc.wait(10)
+        _remove_socket(sock)
         self._set(state="idle", exit_code=proc.poll())
         return self.status()
 
@@ -371,11 +471,12 @@ class WhisperServer:
         if len(wav) > MAX_BODY:
             return 413, {"error": f"The recording is larger than {MAX_BODY // (1024 * 1024)} MB."}
         with self.lock:
-            proc, port, running = self.proc, self.job.get("port"), self.job.get("state") == "running"
-        if not running or not port:
+            proc, running = self.proc, self.job.get("state") == "running"
+            where = self.job.get("socket") or self.job.get("port")
+        if not running or not where:
             return 409, {"error": NOT_RUNNING}
         began = time.monotonic()
-        status, answer = forward(port, wav, timeout)
+        status, answer = forward(where, wav, timeout)
         ms = int((time.monotonic() - began) * 1000)
         if status == 502 and proc is not None:
             try:

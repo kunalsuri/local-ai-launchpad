@@ -236,6 +236,18 @@ process.on("unhandledRejection", (e) => fake.results.push({ name: "the page thre
     if (!post || post.headers["X-LP-Token"] !== "tok-7") return "no Stop post with the token";
   });
 
+  await fake.check("whisper.cpp running on a port: the page says, in words with an icon, that web pages can reach it", async () => {
+    const said = "whisper-server listens on 127.0.0.1:8801, because whisper.cpp's server cannot use a private socket on Windows. It has no password, so any web page open in your browser can reach it.";
+    const p = load(page, { whisperServer: { ...RUN_W.whisperServer, open_to_pages: said } });
+    await fake.settle();
+    const box = p.el("w-open");
+    if (box.hidden || !has(box.text(), said)) return "the warning is not shown: " + (box.hidden ? "hidden" : box.text());
+    if (!box.querySelector("svg")) return "the warning has no icon";
+    const quiet = load(page, { whisperServer: { ...RUN_W.whisperServer, socket: "/tmp/lp-whisper-x/whisper.sock", open_to_pages: "" } });
+    await fake.settle();
+    if (!quiet.el("w-open").hidden) return "a warning is shown on a private socket";
+  });
+
   await fake.check("whisper.cpp failed: the reason is in words with an icon, and Start is offered again", async () => {
     const p = load(page, { whisperServer: { state: "failed", error: "whisper-server stopped at once: out of memory." } });
     await fake.settle();

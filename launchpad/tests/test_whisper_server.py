@@ -287,7 +287,9 @@ class TestStartAndStop(Base):
         patcher = unittest.mock.patch.dict(os.environ, self.environ(shim), clear=True)
         patcher.start()
         self.addCleanup(patcher.stop)
-        srv = whisper_server.WhisperServer(base_port=chat_server.free_port(), start_timeout=1.0)
+        # Windows, where the shim is cmd.exe: no --help probe there (TestPrivateSocket covers the probe), and this
+        # holder would make it wait its whole HELP_TIMEOUT.
+        srv = whisper_server.WhisperServer(base_port=chat_server.free_port(), start_timeout=1.0, system="Windows")
         self.addCleanup(srv.stop)
         began = time.monotonic()
         srv.start(self.model)
@@ -317,6 +319,103 @@ class TestStartAndStop(Base):
         srv = self.running()
         self.assertLessEqual(len(srv.status()["log"]), whisper_server.LOG_LINES)
         self.assertEqual(list(self.models.iterdir()), [self.model], "nothing was written beside the model")
+
+
+UNIX_HOST = hasattr(socket, "AF_UNIX") and os.name != "nt"     # the real socket layer: a Unix socket can be made here
+
+
+class TestPrivateSocket(Base):
+    """Seen in an audit: whisper-server has no key, no Host check and answers every web origin
+    (Access-Control-Allow-Origin: *), and its POST /load takes a file path and exits when the file is not a model. On
+    127.0.0.1:8093 any web page open in the browser could stop it, use it, and learn which files exist on the computer.
+    A build that offers a Unix socket (whisper.cpp v1.9.6) is started on one, in a folder only this user can open,
+    which no web page can reach. Any other build, and Windows (no Unix socket there), still gets a port, and the
+    page and the log say plainly what that leaves open (rule 3: the program's own --help decides).
+    A test that needs a real Unix socket checks, on a host that cannot make one (Windows), what Windows gets instead:
+    nothing is skipped."""
+
+    def argv_of(self, status) -> list:
+        return TestStartAndStop.argv_of(self, status)
+
+    def windows_instead(self):
+        self.assert_on_a_port_and_said(self.make("--sockets"), "Windows")
+
+    def test_a_build_that_offers_a_socket_listens_on_one_in_a_private_folder_and_on_no_port(self):
+        if not UNIX_HOST:
+            return self.windows_instead()
+        srv = self.make("--sockets", system="Linux")
+        code, body = srv.start(self.model)
+        self.assertEqual(code, 202, body)
+        status = self.wait(srv, "running")
+        sock = status["socket"]
+        self.assertTrue(sock and sock.endswith(".sock"), status)
+        self.assertIsNone(status["port"], "no TCP port at all")
+        self.assertEqual(status["open_to_pages"], "")
+        argv = self.argv_of(status)
+        self.assertEqual(argv[argv.index("--host"):], ["--host", sock, "-m", str(self.model),
+                                                         "--inference-path", "/inference"])
+        self.assertEqual(os.stat(os.path.dirname(sock)).st_mode & 0o777, 0o700, "only this user can open the folder")
+        code, answer = srv.transcribe(speech(1.0))
+        self.assertEqual((code, answer["text"]), (200, "one two"), answer)
+        srv.stop()
+        self.assertFalse(os.path.exists(os.path.dirname(sock)), "the folder goes when the program stops")
+
+    def test_the_folder_goes_when_the_program_dies_too(self):
+        if not UNIX_HOST:
+            return self.windows_instead()
+        srv = self.make("--sockets", "--die-on-inference", system="Linux")
+        srv.start(self.model)
+        sock = self.wait(srv, "running")["socket"]
+        self.assertEqual(srv.transcribe(speech(0.5))[0], 502)
+        self.wait(srv, "failed")
+        end = time.monotonic() + 5
+        while os.path.exists(os.path.dirname(sock)) and time.monotonic() < end:
+            time.sleep(0.05)
+        self.assertFalse(os.path.exists(os.path.dirname(sock)))
+
+    def assert_on_a_port_and_said(self, srv, *words):
+        srv.start(self.model)
+        status = self.wait(srv, "running")
+        self.assertIsNone(status["socket"])
+        argv = self.argv_of(status)
+        self.assertEqual(argv[argv.index("--host"):argv.index("--host") + 4],
+                         ["--host", "127.0.0.1", "--port", str(status["port"])])
+        said = status["open_to_pages"]
+        self.assertIn("any web page open in your browser can reach it", said)
+        for word in words:
+            self.assertIn(word, said)
+        self.assertIn("[launchpad] " + said, status["log"], "the log says it too")
+
+    def test_a_build_without_the_socket_option_gets_a_port_and_the_page_says_what_that_leaves_open(self):
+        if not UNIX_HOST:
+            return self.windows_instead()
+        self.assert_on_a_port_and_said(self.make(system="Linux"), "v1.9.6")
+
+    def test_windows_gets_a_port_and_says_why(self):
+        self.assert_on_a_port_and_said(self.make("--sockets", system="Windows"), "Windows")
+
+    def test_a_program_whose_help_does_not_answer_gets_a_port_after_the_help_timeout(self):
+        hangs = self.tmp / "hangs.py"
+        hangs.write_text("import time\ntime.sleep(30)\n", encoding="utf-8")
+        shim = make_fake_program(self.bin, "whisper-server", hangs)
+        patcher = unittest.mock.patch.dict(os.environ, self.environ(shim), clear=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        srv = whisper_server.WhisperServer(base_port=chat_server.free_port(), start_timeout=20.0, system="Linux")
+        self.addCleanup(srv.stop)
+        began = time.monotonic()
+        with unittest.mock.patch.object(whisper_server, "HELP_TIMEOUT", 1.0):
+            code, body = srv.start(self.model)
+        self.assertEqual(code, 202, body)
+        self.assertLess(time.monotonic() - began, 5.0, "Start waits for --help no longer than HELP_TIMEOUT")
+        self.assertIsNone(body["socket"])
+        self.assertIn("any web page open in your browser can reach it", body["open_to_pages"])
+
+    def test_a_socket_path_too_long_for_the_system_gets_a_port_and_says_why(self):
+        if not UNIX_HOST:
+            return self.windows_instead()
+        with unittest.mock.patch.object(whisper_server, "SOCKET_PATH_MAX", 5):
+            self.assert_on_a_port_and_said(self.make("--sockets", system="Linux"), "too long")
 
 
 class TestWatch(Base):
