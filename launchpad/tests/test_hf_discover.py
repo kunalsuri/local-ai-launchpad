@@ -51,7 +51,8 @@ class TestNames(unittest.TestCase):
     def test_quant_names(self):
         for name, want in [("Model-Q4_K_M.gguf", "Q4_K_M"), ("dir/Model-UD-Q4_K_XL.gguf", "Q4_K_XL"),
                            ("m-q8_0.gguf", "Q8_0"), ("m-IQ4_XS.gguf", "IQ4_XS"), ("m-BF16.gguf", "BF16"),
-                           ("m.F16.gguf", "F16"), ("Qwen3-4B.gguf", ""), ("m-Q6_K-00001-of-00002.gguf", "Q6_K")]:
+                           ("m.F16.gguf", "F16"), ("Qwen3-4B.gguf", ""), ("m-Q6_K-00001-of-00002.gguf", "Q6_K"),
+                           ("Ternary-Bonsai-2-2B-PTQ1_0.gguf", "PTQ1_0"), ("m-TQ1_0.gguf", "TQ1_0"), ("m-Q2_0.gguf", "Q2_0")]:
             self.assertEqual(hd.quant_of(name), want, name)
 
     def test_bits_rank_quality(self):
@@ -59,6 +60,7 @@ class TestNames(unittest.TestCase):
         bits = [hd.quant_bits(q) for q in order]
         self.assertEqual(bits, sorted(bits))
         self.assertLess(hd.quant_bits("IQ1_S"), 3)
+        self.assertEqual(hd.quant_bits("PTQ1_0"), 1.75, "128 values in 28 bytes (gguf.GGML_BLOCKS, type 143)")
 
 
 class TestFiles(unittest.TestCase):
@@ -182,6 +184,32 @@ class TestFit(unittest.TestCase):
         exact = 1 / (0.2 / (2500 * 102 / mb) + 0.8 / (150 * 102 / mb))
         self.assertLess(exact, 1)
         self.assertEqual(hd.speed(size, "partial", 0.2, tps_for(hw)), 0)
+
+    def test_types_without_a_fast_cpu_kernel_get_a_lower_cpu_estimate(self):
+        """The owner's measurements on 4 CPU cores, llama.cpp b13368 (2026-12-19): the bandwidth estimate said
+        PTQ1_0 37, Q2_0 29 and Q1_0 64 tokens/s; the real speeds were 3.5, 26 and 39 to 45. The corrected estimate
+        must not be above any real figure. Types that were not measured keep the plain estimate."""
+        cpu = self.hw(16384)
+        f = tps_for(cpu)
+        for quant, plain, real in (("PTQ1_0", 37, 3.5), ("Q2_0", 29, 26), ("Q1_0", 64, 39)):
+            with self.subTest(quant=quant):
+                self.assertLessEqual(plain * hd.CPU_SLOW_TYPES[quant], real)
+                size = 600 * MB
+                self.assertEqual(hd.speed(size, "cpu", 0.0, f, quant=quant), int(f(size, "cpu") * hd.CPU_SLOW_TYPES[quant]))
+                self.assertLess(hd.speed(size, "partial", 0.5, tps_for(self.hw(32768, 8192, "nvidia", True)), quant=quant),
+                                hd.speed(size, "partial", 0.5, tps_for(self.hw(32768, 8192, "nvidia", True))))
+        self.assertEqual(set(hd.CPU_SLOW_TYPES), {"PTQ1_0", "Q2_0", "Q1_0"}, "only measured types")
+        for quant in ("Q4_K_M", "IQ2_XXS", "TQ1_0", ""):
+            self.assertEqual(hd.speed(600 * MB, "cpu", 0.0, f, quant=quant), f(600 * MB, "cpu"), quant)
+        gpu = self.hw(32768, 8192, "nvidia", True)
+        self.assertEqual(hd.speed(600 * MB, "gpu", 1.0, tps_for(gpu), quant="PTQ1_0"), tps_for(gpu)(600 * MB, "gpu"),
+                         "nothing was measured on a graphics card")
+
+    def test_assess_passes_the_quantization_to_the_speed(self):
+        cpu = self.hw(16384)
+        plain = hd.assess(600 * MB, cpu, tps_for(cpu), "Bonsai-1.7B", "Q4_K_M")["tps"]
+        slow = hd.assess(600 * MB, cpu, tps_for(cpu), "Bonsai-1.7B", "PTQ1_0")["tps"]
+        self.assertEqual(slow, int(plain * hd.CPU_SLOW_TYPES["PTQ1_0"]))
 
     def test_budget_and_prefilter(self):
         cpu = self.hw(8192)

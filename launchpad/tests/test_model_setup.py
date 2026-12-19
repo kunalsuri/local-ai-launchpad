@@ -229,7 +229,7 @@ class TestFit(Base):
 
 class TestRecommend(Base):
     """The ranking, on the 13-model catalog that covers every use and size (tests/fixtures/catalog_13.catalog). The
-    shipped catalog holds two models; TestShippedCatalog checks it."""
+    shipped catalog holds three models; TestShippedCatalog checks it."""
 
     def setUp(self):
         super().setUp()
@@ -308,13 +308,39 @@ class TestRecommend(Base):
 
 
 class TestShippedCatalog(Base):
-    """The shipped catalog is the two models the owner chose, each with its licence."""
+    """The shipped catalog is the models the owner chose, each with its licence: two small ones for every computer, and
+    one larger one for computers with a lot of memory (the owner's decision of 2026-12-19)."""
 
-    def test_it_is_qwen3_1_7b_and_4b_both_apache(self):
+    def test_it_is_qwen3_1_7b_4b_and_14b_all_apache(self):
         rows = ms.load_catalog()
         TestRecommend.assert_well_formed(self, rows, at_least=1)
         self.assertEqual([(m["repo"], m["licence"]) for m in rows],
-                         [("ggml-org/Qwen3-1.7B-GGUF", "apache-2.0"), ("ggml-org/Qwen3-4B-GGUF", "apache-2.0")])
+                         [("ggml-org/Qwen3-1.7B-GGUF", "apache-2.0"), ("ggml-org/Qwen3-4B-GGUF", "apache-2.0"),
+                          ("ggml-org/Qwen3-14B-GGUF", "apache-2.0")])
+
+    def chat(self, ram, vram=0, kind="none", usable=False, cores=8):
+        return [m["name"] for m in ms.recommend("chat", self.hw(ram, vram, kind, usable, cores))]
+
+    def test_4_and_8_gb_still_get_the_small_models_and_never_the_large_one(self):
+        for ram in (4096, 8192):
+            with self.subTest(ram=ram):
+                names = self.chat(ram, cores=4)
+                self.assertIn("Qwen3-1.7B-Q4_K_M", names)
+                self.assertNotIn("Qwen3-14B-Q4_K_M", names)
+
+    def test_16_gb_without_a_graphics_card_leads_with_a_small_model(self):
+        names = self.chat(16384)
+        self.assertEqual(names[0], "Qwen3-4B-Q4_K_M")
+        self.assertIn("Qwen3-1.7B-Q4_K_M", names)
+
+    def test_64_gb_apple_leads_with_the_large_model(self):
+        names = self.chat(65536, 0, "apple", True)
+        self.assertEqual(names[0], "Qwen3-14B-Q4_K_M")
+        self.assertIn("Qwen3-1.7B-Q4_K_M", names)
+
+    def test_24_gb_nvidia_leads_with_the_large_model_on_the_card(self):
+        rows = ms.recommend("chat", self.hw(32768, 24576, "nvidia", True, 8))
+        self.assertEqual((rows[0]["name"], rows[0]["mode"]), ("Qwen3-14B-Q4_K_M", "gpu"))
 
     def test_every_use_still_has_a_model(self):
         tags = {t for m in ms.load_catalog() for t in m["tags"]}
@@ -342,8 +368,14 @@ class TestLicence(Base):
         with mock.patch.dict(os.environ, {"CATALOG": str(bad)}):
             self.assertEqual(ms.load_catalog()[0]["sha256"], digest)
 
-    def test_the_shipped_catalog_pins_the_two_files(self):
+    def test_the_shipped_catalog_pins_its_files(self):
         got = {m["repo"]: (m["revision"], m["sha256"]) for m in ms.load_catalog()}
+        # Read from huggingface.co/api/models/ggml-org/Qwen3-14B-GGUF?blobs=true on 2026-12-19, and the same size and
+        # hash from the X-Linked-Size and X-Linked-ETag of the file's resolve address at that revision.
+        self.assertEqual(got["ggml-org/Qwen3-14B-GGUF"], ("af3732ec4e23a1dfff21a0479cd3545ace763e38",
+                         "5ff1fe7a07aebc8d090682d01b17cf268a1b4680c6477050ce75a600aecb9efb"))
+        size = {m["repo"]: m["size"] for m in ms.load_catalog()}["ggml-org/Qwen3-14B-GGUF"]
+        self.assertEqual(size, 9001753376)
         self.assertEqual(got["ggml-org/Qwen3-4B-GGUF"], ("2f3b082b1356a6123f7ed71e65aea340da25d53c",
                          "ab27b9bfa375a178d6cba48f3ad892b94b7739659dcc7aae8058ce0ffed6b328"))
 

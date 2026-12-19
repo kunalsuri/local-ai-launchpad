@@ -228,6 +228,25 @@ class TestRows(Base):
                          {"unsloth/M-GGUF", "lmstudio-community/M-GGUF", "ggml-org/M-GGUF"})
         self.assertEqual(row["name"], base)
 
+    def test_excluded_names_are_not_sources_or_rows_unless_include_all(self):
+        """The owner's decision of 2026-12-19: the barometer applies EXCLUDE_RE (abliterated, uncensored, nsfw) as the
+        new-model check and discover do. Its sources used to list "Uncensored" repos."""
+        base = "mistralai/M-8B"
+        lists = {"source:unsloth": [copy_of("unsloth/M-GGUF", base), copy_of("someone/M-8B-Uncensored-GGUF", base),
+                                    copy_of("other/M-8B-abliterated-GGUF", base)],
+                 "source:ggml-org": [raw("x/Thing-8B-NSFW-GGUF", tags=["gguf"],
+                                         gguf={"total": 8 * GB, "architecture": "llama"})]}
+        out = assemble(lists)
+        self.assertEqual(list(out["rows"]), [base.lower()])
+        self.assertEqual([s["repo"] for s in out["rows"][base.lower()]["sources"]], ["unsloth/M-GGUF"])
+        with mock.patch.dict(os.environ, {"INCLUDE_ALL": "1"}):
+            out = assemble(lists)
+        self.assertEqual(len(out["rows"][base.lower()]["sources"]), 3)
+        self.assertIn("x/thing-8b-nsfw-gguf", out["rows"])
+        with mock.patch.dict(os.environ, {"EXCLUDE_RE": "unsloth"}):
+            out = assemble(lists)
+        self.assertNotIn("unsloth/M-GGUF", [s["repo"] for s in out["rows"][base.lower()]["sources"]])
+
     def test_a_copy_without_base_model_is_its_own_row(self):                                     # B10
         a = raw("x/Llama-Thing-8B-GGUF", tags=["gguf"], gguf={"total": 8 * GB, "architecture": "llama"})
         c = raw("y/Llama-Thing-8B-GGUF-v2", tags=["gguf"], gguf={"total": 8 * GB, "architecture": "llama"})
@@ -370,7 +389,8 @@ class TestImplausibleHubTotal(Base):
         tiny = raw("AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF", tags=["gguf", "base_model:quantized:Qwen/Qwen4-35B-A3B"],
                    cardData={"base_model": "Qwen/Qwen4-35B-A3B"},
                    gguf={"architecture": "qwen4exp", "total": 26817024})
-        out = assemble({"source:x": [tiny]}, hw=cpu, tps_fn=lambda size, mode: ms.est_tps(size, mode, cpu))
+        with mock.patch.dict(os.environ, {"INCLUDE_ALL": "1"}):    # the real repo's name has "Uncensored" (EXCLUDE_RE)
+            out = assemble({"source:x": [tiny]}, hw=cpu, tps_fn=lambda size, mode: ms.est_tps(size, mode, cpu))
         row = next(iter(out["rows"].values()))
         self.assertNotEqual(row["label"], "ok", row)
         self.assertGreater(row["best"]["size"], 15 * GB, row["best"])

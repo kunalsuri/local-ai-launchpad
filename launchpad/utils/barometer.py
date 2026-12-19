@@ -645,9 +645,11 @@ def _group_rows(listings: dict, makers: list, hw, tps_fn, details: dict) -> tupl
     """Every listed repo -> ({row key: row}, {lower-case repo: its row key}): copies of one model share a row."""
     by_account = makers_by_account(makers)
     index = {}
+    exclude = None if os.environ.get("INCLUDE_ALL") == "1" else hf_discover.exclude_re()
     for items in listings.values():
         for it in items:
-            index.setdefault(it["id"].lower(), it)
+            if not (exclude and exclude.search(it["id"])):         # as the new-model check and discover: EXCLUDE_RE
+                index.setdefault(it["id"].lower(), it)
     names = {k: it["id"] for k, it in index.items()}
     for it in index.values():
         for base in it["base"]:

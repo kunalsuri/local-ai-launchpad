@@ -13,3 +13,4 @@
 # Download URL: https://huggingface.co/<repo>/resolve/<revision>/<file>
 Qwen3-1.7B-Q4_K_M|ggml-org/Qwen3-1.7B-GGUF|Qwen3-1.7B-Q4_K_M.gguf|1282439264|chat,translation,fast|apache-2.0|Small, multilingual, good speed|daeb8e2d528a760970442092f6bf1e55c3b659eb|d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5
 Qwen3-4B-Q4_K_M|ggml-org/Qwen3-4B-GGUF|Qwen3-4B-Q4_K_M.gguf|2497280640|chat,translation,coding|apache-2.0|Capable and multilingual|2f3b082b1356a6123f7ed71e65aea340da25d53c|ab27b9bfa375a178d6cba48f3ad892b94b7739659dcc7aae8058ce0ffed6b328
+Qwen3-14B-Q4_K_M|ggml-org/Qwen3-14B-GGUF|Qwen3-14B-Q4_K_M.gguf|9001753376|chat,translation,coding|apache-2.0|Larger and stronger, for computers with a lot of memory|af3732ec4e23a1dfff21a0479cd3545ace763e38|5ff1fe7a07aebc8d090682d01b17cf268a1b4680c6477050ce75a600aecb9efb

@@ -56,7 +56,7 @@ function modelStatus(m) {
   if (modelActive(m)) return [S.chat.state === "running" ? "Running" : "Starting", "good"];
   if (m.availability) return [m.availability, m.availability === "Ready to run" ? "good" : "warn"];
   if (m.kind === "model") return [m.header_error ? "Cannot read the file" : "Ready to run", m.header_error ? "warn" : "good"];
-  return [{ incomplete: "Missing parts", projector: "Image support", partial: "Unfinished download" }[m.kind] || m.kind, m.kind === "projector" ? "" : "warn"];
+  return [{ incomplete: "Missing parts", projector: "Image support", partial: "Unfinished download", link: "Shortcut: cannot start" }[m.kind] || m.kind, m.kind === "projector" ? "" : "warn"];
 }
 function modelRow(m) {
   const picked = comparePicked.includes(m.id);
@@ -115,6 +115,7 @@ function modelDetail(m) {
         onclick: () => { modelsAsk = m.id; modelDetailsChange(m.id, ".danger"); } }, "Delete")),
     m.draft ? h("p", { class: "model-draft" }, m.draft) : null,
     m.unknown_why ? h("p", { class: "model-draft" }, m.unknown_why) : null,
+    m.kind === "link" && m.why ? h("p", { class: "model-draft" }, m.why) : null,
     m.kind === "incomplete" && m.need ? h("p", {}, "Incomplete file: " + fmtSize(m.size) + " of " + fmtSize(m.need) + ". It cannot load: delete it, or get the model again.")
       : KIND[m.kind] ? h("p", {}, KIND[m.kind]) : null,
     modelsError[m.id] ? h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, modelsError[m.id])) : null,

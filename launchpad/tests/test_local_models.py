@@ -137,6 +137,36 @@ class TestDelete(Base):
         self.assertTrue(target.exists())
 
 
+class TestShortcuts(Base):
+    """The owner's decision of 2026-12-19: a symbolic link in the models folder still cannot start (the rule stays), but
+    it is a shortcut, not an incomplete model. It must not say "incomplete", and "Clean up" must not offer it as junk."""
+
+    def link(self, name="linked.gguf"):
+        target = self.tmp / "elsewhere.gguf"
+        target.write_bytes(b"keep me")
+        try:
+            os.symlink(target, self.dir / name)
+        except OSError as e:                 # Windows without Developer Mode refuses to create links
+            self.skipTest(f"this OS user cannot create symbolic links ({e})")
+        return target
+
+    def test_a_link_is_a_shortcut_that_says_why_it_cannot_start(self):
+        self.link()
+        e, = lm.scan(self.dir)
+        self.assertEqual(e["kind"], "link")
+        self.assertIn("shortcut", e["why"])
+        self.assertIn("Model locations", e["why"])
+        self.assertNotIn("incomplete", e["why"].lower())
+
+    def test_clean_up_does_not_offer_or_remove_a_link(self):
+        target = self.link()
+        self.put("unfinished.gguf.part", 4)
+        self.assertEqual([e["id"] for e in lm.leftovers(self.dir)], ["unfinished.gguf.part"])
+        lm.cleanup(self.dir)
+        self.assertTrue((self.dir / "linked.gguf").is_symlink())
+        self.assertTrue(target.exists())
+
+
 class TestPlanDelete(Base):
     """Show what a delete would remove, touch nothing."""
 

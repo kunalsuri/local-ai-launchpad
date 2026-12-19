@@ -31,7 +31,7 @@ may be missing.
 - Choose what you will use the model for. The wizard recommends a model that fits and favours a suitable model on disk.
   The cards show file size, estimated memory at a 4K context, whether the model will use graphics or the processor,
   a speed estimate or an available local measurement, and the linked Hugging Face repository and licence. The wizard
-  picks from a short built-in list (Qwen3 1.7B and 4B), and **See other options** searches Hugging Face for more.
+  picks from a short built-in list (Qwen3 1.7B and 4B, and 14B for computers with a lot of memory), and **See other options** searches Hugging Face for more.
 - **Get this model** downloads the files. For downloads started in the browser, **Stop download** keeps the partial
   file, **Resume download** continues it, and **Retry download** is available after a failure. **Use this model** uses
   a file already on disk after checking it. If the file does not match, Launchpad downloads a copy of the size shown.
@@ -65,7 +65,12 @@ rates each one for this computer like a list row, with the same **Download** for
 SHA-256. A word that is an account name also lists that account; `account/name` looks for that repository. When nothing
 matches, it says where it looked. `launchpad radar --hub TEXT` does the same in a terminal. A row whose file is in a
 format only a recent llama.cpp reads (the 1-bit `Q1_0`, from April 2026) says so: update llama.cpp first if it does not
-load.
+load. Repos whose name matches `EXCLUDE_RE` (by default `abliterated`, `uncensored`, `nsfw`) are left out of the lists
+and their sources, as in the new-model check, unless `INCLUDE_ALL=1`.
+
+Speeds are estimates. `Q1_0`, `Q2_0` and `PTQ1_0` files have no fast processor code in llama.cpp, so the part of such a
+model that runs on the processor gets a lowered estimate (measured on 4 cores: `PTQ1_0` ran at about a tenth of the
+plain estimate). Other types were not measured and keep the plain estimate.
 
 | View | Shows |
 | --- | --- |
@@ -118,7 +123,8 @@ open this page.
 | *Let llama.cpp decide* | no flags; the default when your llama-server has `--fit` |
 
 Each shows the memory it needs (the model's weights, context cache and overhead), and whether that fits your graphics
-card or memory. Launchpad reads the model file's header to estimate the cache. **Startup command** shows the command
+card or memory. The overhead is 600 MB, or 400 MB for a model with under 1 GB of weights (measured small models used
+at most 215 MB more than weights and cache). Launchpad reads the model file's header to estimate the cache. **Startup command** shows the command
 for the selected settings. A preset is offered only when
 your llama-server lists its flags in `--help`. Advanced users can type a context length. The settings you start with are
 remembered for that model, and the serve scripts use them too (before `EXTRA_ARGS`, so your own flags still win).
@@ -268,8 +274,14 @@ that model reply faster. Started alone, llama-server stops with "requires ctx_ot
 A file marked *Needs another llama.cpp build* has no *Use this model* button either. Its header names a tensor type
 that the official llama.cpp does not know (the list is the one of release b13368), for example the `PQ2_0` files of
 Prism ML's Bonsai models. The official llama-server stops when it loads such a file. Get the same model in a common
-type (such as `Q2_0` or `Q4_K_M`), or run it with the llama.cpp build its publisher names. If a start fails all the
+type (such as `Q2_0` or `Q4_K_M`), or run it with the llama.cpp build its publisher names. The server refuses to start
+such a file too, in a chat, a comparison or **Serve all my models**, with the same reason. If a start fails all the
 same, the error names the first error line of llama-server's output.
+
+A file marked *Shortcut: cannot start* is a symbolic link in the models folder. Launchpad does not start a model
+through a shortcut: it can lead outside the folders you chose, and it can be changed to point at another file. Add
+the folder of the original file in **Model locations** instead. **Delete** removes only the shortcut, and clearing
+unfinished downloads leaves it alone.
 
 - A file that ends before its last tensor (an interrupted download copied in, a full disk) is shown as
   *Incomplete file: 1.6 GB of 23.4 GB*, read from the tensor table in its header. It cannot be compared or served;

@@ -262,6 +262,39 @@ class TestMemory(unittest.TestCase):
         self.assertEqual(gguf.estimate(s, 0, 10)["bound"], "at_least", "the recurrent state is not counted")
 
 
+class TestOverhead(unittest.TestCase):
+    """The memory added to weights and cache for compute buffers and the runtime. 600 MB over-counted small models
+    (the owner's decision of 2026-12-19), so models under 1 GB of weights get a smaller figure, still on the safe side.
+    Real peak memory, measured by the owner on CPU with llama.cpp b13368, against the estimate with 600 MB:
+    Q2_0 2B at 4096 tokens 777 MB (estimate 1,313), Q1_0 1.7B at 8192 tokens 1,226 MB (1,732), Q2_0 2B at 262144
+    tokens 3,808 MB (4,193). All three files have under 1 GB of weights."""
+
+    MEASURED = [(1313, 777), (1732, 1226), (4193, 3808)]   # (estimate with 600 MB, real peak RSS), MB
+
+    def test_small_models_get_the_smaller_figure_and_the_rest_keep_600(self):
+        self.assertLess(gguf.overhead_mb(1023), gguf.OVERHEAD_MB)
+        self.assertEqual(gguf.overhead_mb(1024), gguf.OVERHEAD_MB)
+        self.assertEqual(gguf.overhead_mb(9000), 600)
+
+    def test_the_estimate_stays_at_or_above_every_measured_peak(self):
+        for old, real in self.MEASURED:
+            with self.subTest(real=real):
+                self.assertGreaterEqual(old - gguf.OVERHEAD_MB + gguf.overhead_mb(900), real)
+
+    def test_the_estimate_uses_the_figure_for_its_weights(self):
+        s = {"n_head_kv": [1], "k_len": 0, "v_len": 0, "train_ctx": 4096, "notes": []}
+        small = gguf.estimate(s, 500 * MB, 4096)
+        self.assertEqual((small["overhead_mb"], small["need_mb"]), (gguf.overhead_mb(500), 500 + gguf.overhead_mb(500)))
+        big = gguf.estimate(s, 2048 * MB, 4096)
+        self.assertEqual((big["overhead_mb"], big["need_mb"]), (600, 2048 + 600))
+
+    def test_discover_and_the_header_estimate_use_the_same_figure(self):
+        sys.path.insert(0, str(HERE.parent / "utils"))
+        import hf_discover
+        self.assertIs(hf_discover.overhead_mb, gguf.overhead_mb)
+        self.assertEqual(hf_discover.OVERHEAD_MB, gguf.OVERHEAD_MB)
+
+
 class TestHybridAttention(unittest.TestCase):
     """Found 2026-12-19 with prism-ml's Ternary-Bonsai-2-2B-Q2_0.gguf (arch qwen35, 24 layers, 2 KV heads of 256):
     the page said the whole 262,144-token context needs "at least 13,409 MB" and does not fit 16 GB; the real

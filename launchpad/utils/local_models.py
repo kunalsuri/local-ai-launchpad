@@ -13,6 +13,11 @@ from pathlib import Path
 import gguf
 
 NOT_HERE = "That file is not in the models folder (reload the page)."
+# A symbolic link in the models folder is not started (library.py starts only real files, checked where they are), but it
+# is a shortcut, not a broken model: it says so, and Clean up leaves it alone.
+LINK_WHY = ("This is a shortcut (a symbolic link) to a file in another place. Launchpad does not start a model through "
+            "a shortcut: it can lead outside the folders you chose, and it can be changed to point at another file. To "
+            "use the model, add the folder of the original file in Model locations.")
 
 
 def source_for(path: Path) -> str:
@@ -79,7 +84,8 @@ def is_projector(name: str) -> bool:
 def scan(models_dir) -> list:
     """Everything in the folder that is part of a model -> [{id, kind, files, size, need, repo, modified}], largest
     first. kind: model | incomplete (a split model with parts missing, or a file that ends before its last tensor:
-    need is then the size it should have) | projector | partial (an unfinished download)."""
+    need is then the size it should have) | projector | partial (an unfinished download) | link (a symbolic link: it
+    does not start, and why says so)."""
     d = Path(models_dir)
     try:
         names = sorted(p.name for p in d.iterdir() if p.is_file() or p.is_symlink())
@@ -110,7 +116,7 @@ def scan(models_dir) -> list:
                     "modified": max(_mtime(d / p) for p in parts)})
     for e in out:                                           # a file cut short cannot load, whatever its name says
         if any((d / f).is_symlink() for f in e["files"]):
-            e["kind"] = "incomplete"
+            e["kind"], e["why"] = "link", LINK_WHY
         e["need"] = _cut_short(d, e["files"]) if e["kind"] == "model" else 0
         if e["need"]:
             e["kind"] = "incomplete"

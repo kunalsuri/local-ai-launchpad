@@ -2081,6 +2081,23 @@ class TestModelsApi(UiBase):
         self.assertIn("draft", body["error"])
         self.assertNotEqual(self.app.chat.status().get("state"), "starting")
 
+    def test_a_file_with_an_unknown_tensor_type_cannot_be_compared_and_says_why(self):
+        """The owner's decision of 2026-12-19: the official llama-server stops on a tensor type it does not know, so
+        the comparison is refused before it starts, with the reason My models shows."""
+        (self.dir / "Fork-PQ2_0.gguf").write_bytes(gguf_with_tensors([("x", [64], 142, 0)], 32, layers=True))
+        shutil.copy(HERE / "fixtures" / "llama-shape.gguf", self.dir / "shape2.gguf")
+        by = {m["id"]: m for m in self.get_json("/api/models")["models"]}
+        self.assertIn("type 142", by["Fork-PQ2_0.gguf"]["unknown_why"])
+        status, body = self.post("/api/compare/start", {"ids": ["shape.gguf", "Fork-PQ2_0.gguf"]})
+        self.assertEqual(status, 409, body)
+        self.assertIn("Fork-PQ2_0.gguf", body["error"])
+        self.assertIn(by["Fork-PQ2_0.gguf"]["unknown_why"], body["error"])
+        (self.dir / "dflash-draft.gguf").write_bytes(gguf_with_arch("dflash"))
+        status, body = self.post("/api/compare/start", {"ids": ["shape.gguf", "dflash-draft.gguf"]})
+        self.assertEqual(status, 409, body)
+        self.assertIn("draft", body["error"])
+        self.assertIsNone(self.app.compare, "nothing was started")
+
     def test_a_model_file_cut_short_is_listed_as_incomplete_and_cannot_be_compared(self):
         whole = gguf_with_tensors([("a", [8], F32, 0)], 32)
         (self.dir / "cut.gguf").write_bytes(whole[:-1])

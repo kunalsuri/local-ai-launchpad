@@ -13,6 +13,7 @@ What it works out for each repo (from the Hub's own metadata, no model is downlo
 """
 from __future__ import annotations
 
+import os
 import re
 from urllib.parse import quote
 
@@ -20,7 +21,8 @@ import gguf
 
 MIB = 1048576
 MIN_MODEL_BYTES = 300_000_000    # smaller .gguf files are adapters or draft heads, not models
-OVERHEAD_MB = 600                # compute buffers and runtime
+OVERHEAD_MB = gguf.OVERHEAD_MB   # compute buffers and runtime: one rule for both modules, gguf.overhead_mb
+overhead_mb = gguf.overhead_mb
 DEFAULT_CTX = 4096               # context length the memory estimate assumes
 USABLE_TPS = 5                   # at or above this is "usable"
 
@@ -59,10 +61,19 @@ NOT_CHAT_ARCHS = frozenset({"clip", "bert", "nomic-bert", "nomic-bert-moe", "jin
                             "eagle3", "dflash", "gemma4-assistant"})
 
 
+EXCLUDE_DEFAULT = "abliterated|uncensored|nsfw"
+
+
+def exclude_re():
+    """The EXCLUDE_RE setting (case does not matter): repo names that are not suggested unless INCLUDE_ALL=1. The new-model
+    check, discover and the barometer all use it."""
+    return re.compile(os.environ.get("EXCLUDE_RE", EXCLUDE_DEFAULT), re.I)
+
+
 # --- Names: parameter counts and quantizations ----------------------------------------------------
 _PARAMS = re.compile(r"(?<![A-Za-z0-9.])(\d+(?:\.\d+)?)[Bb](?![A-Za-z])")
 _ACTIVE = re.compile(r"(?<![A-Za-z0-9.])[Aa](\d+(?:\.\d+)?)[Bb](?![A-Za-z])")
-_QUANT = re.compile(r"(?<![A-Za-z0-9])(IQ\d(?:_[A-Z0-9]+)*|TQ\d_\d|Q\d(?:_K)?(?:_[A-Z0-9]+)?|MXFP4|BF16|F16|F32)"
+_QUANT = re.compile(r"(?<![A-Za-z0-9])(IQ\d(?:_[A-Z0-9]+)*|PTQ\d_\d|TQ\d_\d|Q\d(?:_K)?(?:_[A-Z0-9]+)?|MXFP4|BF16|F16|F32)"
                     r"(?![A-Za-z0-9])", re.I)
 # Hub names: an account is NAME, a repo is account/name. Bounded, plain characters only (no path or shell tricks).
 _NAME = r"[A-Za-z0-9][A-Za-z0-9._-]{0,95}"
@@ -109,7 +120,16 @@ def quant_of(filename: str) -> str:
 QUANT_NOTES = {
     "Q1_0": "A 1-bit file: llama.cpp runs it from April 2026 on. If it does not load, update llama.cpp first.",
     "Q2_0": "A new 2-bit format that only a recent llama.cpp runs. If it does not load, update llama.cpp first.",
+    "PTQ1_0": "A new 1-bit format. The official llama.cpp may not know it, and on the processor it runs much slower "
+              "than other files of its size: the speed shown is a lowered estimate.",
 }
+
+# Tensor types without a fast CPU kernel: on the processor they generate slower than their size says. Factor = a
+# cautious share of the bandwidth estimate, from the owner's measurements on 4 CPU cores with llama.cpp b13368
+# (2026-12-19): PTQ1_0 3.5 of 37 tokens/s estimated, Q2_0 26 of 29, Q1_0 39 to 45 of 64. Each factor is rounded down
+# below the slowest real figure. Only measured types are here, and only the CPU part is corrected: nothing was
+# measured on a graphics card.
+CPU_SLOW_TYPES = {"PTQ1_0": 0.09, "Q2_0": 0.85, "Q1_0": 0.6}
 
 
 def quant_note(quant: str) -> str:
@@ -134,6 +154,8 @@ def quant_bits(quant: str) -> float:
         return 16.0
     if q == "MXFP4":
         return 4.3
+    if q == "PTQ1_0":
+        return 1.75                                     # 128 values in 28 bytes (gguf.GGML_BLOCKS, type 143)
     m = re.match(r"(IQ|TQ|Q)(\d)", q)
     if not m:
         return 4.0
@@ -227,7 +249,7 @@ def budget_mb(hw) -> int:
 def plausibly_fits(repo_id: str, hw) -> bool:
     """False when the parameter count in the repo name rules the model out even at a 2-bit quantization."""
     p = parse_params_b(repo_id.split("/", 1)[-1])
-    return not p or p * 0.25 * 1024 + OVERHEAD_MB <= budget_mb(hw)
+    return not p or p * 0.25 * 1024 + overhead_mb(int(p * 0.25 * 1024)) <= budget_mb(hw)
 
 
 def place(need_mb: int, hw):
@@ -249,20 +271,22 @@ def place(need_mb: int, hw):
 _PRECISION = 64     # speed() asks tps_fn about 1/64 of the bytes, so a whole-number answer keeps two more digits
 
 
-def speed(size_bytes: int, mode: str, share: float, tps_fn, moe_ratio: float = 1.0) -> int:
+def speed(size_bytes: int, mode: str, share: float, tps_fn, moe_ratio: float = 1.0, quant: str = "") -> int:
     """Estimated tokens/s. tps_fn(size_bytes, mode) is model_setup.est_tps. A split model is limited by its
     slow half, so the GPU and CPU times add up. A mixture-of-experts model only reads its active experts,
-    so the bytes read per token shrink BEFORE tps_fn truncates to an integer (18 GiB dense = 0 t/s, 5 as MoE)."""
+    so the bytes read per token shrink BEFORE tps_fn truncates to an integer (18 GiB dense = 0 t/s, 5 as MoE).
+    quant: a type in CPU_SLOW_TYPES lowers the part that runs on the processor (every mode but gpu)."""
+    slow = CPU_SLOW_TYPES.get((quant or "").upper(), 1.0)
     size_bytes = int(size_bytes / max(moe_ratio * 0.7, 1.0))
     if mode == "partial":
         # tps_fn answers in whole tokens/s. Rounding each half before adding them made a 1.78 t/s CPU half count as 1
         # (Qwen3-14B on an 8 GB card: 3 t/s instead of 6) and a 0.5 t/s half as 1. Speed is bandwidth / bytes read, so
         # the speed of 1/64 of the bytes, divided by 64, is the same speed with its fraction kept.
         part = max(size_bytes // _PRECISION, 1)
-        t = share / max(tps_fn(part, "gpu") / _PRECISION, 1e-9) + (1 - share) / max(tps_fn(part, "cpu") / _PRECISION, 1e-9)
+        t = share / max(tps_fn(part, "gpu") / _PRECISION, 1e-9) + (1 - share) / max(tps_fn(part, "cpu") * slow / _PRECISION, 1e-9)
         tps = 1 / t
     else:
-        tps = tps_fn(size_bytes, mode)
+        tps = tps_fn(size_bytes, mode) * (1.0 if mode == "gpu" else slow)
     return int(tps)
 
 
@@ -279,9 +303,9 @@ def assess(size_bytes: int, hw, tps_fn, name: str = "", quant: str = "", total_b
     ratio = total_b / active_b if moe else 1.0
     params = total_b or size_bytes * 8 / (quant_bits(quant) * 1e9)
     kv = kv_cache_mb(params, ctx, train_ctx)
-    need = size_bytes // MIB + kv + OVERHEAD_MB
+    need = size_bytes // MIB + kv + overhead_mb(size_bytes // MIB)
     mode, share = place(need, hw)
-    tps = 0 if mode == "no" else speed(size_bytes, mode, share, tps_fn, ratio)
+    tps = 0 if mode == "no" else speed(size_bytes, mode, share, tps_fn, ratio, quant)
     return {"mode": mode, "gpu_share": round(share, 2), "need_mb": need, "kv_mb": kv, "tps": tps,
             "params_b": params, "moe": moe, "moe_ratio": ratio}
 
