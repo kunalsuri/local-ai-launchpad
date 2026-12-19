@@ -7,11 +7,13 @@ import shutil
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "utils"))
 import router  # noqa: E402
+from test_gguf import gguf_with_arch, gguf_with_tensors  # noqa: E402
 
 HELP = (HERE / "fixtures" / "llama_server_help.txt").read_text(encoding="utf-8")
 HELP_B12810 = (HERE / "fixtures" / "llama_server_help_b12810.txt").read_text(encoding="utf-8")
@@ -24,8 +26,8 @@ class Base(unittest.TestCase):
         self.dir = self.tmp / "models"
         self.dir.mkdir()
 
-    def put(self, name, source=None):
-        (self.dir / name).write_bytes(b"x")
+    def put(self, name, source=None, data=None):
+        (self.dir / name).write_bytes(gguf_with_arch("llama") if data is None else data)
         if source:
             (self.dir / (name + ".source")).write_text(source, encoding="utf-8")
 
@@ -43,6 +45,36 @@ class TestEntries(Base):
         self.assertEqual(e[0]["model"], str(self.dir / "Big-Q4-00001-of-00002.gguf"), "a split model loads from part 1")
         self.assertEqual(e[1]["mmproj"], str(self.dir / "mmproj-model-f16.gguf"))
         self.assertEqual(e[0]["mmproj"], "")
+
+    def test_the_router_reads_no_header_the_models_list_already_read(self):
+        """Review 2026-12-19: My models loads /api/models and /api/router together; the router read every header again
+        (a 248,000-word vocabulary each), past the cache the models list shares."""
+        self.put("A-Q4_K_M.gguf")
+        self.put("B-Q4_K_M.gguf")
+        real, calls = router.local_models.gguf.describe, []
+        def counting(path):
+            calls.append(Path(path).name)
+            return real(path)
+        with unittest.mock.patch.object(router.local_models.gguf, "describe", counting):
+            router.entries(self.dir)
+            router.entries(self.dir)
+        self.assertEqual(sorted(calls), ["A-Q4_K_M.gguf", "B-Q4_K_M.gguf"])
+
+    def test_files_llama_server_cannot_load_alone_are_left_out_with_the_reason(self):
+        """Found 2026-12-19: "All my models" listed Ternary-Bonsai-2-2B-PQ2_0.gguf (tensor type 142); a client asking
+        for it got "failed to load". A speed-up draft and a file that is not GGUF fail the same way (rule 5: say so)."""
+        self.put("Good-Q4_K_M.gguf")
+        self.put("Other-Q8_0.gguf")
+        self.put("Fork-PQ2_0.gguf", data=gguf_with_tensors([("x", [64], 142, 0)], 32, layers=True))
+        self.put("dflash-draft.gguf", data=gguf_with_arch("dflash"))
+        self.put("renamed.gguf", data=b"not a model")
+        left = []
+        self.assertEqual([x["name"] for x in router.entries(self.dir, left)], ["Good-Q4_K_M", "Other-Q8_0"])
+        why = dict(left)
+        self.assertEqual(sorted(why), ["Fork-PQ2_0.gguf", "dflash-draft.gguf", "renamed.gguf"])
+        self.assertIn("type 142", why["Fork-PQ2_0.gguf"])
+        self.assertIn("draft", why["dflash-draft.gguf"])
+        self.assertIn("not a GGUF file", why["renamed.gguf"])
 
     def test_names_are_safe_and_unique(self):
         self.put("a b[1].gguf")

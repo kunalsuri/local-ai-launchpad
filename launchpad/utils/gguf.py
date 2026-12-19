@@ -25,7 +25,8 @@ MIB = 1048576
 MAX_HEADER_BYTES = 64 * MIB          # a header bigger than this is not one we should be reading
 OVERHEAD_MB = 600                    # compute buffers and runtime (as hf_discover.OVERHEAD_MB)
 SMALL_ARRAY = 4096                   # arrays up to this length are kept (per-layer head counts); longer ones skipped
-MAX_KEPT_ITEMS = 1 << 16             # array values kept from one header in all: past this, arrays are read and dropped
+SKIP_BLOCK = 1 << 16                 # bytes read at a time to pass a vocabulary (a network read takes no more)
+MAX_KEPT_ITEMS = 1 << 16            # array values kept from one header in all: past this, arrays are read and dropped
 MAX_KEYS = 1 << 16                   # key/value pairs in one header (real files have under a hundred); more is refused
 
 # GGUF value types (docs/gguf.md, enum gguf_metadata_value_type) -> struct format, size in bytes.
@@ -48,7 +49,15 @@ GGML_BLOCKS = {0: (1, 4), 1: (1, 2), 2: (32, 18), 3: (32, 20), 6: (32, 22), 7: (
                10: (256, 84), 11: (256, 110), 12: (256, 144), 13: (256, 176), 14: (256, 210), 15: (256, 292),
                16: (256, 66), 17: (256, 74), 18: (256, 98), 19: (256, 50), 20: (32, 18), 21: (256, 110),
                22: (256, 82), 23: (256, 136), 24: (1, 1), 25: (1, 2), 26: (1, 4), 27: (1, 8), 28: (1, 8),
-               29: (256, 56), 30: (1, 2), 34: (256, 54), 35: (256, 66), 39: (32, 17)}
+               29: (256, 56), 30: (1, 2), 34: (256, 54), 35: (256, 66), 39: (32, 17),
+               # ggml.h and ggml-common.h at b13368: NVFP4, Q1_0, Q2_0, F8_E4M3, PTQ1_0
+               40: (64, 36), 41: (128, 18), 42: (64, 18), 43: (1, 1), 143: (128, 28)}
+GGML_TYPES_AT = "b13368"             # the llama.cpp release whose type list GGML_BLOCKS is
+# Hybrid models whose header may leave out full_attention_interval: llama.cpp's default for each (src/models/*.cpp at
+# b13368). Only these read the key; in them, layer i keeps a context cache only when (i + 1) % interval == 0.
+FULL_ATTENTION_DEFAULT = {"qwen35": 4, "qwen35moe": 4, "qwen3next": 4, "qwen4exp": 4, "minimax-01": 8,
+                          "clover_moe": 0, "zonos3": 0}
+MAX_INTERVAL = 1 << 12
 DEFAULT_ALIGNMENT = 32               # docs/gguf.md: tensor data starts at a multiple of general.alignment (default 32)
 MAX_DIMS = 8                         # ggml tensors have at most 4; anything above this is a damaged table
 
@@ -57,22 +66,62 @@ class GGUFError(ValueError):
     """Not a GGUF file, a version this reader does not know, or a header that ends too early."""
 
 
+_U64 = struct.Struct("<Q")
+
+
 class _Reader:
     def __init__(self, stream, limit: int):
         self.stream, self.limit, self.pos = stream, limit, 0
         self.kept = 0                                        # array values kept so far (MAX_KEPT_ITEMS)
+        self.ahead = b""                                     # bytes taken from the stream but not yet used
+
+    def _take(self, n: int) -> bytes:
+        """Up to n bytes: first those read ahead, then the stream. b"" only at the end of the stream."""
+        if self.ahead:
+            out, self.ahead = self.ahead[:n], self.ahead[n:]
+            return out
+        return self.stream.read(n)
 
     def read(self, n: int) -> bytes:
         if n < 0 or self.pos + n > self.limit:
             raise GGUFError(f"the header is larger than {self.limit // MIB} MB, or a length in it is wrong")
-        out = b""
+        out = bytearray()
         while len(out) < n:                                  # network streams can return less than asked
-            chunk = self.stream.read(n - len(out))
+            chunk = self._take(n - len(out))
             if not chunk:
                 raise GGUFError("the file ends inside its header (it may be incomplete)")
             out += chunk
         self.pos += n
-        return out
+        return bytes(out)
+
+    def skip_strings(self, count: int) -> None:
+        """Read past `count` strings (a vocabulary) a block at a time. One read per string made a 248,000-word
+        vocabulary cost 0.6 s per file. Bytes read past the last string are kept for the next read."""
+        while count:
+            if self.pos >= self.limit:
+                self.read(1)                                 # says the header is too large
+            block = bytearray()
+            while len(block) < min(SKIP_BLOCK, self.limit - self.pos):   # a short block only at the end of the file
+                chunk = self._take(min(SKIP_BLOCK, self.limit - self.pos) - len(block))
+                if not chunk:
+                    break
+                block += chunk
+            if not block:
+                self.read(1)                                 # says the file ends inside its header
+            block = bytes(block)
+            self.pos += len(block)
+            at, end = 0, len(block)
+            while count and at + 8 <= end:
+                size = _U64.unpack_from(block, at)[0]
+                if size > end - at - 8:
+                    break
+                at += 8 + size
+                count -= 1
+            self.pos -= end - at                             # give back what is not used yet
+            self.ahead = block[at:] + self.ahead
+            if count and at == 0:                            # one string longer than a block: skip it whole
+                self.skip(self.unpack("<Q", 8))
+                count -= 1
 
     def skip(self, n: int) -> None:
         while n > 0:
@@ -109,7 +158,10 @@ def _value(r: _Reader, vtype: int, depth: int = 0):
                 return None
             r.kept += count
             return list(struct.unpack(f"<{count}{fmt[1]}", r.read(size * count)))    # one call, not one per value
-        if not keep:                                         # strings (vocabularies) are read one by one, not kept
+        if not keep and etype == _STRING:                    # vocabularies: read past in blocks, not kept
+            r.skip_strings(count)
+            return None
+        if not keep:
             for _ in range(count):
                 _value(r, etype, depth + 1)
             return None
@@ -119,7 +171,8 @@ def _value(r: _Reader, vtype: int, depth: int = 0):
 
 
 def _tensor_end(r: _Reader) -> tuple:
-    """Read one tensor entry -> the offset (from the start of the tensor data) where its bytes end and the value count."""
+    """Read one tensor entry -> the offset (from the start of the tensor data) where its bytes end, the value count
+    and the ggml type."""
     r.string()                                               # name
     n_dims = r.unpack("<I", 4)
     if n_dims > MAX_DIMS:
@@ -129,7 +182,7 @@ def _tensor_end(r: _Reader) -> tuple:
         count *= r.unpack("<Q", 8)
     ttype, offset = r.unpack("<I", 4), r.unpack("<Q", 8)
     per_block, block_bytes = GGML_BLOCKS.get(ttype, (0, 0))
-    return offset + (count // per_block * block_bytes if per_block else 0), count
+    return offset + (count // per_block * block_bytes if per_block else 0), count, ttype
 
 
 def read_header(stream, limit: int = MAX_HEADER_BYTES, stop_at_tokenizer: bool = False, tensors: bool = False) -> dict:
@@ -160,11 +213,15 @@ def read_header(stream, limit: int = MAX_HEADER_BYTES, stop_at_tokenizer: bool =
         meta[key] = _value(r, r.unpack("<I", 4))
     if tensors:
         end = parameters = 0
+        unknown = set()
         for _ in range(n_tensors):
-            stop, count = _tensor_end(r)
+            stop, count, ttype = _tensor_end(r)
             end = max(end, stop)
             parameters += count
+            if ttype not in GGML_BLOCKS:
+                unknown.add(ttype)
         meta["__parameters__"] = parameters
+        meta["__unknown_types__"] = sorted(unknown)
         align = meta.get("general.alignment")
         align = align if type(align) is int and align > 0 else DEFAULT_ALIGNMENT
         meta["__need_bytes__"] = -(-r.pos // align) * align + end
@@ -221,6 +278,17 @@ def _shape(meta: dict):
     n_head = _per_layer(g("attention.head_count"), n_layer)
     kv = g("attention.head_count_kv")
     n_head_kv = _per_layer(kv, n_layer) if kv is not None else list(n_head)
+    if arch in FULL_ATTENTION_DEFAULT:                       # linear-attention layers keep a state, not a cache
+        recurrent = g("attention.recurrent_layers")
+        if isinstance(recurrent, list) and len(recurrent) >= n_layer:
+            flags = [bool(v) for v in recurrent[:n_layer]]
+        else:
+            every = g("full_attention_interval")
+            every = FULL_ATTENTION_DEFAULT[arch] if every is None else every
+            if type(every) is not int or not 0 < every <= MAX_INTERVAL:
+                raise ValueError("full_attention_interval")
+            flags = [(i + 1) % every != 0 for i in range(n_layer)]
+        n_head_kv = [0 if r else h for h, r in zip(n_head_kv, flags)]
     widest = max(n_head) or 1
     k_len = _int(g("attention.key_length"), MAX_WIDTH, n_embd // widest)
     v_len = _int(g("attention.value_length"), MAX_WIDTH, n_embd // widest)
@@ -333,6 +401,22 @@ def draft_why(arch) -> str:
             "faster: llama-server loads it next to that model (-md), never alone.")
 
 
+UNKNOWN_NAMED = 5                    # unknown tensor types named in the reason; the rest are counted
+
+
+def unknown_why(types) -> str:
+    """Why upstream llama-server may not load a file with tensors of these ggml types, or "" when there are none."""
+    if not types:
+        return ""
+    types = list(types)
+    names = ", ".join(str(t) for t in types[:UNKNOWN_NAMED])       # a damaged header can list thousands
+    if len(types) > UNKNOWN_NAMED:
+        names += f" and {len(types) - UNKNOWN_NAMED:,} more"
+    return (f"This file has tensors of type {names}, which llama.cpp {GGML_TYPES_AT} does not know. The official "
+            "llama-server stops when it loads it. It needs a llama.cpp build that knows this type (often the "
+            "publisher's own fork), or a file of the same model in a common type such as Q4_K_M.")
+
+
 def describe(path) -> dict:
     """Everything the page and the CLI show about one local model file -> dict (with "error" if unreadable)."""
     path = Path(path)
@@ -346,6 +430,8 @@ def describe(path) -> dict:
            "author": meta.get("general.author"), "label": meta.get("general.size_label"),
            "file_type": meta.get("general.file_type")}
     out["draft"] = draft_why(out["arch"])
+    out["unknown_types"] = meta.get("__unknown_types__", [])
+    out["unknown_why"] = unknown_why(out["unknown_types"])
     have = path.stat().st_size
     if have < out["need_bytes"]:
         out["incomplete"] = {"have": have, "need": out["need_bytes"]}

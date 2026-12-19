@@ -2056,6 +2056,19 @@ class TestModelsApi(UiBase):
         self.assertGreater(d["free"], 0)
         self.assertEqual(d["total"], sum(m["size"] for m in d["models"]))
 
+    def test_one_listing_reads_each_header_once(self):
+        """Measured 2026-12-19: the first listing read every header twice (the completeness check and the details),
+        and a header with a 248,000-word vocabulary is the slow part. A folder of 100 models took 13 s, not 7."""
+        for i in range(3):
+            shutil.copy(HERE / "fixtures" / "llama-shape.gguf", self.dir / f"m{i}.gguf")
+        real, calls = local_models.gguf.describe, []
+        def counting(path):
+            calls.append(Path(path).name)
+            return real(path)
+        with unittest.mock.patch.object(local_models.gguf, "describe", counting):
+            self.get_json("/api/models")
+        self.assertEqual(sorted(calls), sorted(set(calls)), calls)
+
     def test_a_draft_only_file_is_listed_with_why_and_is_refused_before_llama_server_starts(self):
         """Reported 2026-12-18: a DFlash draft was started alone and llama-server failed with "dflash requires
         ctx_other to be set". The page must say why, and the start is refused without running llama-server."""
@@ -2242,8 +2255,20 @@ class TestRouterApi(UiBase):
         self.dir = ms.models_dir()
         self.dir.mkdir(parents=True, exist_ok=True)
         for n, src in (("alpha.gguf", "o/A"), ("beta.gguf", "o/B"), ("mmproj-b.gguf", "o/B")):
-            (self.dir / n).write_bytes(b"x")
+            (self.dir / n).write_bytes(b"x" if n.startswith("mmproj") else gguf_with_arch("llama"))
             (self.dir / (n + ".source")).write_text(src, encoding="utf-8")
+
+    def test_a_file_llama_server_cannot_load_alone_is_left_out_and_the_log_says_why(self):
+        """Found 2026-12-19: the router offered Ternary-Bonsai-2-2B-PQ2_0.gguf; asking for it answered "failed to load"."""
+        (self.dir / "Fork-PQ2_0.gguf").write_bytes(gguf_with_tensors([("x", [64], 142, 0)], 32, layers=True))
+        r = self.get_json("/api/router")
+        self.assertEqual(r["models"], ["alpha", "beta"])
+        self.assertEqual([x["file"] for x in r["left_out"]], ["Fork-PQ2_0.gguf"])
+        self.assertIn("type 142", r["left_out"][0]["why"])
+        status, body = self.post("/api/router/start", {})
+        self.assertEqual(status, 202, body)
+        log = "\n".join(self.get_json("/api/chat")["chat"]["log"])
+        self.assertIn("left out Fork-PQ2_0.gguf", log, "the miss is logged (rule 5)")
 
     def test_offers_every_model_behind_one_address(self):
         r = self.get_json("/api/router")
@@ -3499,6 +3524,49 @@ class TestServe(unittest.TestCase):
         self.assertIn("Guard mode: log", line)
         self.assertIn("blok", line)
 
+    def test_a_stop_signal_stops_the_model_as_ctrl_c_does(self):
+        """Measured 2026-12-19: `kill` (SIGTERM) or a closed terminal (SIGHUP) ended the page but left its
+        llama-server running, holding port 8080 and the model's memory, and left its key folder in the temp folder.
+        The restarted page could not stop it. `serve` already stops on these signals (guard_run.stop_on_signals)."""
+        import signal
+        name = "SIGTERM"
+        before = signal.getsignal(getattr(signal, name))
+        app = unittest.mock.Mock(trace_text="")
+
+        class SignalledServer:
+            def __init__(self, addr, handler):
+                self.server_address = addr
+
+            def serve_forever(self):
+                signal.raise_signal(getattr(signal, name))
+                raise AssertionError("the signal did not stop the page")
+
+            def server_close(self):
+                pass
+
+        with unittest.mock.patch.object(ui_server, "App", lambda ms_: app), \
+                unittest.mock.patch.object(ui_server, "make_handler", lambda app_: None), \
+                unittest.mock.patch.object(ui_server, "Server", SignalledServer), \
+                unittest.mock.patch("sys.stdout", io.StringIO()):
+            rc = ui_server.serve(None, 8765, open_browser=False)
+        self.assertEqual(rc, 0)
+        app.close.assert_called_once_with()
+        self.assertEqual(signal.getsignal(getattr(signal, name)), before, "the caller's handler is put back")
+
+    def test_a_signal_set_to_be_ignored_stays_ignored(self):
+        """Review 2026-12-19: under `nohup` SIGHUP is ignored, so closing the terminal must not stop the page."""
+        import signal
+        if not hasattr(signal, "SIGHUP"):
+            self.skipTest("this OS has no SIGHUP")
+        old = signal.signal(signal.SIGHUP, signal.SIG_IGN)
+        self.addCleanup(signal.signal, signal.SIGHUP, old)
+        restore = ui_server.stop_on_signals()
+        try:
+            self.assertIs(signal.getsignal(signal.SIGHUP), signal.SIG_IGN)
+        finally:
+            for sig, handler in restore:
+                signal.signal(sig, handler)
+
     def test_no_free_port_in_range_is_a_clear_error(self):
         rc, tried, started, text = self.run_serve(busy=set(range(8765, 8785)))
         self.assertEqual(rc, 1)
@@ -3544,7 +3612,7 @@ class TestConflictMatrix(UiBase):
         d = self.dir = ms.models_dir()
         d.mkdir(parents=True, exist_ok=True)
         for n in ("a.gguf", "b.gguf"):
-            (d / n).write_bytes(b"x")
+            (d / n).write_bytes(gguf_with_arch("llama"))  # real headers: the router leaves out files it cannot load
         self.app.chat.find_server = lambda: list(tcs.SERVER)
         self.app.chat.help_flags = lambda: {"--models-preset", "--models-max", "--ctx-size"}
         self.app.chat.start = lambda *a, **kw: (202, {"state": "starting"})
