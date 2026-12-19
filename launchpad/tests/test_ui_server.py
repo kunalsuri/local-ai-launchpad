@@ -3612,7 +3612,7 @@ class TestConflictMatrix(UiBase):
         d = self.dir = ms.models_dir()
         d.mkdir(parents=True, exist_ok=True)
         for n in ("a.gguf", "b.gguf"):
-            (d / n).write_bytes(b"x")
+            (d / n).write_bytes(gguf_with_arch("llama"))  # real headers: the router leaves out files it cannot load
         self.app.chat.find_server = lambda: list(tcs.SERVER)
         self.app.chat.help_flags = lambda: {"--models-preset", "--models-max", "--ctx-size"}
         self.app.chat.start = lambda *a, **kw: (202, {"state": "starting"})
