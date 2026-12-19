@@ -3524,6 +3524,35 @@ class TestServe(unittest.TestCase):
         self.assertIn("Guard mode: log", line)
         self.assertIn("blok", line)
 
+    def test_a_stop_signal_stops_the_model_as_ctrl_c_does(self):
+        """Measured 2026-12-19: `kill` (SIGTERM) or a closed terminal (SIGHUP) ended the page but left its
+        llama-server running, holding port 8080 and the model's memory, and left its key folder in the temp folder.
+        The restarted page could not stop it. `serve` already stops on these signals (guard_run.stop_on_signals)."""
+        import signal
+        name = "SIGTERM"
+        before = signal.getsignal(getattr(signal, name))
+        app = unittest.mock.Mock(trace_text="")
+
+        class SignalledServer:
+            def __init__(self, addr, handler):
+                self.server_address = addr
+
+            def serve_forever(self):
+                signal.raise_signal(getattr(signal, name))
+                raise AssertionError("the signal did not stop the page")
+
+            def server_close(self):
+                pass
+
+        with unittest.mock.patch.object(ui_server, "App", lambda ms_: app), \
+                unittest.mock.patch.object(ui_server, "make_handler", lambda app_: None), \
+                unittest.mock.patch.object(ui_server, "Server", SignalledServer), \
+                unittest.mock.patch("sys.stdout", io.StringIO()):
+            rc = ui_server.serve(None, 8765, open_browser=False)
+        self.assertEqual(rc, 0)
+        app.close.assert_called_once_with()
+        self.assertEqual(signal.getsignal(getattr(signal, name)), before, "the caller's handler is put back")
+
     def test_no_free_port_in_range_is_a_clear_error(self):
         rc, tried, started, text = self.run_serve(busy=set(range(8765, 8785)))
         self.assertEqual(rc, 1)

@@ -20,6 +20,7 @@ import platform
 import re
 import secrets
 import shutil
+import signal
 import sys
 import threading
 import time
@@ -1978,12 +1979,34 @@ def serve(ms, port: int = 8765, open_browser: bool = True, initial_hash: str = "
                 app.guard.record("warn", "guard", f"A guard check failed: {e}")
             time.sleep(GUARD_EVERY)
     threading.Thread(target=watch, daemon=True).start()
+    restore = stop_on_signals()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        for sig, old in restore:
+            signal.signal(sig, old)
         server.server_close()
         if hasattr(app, "close"):
             app.close()                 # stops the llama-server this page started, if any
     return 0
+
+
+def stop_on_signals() -> list:
+    """SIGTERM (`kill`, a shutdown), SIGHUP (closing the terminal, macOS and Linux) and SIGBREAK (Ctrl-Break, Windows)
+    stop the page as Ctrl-C does, so the llama-server it started stops too (as guard_run.stop_on_signals does for
+    `serve`). Without this the page ended and its llama-server kept running. -> [(signal, old handler)] to put back.
+    Only the main thread may set handlers: from any other (a test) nothing is changed."""
+    if threading.current_thread() is not threading.main_thread():
+        return []
+
+    def stop(*_):
+        raise KeyboardInterrupt
+
+    restore = []
+    for name in ("SIGTERM", "SIGHUP", "SIGBREAK"):
+        if hasattr(signal, name):
+            sig = getattr(signal, name)
+            restore.append((sig, signal.signal(sig, stop)))
+    return restore
