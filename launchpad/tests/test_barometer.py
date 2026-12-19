@@ -353,6 +353,29 @@ class TestRows(Base):
         self.assertEqual(row["label"], "unknown")
 
 
+class TestImplausibleHubTotal(Base):
+    """Found 2026-12-19, live: Discover rated Qwen4-35B-A3B "Runs well: about 1020 tokens/s" on a 4-core CPU. The Hub's
+    gguf.total for AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF is 26,817,024 (it counts the LoRA file in that repo), so the
+    guessed Q4_K_M size was 16 MB. A total under a tenth of the size in the repo name is not the model's."""
+
+    def test_a_total_far_below_the_name_is_replaced_by_the_name(self):
+        self.assertEqual(hd.plausible_total_b(0.026817024, "Qwen4-35B-A3B-Uncensored-GGUF"), 35.0)
+        self.assertEqual(hd.plausible_total_b(7.6, "Qwen3-8B-GGUF"), 7.6, "a near match keeps the Hub's exact count")
+        self.assertEqual(hd.plausible_total_b(8.6, "Qwen3-Coder-30B-A3B-GGUF"), 8.6, "only a far lower count is replaced")
+        self.assertEqual(hd.plausible_total_b(0.0, "Qwen3-8B-GGUF"), 8.0)
+        self.assertEqual(hd.plausible_total_b(0.03, "Mystery-GGUF"), 0.03, "no size in the name: nothing to compare")
+
+    def test_the_row_is_not_rated_as_running_well(self):
+        cpu = ms.Hw(ram_mb=16384, cores=4)
+        tiny = raw("AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF", tags=["gguf", "base_model:quantized:Qwen/Qwen4-35B-A3B"],
+                   cardData={"base_model": "Qwen/Qwen4-35B-A3B"},
+                   gguf={"architecture": "qwen4exp", "total": 26817024})
+        out = assemble({"source:x": [tiny]}, hw=cpu, tps_fn=lambda size, mode: ms.est_tps(size, mode, cpu))
+        row = next(iter(out["rows"].values()))
+        self.assertNotEqual(row["label"], "ok", row)
+        self.assertGreater(row["best"]["size"], 15 * GB, row["best"])
+
+
 class TestLicenceField(Base):
     """The licence name as the model card states it. Unknown stays unknown: never guessed, never taken from a
     neighbour, and never anything but a short plain id (it is shown on the page)."""

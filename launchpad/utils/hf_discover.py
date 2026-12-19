@@ -83,6 +83,14 @@ def parse_params_b(name: str):
     return float(m.group(1)) if m else None
 
 
+def plausible_total_b(total_b: float, name: str) -> float:
+    """The parameter count to use, in billions. The Hub's gguf.total is the count of ONE file in the repo, which can be a
+    LoRA or a draft (AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF: 26,817,024). Under a tenth of the size in the name it
+    is not the model's: the name's figure is used. Without a figure in the name the Hub's count stands."""
+    named = parse_params_b(name) or 0.0
+    return named if named and (not total_b or total_b < named / 10) else total_b
+
+
 def parse_active_b(name: str):
     """'Qwen3-Coder-30B-A3B-GGUF' -> 3.0 (a mixture-of-experts model's active parameters), or None."""
     m = _ACTIVE.search(name)
@@ -326,7 +334,7 @@ def evaluate_repo(repo: str, detail, hw, tps_fn, ctx: int = DEFAULT_CTX, min_tps
     if arch in NOT_CHAT_ARCHS:
         return None, "not-chat"
     groups = group_files(detail.get("siblings"), min_bytes)
-    total_b = as_int(meta.get("total")) / 1e9
+    total_b = plausible_total_b(as_int(meta.get("total")) / 1e9, repo.split("/", 1)[-1])
     groups = [g for g in groups if not _DRAFT_FILES.search(g["files"][0][0])
               and not (total_b and g["size"] * 8 < MIN_BITS * total_b * 1e9)]
     if requested_file is not None:

@@ -355,10 +355,10 @@ def speed_basis(mode: str) -> str:
 def _guess_detail(item: dict):
     """What a list entry alone tells: its file sizes if it has them, else a Q4_K_M size guessed from the parameter
     count. -> (detail for evaluate_repo, guessed) or (None, True) when there is nothing to go on."""
-    meta = {"architecture": item["arch"], "context_length": item["ctx"], "total": int(item["total_b"] * 1e9)}
+    params = hf_discover.plausible_total_b(item["total_b"], item["id"].split("/", 1)[-1])
+    meta = {"architecture": item["arch"], "context_length": item["ctx"], "total": int(params * 1e9)}
     if any(s["size"] > 0 for s in item["siblings"]):
         return {"gated": item["gated"], "gguf": meta, "siblings": item["siblings"]}, False
-    params = item["total_b"] or hf_discover.parse_params_b(item["id"].split("/", 1)[-1])
     if not params:
         return None, True
     size = int(params * 1e9 * hf_discover.quant_bits("Q4_K_M") / 8)
