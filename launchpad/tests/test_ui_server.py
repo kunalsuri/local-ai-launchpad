@@ -3553,6 +3553,20 @@ class TestServe(unittest.TestCase):
         app.close.assert_called_once_with()
         self.assertEqual(signal.getsignal(getattr(signal, name)), before, "the caller's handler is put back")
 
+    def test_a_signal_set_to_be_ignored_stays_ignored(self):
+        """Review 2026-12-19: under `nohup` SIGHUP is ignored, so closing the terminal must not stop the page."""
+        import signal
+        if not hasattr(signal, "SIGHUP"):
+            self.skipTest("this OS has no SIGHUP")
+        old = signal.signal(signal.SIGHUP, signal.SIG_IGN)
+        self.addCleanup(signal.signal, signal.SIGHUP, old)
+        restore = ui_server.stop_on_signals()
+        try:
+            self.assertIs(signal.getsignal(signal.SIGHUP), signal.SIG_IGN)
+        finally:
+            for sig, handler in restore:
+                signal.signal(sig, handler)
+
     def test_no_free_port_in_range_is_a_clear_error(self):
         rc, tried, started, text = self.run_serve(busy=set(range(8765, 8785)))
         self.assertEqual(rc, 1)

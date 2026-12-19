@@ -2008,5 +2008,6 @@ def stop_on_signals() -> list:
     for name in ("SIGTERM", "SIGHUP", "SIGBREAK"):
         if hasattr(signal, name):
             sig = getattr(signal, name)
-            restore.append((sig, signal.signal(sig, stop)))
+            if signal.getsignal(sig) is not signal.SIG_IGN:   # `nohup` ignores SIGHUP: keep it so
+                restore.append((sig, signal.signal(sig, stop)))
     return restore

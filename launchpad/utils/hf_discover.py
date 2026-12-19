@@ -335,9 +335,10 @@ def evaluate_repo(repo: str, detail, hw, tps_fn, ctx: int = DEFAULT_CTX, min_tps
         return None, "not-chat"
     groups = group_files(detail.get("siblings"), min_bytes)
     total_b = plausible_total_b(as_int(meta.get("total")) / 1e9, repo.split("/", 1)[-1])
-    groups = [g for g in groups if not _DRAFT_FILES.search(g["files"][0][0])
-              and not (total_b and g["size"] * 8 < MIN_BITS * total_b * 1e9)]
-    if requested_file is not None:
+    if requested_file is None:                             # a file the user names is theirs to choose, draft or not
+        groups = [g for g in groups if not _DRAFT_FILES.search(g["files"][0][0])
+                  and not (total_b and g["size"] * 8 < MIN_BITS * total_b * 1e9)]
+    else:
         groups = [g for g in groups if any(f == requested_file for f, _ in g["files"])
                   and all(size > 0 for _, size in g["files"])]
     if not groups:

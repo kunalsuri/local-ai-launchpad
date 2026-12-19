@@ -242,6 +242,13 @@ class TestEvaluate(unittest.TestCase):
         self.assertEqual(r["file"], "UD-IQ1_S/Qwen4-35B-A3B-UD-IQ1_S-00001-of-00002.gguf")
         self.assertIn(why, ("too-big", "too-slow"))
 
+    def test_a_draft_file_the_user_names_is_still_found(self):
+        """Review 2026-12-19: `radar --download REPO --file MTP/dflash-x.gguf` said the file could not be found (and
+        that the repo may be private) once drafts were filtered out of what Discover offers. A named file is kept."""
+        d = detail([("MTP/dflash-M-Q8_0.gguf", 431124544), ("M-Q4_K_M.gguf", 4800 * MB)], total=8_000_000_000)
+        r, _ = self.ev("o/M-8B-GGUF", d, requested_file="MTP/dflash-M-Q8_0.gguf", keep_misses=True)
+        self.assertEqual(r["file"], "MTP/dflash-M-Q8_0.gguf")
+
     def test_a_file_far_too_small_for_the_model_is_not_the_model(self):
         """Under one bit per weight a file cannot hold the model (IQ1_S is about 1.56, Prism ML's Q1_0 1.15)."""
         d = detail([("head-Q8_0.gguf", 400 * MB), ("M-Q4_K_M.gguf", 4800 * MB)], total=8_000_000_000)

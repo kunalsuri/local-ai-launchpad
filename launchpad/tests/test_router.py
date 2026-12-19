@@ -7,6 +7,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -44,6 +45,20 @@ class TestEntries(Base):
         self.assertEqual(e[0]["model"], str(self.dir / "Big-Q4-00001-of-00002.gguf"), "a split model loads from part 1")
         self.assertEqual(e[1]["mmproj"], str(self.dir / "mmproj-model-f16.gguf"))
         self.assertEqual(e[0]["mmproj"], "")
+
+    def test_the_router_reads_no_header_the_models_list_already_read(self):
+        """Review 2026-12-19: My models loads /api/models and /api/router together; the router read every header again
+        (a 248,000-word vocabulary each), past the cache the models list shares."""
+        self.put("A-Q4_K_M.gguf")
+        self.put("B-Q4_K_M.gguf")
+        real, calls = router.local_models.gguf.describe, []
+        def counting(path):
+            calls.append(Path(path).name)
+            return real(path)
+        with unittest.mock.patch.object(router.local_models.gguf, "describe", counting):
+            router.entries(self.dir)
+            router.entries(self.dir)
+        self.assertEqual(sorted(calls), ["A-Q4_K_M.gguf", "B-Q4_K_M.gguf"])
 
     def test_files_llama_server_cannot_load_alone_are_left_out_with_the_reason(self):
         """Found 2026-12-19: "All my models" listed Ternary-Bonsai-2-2B-PQ2_0.gguf (tensor type 142); a client asking

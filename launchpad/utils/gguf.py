@@ -401,11 +401,17 @@ def draft_why(arch) -> str:
             "faster: llama-server loads it next to that model (-md), never alone.")
 
 
+UNKNOWN_NAMED = 5                    # unknown tensor types named in the reason; the rest are counted
+
+
 def unknown_why(types) -> str:
     """Why upstream llama-server may not load a file with tensors of these ggml types, or "" when there are none."""
     if not types:
         return ""
-    names = ", ".join(str(t) for t in types)
+    types = list(types)
+    names = ", ".join(str(t) for t in types[:UNKNOWN_NAMED])       # a damaged header can list thousands
+    if len(types) > UNKNOWN_NAMED:
+        names += f" and {len(types) - UNKNOWN_NAMED:,} more"
     return (f"This file has tensors of type {names}, which llama.cpp {GGML_TYPES_AT} does not know. The official "
             "llama-server stops when it loads it. It needs a llama.cpp build that knows this type (often the "
             "publisher's own fork), or a file of the same model in a common type such as Q4_K_M.")

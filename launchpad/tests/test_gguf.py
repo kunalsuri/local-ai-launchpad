@@ -375,6 +375,17 @@ def gguf_with_tensors(tensors, data_len, alignment=None, layers=False) -> bytes:
     return out + b"\1" * data_len
 
 
+class TestUnknownWhy(unittest.TestCase):
+    def test_a_header_with_thousands_of_unknown_types_gives_a_short_reason(self):
+        """Review 2026-12-19: a damaged header can give each tensor its own unknown type; the reason goes into the
+        models list, its cache and the router log, so it names a few and counts the rest."""
+        text = gguf.unknown_why(list(range(200, 5200)))
+        self.assertLess(len(text), 600)
+        self.assertIn("200, 201, 202", text)
+        self.assertIn("4,995 more", text)
+        self.assertIn("type 142,", gguf.unknown_why([142]) + ",")
+
+
 def vocabulary_header(n_words: int, huge: int = 0) -> tuple:
     """A header with a vocabulary of n_words strings (one of `huge` bytes if asked) and keys before and after it."""
     def s(text):

@@ -41,7 +41,7 @@ def _name(stem: str, taken: set) -> str:
 def cannot_load_alone(path) -> str:
     """Why llama-server cannot load this file on its own (not GGUF, cut short, a speed-up draft, a tensor type the
     official llama.cpp does not know), or "": such a file in the router would only answer "failed to load"."""
-    d = gguf.describe(path)
+    d = local_models.describe(path)                        # the cache the models list shares: no second read
     if d.get("incomplete"):
         return "the file is incomplete"
     return d.get("draft") or d.get("unknown_why") or (f"its header cannot be read ({d['error']})" if d.get("error") else "")
