@@ -2,6 +2,45 @@
 
 [Source snapshot](https://github.com/kunalsuri/local-ai-launchpad/tree/11243ad2600613fde7695343ef4fb19cd359b09fb4c3ac8443ccee690d6ede84) · main after [PR 35](https://github.com/kunalsuri/local-ai-launchpad/pull/35)
 
+## Release recommendation
+
+Continue single-user trials on trusted computers. Fix recording ownership and split-model checks before expanding those features. Demonstrate recovery after a forced exit before recommending unattended use. Shared computers need a separate decision on account isolation. The existing D-11 choice remains in effect.
+
+## Engineering assessment
+
+The [launcher](launchpad.sh) delegates environment setup to a [locked bootstrap](launchpad/scripts/lib/bootstrap.sh#L92). The lock protects installation. It ends before the application starts, which explains why B-27 can be fixed while B-36 remains open. The Python standard library keeps the core small. Catalog downloads support [revision and digest pins](launchpad/utils/downloads.py#L247) and [file replacement](launchpad/utils/downloads.py#L230). Keep those checks when adding new model sources.
+
+The [setup application](launchpad/utils/ui_server.py#L318) coordinates downloads, engine processes, model selection and browser state. The [route table](launchpad/utils/ui_server.py#L1645) makes access requirements easy to review. The highest maintenance cost is enforcing the same rule across independent paths. For example, an import can reject a file group that routing accepts. Move that decision into one function before splitting larger modules. Keep process ownership separate from browser state. A page refresh should recover the same job status.
+
+The [Guard](launchpad/utils/guard.py#L1757) records exchange metadata and makes content logging optional. Recording an operation name does not prove that the payload was inspected. A local parse_reply check with a typed answers object returned empty text and no calls. Explain that limit in the decision workflow. Treat the [single-user assumption](launchpad/docs/guides/security.md) as a deployment constraint. This review did not independently test account isolation or reassess individual dependency advisories.
+
+### Scorecard
+
+Scores are engineering judgments on a five-point scale. Three means the common path has evidence but material gaps remain. Four means strong controls with specific gaps. Five requires representative end-to-end evidence. The weighted result is **69/100**. A high-impact gap can still block a deployment.
+
+| Area | Weight | Score | Basis |
+|---|---:|---:|---|
+| Architecture | 15% | 4 | Clear process and UI boundaries. App coordinates many lifecycles. |
+| Code quality | 15% | 3 | Duplicate engine and model rules, B-16 and B-43. |
+| Reliability | 15% | 3 | Concurrent recording and restart risks. |
+| Security and privacy | 15% | 3 | Explicit route controls. Shared-account and dependency limits. |
+| Tests | 10% | 4 | Cross-platform tests and fixtures. B-25 and B-39 limit confidence. |
+| Performance | 10% | 3 | Shared samples help. Hardware estimates still need calibration. |
+| CI and release | 10% | 4 | Pinned actions and 12 successful jobs. External audit is advisory. |
+| Documentation | 5% | 4 | Runnable setup and explicit uncertainty in B-24. |
+| Backlog | 5% | 4 | Traceable decisions. B-20 combines four acceptance checks. |
+
+### Recommended order of work
+
+1. **Next patch.** Give the recording and model checks one owner each. Add the two regression fixtures below. Fix B-39 before relying on page acceptance checks.
+2. **Before wider trials.** Test B-36 and B-37 together. Do not reconnect to a listener solely by port number. Run B-25 with a fixed, consented audio sample and a known decision input. Record exact engine and model revisions. Keep B-28 as a gate for shared deployments.
+3. **Next release.** Calibrate B-34 and B-35 before changing ranking thresholds in B-40. Measure cold and warm starts, memory and tokens per second on the same hardware. Review external package results weekly under B-30.
+4. **Later.** Consolidate engine lifecycle code only after parity tests protect both hosts. Keep Voxtral deferred until there is an approved transport design.
+
+### Verification record
+
+On Linux, npm ci --ignore-scripts and npm run browsers installed the locked test tools. Running ./launchpad.sh --help prepared Python 3.14.10 and printed usage. The local experiments below used temporary data. All 12 jobs at the source revision succeeded, including coverage, four personas and browser jobs on Linux, macOS and Windows. These are baseline results. No PR was opened. Local coverage, personas, Windows, macOS, physical GPU and real-model checks were not run. The review covers the open ledger and selected implementation paths. It does not certify every model, platform or third-party package.
+
 ## Scope and evidence
 
 GitHub search returned zero open issues. The [open items API](https://api.github.com/repos/kunalsuri/local-ai-launchpad/issues?state=open&per_page=100) returned an empty first page, including pull requests. There were no open GitHub discussions attached to issues to inspect. These are live queries and can change.
