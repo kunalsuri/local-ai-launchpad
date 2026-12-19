@@ -265,6 +265,12 @@ A file marked *Speed-up draft only* (a DFlash, EAGLE-3 or Gemma 4 assistant file
 It is not a model you can chat with: llama-server loads it only next to the model it was made for (`-md`), to make
 that model reply faster. Started alone, llama-server stops with "requires ctx_other to be set".
 
+A file marked *Needs another llama.cpp build* has no *Use this model* button either. Its header names a tensor type
+that the official llama.cpp does not know (the list is the one of release b13368), for example the `PQ2_0` files of
+Prism ML's Bonsai models. The official llama-server stops when it loads such a file. Get the same model in a common
+type (such as `Q2_0` or `Q4_K_M`), or run it with the llama.cpp build its publisher names. If a start fails all the
+same, the error names the first error line of llama-server's output.
+
 - A file that ends before its last tensor (an interrupted download copied in, a full disk) is shown as
   *Incomplete file: 1.6 GB of 23.4 GB*, read from the tensor table in its header. It cannot be compared or served;
   delete it or get the model again. `python launchpad/utils/gguf.py FILE` says the same and exits with 1.

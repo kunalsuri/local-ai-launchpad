@@ -47,6 +47,20 @@ NOT_FOUND = ("llama-server was not found (looked in LLAMA_SERVER, your PATH, thi
 # build (tests/fixtures/llama_load_log_reconstructed.json), so only "offloaded 0/N layers" counts as a miss.
 NO_GPU_LOG = re.compile(r"\boffloaded 0/\d+ layers\b")
 GPU_NOTE = "llama.cpp did not use your graphics card for this model."
+# llama-server's error lines: "0.00.081.718 E gguf_init_from_reader: ..." (llama.cpp's log level E), or, in builds
+# without the level marker, a line with the word error in it.
+ERROR_LEVEL = re.compile(r"^\s*[\d.]+\s+E\s+(.*\S)")
+ERROR_WORD = re.compile(r"\berror\b", re.I)
+
+
+def first_error(lines) -> str:
+    """The first line of llama-server's output that says why it stopped (timestamp and level left out), or ""."""
+    lines = list(lines)
+    for line in lines:
+        m = ERROR_LEVEL.match(line)
+        if m:
+            return m.group(1)[:300]
+    return next((line.strip()[:300] for line in lines if ERROR_WORD.search(line)), "")
 NGL_FLAGS = ("-ngl", "--gpu-layers", "--n-gpu-layers")
 DEVICE_FLAGS = ("-dev", "--device")                 # "--device none": no device at all
 
@@ -886,7 +900,10 @@ class ChatServer:
                 if state in ("starting", "running"):
                     why = ("llama-server stopped unexpectedly" if state == "running"
                            else "llama-server stopped before it was ready")
-                    self._set(proc, state, state="failed", exit_code=code, error=f"{why} (exit code {code}). Its output is below.")
+                    with self.lock:
+                        cause = first_error(self.log)
+                    self._set(proc, state, state="failed", exit_code=code,
+                              error=f"{why} (exit code {code})" + (f": {cause}" if cause else "") + ". Its output is below.")
                 return
             if state == "starting":
                 answer = http_get(port, ready)

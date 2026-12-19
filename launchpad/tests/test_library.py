@@ -73,6 +73,36 @@ class TestLibrary(UiBase):
             self.assertEqual(self.app.chat_start({"id": mid})[0], 409)
             start.assert_not_called()
 
+    def test_a_file_with_a_type_llama_cpp_does_not_know_is_not_ready_to_run_and_says_why(self):
+        """Found 2026-12-19: Ternary-Bonsai-2-2B-PQ2_0.gguf (tensor type 142, Prism ML's fork only) showed "Ready to
+        run" and "Use this model"; the official llama-server b13368 then stopped while loading it."""
+        from test_gguf import gguf_with_tensors
+        models = self.app.ms.models_dir()
+        models.mkdir(parents=True, exist_ok=True)
+        (models / "Fork-PQ2_0.gguf").write_bytes(gguf_with_tensors([("a", [8], 0, 0), ("x", [64], 142, 32)], 64, layers=True))
+        (self.drive / "fork-on-drive.gguf").write_bytes(gguf_with_tensors([("x", [64], 142, 0)], 32, layers=True))
+        self.add()
+        by = {Path(r["path"]).name: r for r in self.app.local_models()["models"]}
+        for name in ("Fork-PQ2_0.gguf", "fork-on-drive.gguf"):
+            with self.subTest(name=name):
+                self.assertEqual(by[name]["availability"], "Needs another llama.cpp build")
+                self.assertIn("type 142", by[name]["unknown_why"])
+        self.assertEqual(by["Model 4B-Q4_K_M.gguf"]["availability"], "Ready to run")
+        self.assertEqual(by["Model 4B-Q4_K_M.gguf"]["unknown_why"], "")
+
+    def test_a_model_row_cached_by_an_older_version_is_read_again(self):
+        from test_gguf import gguf_with_tensors
+        path = self.drive / "fork.gguf"
+        path.write_bytes(gguf_with_tensors([("x", [64], 142, 0)], 32, layers=True))
+        loc = {"id": "x", "source": "Custom"}
+        files = [str(path.relative_to(self.drive))]
+        stamps = [library.stamp(self.drive, path, "Custom")]
+        old = {"files": files, "stamps": stamps, "kind": "model", "name": "fork.gguf"}
+        row = library.inspect_group(self.drive, self.drive, ["fork.gguf"], True, loc, {files[0]: old})
+        self.assertIn("type 142", row["unknown_why"])
+        again = library.inspect_group(self.drive, self.drive, ["fork.gguf"], True, loc, {files[0]: row})
+        self.assertIs(again, row, "a current row is reused, not read again")
+
     def test_split_and_duplicates(self):
         nested = self.drive / "sub"
         nested.mkdir()

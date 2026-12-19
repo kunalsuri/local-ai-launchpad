@@ -20,6 +20,7 @@ import platform
 import re
 import secrets
 import shutil
+import signal
 import sys
 import threading
 import time
@@ -336,7 +337,6 @@ class App:
         self.barometer_job = Job(self.lock)     # the barometer refresh thread (its progress is barometer.status())
         self.compare = None                     # the running or last compare.Comparison
         self.terminal_job = None                # only report a completed CLI job this page saw running
-        self._described = {}                    # (path, mtime, size) -> gguf.describe: see _describe
         self._projectors = {}                   # repo -> (projector file, size) or (None, why): see _projector_offer
         self._router_preset = None              # router_preset's override (tests); None = the project's file
         # "Start the Model": the one llama-server this page runs. It follows self.probe, which tests replace.
@@ -862,15 +862,8 @@ class App:
         return (hw.gpu_kind in ("nvidia", "gpu") and hw.gpu_usable) or hw.gpu_kind == "apple"
 
     def _describe(self, path: Path) -> dict:
-        """The model's header (gguf.describe), remembered while the file is unchanged."""
-        try:
-            st = Path(path).stat()
-            key = (str(path), st.st_mtime_ns, st.st_size)
-        except OSError:
-            return gguf.describe(path)
-        if key not in self._described:
-            self._described[key] = gguf.describe(path)
-        return self._described[key]
+        """The model's header (gguf.describe), remembered while the file is unchanged (shared with the scan)."""
+        return local_models.describe(path)
 
     def _memory(self, d: dict, preset: str, ctx, flags: set) -> dict:
         s, p = d["shape"], chat_server.PRESETS[preset]
@@ -1115,6 +1108,7 @@ class App:
             if e["kind"] == "model":
                 info = self._describe(d / e["files"][0])
                 row["draft"] = info.get("draft", "")
+                row["unknown_why"] = info.get("unknown_why", "")
                 if info.get("error"):
                     row["header_error"] = info["error"]
                 else:
@@ -1238,8 +1232,10 @@ class App:
 
     def _router_plan(self) -> dict:
         flags = self.chat.help_flags()
-        rows = router.entries(self.ms.models_dir())
-        out = {"available": False, "why": "", "models": [r["name"] for r in rows], "rows": rows}
+        left = []
+        rows = router.entries(self.ms.models_dir(), left)
+        out = {"available": False, "why": "", "models": [r["name"] for r in rows], "rows": rows,
+               "left_out": [{"file": f, "why": w} for f, w in left]}
         if not self.chat.find_server():
             out["why"] = chat_server.NOT_FOUND
             return out
@@ -1255,7 +1251,7 @@ class App:
 
     def router_info(self) -> dict:
         plan = self._router_plan()
-        out = {k: plan[k] for k in ("available", "why", "models")}
+        out = {k: plan[k] for k in ("available", "why", "models", "left_out")}
         if plan["available"]:
             out.update(idle_seconds=plan["idle_seconds"], idle_why=plan["idle_why"])
         if plan["available"]:
@@ -1283,6 +1279,8 @@ class App:
                 self.chat._set(router=plan["models"])
                 self.chat.log.append(f"launchpad: idle sleep after {plan['idle_seconds']} s ({router.SLEEP_FLAG} "
                                      f"{plan['idle_seconds']})" if plan["idle_seconds"] else f"launchpad: {plan['idle_why']}")
+                for left in plan["left_out"]:
+                    self.chat.log.append(f"launchpad: left out {left['file']}: {left['why']}")
                 body = self.chat.status()
             return code, body
 
@@ -1981,12 +1979,35 @@ def serve(ms, port: int = 8765, open_browser: bool = True, initial_hash: str = "
                 app.guard.record("warn", "guard", f"A guard check failed: {e}")
             time.sleep(GUARD_EVERY)
     threading.Thread(target=watch, daemon=True).start()
+    restore = stop_on_signals()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        for sig, old in restore:
+            signal.signal(sig, old)
         server.server_close()
         if hasattr(app, "close"):
             app.close()                 # stops the llama-server this page started, if any
     return 0
+
+
+def stop_on_signals() -> list:
+    """SIGTERM (`kill`, a shutdown), SIGHUP (closing the terminal, macOS and Linux) and SIGBREAK (Ctrl-Break, Windows)
+    stop the page as Ctrl-C does, so the llama-server it started stops too (as guard_run.stop_on_signals does for
+    `serve`). Without this the page ended and its llama-server kept running. -> [(signal, old handler)] to put back.
+    Only the main thread may set handlers: from any other (a test) nothing is changed."""
+    if threading.current_thread() is not threading.main_thread():
+        return []
+
+    def stop(*_):
+        raise KeyboardInterrupt
+
+    restore = []
+    for name in ("SIGTERM", "SIGHUP", "SIGBREAK"):
+        if hasattr(signal, name):
+            sig = getattr(signal, name)
+            if signal.getsignal(sig) is not signal.SIG_IGN:   # `nohup` ignores SIGHUP: keep it so
+                restore.append((sig, signal.signal(sig, stop)))
+    return restore
