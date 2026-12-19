@@ -44,20 +44,25 @@ def _mtime(path: Path) -> float:
         return 0.0
 
 
-_NEEDS: dict = {}                                            # (path, size, mtime) -> bytes the file must hold
+_DESCRIBED: dict = {}                                        # (path, size, mtime) -> gguf.describe
+
+
+def describe(path) -> dict:
+    """gguf.describe, remembered while the file is unchanged: the header includes the vocabulary, a few megabytes to
+    read past. The scan and the setup page share it, so one listing reads each header once."""
+    try:
+        st = Path(path).stat()
+    except OSError:
+        return gguf.describe(path)
+    key = (str(path), st.st_size, st.st_mtime_ns)
+    if key not in _DESCRIBED:
+        _DESCRIBED[key] = gguf.describe(path)
+    return _DESCRIBED[key]
 
 
 def _need(path: Path) -> int:
-    """How long this .gguf file must be, from its tensor table; 0 when the header cannot say (never a guess).
-    Remembered while the file is unchanged: the header includes the vocabulary, a few megabytes to read past."""
-    try:
-        st = path.stat()
-    except OSError:
-        return 0
-    key = (str(path), st.st_size, st.st_mtime_ns)
-    if key not in _NEEDS:
-        _NEEDS[key] = gguf.describe(path).get("need_bytes", 0)
-    return _NEEDS[key]
+    """How long this .gguf file must be, from its tensor table; 0 when the header cannot say (never a guess)."""
+    return describe(path).get("need_bytes", 0) if path.exists() else 0
 
 
 def _cut_short(d: Path, files: list) -> int:

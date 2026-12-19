@@ -2056,6 +2056,19 @@ class TestModelsApi(UiBase):
         self.assertGreater(d["free"], 0)
         self.assertEqual(d["total"], sum(m["size"] for m in d["models"]))
 
+    def test_one_listing_reads_each_header_once(self):
+        """Measured 2026-12-19: the first listing read every header twice (the completeness check and the details),
+        and a header with a 248,000-word vocabulary is the slow part. A folder of 100 models took 13 s, not 7."""
+        for i in range(3):
+            shutil.copy(HERE / "fixtures" / "llama-shape.gguf", self.dir / f"m{i}.gguf")
+        real, calls = local_models.gguf.describe, []
+        def counting(path):
+            calls.append(Path(path).name)
+            return real(path)
+        with unittest.mock.patch.object(local_models.gguf, "describe", counting):
+            self.get_json("/api/models")
+        self.assertEqual(sorted(calls), sorted(set(calls)), calls)
+
     def test_a_draft_only_file_is_listed_with_why_and_is_refused_before_llama_server_starts(self):
         """Reported 2026-12-18: a DFlash draft was started alone and llama-server failed with "dflash requires
         ctx_other to be set". The page must say why, and the start is refused without running llama-server."""

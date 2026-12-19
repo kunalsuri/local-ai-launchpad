@@ -336,7 +336,6 @@ class App:
         self.barometer_job = Job(self.lock)     # the barometer refresh thread (its progress is barometer.status())
         self.compare = None                     # the running or last compare.Comparison
         self.terminal_job = None                # only report a completed CLI job this page saw running
-        self._described = {}                    # (path, mtime, size) -> gguf.describe: see _describe
         self._projectors = {}                   # repo -> (projector file, size) or (None, why): see _projector_offer
         self._router_preset = None              # router_preset's override (tests); None = the project's file
         # "Start the Model": the one llama-server this page runs. It follows self.probe, which tests replace.
@@ -862,15 +861,8 @@ class App:
         return (hw.gpu_kind in ("nvidia", "gpu") and hw.gpu_usable) or hw.gpu_kind == "apple"
 
     def _describe(self, path: Path) -> dict:
-        """The model's header (gguf.describe), remembered while the file is unchanged."""
-        try:
-            st = Path(path).stat()
-            key = (str(path), st.st_mtime_ns, st.st_size)
-        except OSError:
-            return gguf.describe(path)
-        if key not in self._described:
-            self._described[key] = gguf.describe(path)
-        return self._described[key]
+        """The model's header (gguf.describe), remembered while the file is unchanged (shared with the scan)."""
+        return local_models.describe(path)
 
     def _memory(self, d: dict, preset: str, ctx, flags: set) -> dict:
         s, p = d["shape"], chat_server.PRESETS[preset]
