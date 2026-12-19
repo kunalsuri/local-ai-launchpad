@@ -112,3 +112,54 @@ everything but two findings: the setup page's token is readable by every account
 changes how the page starts), and uv reads a uv.toml from the folder it is started in (B-29; the fix would also ignore
 the user's own uv mirror settings). The external apps' known advisories are reported by CI, not failing it, because
 Open WebUI and MLflow pin those versions themselves (B-30). Every app now gets an allow-list of the user's environment.
+
+## D-12: The official llama.cpp only: no PrismML fork for PQ2_0 files
+Status: accepted
+Decided: 2026-12-19
+Why: The owner keeps the official llama.cpp only, as in D-10. Files of tensor types it does not know (PrismML's PQ2_0)
+are shown as "Needs another llama.cpp build" and are not started; no code installs or runs a fork. No code change.
+
+## D-13: The catalog has one larger model for computers with a lot of memory
+Status: accepted
+Decided: 2026-12-19
+Why: The two small models (Qwen3 1.7B and 4B) left large machines with a weak first choice. Qwen3-14B Q4_K_M from
+ggml-org (apache-2.0) is added, pinned to revision af3732ec and its SHA-256, read from the Hugging Face API and checked
+against the file's X-Linked-Size and X-Linked-ETag. It must never push the small models out on a 4 to 8 GB computer.
+Pinned by test_model_setup's TestShippedCatalog (8 GB, 16 GB, 64 GB Apple, 24 GB NVIDIA).
+
+## D-14: Discover applies EXCLUDE_RE to its lists and sources
+Status: accepted
+Decided: 2026-12-19
+Why: Discover's sources listed "Uncensored" repos while the new-model check and discover left them out. All three now
+use hf_discover.exclude_re; INCLUDE_ALL=1 brings them back. Pinned by test_barometer's
+test_excluded_names_are_not_sources_or_rows_unless_include_all.
+
+## D-15: A smaller memory overhead for models under 1 GB of weights
+Status: accepted
+Decided: 2026-12-19
+Why: 600 MB over-counted small models. Measured on CPU, llama.cpp b13368: Q2_0 2B at 4,096 tokens 777 MB (estimate
+1,313), Q1_0 1.7B at 8,192 tokens 1,226 MB (1,732), Q2_0 2B at 262,144 tokens 3,808 MB (4,193). Models under 1 GB of
+weights now get 400 MB, which keeps every estimate above the measured peak; larger models keep 600 MB (not measured).
+gguf.overhead_mb is the one rule; hf_discover uses it. Pinned by test_gguf's TestOverhead.
+
+## D-16: A lowered CPU speed estimate for tensor types without a fast CPU kernel
+Status: accepted
+Decided: 2026-12-19
+Why: Measured on 4 CPU cores: PTQ1_0 3.5 tokens/s against an estimate of 37, Q2_0 26 against 29, Q1_0 39 to 45
+against 64. hf_discover.CPU_SLOW_TYPES lowers the CPU part of the estimate by 0.09, 0.85 and 0.6, each below the
+measured ratio. Only measured types are listed, and the graphics-card part is not changed (not measured). The figure
+stays an estimate. Pinned by test_hf_discover's TestFit.
+
+## D-17: The server refuses to start a file with a tensor type llama.cpp does not know
+Status: accepted
+Decided: 2026-12-19
+Why: Hiding the button was not enough: a request could still start llama-server, which then stopped. The chat start
+and the comparison now refuse such a file (and a speed-up draft) before llama-server starts, with the reason My models
+shows; serving all models already left it out. Pinned by test_library and test_ui_server tests.
+
+## D-18: A symbolic link in the models folder stays unstartable, and says it is a shortcut
+Status: accepted
+Decided: 2026-12-19
+Why: The rule of commit 1a272c1 holds: a link is not started. But it was labelled "incomplete" and "Missing model
+components", and the leftovers cleanup offered it as junk. It is now kind "link", shown as "Shortcut: cannot start"
+with the reason (local_models.LINK_WHY), and the cleanup leaves it alone. Pinned by test_local_models' TestShortcuts.
