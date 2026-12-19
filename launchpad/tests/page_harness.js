@@ -1143,6 +1143,25 @@ const scenarios = {
     if (p.text("model-detail").includes("o/Shape-GGUF")) return "the panel still shows the deleted model: " + p.text("model-detail");
   },
 
+  async "My models: a shortcut says it is one and why it cannot start, never incomplete or unfinished"() {
+    const why = "This is a shortcut (a symbolic link) to a file in another place. Launchpad does not start a model through a shortcut.";
+    const list = { dir: "/p/models", total: 2e9, free: 50e9, models: [
+      { id: "a.gguf", kind: "model", size: 2e9, repo: "", files: ["a.gguf"], header_error: "", availability: "Ready to run" },
+      { id: "linked.gguf", kind: "link", why, size: 7, repo: "", files: ["linked.gguf"], header_error: "", availability: "Shortcut: cannot start" },
+      { id: "old.gguf", kind: "link", why, size: 7, repo: "", files: ["old.gguf"], header_error: "" }] };
+    const p = makePage({ hash: "#models", routes: idle((path) => (path === "/api/models" ? list : {})) });
+    await p.start();
+    for (const id of ["linked.gguf", "old.gguf"]) {
+      chooseRow(p, id).click(); await p.settle();
+      const d = p.text("model-detail");
+      if (!d.includes("Shortcut") || !d.includes(why)) return id + ": the panel does not say it is a shortcut and why: " + d;
+      if (/incomplete|missing|unfinished/i.test(d)) return id + ": a shortcut is described as incomplete: " + d;
+      if (p.button("model-detail", "Use this model") || p.button("model-detail", "Pick to compare")) return id + ": a shortcut offers a start";
+    }
+    const unfinished = p.button("models-filter", "Unfinished");
+    if (unfinished && !unfinished.textContent.includes("0")) return "a shortcut is counted as unfinished: " + unfinished.textContent;
+  },
+
   async "My models: each filter shows its count and narrows the list to that kind"() {
     const list = { dir: "/p/models", total: 3e9, free: 50e9, models: [
       { id: "a.gguf", kind: "model", size: 2e9, repo: "", files: ["a.gguf"], header_error: "" },

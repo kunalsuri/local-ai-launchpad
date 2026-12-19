@@ -843,6 +843,8 @@ class App:
             for entry in local_models.scan(directory):
                 if entry["kind"] == "model" and entry["id"] == mid[6:]:
                     return (directory / entry["id"], Path(entry["id"]).stem), None
+                if entry["kind"] == "link" and entry["id"] == mid[6:]:
+                    return None, (409, {"error": entry["why"]})
             return None, (404, {"error": local_models.NOT_HERE})
         offer = self.offered.get(mid) if isinstance(mid, str) else None
         if not offer:
@@ -864,6 +866,12 @@ class App:
     def _describe(self, path: Path) -> dict:
         """The model's header (gguf.describe), remembered while the file is unchanged (shared with the scan)."""
         return local_models.describe(path)
+
+    def _cannot_start(self, path: Path) -> str:
+        """Why llama-server would stop on this file, in the words My models shows, or "": a speed-up draft ("requires
+        ctx_other") or a tensor type the official llama.cpp does not know. Checked before any llama-server starts."""
+        info = self._describe(path)
+        return info.get("draft") or info.get("unknown_why") or ""
 
     def _memory(self, d: dict, preset: str, ctx, flags: set) -> dict:
         s, p = d["shape"], chat_server.PRESETS[preset]
@@ -1069,9 +1077,9 @@ class App:
             found, refused = self._chat_model(body.get("id"))
             if refused:
                 return refused
-            draft = self._describe(found[0]).get("draft")       # llama-server would stop: "requires ctx_other"
-            if draft:
-                return 409, {"error": draft}
+            why = self._cannot_start(found[0])
+            if why:
+                return 409, {"error": why}
             used, args, why = self._settings_for(found[0], preset, ctx, spec, think)
             if why:
                 return 409, {"error": why}
@@ -1298,6 +1306,10 @@ class App:
         if (not isinstance(ids, list) or not 2 <= len(ids) <= 3 or len(set(map(str, ids))) != len(ids)
                 or not all(isinstance(i, str) and i in models for i in ids)):
             return 400, {"error": "Pick two or three different models from the models folder."}
+        for i in ids:
+            why = self._cannot_start(d / i)
+            if why:
+                return 409, {"error": f"{i}: {why}"}
         with self.run_lock:
             why = self.why_busy("compare")
             if why:

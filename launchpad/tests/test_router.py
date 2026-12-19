@@ -73,6 +73,8 @@ class TestEntries(Base):
         why = dict(left)
         self.assertEqual(sorted(why), ["Fork-PQ2_0.gguf", "dflash-draft.gguf", "renamed.gguf"])
         self.assertIn("type 142", why["Fork-PQ2_0.gguf"])
+        self.assertEqual(why["Fork-PQ2_0.gguf"], router.local_models.describe(self.dir / "Fork-PQ2_0.gguf")["unknown_why"],
+                         "the reason the page shows")
         self.assertIn("draft", why["dflash-draft.gguf"])
         self.assertIn("not a GGUF file", why["renamed.gguf"])
 

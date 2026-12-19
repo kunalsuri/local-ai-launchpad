@@ -23,7 +23,9 @@ from pathlib import Path
 MAGIC = b"GGUF"
 MIB = 1048576
 MAX_HEADER_BYTES = 64 * MIB          # a header bigger than this is not one we should be reading
-OVERHEAD_MB = 600                    # compute buffers and runtime (as hf_discover.OVERHEAD_MB)
+OVERHEAD_MB = 600                    # compute buffers and runtime (hf_discover uses overhead_mb below too)
+SMALL_WEIGHTS_MB = 1024              # a model with less weight than this gets SMALL_OVERHEAD_MB instead
+SMALL_OVERHEAD_MB = 400              # measured peaks of small models were 64 to 215 MB over weights + cache
 SMALL_ARRAY = 4096                   # arrays up to this length are kept (per-layer head counts); longer ones skipped
 SKIP_BLOCK = 1 << 16                 # bytes read at a time to pass a vocabulary (a network read takes no more)
 MAX_KEPT_ITEMS = 1 << 16            # array values kept from one header in all: past this, arrays are read and dropped
@@ -351,13 +353,22 @@ def kv_cache_bytes(s: dict, ctx: int, type_k: str = "f16", type_v: str = "f16") 
     return int(ctx * per_token)
 
 
+def overhead_mb(weights_mb: int) -> int:
+    """Memory for compute buffers and the runtime, on top of weights and cache, in MB. 600 MB over-counted small models:
+    llama-server b13368 on CPU peaked 64 to 215 MB above weights + cache for 2B and 1.7B files with under 1 GB of
+    weights, at 4,096 to 262,144 tokens (measured by the owner, 2026-12-19). Those get 400 MB, still above every
+    measured figure; nothing was measured for larger models, so they keep 600 MB."""
+    return SMALL_OVERHEAD_MB if weights_mb < SMALL_WEIGHTS_MB else OVERHEAD_MB
+
+
 def estimate(s: dict, weights_bytes: int, ctx: int, type_k: str = "f16", type_v: str = "f16") -> dict:
     """Memory to run the model: weights + cache + overhead, in MB, and how sure the figure is."""
     kv = kv_cache_bytes(s, ctx, type_k, type_v) // MIB
     weights = weights_bytes // MIB
     notes = set(s["notes"])
     bound = "at_most" if {"sliding", "compressed"} & notes else "at_least" if "recurrent" in notes else "exact"
-    return {"weights_mb": weights, "kv_mb": kv, "overhead_mb": OVERHEAD_MB, "need_mb": weights + kv + OVERHEAD_MB,
+    extra = overhead_mb(weights)
+    return {"weights_mb": weights, "kv_mb": kv, "overhead_mb": extra, "need_mb": weights + kv + extra,
             "ctx": ctx or s["train_ctx"], "train_ctx": s["train_ctx"], "type_k": type_k, "type_v": type_v,
             "bound": bound, "notes": list(s["notes"])}
 

@@ -291,7 +291,7 @@ def refine_memory(row: dict, hw: Hw, ctx: int) -> dict:
                moe=moe, moe_ratio=ratio)
     if (mode, round(share, 2), ratio) != (row["mode"], row["gpu_share"], row.get("moe_ratio", 1.0)):
         tps = hf_discover.speed(row["size"], mode, share, lambda size, m: est_tps(size, m, hw),
-                                ratio) if mode not in ("no", "tight") else 0
+                                ratio, row.get("quant", "")) if mode not in ("no", "tight") else 0
         out.update(mode=mode, gpu_share=round(share, 2), tps=tps)
     return out
 
@@ -350,7 +350,7 @@ def fetch_candidates(since: str) -> list:
         for row in parse_models(hub.http_json(url), since):
             seen.setdefault(row[0], row)
     include_all = os.environ.get("INCLUDE_ALL") == "1"
-    exclude = re.compile(os.environ.get("EXCLUDE_RE", "abliterated|uncensored|nsfw"), re.I)
+    exclude = hf_discover.exclude_re()
     min_dl = int(os.environ.get("MIN_DL", "100"))
     for rid, dl, likes, created in seen.values():
         if not include_all and (not is_trusted(rid) or exclude.search(rid)):
@@ -645,7 +645,7 @@ def discover_candidates(a, hw: Hw, note) -> list | None:
             seen.setdefault(row["id"], row)
     if not reached:
         return None
-    exclude = re.compile(os.environ.get("EXCLUDE_RE", "abliterated|uncensored|nsfw"), re.I)
+    exclude = hf_discover.exclude_re()
     open_door = a.all or a.author or os.environ.get("INCLUDE_ALL") == "1"
     min_dl = int(os.environ.get("MIN_DL", "100"))
     rows = [r for r in seen.values()
@@ -679,7 +679,8 @@ def discover_check(cands: list, hw: Hw, a, on_progress=None):
             found["likes"] = found["likes"] or row["likes"]
             results.append(found)
         elif (found and why in ("too-big", "too-slow") and len(recheck) < MAX_HEADER_RECHECKS
-              and found["size"] // hf_discover.MIB + hf_discover.OVERHEAD_MB <= hf_discover.budget_mb(hw)):
+              and found["size"] // hf_discover.MIB + hf_discover.overhead_mb(found["size"] // hf_discover.MIB)
+              <= hf_discover.budget_mb(hw)):
             recheck.append((row, found, why))
         else:
             skipped[why] = skipped.get(why, 0) + 1

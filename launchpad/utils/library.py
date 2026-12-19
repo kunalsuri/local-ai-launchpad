@@ -344,6 +344,8 @@ class Library:
             if loc["enabled"]:
                 for r in loc["rows"]:
                     if r["id"] == mid and r["kind"] == "model":
+                        if r.get("unknown_why"):         # every part's types: the official llama-server stops on it
+                            raise ValueError(r["unknown_why"])
                         root = root_for(loc)
                         for name, old in zip(r["files"], r["stamps"]):
                             if stamp(root, root / name, loc["source"]) != old:
@@ -401,6 +403,8 @@ class Library:
                 r["vision"] = p.with_name("mmproj-" + p.name) in projectors or (p.parent, r.get("repo")) in repos
             if r.get("offline"):
                 status = "Storage offline"
+            elif r["kind"] == "link":
+                status = "Shortcut: cannot start"              # local_models.LINK_WHY says why
             elif r["kind"] in ("partial", "incomplete"):
                 status = "Missing model components"
             elif r["kind"] == "managed":

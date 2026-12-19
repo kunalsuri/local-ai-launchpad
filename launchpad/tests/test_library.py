@@ -89,6 +89,30 @@ class TestLibrary(UiBase):
                 self.assertIn("type 142", by[name]["unknown_why"])
         self.assertEqual(by["Model 4B-Q4_K_M.gguf"]["availability"], "Ready to run")
         self.assertEqual(by["Model 4B-Q4_K_M.gguf"]["unknown_why"], "")
+        # The owner's decision of 2026-12-19: the server refuses the start too, with the reason the page shows.
+        with patch.object(self.app.chat, "start", return_value=(202, {})) as start:
+            for name, mid in (("Fork-PQ2_0.gguf", "local:Fork-PQ2_0.gguf"), ("fork-on-drive.gguf", by["fork-on-drive.gguf"]["id"])):
+                with self.subTest(start=name):
+                    status, body = self.app.chat_start({"id": mid})
+                    self.assertEqual((status, body.get("error")), (409, by[name]["unknown_why"]))
+            start.assert_not_called()
+
+    def test_a_link_in_the_models_folder_is_a_shortcut_not_missing_components(self):
+        """The owner's decision of 2026-12-19: keep the rule (a link does not start), fix the label. It said
+        "Missing model components" and "Clean up" offered it as junk."""
+        models = self.app.ms.models_dir()
+        models.mkdir(parents=True, exist_ok=True)
+        try:
+            os.symlink(self.file, models / "linked.gguf")
+        except OSError as e:
+            self.skipTest(f"this OS user cannot create symbolic links ({e})")
+        row = next(r for r in self.app.local_models()["models"] if r.get("source") == "Launchpad")
+        self.assertEqual((row["id"], row["kind"], row["availability"]), ("linked.gguf", "link", "Shortcut: cannot start"))
+        self.assertIn("shortcut", row["why"])
+        with patch.object(self.app.chat, "start", return_value=(202, {})) as start:
+            status, body = self.app.chat_start({"id": "local:linked.gguf"})
+            start.assert_not_called()
+        self.assertEqual((status, body.get("error")), (409, row["why"]))
 
     def test_a_model_row_cached_by_an_older_version_is_read_again(self):
         from test_gguf import gguf_with_tensors
