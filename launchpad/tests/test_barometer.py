@@ -376,6 +376,24 @@ class TestImplausibleHubTotal(Base):
         self.assertGreater(row["best"]["size"], 15 * GB, row["best"])
 
 
+class TestImplausibleHubTotalAmongCopies(Base):
+    def test_a_copy_with_a_far_lower_count_than_the_other_copies_is_guessed_from_theirs(self):
+        """Found 2026-12-19, live: DeepSeek-V4.1-Flash-1214 "Runs well: about 228 tokens/s", 67 MB, from
+        AtomicChat/...-Uncensored-GSQ-RCO-GGUF (Hub gguf.total 114,925,568); unsloth's copy says 748,494,643,824.
+        The name has no size, so only the other copies of the same model can tell."""
+        cpu = ms.Hw(ram_mb=16384, cores=4)
+        base = "deepseek-ai/DeepSeek-V4.1-Flash-1214"
+        tags = ["gguf", f"base_model:quantized:{base}"]
+        small = raw("AtomicChat/DeepSeek-V4.1-Flash-1214-Uncensored-GSQ-RCO-GGUF", tags=tags, cardData={"base_model": base},
+                    gguf={"architecture": "deepseek41", "total": 114925568})
+        real = raw("unsloth/DeepSeek-V4.1-Flash-1214-GGUF", tags=tags, cardData={"base_model": base},
+                   gguf={"architecture": "deepseek41", "total": 748494643824})
+        out = assemble({"source:x": [small, real]}, hw=cpu, tps_fn=lambda size, mode: ms.est_tps(size, mode, cpu))
+        row = out["rows"][base.lower()]
+        self.assertNotEqual(row["label"], "ok", row["best"])
+        self.assertGreater(row["best"]["size"], 100 * GB)
+
+
 class TestLicenceField(Base):
     """The licence name as the model card states it. Unknown stays unknown: never guessed, never taken from a
     neighbour, and never anything but a short plain id (it is shown on the page)."""

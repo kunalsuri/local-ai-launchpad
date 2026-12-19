@@ -352,10 +352,14 @@ def speed_basis(mode: str) -> str:
         else "estimate"
 
 
-def _guess_detail(item: dict):
+def _guess_detail(item: dict, largest_b: float = 0.0):
     """What a list entry alone tells: its file sizes if it has them, else a Q4_K_M size guessed from the parameter
-    count. -> (detail for evaluate_repo, guessed) or (None, True) when there is nothing to go on."""
+    count. -> (detail for evaluate_repo, guessed) or (None, True) when there is nothing to go on.
+    largest_b: the largest count among the copies of the same model; a count under a tenth of it is not this model's
+    (the Hub counts one file of a repo, which can be a LoRA)."""
     params = hf_discover.plausible_total_b(item["total_b"], item["id"].split("/", 1)[-1])
+    if largest_b and params < largest_b / 10:
+        params = largest_b
     meta = {"architecture": item["arch"], "context_length": item["ctx"], "total": int(params * 1e9)}
     if any(s["size"] > 0 for s in item["siblings"]):
         return {"gated": item["gated"], "gguf": meta, "siblings": item["siblings"]}, False
@@ -389,9 +393,10 @@ def _preference(entry: tuple):
 def _evaluate(candidates: list, details: dict, hw, tps_fn) -> list:
     """Every copy of one model -> [(item, result, reason, guessed)]."""
     out = []
+    largest = max((hf_discover.plausible_total_b(i["total_b"], i["id"].split("/", 1)[-1]) for i in candidates), default=0.0)
     for item in candidates:
         det, guessed = (clean_detail(details[item["id"].lower()]), False) if item["id"].lower() in details \
-            else _guess_detail(item)
+            else _guess_detail(item, largest)
         if det is None:
             out.append((item, None, "no-size", True))
             continue
