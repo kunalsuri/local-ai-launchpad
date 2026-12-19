@@ -31,7 +31,7 @@ may be missing.
 - Choose what you will use the model for. The wizard recommends a model that fits and favours a suitable model on disk.
   The cards show file size, estimated memory at a 4K context, whether the model will use graphics or the processor,
   a speed estimate or an available local measurement, and the linked Hugging Face repository and licence. The wizard
-  picks from a short built-in list (Qwen3 1.7B and 4B), and **See other options** searches Hugging Face for more.
+  picks from a short built-in list (Qwen3 1.7B and 4B, and 14B for computers with a lot of memory), and **See other options** searches Hugging Face for more.
 - **Get this model** downloads the files. For downloads started in the browser, **Stop download** keeps the partial
   file, **Resume download** continues it, and **Retry download** is available after a failure. **Use this model** uses
   a file already on disk after checking it. If the file does not match, Launchpad downloads a copy of the size shown.
