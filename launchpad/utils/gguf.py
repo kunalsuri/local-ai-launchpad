@@ -25,7 +25,8 @@ MIB = 1048576
 MAX_HEADER_BYTES = 64 * MIB          # a header bigger than this is not one we should be reading
 OVERHEAD_MB = 600                    # compute buffers and runtime (as hf_discover.OVERHEAD_MB)
 SMALL_ARRAY = 4096                   # arrays up to this length are kept (per-layer head counts); longer ones skipped
-MAX_KEPT_ITEMS = 1 << 16             # array values kept from one header in all: past this, arrays are read and dropped
+SKIP_BLOCK = 1 << 16                 # bytes read at a time to pass a vocabulary (a network read takes no more)
+MAX_KEPT_ITEMS = 1 << 16            # array values kept from one header in all: past this, arrays are read and dropped
 MAX_KEYS = 1 << 16                   # key/value pairs in one header (real files have under a hundred); more is refused
 
 # GGUF value types (docs/gguf.md, enum gguf_metadata_value_type) -> struct format, size in bytes.
@@ -65,22 +66,62 @@ class GGUFError(ValueError):
     """Not a GGUF file, a version this reader does not know, or a header that ends too early."""
 
 
+_U64 = struct.Struct("<Q")
+
+
 class _Reader:
     def __init__(self, stream, limit: int):
         self.stream, self.limit, self.pos = stream, limit, 0
         self.kept = 0                                        # array values kept so far (MAX_KEPT_ITEMS)
+        self.ahead = b""                                     # bytes taken from the stream but not yet used
+
+    def _take(self, n: int) -> bytes:
+        """Up to n bytes: first those read ahead, then the stream. b"" only at the end of the stream."""
+        if self.ahead:
+            out, self.ahead = self.ahead[:n], self.ahead[n:]
+            return out
+        return self.stream.read(n)
 
     def read(self, n: int) -> bytes:
         if n < 0 or self.pos + n > self.limit:
             raise GGUFError(f"the header is larger than {self.limit // MIB} MB, or a length in it is wrong")
-        out = b""
+        out = bytearray()
         while len(out) < n:                                  # network streams can return less than asked
-            chunk = self.stream.read(n - len(out))
+            chunk = self._take(n - len(out))
             if not chunk:
                 raise GGUFError("the file ends inside its header (it may be incomplete)")
             out += chunk
         self.pos += n
-        return out
+        return bytes(out)
+
+    def skip_strings(self, count: int) -> None:
+        """Read past `count` strings (a vocabulary) a block at a time. One read per string made a 248,000-word
+        vocabulary cost 0.6 s per file. Bytes read past the last string are kept for the next read."""
+        while count:
+            if self.pos >= self.limit:
+                self.read(1)                                 # says the header is too large
+            block = bytearray()
+            while len(block) < min(SKIP_BLOCK, self.limit - self.pos):   # a short block only at the end of the file
+                chunk = self._take(min(SKIP_BLOCK, self.limit - self.pos) - len(block))
+                if not chunk:
+                    break
+                block += chunk
+            if not block:
+                self.read(1)                                 # says the file ends inside its header
+            block = bytes(block)
+            self.pos += len(block)
+            at, end = 0, len(block)
+            while count and at + 8 <= end:
+                size = _U64.unpack_from(block, at)[0]
+                if size > end - at - 8:
+                    break
+                at += 8 + size
+                count -= 1
+            self.pos -= end - at                             # give back what is not used yet
+            self.ahead = block[at:] + self.ahead
+            if count and at == 0:                            # one string longer than a block: skip it whole
+                self.skip(self.unpack("<Q", 8))
+                count -= 1
 
     def skip(self, n: int) -> None:
         while n > 0:
@@ -117,7 +158,10 @@ def _value(r: _Reader, vtype: int, depth: int = 0):
                 return None
             r.kept += count
             return list(struct.unpack(f"<{count}{fmt[1]}", r.read(size * count)))    # one call, not one per value
-        if not keep:                                         # strings (vocabularies) are read one by one, not kept
+        if not keep and etype == _STRING:                    # vocabularies: read past in blocks, not kept
+            r.skip_strings(count)
+            return None
+        if not keep:
             for _ in range(count):
                 _value(r, etype, depth + 1)
             return None

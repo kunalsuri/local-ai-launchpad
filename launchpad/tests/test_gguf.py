@@ -94,6 +94,46 @@ class TestReadHeader(unittest.TestCase):
         self.assertEqual(meta["tokenizer.ggml.model"], "gpt2")
         self.assertEqual(gguf.shape(meta)["n_layer"], 2)
 
+    def test_a_large_vocabulary_is_read_past_in_few_reads(self):
+        """A 248,000-word vocabulary (Qwen 3.5 and Bonsai have one) took 0.6 s per file with one read per word, so a
+        folder of 100 models opened in about a minute. It is read past in large blocks; the keys after it stay right."""
+        blob, words = vocabulary_header(200_000)
+
+        class CountingCalls(io.BytesIO):
+            calls = 0
+
+            def read(self, n=-1):
+                CountingCalls.calls += 1
+                return super().read(n)
+
+        meta = gguf.read_header(CountingCalls(blob))
+        self.assertLess(CountingCalls.calls, 1000)
+        self.assertIsNone(meta["tokenizer.ggml.tokens"])
+        self.assertEqual(meta["general.name"], "after the words")
+        self.assertEqual(len(words), 200_000)
+
+    def test_a_vocabulary_read_in_small_pieces_or_with_one_huge_word_reads_the_same(self):
+        blob, _ = vocabulary_header(3000, huge=200_000)
+
+        class Trickle(io.BytesIO):
+            def read(self, n=-1):
+                return super().read(min(n, 7) if n and n > 0 else n)     # a slow network: 7 bytes at a time
+
+        for stream in (io.BytesIO(blob), Trickle(blob)):
+            meta = gguf.read_header(stream)
+            self.assertEqual(meta["general.name"], "after the words")
+            self.assertEqual(meta["llama.block_count"], 2)
+
+    def test_a_vocabulary_that_runs_past_the_end_or_the_limit_says_so(self):
+        blob, _ = vocabulary_header(3000)
+        with self.assertRaisesRegex(gguf.GGUFError, "ends inside its header"):
+            gguf.read_header(io.BytesIO(blob[:len(blob) // 2]))
+        with self.assertRaisesRegex(gguf.GGUFError, "larger than"):
+            gguf.read_header(io.BytesIO(blob), limit=len(blob) // 2)
+        lying = blob.replace(struct.pack("<IQ", 8, 3000), struct.pack("<IQ", 8, 1 << 40), 1)
+        with self.assertRaisesRegex(gguf.GGUFError, "ends inside its header|larger than"):
+            gguf.read_header(io.BytesIO(lying))
+
     def test_bad_files_say_what_is_wrong(self):
         data = (FIX / "llama-shape.gguf").read_bytes()
         cases = {b"PK\x03\x04" + data[4:]: "not a GGUF file", b"x": "not a GGUF file", b"": "not a GGUF file",
@@ -333,6 +373,22 @@ def gguf_with_tensors(tensors, data_len, alignment=None, layers=False) -> bytes:
     align = alignment or 32
     out += b"\0" * (-len(out) % align)
     return out + b"\1" * data_len
+
+
+def vocabulary_header(n_words: int, huge: int = 0) -> tuple:
+    """A header with a vocabulary of n_words strings (one of `huge` bytes if asked) and keys before and after it."""
+    def s(text):
+        b = text.encode() if isinstance(text, str) else text
+        return struct.pack("<Q", len(b)) + b
+    words = [f"w{i}" for i in range(n_words)]
+    if huge:
+        words[n_words // 2] = "x" * huge
+    vocab = struct.pack("<IQ", 8, n_words) + b"".join(s(w) for w in words)
+    kvs = [(s("general.architecture"), struct.pack("<I", 8) + s("llama")),
+           (s("tokenizer.ggml.tokens"), struct.pack("<I", 9) + vocab),
+           (s("general.name"), struct.pack("<I", 8) + s("after the words")),
+           (s("llama.block_count"), struct.pack("<I", 4) + struct.pack("<I", 2))]
+    return b"GGUF" + struct.pack("<IQQ", 3, 0, len(kvs)) + b"".join(k + v for k, v in kvs), words
 
 
 def gguf_with_arch(arch: str, n_layer: int = 2) -> bytes:
