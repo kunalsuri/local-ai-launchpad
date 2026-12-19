@@ -89,8 +89,8 @@ function modelDetail(m) {
   const picked = comparePicked.includes(m.id);
   const [status, tone] = modelStatus(m);
   const chips = [h("span", { class: "pill dot" + (tone ? " " + tone : "") }, status),
-    complete && !m.header_error && !m.draft ? h("span", { class: "pill" }, "llama.cpp") : null,
-    complete && !m.header_error && !m.draft ? h("span", { class: "pill" }, m.vision ? "Text and images" : "Text") : null,
+    complete && !m.header_error && !m.draft && !m.unknown_why ? h("span", { class: "pill" }, "llama.cpp") : null,
+    complete && !m.header_error && !m.draft && !m.unknown_why ? h("span", { class: "pill" }, m.vision ? "Text and images" : "Text") : null,
     h("span", { class: "pill" }, fmtSize(m.size)), m.duplicate ? h("span", { class: "pill" }, "Possible duplicate") : null];
   const files = (m.files || []).filter((file) => file !== m.id);
   const del = m.library ? null : asking
@@ -109,11 +109,12 @@ function modelDetail(m) {
       ...pages.slice(1).map((p) => h("a", { class: "btn small", href: p.url, target: "_blank", rel: "noopener noreferrer", "data-page": p.id },
         icon(NEXT[p.id][0]), NEXT[p.id][1])),
       m.availability ? libButton(m.favourite ? "Unfavourite" : "Favourite", () => favourite(m)) : null,
-      complete && S.llama_server && !m.draft && !m.library ? h("button", { class: "btn small model-pick", "aria-pressed": String(picked),
+      complete && S.llama_server && !m.draft && !m.unknown_why && !m.library ? h("button", { class: "btn small model-pick", "aria-pressed": String(picked),
         onclick: () => togglePick(m.id) }, picked ? "Picked" : "Pick to compare") : null,
       m.library || asking ? null : h("button", { class: "btn small model-delete", "aria-label": "Delete " + m.id,
         onclick: () => { modelsAsk = m.id; modelDetailsChange(m.id, ".danger"); } }, "Delete")),
     m.draft ? h("p", { class: "model-draft" }, m.draft) : null,
+    m.unknown_why ? h("p", { class: "model-draft" }, m.unknown_why) : null,
     m.kind === "incomplete" && m.need ? h("p", {}, "Incomplete file: " + fmtSize(m.size) + " of " + fmtSize(m.need) + ". It cannot load: delete it, or get the model again.")
       : KIND[m.kind] ? h("p", {}, KIND[m.kind]) : null,
     modelsError[m.id] ? h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, modelsError[m.id])) : null,
@@ -127,7 +128,7 @@ function modelGroups(models) {
   const unique = (key) => [...new Set(models.map((m) => m[key]).filter(Boolean))].sort();
   const status = [["Ready to run", (m) => m.availability === "Ready to run" || (!m.availability && m.kind === "model" && !m.header_error)],
     ["Favourites", (m) => m.favourite], ["Possible duplicates", (m) => m.duplicate],
-    ["Speed-up draft only", (m) => !!m.draft], ["Storage offline", (m) => m.offline],
+    ["Speed-up draft only", (m) => !!m.draft], ["Needs another llama.cpp build", (m) => !!m.unknown_why], ["Storage offline", (m) => m.offline],
     ["Internal storage", (m) => m.availability && !m.external], ["External storage", (m) => m.external]];
   return [["Status", status.filter(([, test]) => models.some(test))],
     ["Family", unique("arch").map((a) => [a, (m) => m.arch === a])],

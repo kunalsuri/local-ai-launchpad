@@ -115,7 +115,8 @@ def inspect_group(root, folder, parts, complete, loc, cache):
     files = [str((folder / n).relative_to(root)) for n in parts]
     stamps = [stamp(root, folder / n, source) for n in parts]
     old = cache.get(files[0])
-    if old and old["files"] == files and old["stamps"] == stamps:
+    # A model row saved by an older version lacks the newer checks (unknown_why): read the file again once.
+    if old and old["files"] == files and old["stamps"] == stamps and (old.get("kind") != "model" or "unknown_why" in old):
         return old
     row = dict(id="lib:" + hashlib.sha256((loc["id"] + files[0]).encode()).hexdigest()[:32],
                library=True, files=files, stamps=stamps, size=sum(s[2] for s in stamps),
@@ -127,16 +128,17 @@ def inspect_group(root, folder, parts, complete, loc, cache):
     if path.suffix.lower() != ".gguf" and source != "Ollama":
         return row
     try:
-        parameters = 0
+        parameters, unknown = 0, set()
         for i, name in enumerate(parts):
             header = gguf.read_file(folder / name)
             parameters += header["__parameters__"]
+            unknown.update(header.get("__unknown_types__", []))
             if (header["__need_bytes__"] > stamps[i][2] or header.get("split.count", len(parts)) != len(parts)
                     or header.get("split.no", i) != i):
                 return dict(row, kind="incomplete")
             if not i:
                 meta = header
-        row.update(details(path, meta), parameters=parameters)
+        row.update(details(path, meta), parameters=parameters, unknown_why=gguf.unknown_why(sorted(unknown)))
         if not row["maker"] and source == "Hugging Face":
             row["maker"] = next((p.split("--")[1] for p in path.parts if p.startswith("models--")), "")
         if not row["maker"] and source == "LM Studio" and len(Path(files[0]).parts) >= 3:
@@ -409,6 +411,8 @@ class Library:
                 status = "Incompatible format"
             elif r.setdefault("draft", gguf.draft_why(r.get("arch"))):
                 status = "Speed-up draft only"                 # llama-server runs it only next to its target model
+            elif r.setdefault("unknown_why", ""):
+                status = "Needs another llama.cpp build"       # a tensor type the official llama-server stops on
             elif not engine:
                 status = "llama.cpp unavailable"
             elif shape and r["memory"] > budget:

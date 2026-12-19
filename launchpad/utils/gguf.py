@@ -48,7 +48,15 @@ GGML_BLOCKS = {0: (1, 4), 1: (1, 2), 2: (32, 18), 3: (32, 20), 6: (32, 22), 7: (
                10: (256, 84), 11: (256, 110), 12: (256, 144), 13: (256, 176), 14: (256, 210), 15: (256, 292),
                16: (256, 66), 17: (256, 74), 18: (256, 98), 19: (256, 50), 20: (32, 18), 21: (256, 110),
                22: (256, 82), 23: (256, 136), 24: (1, 1), 25: (1, 2), 26: (1, 4), 27: (1, 8), 28: (1, 8),
-               29: (256, 56), 30: (1, 2), 34: (256, 54), 35: (256, 66), 39: (32, 17)}
+               29: (256, 56), 30: (1, 2), 34: (256, 54), 35: (256, 66), 39: (32, 17),
+               # ggml.h and ggml-common.h at b13368: NVFP4, Q1_0, Q2_0, F8_E4M3, PTQ1_0
+               40: (64, 36), 41: (128, 18), 42: (64, 18), 43: (1, 1), 143: (128, 28)}
+GGML_TYPES_AT = "b13368"             # the llama.cpp release whose type list GGML_BLOCKS is
+# Hybrid models whose header may leave out full_attention_interval: llama.cpp's default for each (src/models/*.cpp at
+# b13368). Only these read the key; in them, layer i keeps a context cache only when (i + 1) % interval == 0.
+FULL_ATTENTION_DEFAULT = {"qwen35": 4, "qwen35moe": 4, "qwen3next": 4, "qwen4exp": 4, "minimax-01": 8,
+                          "clover_moe": 0, "zonos3": 0}
+MAX_INTERVAL = 1 << 12
 DEFAULT_ALIGNMENT = 32               # docs/gguf.md: tensor data starts at a multiple of general.alignment (default 32)
 MAX_DIMS = 8                         # ggml tensors have at most 4; anything above this is a damaged table
 
@@ -119,7 +127,8 @@ def _value(r: _Reader, vtype: int, depth: int = 0):
 
 
 def _tensor_end(r: _Reader) -> tuple:
-    """Read one tensor entry -> the offset (from the start of the tensor data) where its bytes end and the value count."""
+    """Read one tensor entry -> the offset (from the start of the tensor data) where its bytes end, the value count
+    and the ggml type."""
     r.string()                                               # name
     n_dims = r.unpack("<I", 4)
     if n_dims > MAX_DIMS:
@@ -129,7 +138,7 @@ def _tensor_end(r: _Reader) -> tuple:
         count *= r.unpack("<Q", 8)
     ttype, offset = r.unpack("<I", 4), r.unpack("<Q", 8)
     per_block, block_bytes = GGML_BLOCKS.get(ttype, (0, 0))
-    return offset + (count // per_block * block_bytes if per_block else 0), count
+    return offset + (count // per_block * block_bytes if per_block else 0), count, ttype
 
 
 def read_header(stream, limit: int = MAX_HEADER_BYTES, stop_at_tokenizer: bool = False, tensors: bool = False) -> dict:
@@ -160,11 +169,15 @@ def read_header(stream, limit: int = MAX_HEADER_BYTES, stop_at_tokenizer: bool =
         meta[key] = _value(r, r.unpack("<I", 4))
     if tensors:
         end = parameters = 0
+        unknown = set()
         for _ in range(n_tensors):
-            stop, count = _tensor_end(r)
+            stop, count, ttype = _tensor_end(r)
             end = max(end, stop)
             parameters += count
+            if ttype not in GGML_BLOCKS:
+                unknown.add(ttype)
         meta["__parameters__"] = parameters
+        meta["__unknown_types__"] = sorted(unknown)
         align = meta.get("general.alignment")
         align = align if type(align) is int and align > 0 else DEFAULT_ALIGNMENT
         meta["__need_bytes__"] = -(-r.pos // align) * align + end
@@ -221,6 +234,17 @@ def _shape(meta: dict):
     n_head = _per_layer(g("attention.head_count"), n_layer)
     kv = g("attention.head_count_kv")
     n_head_kv = _per_layer(kv, n_layer) if kv is not None else list(n_head)
+    if arch in FULL_ATTENTION_DEFAULT:                       # linear-attention layers keep a state, not a cache
+        recurrent = g("attention.recurrent_layers")
+        if isinstance(recurrent, list) and len(recurrent) >= n_layer:
+            flags = [bool(v) for v in recurrent[:n_layer]]
+        else:
+            every = g("full_attention_interval")
+            every = FULL_ATTENTION_DEFAULT[arch] if every is None else every
+            if type(every) is not int or not 0 < every <= MAX_INTERVAL:
+                raise ValueError("full_attention_interval")
+            flags = [(i + 1) % every != 0 for i in range(n_layer)]
+        n_head_kv = [0 if r else h for h, r in zip(n_head_kv, flags)]
     widest = max(n_head) or 1
     k_len = _int(g("attention.key_length"), MAX_WIDTH, n_embd // widest)
     v_len = _int(g("attention.value_length"), MAX_WIDTH, n_embd // widest)
@@ -333,6 +357,16 @@ def draft_why(arch) -> str:
             "faster: llama-server loads it next to that model (-md), never alone.")
 
 
+def unknown_why(types) -> str:
+    """Why upstream llama-server may not load a file with tensors of these ggml types, or "" when there are none."""
+    if not types:
+        return ""
+    names = ", ".join(str(t) for t in types)
+    return (f"This file has tensors of type {names}, which llama.cpp {GGML_TYPES_AT} does not know. The official "
+            "llama-server stops when it loads it. It needs a llama.cpp build that knows this type (often the "
+            "publisher's own fork), or a file of the same model in a common type such as Q4_K_M.")
+
+
 def describe(path) -> dict:
     """Everything the page and the CLI show about one local model file -> dict (with "error" if unreadable)."""
     path = Path(path)
@@ -346,6 +380,8 @@ def describe(path) -> dict:
            "author": meta.get("general.author"), "label": meta.get("general.size_label"),
            "file_type": meta.get("general.file_type")}
     out["draft"] = draft_why(out["arch"])
+    out["unknown_types"] = meta.get("__unknown_types__", [])
+    out["unknown_why"] = unknown_why(out["unknown_types"])
     have = path.stat().st_size
     if have < out["need_bytes"]:
         out["incomplete"] = {"have": have, "need": out["need_bytes"]}

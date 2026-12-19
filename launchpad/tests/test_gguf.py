@@ -222,6 +222,57 @@ class TestMemory(unittest.TestCase):
         self.assertEqual(gguf.estimate(s, 0, 10)["bound"], "at_least", "the recurrent state is not counted")
 
 
+class TestHybridAttention(unittest.TestCase):
+    """Found 2026-12-19 with prism-ml's Ternary-Bonsai-2-2B-Q2_0.gguf (arch qwen35, 24 layers, 2 KV heads of 256):
+    the page said the whole 262,144-token context needs "at least 13,409 MB" and does not fit 16 GB; the real
+    llama-server b13368 used 3.8 GB (RSS) there. Qwen 3.5 keeps a context cache only in every full_attention_interval-th
+    layer; the others are linear attention with a fixed state (src/models/qwen35.cpp at b13368:
+    is_recr[i] = (i + 1) % full_attn_interval != 0, default 4). The measured RSS grew 12 KiB per token from 4,096 to
+    32,768 tokens: 6 layers x 2 heads x (256 + 256) x 2 bytes, not 24 layers' 48 KiB."""
+
+    def meta(self, **extra):
+        m = {"general.architecture": "qwen35", "qwen35.block_count": 24, "qwen35.embedding_length": 2048,
+             "qwen35.attention.head_count": 8, "qwen35.attention.head_count_kv": 2,
+             "qwen35.attention.key_length": 256, "qwen35.attention.value_length": 256,
+             "qwen35.context_length": 262144, "qwen35.ssm.state_size": 128}
+        m.update(extra)
+        return m
+
+    def test_only_every_interval_th_layer_keeps_a_cache(self):
+        s = gguf.shape(self.meta(**{"qwen35.full_attention_interval": 4}))
+        self.assertEqual(gguf.kv_cache_bytes(s, 8192), 8192 * 6 * 2 * 512 * 2)
+        self.assertEqual(gguf.estimate(s, 0, 0)["kv_mb"], 3072)
+
+    def test_the_interval_defaults_to_what_llama_cpp_uses_for_the_architecture(self):
+        self.assertEqual(gguf.kv_cache_bytes(gguf.shape(self.meta()), 1), 6 * 2 * 512 * 2)
+        m = {k.replace("qwen35", "minimax-01"): v for k, v in self.meta().items()}
+        m["general.architecture"] = "minimax-01"
+        self.assertEqual(gguf.kv_cache_bytes(gguf.shape(m), 1), 3 * 2 * 512 * 2, "minimax-01: every 8th layer")
+
+    def test_a_recurrent_layers_array_wins_over_the_interval(self):
+        flags = [True] * 24
+        flags[0] = flags[23] = False
+        s = gguf.shape(self.meta(**{"qwen35.full_attention_interval": 4, "qwen35.attention.recurrent_layers": flags}))
+        self.assertEqual(gguf.kv_cache_bytes(s, 1), 2 * 2 * 512 * 2)
+
+    def test_the_figure_stays_a_lower_bound_because_the_linear_state_is_not_counted(self):
+        e = gguf.estimate(gguf.shape(self.meta()), 0, 4096)
+        self.assertEqual(e["bound"], "at_least")
+
+    def test_other_architectures_are_unchanged(self):
+        m = {k.replace("qwen35", "llama"): v for k, v in self.meta(**{"qwen35.full_attention_interval": 4}).items()
+             if "ssm" not in k}
+        m["general.architecture"] = "llama"
+        self.assertEqual(gguf.kv_cache_bytes(gguf.shape(m), 1), 24 * 2 * 512 * 2,
+                         "the interval key counts only for the architectures llama.cpp reads it for")
+
+    def test_a_damaged_interval_is_not_trusted(self):
+        for bad in (0, -1, "4", 10 ** 9):
+            with self.subTest(bad=bad):
+                s = gguf.shape(self.meta(**{"qwen35.full_attention_interval": bad}))
+                self.assertIsNone(s)
+
+
 class TestActiveParameters(unittest.TestCase):
     """A mixture of experts reads only the experts it uses for each token, so its speed follows its active parameters.
     The header says how many experts there are, how many a token uses and how wide each is; the name may not."""
@@ -265,11 +316,14 @@ class TestActiveParameters(unittest.TestCase):
 F32, Q6_K, UNKNOWN_TYPE = 0, 14, 999
 
 
-def gguf_with_tensors(tensors, data_len, alignment=None) -> bytes:
+def gguf_with_tensors(tensors, data_len, alignment=None, layers=False) -> bytes:
     """A GGUF v3 file with real tensor entries: tensors = [(name, dims, ggml type, offset)], then data_len bytes of
-    tensor data after the header (padded to the alignment, as the spec requires)."""
+    tensor data after the header (padded to the alignment, as the spec requires). layers: also the keys shape() needs."""
     s = lambda text: struct.pack("<Q", len(text.encode())) + text.encode()   # noqa: E731
     kv = [s("general.architecture") + struct.pack("<I", 8) + s("llama")]
+    if layers:
+        kv += [s(k) + struct.pack("<II", 4, n) for k, n in (("llama.block_count", 2), ("llama.embedding_length", 64),
+                                                            ("llama.attention.head_count", 4))]
     if alignment:
         kv.append(s("general.alignment") + struct.pack("<II", 4, alignment))
     out = b"GGUF" + struct.pack("<IQQ", 3, len(tensors), len(kv)) + b"".join(kv)
@@ -356,6 +410,28 @@ class TestComplete(unittest.TestCase):
         data = gguf_with_tensors([("a", [8], F32, 0), ("x", [1000], UNKNOWN_TYPE, 32)], 33)
         self.assertNotIn("incomplete", gguf.describe(self.write(data)))
         self.assertIn("incomplete", gguf.describe(self.write(data[:-2])))
+
+    def test_the_newer_types_of_llama_cpp_b13368_are_sized(self):
+        """ggml.h and ggml-common.h at b13368: NVFP4 40 (64 values, 36 bytes), Q1_0 41 (128, 18), Q2_0 42 (64, 18),
+        F8_E4M3 43 (1, 1), PTQ1_0 143 (128, 28). Prism ML's Bonsai files use Q1_0 and Q2_0."""
+        for ttype, values, size in ((40, 64, 36), (41, 128, 18), (42, 64, 18), (43, 1, 1), (143, 128, 28)):
+            with self.subTest(ttype=ttype):
+                data = gguf_with_tensors([("q", [values * 2], ttype, 0)], 2 * size)
+                d = gguf.describe(self.write(data))
+                self.assertNotIn("incomplete", d)
+                self.assertEqual(d["unknown_types"], [])
+                self.assertIn("incomplete", gguf.describe(self.write(data[:-1])))
+
+    def test_a_type_llama_cpp_does_not_know_is_named(self):
+        """Ternary-Bonsai-2-2B-PQ2_0.gguf has tensors of type 142, which upstream llama.cpp b13368 does not have:
+        llama-server stops with "tensor 'token_embd.weight' of type 142 ((null)) ... not a multiple of block size".
+        The page must say so before Start, not only in the log after."""
+        data = gguf_with_tensors([("a", [8], F32, 0), ("x", [1000], 142, 32), ("y", [10], 142, 40)], 64)
+        d = gguf.describe(self.write(data))
+        self.assertEqual(d["unknown_types"], [142])
+        self.assertIn("142", d["unknown_why"])
+        self.assertIn("llama.cpp", d["unknown_why"])
+        self.assertEqual(gguf.describe(FIX / "llama-shape.gguf")["unknown_why"], "")
 
     def test_header_only_fixtures_are_complete(self):
         for name in ("llama-shape.gguf", "gemma3-shape.gguf", "per-layer-shape.gguf"):

@@ -1115,6 +1115,7 @@ class App:
             if e["kind"] == "model":
                 info = self._describe(d / e["files"][0])
                 row["draft"] = info.get("draft", "")
+                row["unknown_why"] = info.get("unknown_why", "")
                 if info.get("error"):
                     row["header_error"] = info["error"]
                 else:

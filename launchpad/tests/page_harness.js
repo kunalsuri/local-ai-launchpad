@@ -193,6 +193,22 @@ const scenarios = {
     chooseRow(p, "Real-8B").click(); await p.settle();
     if (!p.button("model-detail", "Pick to compare")) return "the real model cannot be picked to compare";
   },
+  async "A file with a tensor type llama.cpp does not know says why and offers no Use or Compare button"() {
+    // Found 2026-12-19: Ternary-Bonsai-2-2B-PQ2_0.gguf (type 142) offered Use this model; llama-server b13368 then stopped.
+    const why = "This file has tensors of type 142, which llama.cpp b13368 does not know.";
+    const models = [{ id: "Ternary-Bonsai-2-2B-PQ2_0.gguf", kind: "model", arch: "qwen35", size: 517,
+      availability: "Needs another llama.cpp build", draft: "", unknown_why: why },
+      { id: "Real-8B.gguf", kind: "model", size: 500, availability: "Ready to run", draft: "", unknown_why: "" }];
+    const base = chatRoutes({ state: { ...STATE, llama_server: true }, progress: { state: "idle" }, chats: [IDLE_CHAT] });
+    const p = makePage({ hash: "#models", routes: (path, ...args) => path === "/api/models" ? { models } : base(path, ...args) });
+    await p.start();
+    if (!p.text("models-list").includes("Needs another llama.cpp build")) return "the row has no status: " + p.text("models-list");
+    if (!p.text("model-detail").includes(why)) return "the reason is not shown: " + p.text("model-detail");
+    if (p.button("models-list", "Use this model", 1) || p.button("model-detail", "Use this model")) return "it offers Use this model";
+    if (p.button("model-detail", "Pick to compare")) return "it can be picked to compare";
+    chooseRow(p, "Real-8B").click(); await p.settle();
+    if (!p.button("model-detail", "Pick to compare")) return "the real model cannot be picked to compare";
+  },
   async "Home lists all complete models while idle, without a runtime and while running"() {
     const models = Array.from({ length: 8 }, (_, i) => ({ kind: "model", id: "Model-" + i + ".gguf", size: 12345 }));
     models[6].header_error = "invalid";

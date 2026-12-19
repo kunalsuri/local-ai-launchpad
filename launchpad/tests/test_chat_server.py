@@ -712,6 +712,27 @@ class TestLifecycle(Base):
         self.assertIn("failed to load model", "\n".join(s["log"]))
         self.assertIn("exit code 3", s["error"])
 
+    def test_a_failed_load_names_the_first_error_line_not_only_the_exit_code(self):
+        """Found 2026-12-19: Start the Model on Ternary-Bonsai-2-2B-PQ2_0.gguf with llama-server b13368 said only
+        "stopped before it was ready (exit code 1)"; the reason was 25 lines up in the log. These are its real lines."""
+        lines = ("0.00.012.083 I cmn  common_param: common_params_print_info: verbosity = 3||"
+                 "0.00.081.718 E gguf_init_from_reader: tensor 'token_embd.weight' of type 142 ((null)) has 2048 "
+                 "elements per row, not a multiple of block size (0)||"
+                 "0.00.081.738 E gguf_init_from_reader: failed to read tensor info||"
+                 "0.00.165.555 E llama_model_load: error loading model: llama_model_loader: failed to load model")
+        with unittest.mock.patch.dict(os.environ, {"FAKE_LLAMA_EXIT": "1", "FAKE_LLAMA_LOAD_LINES": lines}):
+            self.cs.start(self.model, "My Model")
+            s = self.wait("failed")
+        self.assertIn("exit code 1", s["error"])
+        self.assertIn("tensor 'token_embd.weight' of type 142", s["error"])
+        self.assertNotIn("0.00.081", s["error"], "the timestamp is noise")
+
+    def test_a_failed_load_without_an_error_line_keeps_the_short_message(self):
+        with unittest.mock.patch.dict(os.environ, {"FAKE_LLAMA_EXIT": "3", "FAKE_LLAMA_LOAD_LINES": "all fine||still fine"}):
+            self.cs.start(self.model, "My Model")
+            s = self.wait("failed")
+        self.assertIn("exit code 3", s["error"])
+
     def test_failed_is_reported_only_with_the_whole_log(self):
         """The output reader runs in its own thread: "failed" must wait for it, or the error line can be missing."""
         real = self.cs._read
