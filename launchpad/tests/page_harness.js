@@ -1297,6 +1297,18 @@ const scenarios = {
     if (p.state.calls.filter((c) => c === "/api/compare").length !== calls) return "kept polling after the comparison finished";
   },
 
+  async "All my models at one address names the files it leaves out and why"() {
+    // Found 2026-12-19: the router offered a PQ2_0 file that llama-server b13368 cannot load ("failed to load").
+    const two = { dir: "/p/models", total: 3, free: 9, models: ["alpha.gguf", "beta.gguf"].map((id) => ({ id, kind: "model", size: 1e9, repo: "", files: [id], header_error: "" })) };
+    const info = { available: true, why: "", models: ["alpha", "beta"], cmd: "llama-server --models-max 1", url: "http://127.0.0.1:8080/v1",
+      left_out: [{ file: "Fork-PQ2_0.gguf", why: "This file has tensors of type 142" }] };
+    const p = makePage({ hash: "#models", routes: idle((path) => path === "/api/models" ? two : path === "/api/router" ? info
+      : path === "/api/chat" ? { chat: { state: "idle", log: [] } } : {}) });
+    await p.start();
+    const t = p.text("router-box");
+    for (const want of ["Fork-PQ2_0.gguf", "type 142", "Left out"])
+      if (!t.includes(want)) return `missing "${want}": ` + t;
+  },
   async "All my models at one address: start the router, see the names to ask for, stop it"() {
     const posts = [];
     const two = { dir: "/p/models", total: 2, free: 9, models: ["alpha.gguf", "beta.gguf"].map((id) => ({ id, kind: "model", size: 1e9, repo: "", files: [id], header_error: "" })) };

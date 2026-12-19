@@ -293,6 +293,8 @@ function renderRouter() {
     kids.push(h("details", { class: "library-details" }, h("summary", {}, "All my models at one address"),
       h("p", {}, "A program asks for a model by name. llama.cpp loads models one at a time, so only one is in memory." + idleText(r)),
       h("div", { class: "actions" }, h("button", { class: "btn small primary", onclick: startRouter }, icon("layers"), "Serve all my models")),
+      (r.left_out || []).length ? h("p", {}, "Left out, because llama-server cannot load them on their own:") : null,
+      (r.left_out || []).length ? h("ul", { class: "reasons" }, r.left_out.map((x) => h("li", {}, h("code", {}, x.file), " ", x.why))) : null,
       h("p", { class: "cmd-label" }, "It runs"), cmdRow(r.cmd)));
   } else if (r && r.why && modelsData && modelsData.models.some((m) => m.kind === "model")) {
     kids.push(h("details", { class: "library-details" }, h("summary", {}, "All my models at one address"),

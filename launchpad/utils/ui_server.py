@@ -1239,8 +1239,10 @@ class App:
 
     def _router_plan(self) -> dict:
         flags = self.chat.help_flags()
-        rows = router.entries(self.ms.models_dir())
-        out = {"available": False, "why": "", "models": [r["name"] for r in rows], "rows": rows}
+        left = []
+        rows = router.entries(self.ms.models_dir(), left)
+        out = {"available": False, "why": "", "models": [r["name"] for r in rows], "rows": rows,
+               "left_out": [{"file": f, "why": w} for f, w in left]}
         if not self.chat.find_server():
             out["why"] = chat_server.NOT_FOUND
             return out
@@ -1256,7 +1258,7 @@ class App:
 
     def router_info(self) -> dict:
         plan = self._router_plan()
-        out = {k: plan[k] for k in ("available", "why", "models")}
+        out = {k: plan[k] for k in ("available", "why", "models", "left_out")}
         if plan["available"]:
             out.update(idle_seconds=plan["idle_seconds"], idle_why=plan["idle_why"])
         if plan["available"]:
@@ -1284,6 +1286,8 @@ class App:
                 self.chat._set(router=plan["models"])
                 self.chat.log.append(f"launchpad: idle sleep after {plan['idle_seconds']} s ({router.SLEEP_FLAG} "
                                      f"{plan['idle_seconds']})" if plan["idle_seconds"] else f"launchpad: {plan['idle_why']}")
+                for left in plan["left_out"]:
+                    self.chat.log.append(f"launchpad: left out {left['file']}: {left['why']}")
                 body = self.chat.status()
             return code, body
 

@@ -2242,8 +2242,20 @@ class TestRouterApi(UiBase):
         self.dir = ms.models_dir()
         self.dir.mkdir(parents=True, exist_ok=True)
         for n, src in (("alpha.gguf", "o/A"), ("beta.gguf", "o/B"), ("mmproj-b.gguf", "o/B")):
-            (self.dir / n).write_bytes(b"x")
+            (self.dir / n).write_bytes(b"x" if n.startswith("mmproj") else gguf_with_arch("llama"))
             (self.dir / (n + ".source")).write_text(src, encoding="utf-8")
+
+    def test_a_file_llama_server_cannot_load_alone_is_left_out_and_the_log_says_why(self):
+        """Found 2026-12-19: the router offered Ternary-Bonsai-2-2B-PQ2_0.gguf; asking for it answered "failed to load"."""
+        (self.dir / "Fork-PQ2_0.gguf").write_bytes(gguf_with_tensors([("x", [64], 142, 0)], 32, layers=True))
+        r = self.get_json("/api/router")
+        self.assertEqual(r["models"], ["alpha", "beta"])
+        self.assertEqual([x["file"] for x in r["left_out"]], ["Fork-PQ2_0.gguf"])
+        self.assertIn("type 142", r["left_out"][0]["why"])
+        status, body = self.post("/api/router/start", {})
+        self.assertEqual(status, 202, body)
+        log = "\n".join(self.get_json("/api/chat")["chat"]["log"])
+        self.assertIn("left out Fork-PQ2_0.gguf", log, "the miss is logged (rule 5)")
 
     def test_offers_every_model_behind_one_address(self):
         r = self.get_json("/api/router")

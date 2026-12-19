@@ -38,14 +38,29 @@ def _name(stem: str, taken: set) -> str:
     return name
 
 
-def entries(models_dir) -> list:
-    """Each complete model in the folder -> {name (what a client asks for), model (path of its first file), mmproj}."""
+def cannot_load_alone(path) -> str:
+    """Why llama-server cannot load this file on its own (not GGUF, cut short, a speed-up draft, a tensor type the
+    official llama.cpp does not know), or "": such a file in the router would only answer "failed to load"."""
+    d = gguf.describe(path)
+    if d.get("incomplete"):
+        return "the file is incomplete"
+    return d.get("draft") or d.get("unknown_why") or (f"its header cannot be read ({d['error']})" if d.get("error") else "")
+
+
+def entries(models_dir, left_out=None) -> list:
+    """Each complete model in the folder -> {name (what a client asks for), model (path of its first file), mmproj}.
+    left_out: a list that gets (file, why) for each model file left out because llama-server cannot load it alone."""
     d = Path(models_dir)
     out, taken = [], set()
     for e in sorted(local_models.scan(d), key=lambda e: e["id"]):
         if e["kind"] != "model":
             continue
         first = e["files"][0]
+        why = cannot_load_alone(d / first)
+        if why:
+            if left_out is not None:
+                left_out.append((e["id"], why))
+            continue
         m = gguf.SHARD.match(first)
         stem = m.group("stem") if m else first[:-5]
         proj = local_models.projector_for(d, first)
