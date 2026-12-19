@@ -226,6 +226,29 @@ class TestEvaluate(unittest.TestCase):
         slow = detail([("M-Q4_K_M.gguf", 14 * GB)], total=24_000_000_000)
         self.assertEqual(hd.evaluate_repo("o/M-24B", slow, cpu_hw, tps_for(cpu_hw), min_tps=5)[1], "too-slow")
 
+    def test_speed_up_drafts_in_a_model_repo_are_never_the_file_offered(self):
+        """Found 2026-12-19 on Discover, live: unsloth/Qwen4-35B-A3B-GGUF was rated "Runs well: about 493 tokens/s" on a
+        4-core CPU with 16 GB, for MTP/dflash-Qwen4-35B-A3B-Q8_0.gguf (431 MB): a DFlash draft, which llama-server only
+        loads next to its target model. The repo's own file list, sizes and gguf.total (56,376,690,560) from the Hub."""
+        cpu = ms.Hw(ram_mb=16384, cores=4)
+        files = [("MTP/dflash-Qwen4-35B-A3B-Q4_K_M.gguf", 240357440), ("MTP/dflash-Qwen4-35B-A3B-Q8_0.gguf", 431124544),
+                 ("MTP/mtp-Qwen4-35B-A3B-Q4_K.gguf", 1578429920), ("MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf", 2006805984),
+                 ("MTP/mtp-Qwen4-35B-A3B-BF16.gguf", 3763559936),
+                 ("UD-IQ1_S/Qwen4-35B-A3B-UD-IQ1_S-00001-of-00002.gguf", 9752076384),
+                 ("UD-IQ1_S/Qwen4-35B-A3B-UD-IQ1_S-00002-of-00002.gguf", 11520258240)]
+        d = detail(files, arch="qwen4exp", total=56376690560)
+        r, why = hd.evaluate_repo("unsloth/Qwen4-35B-A3B-GGUF", d, cpu, tps_for(cpu), keep_misses=True)
+        self.assertNotIn("MTP/", r["file"], r)
+        self.assertEqual(r["file"], "UD-IQ1_S/Qwen4-35B-A3B-UD-IQ1_S-00001-of-00002.gguf")
+        self.assertIn(why, ("too-big", "too-slow"))
+
+    def test_a_file_far_too_small_for_the_model_is_not_the_model(self):
+        """Under one bit per weight a file cannot hold the model (IQ1_S is about 1.56, Prism ML's Q1_0 1.15)."""
+        d = detail([("head-Q8_0.gguf", 400 * MB), ("M-Q4_K_M.gguf", 4800 * MB)], total=8_000_000_000)
+        self.assertEqual(self.ev("o/M-8B-GGUF", d)[0]["file"], "M-Q4_K_M.gguf")
+        bonsai = detail([("Bonsai-1.7B-Q1_0.gguf", 248302272)], arch="qwen3", total=1720028160)
+        self.assertEqual(self.ev("prism-ml/Bonsai-1.7B-gguf", bonsai, min_bytes=0)[0]["file"], "Bonsai-1.7B-Q1_0.gguf")
+
     def test_unknown_architecture_is_flagged_not_dropped(self):
         r, _ = self.ev("o/M-3B", detail([("M-Q4_K_M.gguf", 2 * GB)], arch="brandnewarch"))
         self.assertEqual(r["compat"], "unverified")

@@ -69,6 +69,12 @@ _NAME = r"[A-Za-z0-9][A-Za-z0-9._-]{0,95}"
 ACCOUNT = re.compile(_NAME)
 REPO = re.compile(_NAME + "/" + _NAME)
 _SKIP_FILES = re.compile(r"mmproj|imatrix|vocab", re.I)
+# Speed-up drafts that model repos ship beside the model (unsloth's MTP/dflash-*.gguf and MTP/mtp-*.gguf): llama-server
+# loads them only next to their target model (-md), never alone. By name (DFlash, EAGLE-3 only: "MTP" and "Eagle" are
+# also in names of whole models, such as RWKV's Eagle-7B), and by size: under MIN_BITS bits per weight of the repo's
+# gguf.total a file cannot be the model (IQ1_S is about 1.56, Prism ML's Bonsai Q1_0 about 1.15).
+_DRAFT_FILES = re.compile(r"(^|[/_-])(dflash\d*|eagle3)[_-]", re.I)
+MIN_BITS = 0.9
 
 
 def parse_params_b(name: str):
@@ -320,6 +326,9 @@ def evaluate_repo(repo: str, detail, hw, tps_fn, ctx: int = DEFAULT_CTX, min_tps
     if arch in NOT_CHAT_ARCHS:
         return None, "not-chat"
     groups = group_files(detail.get("siblings"), min_bytes)
+    total_b = as_int(meta.get("total")) / 1e9
+    groups = [g for g in groups if not _DRAFT_FILES.search(g["files"][0][0])
+              and not (total_b and g["size"] * 8 < MIN_BITS * total_b * 1e9)]
     if requested_file is not None:
         groups = [g for g in groups if any(f == requested_file for f, _ in g["files"])
                   and all(size > 0 for _, size in g["files"])]
@@ -327,7 +336,6 @@ def evaluate_repo(repo: str, detail, hw, tps_fn, ctx: int = DEFAULT_CTX, min_tps
         return None, "no-gguf"
     name = repo.split("/", 1)[-1]
     train_ctx = as_int(meta.get("context_length"))
-    total_b = as_int(meta.get("total")) / 1e9
 
     fits, slow, all_rows = [], [], []
     for g in groups:
