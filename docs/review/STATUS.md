@@ -6,8 +6,8 @@ All L00 records use engineering/linux-stabilisation. See [verification](TEST-RES
 
 | ID | Priority | Problem | Status | Owner | Branch | Commit | Tests | Review | Integration | Blocker | Next action |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| L01 | P0 | Kill before readiness strands a key | Implementing | Astra | linux/lifecycle | 16b5c0d base | Reproduced | Pending | Pending | None | Review the candidate and repeat real server tests |
-| L02 | P0 | Optional lock advisories and CI | Investigating | SOL | linux/audit | 07ccb45 | Main Linux green | L00 checked logs | — | Shared pins | Assess a separate candidate lock |
+| L01 | P0 | Kill before readiness strands a key | Integrated | Astra | linux/lifecycle | 49f04de | 321 combined, real SIGKILL | L06 approved | 105ab86 | None | Check close failure follow-up |
+| L02 | P0 | Optional lock advisories and CI | Complete | SOL | linux/audit | 07ccb45 | [Trial lock](sessions/S07.md) | L00 checked logs | — | Compatibility pins | Recheck after upstream fixes |
 | L03 | P1 | Timing, recording and transfer recovery | Verified | SOL | linux/resilience | 16b5c0d | 222 passed | L00 evidence | — | None | Monitor final suite |
 | L04 | P2 | Model support and resource estimates | Testing | L00 | engineering/linux-stabilisation | 16b5c0d | 119 checks, CPU split generation | L00 evidence | — | No GPU or microphone | Check final build |
 | L05 | P3 | Linux acceptance | Pending | L00 | engineering/linux-stabilisation | 16b5c0d | 134 bootstrap and 43 security selections passed | Pending | — | Await L01 | Run Chromium and one complete suite |
