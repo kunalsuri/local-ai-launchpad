@@ -744,6 +744,20 @@ class TestLifecycle(Base):
         self.assertIn("tensor 'token_embd.weight' of type 142", s["error"])
         self.assertNotIn("0.00.081", s["error"], "the timestamp is noise")
 
+    def test_a_harmless_error_mention_does_not_hide_the_load_failure(self):
+        lines = "error count = 0||no error detected"
+        with unittest.mock.patch.dict(os.environ, {"FAKE_LLAMA_EXIT": "1", "FAKE_LLAMA_LOAD_LINES": lines}):
+            self.cs.start(self.model, "My Model")
+            s = self.wait("failed")
+        self.assertIn("error: failed to load model", s["error"])
+        self.assertNotIn("error count", s["error"])
+
+    def test_unlevelled_startup_errors_require_a_diagnostic(self):
+        self.assertEqual(chat_server.first_error(["error count = 0", "no error detected"]), "")
+        for line in ("main: error loading model", "llama_model_load: failed to load model", "ERROR: bad flag"):
+            with self.subTest(line=line):
+                self.assertEqual(chat_server.first_error(["no error detected", line]), line)
+
     def test_a_failed_load_without_an_error_line_keeps_the_short_message(self):
         with unittest.mock.patch.dict(os.environ, {"FAKE_LLAMA_EXIT": "3", "FAKE_LLAMA_LOAD_LINES": "all fine||still fine"}):
             self.cs.start(self.model, "My Model")

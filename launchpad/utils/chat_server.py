@@ -48,9 +48,10 @@ NOT_FOUND = ("llama-server was not found (looked in LLAMA_SERVER, your PATH, thi
 NO_GPU_LOG = re.compile(r"\boffloaded 0/\d+ layers\b")
 GPU_NOTE = "llama.cpp did not use your graphics card for this model."
 # llama-server's error lines: "0.00.081.718 E gguf_init_from_reader: ..." (llama.cpp's log level E), or, in builds
-# without the level marker, a line with the word error in it.
+# without the level marker, a diagnostic at the start of a line or after a component name.
+# A mention such as "error count = 0" is not a cause.
 ERROR_LEVEL = re.compile(r"^\s*[\d.]+\s+E\s+(.*\S)")
-ERROR_WORD = re.compile(r"\berror\b", re.I)
+ERROR_MESSAGE = re.compile(r"(?:^|:)\s*(?:error\s*:|error\s+(?:loading|opening|parsing|reading)\b|failed to\b)", re.I)
 
 
 def first_error(lines) -> str:
@@ -60,7 +61,7 @@ def first_error(lines) -> str:
         m = ERROR_LEVEL.match(line)
         if m:
             return m.group(1)[:300]
-    return next((line.strip()[:300] for line in lines if ERROR_WORD.search(line)), "")
+    return next((line.strip()[:300] for line in lines if ERROR_MESSAGE.search(line)), "")
 NGL_FLAGS = ("-ngl", "--gpu-layers", "--n-gpu-layers")
 DEVICE_FLAGS = ("-dev", "--device")                 # "--device none": no device at all
 
