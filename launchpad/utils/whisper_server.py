@@ -291,7 +291,7 @@ class WhisperServer:
 
     # --- status ---
     def status(self) -> dict:
-        looked = [{"where": where, "path": path, "found": bool(path) and os.path.isfile(path) and os.access(path, os.X_OK)}
+        looked = [{"where": where, "path": path, "found": hardware.whisper_program(path)}
                   for where, path in hardware.whisper_server_candidates()]
         with self.lock:
             job, log = dict(self.job), list(self.log)[-SHOWN_LOG:]
