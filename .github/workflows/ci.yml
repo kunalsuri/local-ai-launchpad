@@ -140,9 +140,14 @@ jobs:
           -r launchpad/engines/_template/requirements.txt
           -r launchpad/engines/ocria/requirements.txt
           -r launchpad/engines/transcribe/requirements.txt
-      - name: The external apps' pinned packages (report only)
+      # Each app has its own environment. Combining locks makes pip-audit reject duplicate pins.
+      - name: MLflow pinned packages (report only)
         continue-on-error: true
         run: >-
           uvx pip-audit==2.10.1 --disable-pip --no-deps --progress-spinner off
           -r launchpad/external-apps/mlflow/requirements.lock
+      - name: Open WebUI pinned packages (report only)
+        continue-on-error: true
+        run: >-
+          uvx pip-audit==2.10.1 --disable-pip --no-deps --progress-spinner off
           -r launchpad/external-apps/open-webui/requirements.lock

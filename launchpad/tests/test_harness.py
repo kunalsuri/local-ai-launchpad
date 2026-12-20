@@ -1831,6 +1831,18 @@ class TestCiAuditsEveryWeek(unittest.TestCase):
     pin shows up without anyone pushing. On the schedule only the audit runs: the test jobs cost minutes on three OSes
     and say nothing new when no code changed."""
 
+    def test_external_locks_are_audited_separately(self):
+        # The apps share packages. pip-audit rejects duplicate pins in a single invocation.
+        text = source(REPO / ".github" / "workflows" / "ci.yml")
+        steps = [step for step in text.split("\n      - ") if "launchpad/external-apps/" in step]
+        self.assertEqual(len(steps), 2)
+        for app in ("mlflow", "open-webui"):
+            matches = [s for s in steps if f"launchpad/external-apps/{app}/requirements.lock" in s]
+            self.assertEqual(len(matches), 1)
+            self.assertIn("continue-on-error: true", matches[0])
+            self.assertIn("uvx pip-audit", matches[0])
+            self.assertEqual(matches[0].count("requirements.lock"), 1)
+
     def test_a_weekly_schedule_and_a_manual_start_exist(self):
         text = source(REPO / ".github" / "workflows" / "ci.yml")
         on = text.split("\npermissions:", 1)[0]
