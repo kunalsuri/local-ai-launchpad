@@ -2691,8 +2691,9 @@ function appNotice(text, cls) {
 function appCard(a) {
   const [label, tone] = APP_STATE[a.state] || [a.state, ""];
   const lic = a.licence || {}, net = a.network || [], hosts = a.install_hosts || [];
-  const kids = [h("div", { class: "tool-head" }, h("b", {}, a.title + (a.version ? " " + a.version : "")), h("span", { class: "pill " + tone }, label)),
-    a.summary ? h("p", {}, a.summary) : null];
+  const kids = [h("div", { class: "tool-head" }, h("b", {}, a.title), h("span", { class: "pill " + tone }, label)),
+    a.summary ? h("p", {}, a.summary) : null,
+    a.version ? h("p", { class: "muted" }, "Version to install: " + a.version) : null];
   if (lic.name) kids.push(h("p", { class: "muted" }, h("b", {}, "Licence: "), lic.url ? h("a", { class: "link", href: lic.url, target: "_blank", rel: "noopener noreferrer" }, icon("external"), lic.name) : lic.name,
     lic.summary ? " " + lic.summary : ""), lic.branding ? h("p", { class: "muted" }, lic.branding) : null);
   if (net.length) kids.push(h("div", { class: "notice warn" }, icon("alert"), h("div", { class: "notice-body" }, h("b", {}, "This app may connect to the internet:"),

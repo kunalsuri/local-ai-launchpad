@@ -2220,6 +2220,18 @@ Object.assign(scenarios, {
     if (p.button("apps-list", "Start") || findEl(card, (e) => e.tagName === "A" && e.text().includes("Open") && e.getAttribute("href") === "http://127.0.0.1:3000")) return "Start or Open offered before it is installed";
   },
 
+  async "app card versions are labelled as install targets"() {
+    const version = "9.8.7";
+    for (const [state, label] of [["installed", "Installed"], ["running", "Running"], ["not_installed", "Not installed"]]) {
+      const p = appsPage(app({ state, version }));
+      await p.start(); await p.click("tools-btn");
+      const title = findEl(p.el("apps-list"), (e) => e.className === "tool-head");
+      if (!title || !title.text().includes(label)) return `missing ${label} status: ` + p.text("apps-list");
+      if (title.text().includes(version)) return `install target shown in ${label} heading: ` + title.text();
+      if (!p.text("apps-list").includes("Version to install: " + version)) return `missing install version label for ${label}: ` + p.text("apps-list");
+    }
+  },
+
   async "an app whose prerequisite is missing says so and offers no Install button"() {
     const p = appsPage(app({ state: "missing", missing: "uv was not found on your PATH, so Open WebUI cannot be installed." }));
     await p.start(); await p.click("tools-btn");
