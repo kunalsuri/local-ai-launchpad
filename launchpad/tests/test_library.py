@@ -127,6 +127,23 @@ class TestLibrary(UiBase):
         again = library.inspect_group(self.drive, self.drive, ["fork.gguf"], True, loc, {files[0]: row})
         self.assertIs(again, row, "a current row is reused, not read again")
 
+    def test_split_refusal_for_draft_in_added_folder(self):
+        from test_gguf import gguf_with_arch
+        first = self.drive / "Pair-00001-of-00002.gguf"
+        first.write_bytes(self.file.read_bytes())
+        (self.drive / "Pair-00002-of-00002.gguf").write_bytes(gguf_with_arch("dflash"))
+        self.add()
+        row = next(r for r in self.rows() if Path(r["path"]) == first)
+        self.assertEqual(row["availability"], "Speed-up draft only")
+        self.assertEqual(self.app.chat_start({"id": row["id"]}), (409, {"error": row["draft"]}))
+        # A saved library from before the group check can be used before the next scan.
+        old = next(r for loc in self.app.library.roots.values() for r in loc["rows"] if r["id"] == row["id"])
+        old.pop("draft")
+        old.pop("unknown_why")
+        with patch.object(self.app.chat, "start", return_value=(202, {})) as start:
+            self.assertEqual(self.app.chat_start({"id": row["id"]}), (409, {"error": row["draft"]}))
+            start.assert_not_called()
+
     def test_split_and_duplicates(self):
         nested = self.drive / "sub"
         nested.mkdir()

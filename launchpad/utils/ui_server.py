@@ -835,17 +835,18 @@ class App:
 
     # --- Start the Model ------------------------------------------------------------------------------
     def _chat_model(self, mid):
-        """Resolve a current local selection or a completed download to its first part and title."""
+        """Resolve to first part, title and files to check. The library already checks every part on resolve."""
         if isinstance(mid, str) and mid.startswith("lib:"):
             try:
-                return self.library.resolve(mid), None
+                path, title = self.library.resolve(mid)
+                return (path, title, [path.name]), None
             except (OSError, ValueError) as e:
                 return None, (409, {"error": str(e)})
         if isinstance(mid, str) and mid.startswith("local:"):
             directory = self.ms.models_dir()
             for entry in local_models.scan(directory):
                 if entry["kind"] == "model" and entry["id"] == mid[6:]:
-                    return (directory / entry["id"], Path(entry["id"]).stem), None
+                    return (directory / entry["id"], Path(entry["id"]).stem, entry["files"]), None
                 if entry["kind"] == "link" and entry["id"] == mid[6:]:
                     return None, (409, {"error": entry["why"]})
             return None, (404, {"error": local_models.NOT_HERE})
@@ -859,7 +860,7 @@ class App:
             return None, (409, {"error": str(e)})
         if not all(have for _, have in paths):
             return None, (409, {"error": f"{offer['title']} is not downloaded yet. Get it first."})
-        return (paths[0][0], offer["title"]), None
+        return (paths[0][0], offer["title"], [path.name for path, _ in paths]), None
 
     # --- settings presets (chat_server.PRESETS) and the memory each needs (gguf.py) -----------------------------
     def _gpu(self) -> bool:
@@ -870,10 +871,10 @@ class App:
         """The model's header (gguf.describe), remembered while the file is unchanged (shared with the scan)."""
         return local_models.describe(path)
 
-    def _cannot_start(self, path: Path) -> str:
+    def _cannot_start(self, path: Path, files: list) -> str:
         """Why llama-server would stop on this file, in the words My models shows, or "": a speed-up draft ("requires
         ctx_other") or a tensor type the official llama.cpp does not know. Checked before any llama-server starts."""
-        info = self._describe(path)
+        info = local_models.describe_model(path.parent, files)
         return info.get("draft") or info.get("unknown_why") or ""
 
     def _memory(self, d: dict, preset: str, ctx, flags: set) -> dict:
@@ -1080,7 +1081,7 @@ class App:
             found, refused = self._chat_model(body.get("id"))
             if refused:
                 return refused
-            why = self._cannot_start(found[0])
+            why = self._cannot_start(found[0], found[2])
             if why:
                 return 409, {"error": why}
             used, args, why = self._settings_for(found[0], preset, ctx, spec, think)
@@ -1117,7 +1118,7 @@ class App:
         for e in local_models.scan(d):
             row = dict(e, header_error="", draft="")
             if e["kind"] == "model":
-                info = self._describe(d / e["files"][0])
+                info = local_models.describe_model(d, e["files"])
                 row["draft"] = info.get("draft", "")
                 row["unknown_why"] = info.get("unknown_why", "")
                 if info.get("error"):
@@ -1310,7 +1311,7 @@ class App:
                 or not all(isinstance(i, str) and i in models for i in ids)):
             return 400, {"error": "Pick two or three different models from the models folder."}
         for i in ids:
-            why = self._cannot_start(d / i)
+            why = self._cannot_start(d / i, models[i]["files"])
             if why:
                 return 409, {"error": f"{i}: {why}"}
         with self.run_lock:

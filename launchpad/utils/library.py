@@ -115,8 +115,9 @@ def inspect_group(root, folder, parts, complete, loc, cache):
     files = [str((folder / n).relative_to(root)) for n in parts]
     stamps = [stamp(root, folder / n, source) for n in parts]
     old = cache.get(files[0])
-    # A model row saved by an older version lacks the newer checks (unknown_why): read the file again once.
-    if old and old["files"] == files and old["stamps"] == stamps and (old.get("kind") != "model" or "unknown_why" in old):
+    # Older model rows need one scan to check drafts and unsupported types across every shard.
+    if old and old["files"] == files and old["stamps"] == stamps and (
+            old.get("kind") != "model" or ("unknown_why" in old and "draft" in old)):
         return old
     row = dict(id="lib:" + hashlib.sha256((loc["id"] + files[0]).encode()).hexdigest()[:32],
                library=True, files=files, stamps=stamps, size=sum(s[2] for s in stamps),
@@ -128,17 +129,18 @@ def inspect_group(root, folder, parts, complete, loc, cache):
     if path.suffix.lower() != ".gguf" and source != "Ollama":
         return row
     try:
-        parameters, unknown = 0, set()
+        parameters, unknown, draft = 0, set(), ""
         for i, name in enumerate(parts):
             header = gguf.read_file(folder / name)
             parameters += header["__parameters__"]
             unknown.update(header.get("__unknown_types__", []))
+            draft = draft or gguf.draft_why(header.get("general.architecture"))
             if (header["__need_bytes__"] > stamps[i][2] or header.get("split.count", len(parts)) != len(parts)
                     or header.get("split.no", i) != i):
                 return dict(row, kind="incomplete")
             if not i:
                 meta = header
-        row.update(details(path, meta), parameters=parameters, unknown_why=gguf.unknown_why(sorted(unknown)))
+        row.update(details(path, meta), parameters=parameters, draft=draft, unknown_why=gguf.unknown_why(sorted(unknown)))
         if not row["maker"] and source == "Hugging Face":
             row["maker"] = next((p.split("--")[1] for p in path.parts if p.startswith("models--")), "")
         if not row["maker"] and source == "LM Studio" and len(Path(files[0]).parts) >= 3:
@@ -344,12 +346,19 @@ class Library:
             if loc["enabled"]:
                 for r in loc["rows"]:
                     if r["id"] == mid and r["kind"] == "model":
+                        if r.get("draft"):
+                            raise ValueError(r["draft"])
                         if r.get("unknown_why"):         # every part's types: the official llama-server stops on it
                             raise ValueError(r["unknown_why"])
                         root = root_for(loc)
                         for name, old in zip(r["files"], r["stamps"]):
                             if stamp(root, root / name, loc["source"]) != old:
                                 raise ValueError("The file changed. Scan this folder again.")
+                        if "draft" not in r or "unknown_why" not in r:
+                            # A saved group can be started before its first scan after an upgrade.
+                            info = local_models.describe_model(root, r["files"])
+                            if why := info.get("draft") or info.get("unknown_why"):
+                                raise ValueError(why)
                         return root / r["files"][0], r["name"]
         raise ValueError("Model unavailable. Check Model locations.")
 

@@ -2095,6 +2095,48 @@ class TestModelsApi(UiBase):
         self.assertIn("draft", body["error"])
         self.assertNotEqual(self.app.chat.status().get("state"), "starting")
 
+    def test_split_refusal_follows_the_second_shard_through_replacement(self):
+        first = "Pair-00001-of-00002.gguf"
+        second = self.dir / "Pair-00002-of-00002.gguf"
+        shutil.copy(self.dir / "shape.gguf", self.dir / first)
+        bad = gguf_with_tensors([("x", [8], 142, 0)], 32, layers=True)
+        second.write_bytes(bad)
+        (self.dir / (first + ".part")).write_bytes(bad)
+        (self.dir / (first + ".source")).write_text("o/Pair", encoding="utf-8")
+
+        def row():
+            return next(m for m in self.get_json("/api/models")["models"] if m["id"] == first)
+
+        why = row()["unknown_why"]
+        self.assertIn("type 142", why)
+        self.app.offered["pair"] = {"repo": "o/Pair", "files": [(first, (self.dir / first).stat().st_size),
+                                                               (second.name, second.stat().st_size)], "title": "Pair"}
+        with unittest.mock.patch.object(self.app.chat, "start", return_value=(202, {})) as start:
+            for mid in ("local:" + first, "pair"):
+                self.assertEqual(self.app.chat_start({"id": mid}), (409, {"error": why}))
+            start.assert_not_called()
+            status, body = self.app.compare_start({"ids": ["shape.gguf", first]})
+            self.assertEqual(status, 409)
+            self.assertIn(why, body["error"])
+            self.assertIsNone(self.app.compare)
+
+            replacement = self.dir / "replacement"
+            replacement.write_bytes(gguf_with_tensors([("x", [8], F32, 0)], 32, layers=True))
+            self.assertEqual(replacement.stat().st_size, second.stat().st_size)
+            shutil.copystat(second, replacement)
+            replacement.replace(second)
+            self.assertEqual(row()["unknown_why"], "")
+            self.assertEqual(self.app.chat_start({"id": "local:" + first})[0], 202)
+            start.assert_called_once()
+
+    def test_split_refusal_for_draft_in_later_shard(self):
+        first = "Pair-00001-of-00002.gguf"
+        shutil.copy(self.dir / "shape.gguf", self.dir / first)
+        (self.dir / "Pair-00002-of-00002.gguf").write_bytes(gguf_with_arch("dflash"))
+        by = {m["id"]: m for m in self.get_json("/api/models")["models"]}
+        self.assertIn("draft", by[first]["draft"])
+        self.assertEqual(self.app.chat_start({"id": "local:" + first}), (409, {"error": by[first]["draft"]}))
+
     def test_a_file_with_an_unknown_tensor_type_cannot_be_compared_and_says_why(self):
         """The owner's decision of 2026-12-19: the official llama-server stops on a tensor type it does not know, so
         the comparison is refused before it starts, with the reason My models shows."""
@@ -2616,7 +2658,7 @@ class TestLlamaApi(UiBase):
         self.addCleanup(setattr, self.app.chat, "job", {"state": "idle"})
         offer = {"repo": "o/M-GGUF", "files": [("m.gguf", 4)], "size": 4, "title": "M"}
         self.app.offered["o/M-GGUF|m.gguf"] = offer
-        unittest.mock.patch.object(self.app, "_chat_model", return_value=((Path("m.gguf"), "M"), None)).start()
+        unittest.mock.patch.object(self.app, "_chat_model", return_value=((Path("m.gguf"), "M", ["m.gguf"]), None)).start()
         self.addCleanup(unittest.mock.patch.stopall)
         out = {}
         t = threading.Thread(target=lambda: out.setdefault("chat", self.app.chat_start({"id": "o/M-GGUF|m.gguf"})))
@@ -3720,7 +3762,7 @@ class TestConflictMatrix(UiBase):
         self.app._offer_hub_model({"repo": "o/m", "file": "m.gguf", "files": [("m.gguf", 5)], "size": 5, "name": "m",
                                    "title": "M"})
         self.mid = "o/m|m.gguf"
-        self.app._chat_model = lambda mid: ((self.dir / "m.gguf", "M"), None) if mid == self.mid else (
+        self.app._chat_model = lambda mid: ((self.dir / "m.gguf", "M", ["m.gguf"]), None) if mid == self.mid else (
             None, (404, {"error": "Unknown model. Reload the page."}))
         p = unittest.mock.patch.object(downloads, "run", lambda *a, **kw: downloads.Result([], "cancelled", ""))
         p.start()

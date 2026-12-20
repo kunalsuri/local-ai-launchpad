@@ -49,7 +49,7 @@ def _mtime(path: Path) -> float:
         return 0.0
 
 
-_DESCRIBED: dict = {}                                        # (path, size, mtime) -> gguf.describe
+_DESCRIBED: dict = {}                                        # path and file identity -> gguf.describe
 
 
 def describe(path) -> dict:
@@ -59,23 +59,26 @@ def describe(path) -> dict:
         st = Path(path).stat()
     except OSError:
         return gguf.describe(path)
-    key = (str(path), st.st_size, st.st_mtime_ns)
+    key = (str(path), st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
     if key not in _DESCRIBED:
         _DESCRIBED[key] = gguf.describe(path)
     return _DESCRIBED[key]
 
 
 def describe_model(folder: Path, files: list) -> dict:
-    """Keep the first header's model metadata and check tensor support across all shards in a scan row."""
+    """Keep the first header's model metadata and check drafts and tensor support across all shards."""
     first = describe(folder / files[0])
+    draft = first.get("draft", "")
     unknown = set(first.get("unknown_types", []))
     for name in files[1:]:
         if name.lower().endswith(".gguf"):                 # scan also includes .source and .part records
-            unknown.update(describe(folder / name).get("unknown_types", []))
-    if not unknown:
+            part = describe(folder / name)
+            draft = draft or part.get("draft", "")
+            unknown.update(part.get("unknown_types", []))
+    if not unknown and not draft:
         return first
     types = sorted(unknown)
-    return dict(first, unknown_types=types, unknown_why=gguf.unknown_why(types))
+    return dict(first, draft=draft, unknown_types=types, unknown_why=gguf.unknown_why(types))
 
 
 def _need(path: Path) -> int:
