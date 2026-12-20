@@ -75,6 +75,11 @@ class TestBrowser(tui.UiBase):
             "curl": "/usr/bin/curl", "brew": "/home/linuxbrew/.linuxbrew/bin/brew", "ollama": "/usr/bin/ollama"},
             output={"/usr/bin/ollama": "ollama version is 0.5.1"})
 
+    def test_details_visibility_in_a_real_browser(self):
+        done = subprocess.run(["node", str(HERE / "browser_check.js"), str(self.port), "details"], cwd=str(ROOT),
+                              env=node_env(), capture_output=True, text=True, timeout=60)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
     def test_layout_rendering_and_flows_in_a_real_browser(self):
         done = subprocess.run(["node", str(HERE / "browser_check.js"), str(self.port)], cwd=str(ROOT), env=node_env(),
                               capture_output=True, text=True, timeout=600)
