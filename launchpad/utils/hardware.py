@@ -126,6 +126,9 @@ def whisper_server_candidates() -> list:
 def find_whisper_server() -> str:
     """The first of whisper_server_candidates() that is a file and executable, else ""."""
     for _where, c in whisper_server_candidates():
+        # Windows reports execute access even for ordinary data files.
+        if platform.system() == "Windows" and not c.lower().endswith((".exe", ".com", ".cmd", ".bat")):
+            continue
         if c and os.path.isfile(c) and os.access(c, os.X_OK):
             return c
     return ""

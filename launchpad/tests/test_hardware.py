@@ -480,6 +480,18 @@ class TestFindWhisperServer(unittest.TestCase):
         self.program(self.root / "bin")
         self.assertEqual(hwmod.find_whisper_server(), "")
 
+    def test_windows_skips_non_programs_even_when_access_succeeds(self):
+        stub = self.program(self.tmp / "setting")
+        real = self.tmp / "whisper-server.EXE"
+        real.touch()
+        self.on_path = str(real)
+        with mock.patch.object(hwmod.platform, "system", return_value="Windows"), \
+                mock.patch.object(hwmod.os, "access", return_value=True):
+            for name in (stub, stub + ".txt"):
+                Path(name).touch()
+                os.environ["WHISPER_SERVER"] = name
+                self.assertEqual(hwmod.find_whisper_server(), str(real))
+
     def test_a_file_that_is_not_executable_or_missing_is_skipped(self):
         # Whether a file is executable is pinned with a mock, not chmod: Windows has no execute bit (os.access says yes).
         self.on_path = self.program(self.tmp / "path")
