@@ -13,8 +13,9 @@ rem It runs on the project's own Python (.venv, built from the Python uv install
 rem system: the bootstrap checks it on every start and sets up only what is missing (launchpad\scripts\lib\bootstrap.bat).
 rem Every argument goes to Python whole (%*): cmd splits %2 .. %9 again at = , ; and has no %10. dispatch.py picks the
 rem tool from the first word, as launchpad.sh does.
-call "%~dp0launchpad\scripts\lib\bootstrap.bat" || ( pause & exit /b 1 )
+rem Keep setup diagnostics out of machine-readable command output.
+call "%~dp0launchpad\scripts\lib\bootstrap.bat" 1>&2 || ( pause 1>&2 & exit /b 1 )
 "%LP_PY%" "%~dp0launchpad\scripts\lib\dispatch.py" %*
 set "rc=%errorlevel%"
-if not "%rc%"=="0" pause
+if not "%rc%"=="0" pause 1>&2
 exit /b %rc%
