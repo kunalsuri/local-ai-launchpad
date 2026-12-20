@@ -59,9 +59,11 @@ as a signal Python can catch, so `llama-server` may be left running there.
 
 **Where the key is kept.** A key on the command line shows in the process list (`ps`, `/proc/PID/cmdline`) to every
 other user of the computer, who could then skip the guard. When your `llama-server` lists `--api-key-file` (the setup
-page checks its `--help`), the key is written to a new file that only you can read, in a private temporary folder, and
-only the file's path is passed. Launchpad removes the file when the server is ready. It retries on exit
-and also cleans up after a failed start. A forced exit during startup can leave the file behind. A build without that
+page checks its `--help`), Launchpad writes the key to a new file that only you can read and passes only its path.
+Launchpad removes the file when the server is ready or startup fails. On Linux, the server reads an anonymous
+file through `/proc/PID/fd` during startup. Linux closes the launcher's handle even if the launcher dies.
+On Windows and macOS, the file sits in a private temporary folder. Launchpad retries removal on exit, but a
+forced exit during startup can leave the file behind on those systems. A build without that
 flag gets `--api-key` on the command line instead, where other local users can see it; update `llama-server` to close
 that gap. A build that lists neither flag gets no key at all: its private port then answers any program on this
 computer without going through the guard, and `guard_run.py` says so when it starts. This applies to the setup page's

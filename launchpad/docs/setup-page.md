@@ -169,8 +169,9 @@ still used.
 On Linux, Launchpad asks the kernel to stop its model server if the launcher dies unexpectedly.
 If the system blocks this protection, the model does not start and Launchpad shows an error.
 Use the ordinary, unprivileged server executable. A program that changes privileges or starts a separate
-background process can lose this protection. A forced exit can leave the private temporary password file
-behind. Use **Stop** when possible. On Windows and macOS a forced exit can leave the model server running.
+background process can lose this protection. Linux closes the launcher's anonymous password file even if
+the launcher dies during startup. Use **Stop** when possible. On Windows and macOS a forced exit can leave
+the model server running or leave a temporary password file behind during startup.
 
 llama.cpp answers only once a model is loaded into it, so this comes before any chat, translation or task:
 **Start the Model** loads the model into `llama-server`, and the page says so above the button. Once the model runs,
