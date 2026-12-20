@@ -1,9 +1,10 @@
 # Coordination decisions
 
+[Dashboard](STATUS.md)
+
+- Use the active Launchpad transfer record to label partial files. A file on disk alone does not establish an active download.
 - Allow only the fixed capture module on the verified Speech origin alongside the existing nonce. Other pages retain their script policy. Keep the compatibility fallback.
 - Use verified cache dimensions for the three pinned catalog hashes. Unrecognized files retain the estimate. Cache memory excludes weights and other runtime overhead.
-
-[Dashboard](STATUS.md)
 
 - The reviewed baseline is [0eb4869](https://github.com/kunalsuri/local-ai-launchpad/commit/0eb4869). The assessment is a historical snapshot. S00 tracks new work here.
 - The owner approved separate implementation sessions and a repeated review cycle. The integration branch is the only destination for accepted work. No changes go directly to main.

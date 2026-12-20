@@ -72,6 +72,8 @@ These inputs are illustrative. No model was loaded.
 
 ## S05
 
+At 1fc0f1c the failing download scenario was fixed. All three checks passed with `--quiet -k test_only_the_active_part_says_downloading -k test_split_and_duplicates -k TestPageScript.test_scenarios`. The wider selection passed 352 tests with `--quiet --jobs 4 -k test_library -k test_downloads -k test_state -k TestPageScript.test_scenarios -k test_source_audit -k TestSharedUiIsInSync -k test_docs -k TestInstall -k TestCancel`. UI sync and diff checks passed. Transfers were simulated.
+
 Before 86c1a67 one test failed with `-k test_progress_reaches_the_state_file -k test_download_progress_bar_still_reaches_a_terminal`. All three passed after the change and in independent review. The wider run `-k test_ui_server.TestInstall -k test_ui_server.TestCancel -k test_source_audit --quiet` passed 57 checks. The first sandbox attempt could not open loopback sockets.
 
 ## S06
@@ -114,10 +116,18 @@ Combined targeted command on 7b1ba37 passed all 151 tests in 114 seconds on Linu
 NODE_PATH=/workspace/local-ai-launchpad/launchpad/node_modules .venv/bin/python launchpad/tests/run.py --quiet -k test_browser.TestBrowser -k test_speech_lab -k TestSpeechApi -k test_router -k test_local_models -k test_ui_server.TestInstall -k test_ui_server.TestCancel -k TestCiAuditsEveryWeek -k TestRepoCanBeCheckedOutByCi -k test_source_audit
 ```
 
-Final full-suite command after all scoped changes land
+S08 full Linux run at 11183df
 
 ```sh
 .venv/bin/python launchpad/tests/run.py --quiet --jobs auto
 ```
+
+The run reported 2,343 tests and four failures across three groups. Passing groups suppress skip counts. No second full run was made.
+
+- The first recommendation had changed to a 14B model. S04 fixed the preset fixture in 941d84b and added a split placement check. `--quiet --jobs 4 -k TestChatApi -k test_source_audit` passed 92 tests. Replaying the saved class list for group six on S04 ran 258 with one skip and no failures. The individual preset test passed on 4fdfbc0.
+- Two CLI progress checks expected the completed byte count at each part start. S05 included the count in 178ba2c. `--quiet --jobs 4 -k TestDownloadCliResolvesTheRequestedFile -k test_downloads -k test_library -k test_state -k test_source_audit` passed 170 tests.
+- Guard took 1.91 s against a 1.51 s relative limit for Remove-Item. With other tests running, a retry on 4fdfbc0 failed on curl at 1.41 s against 1.29 s. No thresholds changed.
+
+At d018e32 all 17 checks passed in 17.9 seconds without competing test jobs. This includes all four previous failures. Guard timing remains an open risk. Run `--quiet -k test_a_two_megabyte_line_is_scanned -k test_each_preset_says_how_much_memory -k TestDownloadCliResolvesTheRequestedFile`.
 
 Full acceptance, Windows, macOS, hardware trials and CI for this branch remain pending.
