@@ -703,8 +703,6 @@ function initGuardPill() {
   var DENIED = "The browser did not allow the microphone. Allow it for this page in the browser's site settings, then press Record again.";
   var NO_DEVICE = "No microphone was found on this computer. Plug one in or turn it on, then press Record again.";
   var BUSY_MIC = "The microphone could not be opened. Another program may be using it: close that program, then press Record again.";
-  // The audio worklet: copies each 128-sample frame of the microphone to the page. Loaded from a Blob URL so the page stays one file.
-  var WORKLET = "class LPCapture extends AudioWorkletProcessor { process(inputs) { var c = inputs[0] && inputs[0][0]; if (c && c.length) this.port.postMessage(c.slice(0)); return true; } } registerProcessor('lp-capture', LPCapture);";
   var STATES = ["idle", "starting", "running", "stopping", "stopped", "failed"];
 
   Object.assign(ICONS, {
@@ -1087,8 +1085,7 @@ function initGuardPill() {
     var done = false;
     if (ctx.audioWorklet && typeof ctx.audioWorklet.addModule === "function" && typeof AudioWorkletNode === "function") {
       try {
-        var url = URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" }));
-        try { await ctx.audioWorklet.addModule(url); } finally { URL.revokeObjectURL(url); }
+        await ctx.audioWorklet.addModule("/speech/capture.js");
         var node = new AudioWorkletNode(ctx, "lp-capture", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
         node.port.onmessage = function (e) { onFrame(r, e.data); };
         r.src.connect(node);

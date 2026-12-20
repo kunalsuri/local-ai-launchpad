@@ -9,11 +9,13 @@ Python standard library only. Safe by construction:
   - changing things (download) needs a random per-run token that only the page itself is given
   - the browser never sends a repo or file name: it sends an id of a model this server offered earlier
   - serves one fixed file; no directory listing, no file paths from the browser
-  - contacts nothing itself: Hugging Face traffic goes through model_setup.py, as in the command line
+  - verifies duplicate launches on loopback only. Hugging Face traffic goes through model_setup.py.
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
+import hmac
 import json
 import os
 import platform
@@ -26,6 +28,7 @@ import threading
 import time
 import webbrowser
 from collections import namedtuple
+from contextlib import ExitStack
 from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -57,6 +60,7 @@ GUARD_PAGE = Path(__file__).resolve().parent.parent / "ui" / "guard" / "index.ht
 BAROMETER_PAGE = Path(__file__).resolve().parent.parent / "ui" / "barometer" / "index.html"
 OCR_PAGE = Path(__file__).resolve().parent.parent / "ui" / "ocr" / "index.html"
 SPEECH_PAGE = Path(__file__).resolve().parent.parent / "ui" / "speech" / "index.html"
+CAPTURE_URL = "/speech/capture.js"
 TRANSCRIBE_PROGRAM = "transcribe engine"      # how the Guard names the speech engine's process in what it reports
 GUARD_EVERY = guard.EVERY                    # seconds between the guard's checks of the running llama-server
 USES = ("chat", "coding", "translation", "fast")
@@ -260,8 +264,8 @@ CONFLICTS = {
 }
 
 
-# Scripts run only with the per-response nonce (see page_with_nonce): no inline handlers, no eval, nothing injected
-# can run. style-src keeps 'unsafe-inline' on purpose: the pages use inline style="" attributes and CSS cannot run
+# Inline scripts require a fresh nonce. Only Speech also permits one fixed worklet URL (see Handler.answer).
+# style-src keeps 'unsafe-inline' on purpose: the pages use inline style="" attributes and CSS cannot run
 # code here, so the risk is lower; the cost of removing them is not worth it.
 CSP_TEMPLATE = ("default-src 'none'; script-src {script}; style-src 'unsafe-inline'; "
                 "img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
@@ -530,6 +534,7 @@ class App:
     def close(self) -> None:
         """The page server is stopping: stop the chat, the OCR engine and the external apps it started (and nothing
         else), and the guard's address."""
+        self.speech.close()
         self.library.cancel.set()
         self.compare_stop()
         self.apps.close()
@@ -648,7 +653,7 @@ class App:
         return self.transcribe.start()
 
     def transcribe_stop(self) -> tuple:
-        return 200, self.transcribe.stop()
+        return 200, self.speech.stop_engine(speech_lab.TRANSCRIBE)
 
     def transcribe_stream_start(self, body: dict) -> tuple:
         return self.transcribe.stream_start(body)
@@ -832,17 +837,18 @@ class App:
 
     # --- Start the Model ------------------------------------------------------------------------------
     def _chat_model(self, mid):
-        """Resolve a current local selection or a completed download to its first part and title."""
+        """Resolve to first part, title and files to check. The library already checks every part on resolve."""
         if isinstance(mid, str) and mid.startswith("lib:"):
             try:
-                return self.library.resolve(mid), None
+                path, title = self.library.resolve(mid)
+                return (path, title, [path.name]), None
             except (OSError, ValueError) as e:
                 return None, (409, {"error": str(e)})
         if isinstance(mid, str) and mid.startswith("local:"):
             directory = self.ms.models_dir()
             for entry in local_models.scan(directory):
                 if entry["kind"] == "model" and entry["id"] == mid[6:]:
-                    return (directory / entry["id"], Path(entry["id"]).stem), None
+                    return (directory / entry["id"], Path(entry["id"]).stem, entry["files"]), None
                 if entry["kind"] == "link" and entry["id"] == mid[6:]:
                     return None, (409, {"error": entry["why"]})
             return None, (404, {"error": local_models.NOT_HERE})
@@ -856,7 +862,7 @@ class App:
             return None, (409, {"error": str(e)})
         if not all(have for _, have in paths):
             return None, (409, {"error": f"{offer['title']} is not downloaded yet. Get it first."})
-        return (paths[0][0], offer["title"]), None
+        return (paths[0][0], offer["title"], [path.name for path, _ in paths]), None
 
     # --- settings presets (chat_server.PRESETS) and the memory each needs (gguf.py) -----------------------------
     def _gpu(self) -> bool:
@@ -867,10 +873,10 @@ class App:
         """The model's header (gguf.describe), remembered while the file is unchanged (shared with the scan)."""
         return local_models.describe(path)
 
-    def _cannot_start(self, path: Path) -> str:
+    def _cannot_start(self, path: Path, files: list) -> str:
         """Why llama-server would stop on this file, in the words My models shows, or "": a speed-up draft ("requires
         ctx_other") or a tensor type the official llama.cpp does not know. Checked before any llama-server starts."""
-        info = self._describe(path)
+        info = local_models.describe_model(path.parent, files)
         return info.get("draft") or info.get("unknown_why") or ""
 
     def _memory(self, d: dict, preset: str, ctx, flags: set) -> dict:
@@ -1077,7 +1083,7 @@ class App:
             found, refused = self._chat_model(body.get("id"))
             if refused:
                 return refused
-            why = self._cannot_start(found[0])
+            why = self._cannot_start(found[0], found[2])
             if why:
                 return 409, {"error": why}
             used, args, why = self._settings_for(found[0], preset, ctx, spec, think)
@@ -1114,7 +1120,7 @@ class App:
         for e in local_models.scan(d):
             row = dict(e, header_error="", draft="")
             if e["kind"] == "model":
-                info = self._describe(d / e["files"][0])
+                info = local_models.describe_model(d, e["files"])
                 row["draft"] = info.get("draft", "")
                 row["unknown_why"] = info.get("unknown_why", "")
                 if info.get("error"):
@@ -1307,7 +1313,7 @@ class App:
                 or not all(isinstance(i, str) and i in models for i in ids)):
             return 400, {"error": "Pick two or three different models from the models folder."}
         for i in ids:
-            why = self._cannot_start(d / i)
+            why = self._cannot_start(d / i, models[i]["files"])
             if why:
                 return 409, {"error": f"{i}: {why}"}
         with self.run_lock:
@@ -1585,6 +1591,8 @@ class App:
 
             def on_progress(cur, fn):
                 self._set(done=cur)
+                if not sys.stderr.isatty():
+                    return
                 pct = int(cur * 100 // max(total_size, 1))
                 bar_len = 25
                 filled = int(bar_len * pct // 100)
@@ -1675,6 +1683,13 @@ def _page(path, name: str):
     return serve
 
 
+def _speech_capture(app, q, body):
+    try:
+        return Raw(SPEECH_PAGE.with_name("capture.js").read_bytes(), "text/javascript; charset=utf-8")
+    except OSError:
+        return 500, {"error": "ui/speech/capture.js is missing"}
+
+
 def _barometer(app, q, body):
     import barometer                    # only reads the saved snapshot: opening the page asks Hugging Face for nothing
     return 200, app.barometer_view()
@@ -1717,15 +1732,29 @@ def _guard_check(app, q, body):
     return 200, app.guard_status(full=True)
 
 
+def _instance_proof(app, q, body):
+    """Prove which page is listening without disclosing the launch secret or the page token."""
+    challenge = (q.get("challenge") or [""])[0]
+    if not re.fullmatch("[0-9a-f]{64}", challenge) or not getattr(app, "launch_secret", None):
+        return 400, {"error": "Invalid launch challenge."}
+    return 200, _proof(app.launch_secret, app.follow.setup_port, challenge)
+
+
+def _proof(secret: bytes, port: int, challenge: str) -> str:
+    return hmac.new(secret, f"{port}:{challenge}".encode(), "sha256").hexdigest()
+
+
 # Every route, once. GETs that ask the network or write caches need the page token (which only a script that read
 # /api/state has), like a POST; the rest of the guards (Host, Origin, body size) are applied once in the handler.
 ROUTES = {
+    ("GET", "/api/instance"): Route(_instance_proof, token=False),
     ("POST", "/api/library"): Route(lambda app, q, body: app.library.action(body), token=True),
     ("GET", "/"): Route(_page(PAGE, "setup"), token=False),
     ("GET", "/guard"): Route(_page(GUARD_PAGE, "guard"), token=False),
     ("GET", "/barometer"): Route(_page(BAROMETER_PAGE, "barometer"), token=False),
     ("GET", "/ocr"): Route(_page(OCR_PAGE, "ocr"), token=False),
     ("GET", "/speech"): Route(_page(SPEECH_PAGE, "speech"), token=False),
+    ("GET", CAPTURE_URL): Route(_speech_capture, token=False),
     ("GET", "/api/ocr"): Route(lambda app, q, body: app.ocr_status(), token=False),
     ("GET", "/api/barometer"): Route(_barometer, token=False),
     ("GET", "/api/now"): Route(lambda app, q, body: (200, app.now_status()), token=False),
@@ -1796,7 +1825,7 @@ ROUTES = {
     ("POST", "/api/whisper/install"): Route(lambda app, q, body: app.whisper_install(body), token=True),
     ("POST", "/api/whisper/model"): Route(lambda app, q, body: app.whisper_model(body), token=True),
     ("POST", "/api/whisper/start"): Route(lambda app, q, body: app.whisper_start(body), token=True),
-    ("POST", "/api/whisper/stop"): Route(lambda app, q, body: (200, app.whisper.stop()), token=True),
+    ("POST", "/api/whisper/stop"): Route(lambda app, q, body: (200, app.speech.stop_engine(speech_lab.WHISPER)), token=True),
     ("POST", "/api/whisper/transcribe"): Route(lambda app, q, body: app.whisper.transcribe(body), token=True, raw=True,
                                                limit=WHISPER_LIMIT),
 }
@@ -1839,7 +1868,12 @@ def make_handler(app: App):
         def answer(self, route, q: dict, body: dict) -> None:
             out = route.fn(app, q, body)
             if isinstance(out, Raw):
-                return self.send(200, out.body, out.ctype, out.csp, out.extra)
+                csp = out.csp
+                if route is ROUTES[("GET", "/speech")]:
+                    # do_GET already verified the exact loopback Host and bound port.
+                    source = f"http://{self.headers['Host']}{CAPTURE_URL}"
+                    csp = csp.replace("script-src ", f"script-src {source} ", 1)
+                return self.send(200, out.body, out.ctype, csp, out.extra)
             self.reply(*out)
 
         # --- routes: one table (ROUTES), the guards applied once ---
@@ -1960,8 +1994,70 @@ class Server(ThreadingHTTPServer):
         self.server_name, self.server_port = "127.0.0.1", self.server_address[1]
 
 
+def _instance_path(port: int) -> Path:
+    # Private profile directory, independent of any shared checkout or STATE_FILE.
+    folder = Path.home() / ".local-ai-launchpad-instances"
+    folder.mkdir(mode=0o700, exist_ok=True)
+    info = folder.lstat()
+    if folder.is_symlink() or folder.is_junction() or not folder.is_dir() or (
+            os.name != "nt" and (info.st_uid != os.getuid() or info.st_mode & 0o077)):
+        raise PermissionError(f"Expected a private folder: {folder}")
+    checkout = hashlib.sha256(os.fsencode(os.path.normcase(str(state.ROOT)))).hexdigest()
+    return folder / f"{checkout}-{port}"
+
+
+def _verified_port(record: Path) -> int | None:
+    try:
+        number, key = record.read_text(encoding="ascii").split()
+        actual = int(number)
+        if not 0 < actual < 65536 or not re.fullmatch("[0-9a-f]{64}", key):
+            return None
+    except (OSError, ValueError):
+        return None
+    challenge = secrets.token_hex(32)
+    answer = chat_server.http_get(actual, "/api/instance?challenge=" + challenge, timeout=0.5, auth=False)
+    expected = json.dumps(_proof(bytes.fromhex(key), actual, challenge)).encode()
+    if answer and answer[0] == 200 and hmac.compare_digest(answer[2], expected):
+        return actual
+    return None
+
+
 def serve(ms, port: int = 8765, open_browser: bool = True, initial_hash: str = "") -> int:
-    """Run the page until Ctrl+C. Uses the first free port from `port` upward."""
+    """Reuse the same account's setup page for this checkout and requested port. Zero requests a fresh port."""
+    if port == 0:
+        return _serve(ms, port, open_browser, initial_hash, None)
+    with ExitStack() as stack:
+        try:
+            record = _instance_path(port)
+            owner = stack.enter_context(state._file_lock(record, transfer=True))
+        except (OSError, RuntimeError) as exc:
+            print(f"Could not lock the setup page. Check your home folder permissions: {exc}")
+            return 1
+        if owner:
+            try:
+                return _serve(ms, port, open_browser, initial_hash, record)
+            finally:
+                # Keep the lock inode stable. A leftover record after a crash is never enough to reuse a page.
+                try:
+                    record.unlink(missing_ok=True)
+                except OSError as exc:
+                    print(f"Could not remove the setup page record: {exc}")
+        # The first launcher may still be detecting hardware or binding a fallback port.
+        until = time.monotonic() + 15
+        while time.monotonic() < until:
+            actual = _verified_port(record)
+            if actual:
+                url = f"http://127.0.0.1:{actual}/{initial_hash}"
+                print(f"  local-ai-launchpad setup page: {url}\n  Already running in another window.")
+                if open_browser:
+                    webbrowser.open(url)
+                return 0
+            time.sleep(0.2)
+        print("Another setup launch is in progress but could not be verified. Try again shortly.")
+        return 1
+
+
+def _serve(ms, port, open_browser, initial_hash, record):
     app = App(ms)
     server = None
     for p in range(port, port + 20):
@@ -1974,6 +2070,15 @@ def serve(ms, port: int = 8765, open_browser: bool = True, initial_hash: str = "
         print(f"Could not open a port between {port} and {port + 19}. Try --port N.")
         return 1
     app.follow.setup_port = server.server_address[1]
+    if record is not None:
+        app.launch_secret = secrets.token_bytes(32)
+        try:
+            hardware.write_atomic(record, f"{app.follow.setup_port} {app.launch_secret.hex()}")
+        except OSError as exc:
+            server.server_close()
+            app.close()
+            print(f"Could not save the setup page address: {exc}")
+            return 1
     target = f"{initial_hash}" if initial_hash else ""
     url = f"http://127.0.0.1:{server.server_address[1]}/{target}"
     print(f"\n  local-ai-launchpad setup page: {url}\n  Only this computer can open it. Press Ctrl+C to stop.\n")

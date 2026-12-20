@@ -353,6 +353,73 @@ def powershell_line(argv: list) -> str:
     return " ".join(words)
 
 
+def _start_process(argv, env):
+    """On Linux, keep the creating thread alive even when the HTTP request thread ends."""
+    def start(args, **extra):
+        return subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                env=env, text=True, encoding="utf-8", errors="replace", **extra)
+
+    if sys.platform != "linux":
+        return start(argv)
+    helper = Path(__file__).resolve().parents[1] / "scripts" / "lib" / "linux_parent.py"
+    ready = threading.Event()
+    result = []
+
+    def own():
+        try:
+            read_fd, write_fd = os.pipe()
+            try:
+                try:
+                    args = [sys.executable, "-I", "-S", str(helper), str(os.getpid()), str(write_fd), *argv]
+                    proc = start(args, pass_fds=(write_fd,))
+                finally:
+                    os.close(write_fd)
+                try:
+                    status = _launch_status(read_fd)
+                except OSError:
+                    proc.kill()
+                    proc.wait()
+                    proc.stdout.close()
+                    raise
+            finally:
+                os.close(read_fd)
+            if status != b"ready":
+                proc.wait()
+                proc.stdout.close()
+                reason = status.removeprefix(b"ready").decode("utf-8", "replace") or "launcher unavailable"
+                raise OSError(f"Linux parent protection or server startup failed: {reason}")
+            result.append(proc)
+        except Exception as exc:
+            result.append(exc)
+            return
+        finally:
+            ready.set()
+        proc.wait()
+
+    threading.Thread(target=own, daemon=True).start()
+    ready.wait()
+    if isinstance(result[0], Exception):
+        raise result[0]
+    return result[0]
+
+
+def _launch_status(fd):
+    """The helper's close-on-exec pipe closes before the server loads a model."""
+    deadline = time.monotonic() + 15
+    os.set_blocking(fd, False)
+    status = b""
+    while time.monotonic() < deadline:
+        try:
+            chunk = os.read(fd, 2048)
+        except BlockingIOError:
+            time.sleep(0.01)
+            continue
+        if not chunk:
+            return status
+        status += chunk
+    raise TimeoutError("The Linux launcher did not finish starting the server within 15 seconds.")
+
+
 def child_env(environ) -> tuple:
     """-> (the environment llama-server is started with, the names left out of it). llama-server reads LLAMA_ARG_<FLAG>
     (and LLAMA_API_KEY) as if the flag were given, so an inherited one would get past unsafe_extra and key_refusal:
@@ -814,8 +881,7 @@ class ChatServer:
         for var in ("LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH"):
             env[var] = libdir + (os.pathsep + env[var] if env.get(var) else "")
         try:
-            proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                    env=env, text=True, encoding="utf-8", errors="replace")
+            proc = _start_process(argv, env)
         except OSError as e:
             _remove_key_file(key_file)
             error = f"llama-server could not be started: {e}"

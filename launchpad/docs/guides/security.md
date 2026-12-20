@@ -196,6 +196,12 @@ A program running as you can reach the socket too, as it can every other part of
 
 ## The setup page's token
 
+For repeat launches, the launcher keeps a lock and a temporary record in `.local-ai-launchpad-instances`
+in your home folder. Keep this folder private. The record holds the port and a random key for this run.
+Before reopening the page, the launcher checks a fresh challenge at `GET /api/instance` on loopback.
+The key stays on the computer. If verification fails, the second launcher stops and asks you to retry.
+This check identifies a running page. It does not restrict who can use the page.
+
 Every action of the setup page that changes something (start or stop a chat, download or delete a model, install
 llama.cpp, switch the Guard between log and block) is a POST that needs the page's token. The token stops other web
 pages in your browser from using the page. It is not a barrier against a program on this computer: `GET /api/state`

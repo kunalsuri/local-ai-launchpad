@@ -37,6 +37,21 @@ counts also show a mixture of experts whose name does not say so (gpt-oss-20b), 
 parameters a token reads. Up to 5 models the first guess turned away as too big or too slow, whose weights could fit,
 also get their header read, and are listed when it shows they run.
 
+### Memory for built-in models
+
+The built-in recommendations use cache dimensions recorded from the pinned Qwen3 files. The first 32 KiB of each
+GGUF header gave 8 key/value heads per layer, key and value lengths of 128 and a training context of 40,960 tokens.
+At 4,096 tokens the calculated f16 cache sizes are:
+
+| Pinned GGUF | Layers | Cache |
+| --- | ---: | ---: |
+| [Qwen3 1.7B](https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF/blob/daeb8e2d528a760970442092f6bf1e55c3b659eb/Qwen3-1.7B-Q4_K_M.gguf) | 28 | 448 MiB |
+| [Qwen3 4B](https://huggingface.co/ggml-org/Qwen3-4B-GGUF/blob/2f3b082b1356a6123f7ed71e65aea340da25d53c/Qwen3-4B-Q4_K_M.gguf) | 36 | 576 MiB |
+| [Qwen3 14B](https://huggingface.co/ggml-org/Qwen3-14B-GGUF/blob/af3732ec4e23a1dfff21a0479cd3545ace763e38/Qwen3-14B-Q4_K_M.gguf) | 40 | 640 MiB |
+
+Launchpad looks up the dimensions offline by the file hash in the catalog. For an unknown hash it estimates cache
+size from parameter count. Total memory still includes the weights and an estimate of runtime overhead.
+
 ## Local files and upgrades
 
 New checkouts use `config/` for saved choices, the generated router preset and the `.hardware.env` and `.system.env`

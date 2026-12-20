@@ -12,6 +12,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import unittest
@@ -630,6 +631,26 @@ class TestGuards(UiBase):
         for path in ("/api/radar", "/api/radar?sync=1", "/api/radar/history"):
             self.assertEqual(self.call("GET", path, headers={"X-LP-Token": self.app.token})[0], 404, path)
 
+    def test_speech_worklet_has_one_exact_script_source(self):
+        path = "/speech/capture.js"
+        nonces = set()
+        for host in (f"127.0.0.1:{self.port}", f"localhost:{self.port}"):
+            status, resp, raw = self.call("GET", "/speech", host=host)
+            self.assertEqual(status, 200)
+            scripts = re.search(r"script-src ([^;]+)", resp.getheader("Content-Security-Policy")).group(1).split()
+            nonce = re.search(rb'<script nonce="([^"]+)"', raw).group(1).decode()
+            nonces.add(nonce)
+            self.assertEqual(scripts, [f"http://{host}{path}", f"'nonce-{nonce}'"])
+            status, resp, module = self.call("GET", path, host=host)
+            self.assertEqual(status, 200)
+            self.assertEqual(resp.getheader("Content-Type").split(";")[0], "text/javascript")
+            self.assertEqual(resp.getheader("X-Content-Type-Options"), "nosniff")
+            self.assertEqual(module, (ui_server.SPEECH_PAGE.parent / "capture.js").read_bytes())
+        self.assertEqual(len(nonces), 2)
+        for url in (path, "/speech"):
+            self.assertEqual(self.call("GET", url, host=f"unrelated.example:{self.port}")[0], 403)
+        self.assertEqual(self.call("GET", path + ".other")[0], 404)
+
     def test_pages_get_a_fresh_script_nonce_each_time(self):
         for path in ("/", "/guard"):
             nonces = []
@@ -1124,7 +1145,7 @@ class TestInstall(UiBase):
             return self.fake_download(repo, f, size)
         unittest.mock.patch.object(downloads, "download_part", many_chunks).start()
         unittest.mock.patch.object(state, "update", update).start()     # the page's download writes through state.update
-        unittest.mock.patch("sys.stderr", io.StringIO()).start()          # the progress bar is drawn per callback
+        log = unittest.mock.patch("sys.stderr", io.StringIO()).start()
         self.addCleanup(unittest.mock.patch.stopall)
         card = self.app.card({"repo": "o/Big-GGUF", "name": "Big-Q4_K_M", "size": 600, "tps": 20, "mode": "gpu",
                               "files": [("Big-Q4_K_M-00001-of-00002.gguf", 300), ("Big-Q4_K_M-00002-of-00002.gguf", 300)]})
@@ -1136,6 +1157,19 @@ class TestInstall(UiBase):
         self.assertLess(len(chunk_writes), 20, f"600 callbacks wrote {len(chunk_writes)} times")
         self.assertEqual(state_at_part_start, ["0", "300"], "the file is exact at the end of part 1")
         self.assertEqual(ms.state_get("dl_done"), "600")
+        self.assertIn("Starting download", log.getvalue())
+        self.assertIn("Download complete", log.getvalue())
+        self.assertNotIn("\r", log.getvalue(), "redirected stderr must not log a progress bar for every chunk")
+
+    def test_download_progress_bar_still_reaches_a_terminal(self):
+        terminal = io.StringIO()
+        terminal.isatty = lambda: True
+        top = self.get_json("/api/recommend?use=chat")["models"][0]
+        with unittest.mock.patch("sys.stderr", terminal):
+            self.post("/api/install", {"id": top["id"]})
+            self.assertEqual(self.wait_for("done", "error")["state"], "done")
+        self.assertIn("\r[LAUNCHPAD] [", terminal.getvalue())
+        self.assertIn("100%", terminal.getvalue())
 
     def test_a_checksum_mismatch_is_named_on_the_page_not_blamed_on_the_connection(self):
         fetched = []
@@ -1512,6 +1546,9 @@ class TestChatApi(UiBase):
         self.assertIn("-c 32768 -ctk q8_0", p["cmd"])
 
     def test_each_preset_says_how_much_memory_it_needs_and_where_it_fits(self):
+        # The first recommendation can split across GPU and RAM. Use a known weight size for this fixture.
+        models = self.get_json("/api/recommend?use=chat")["models"]
+        self.top = next(m for m in models if self.app.offered[m["id"]]["repo"] == "ggml-org/Qwen3-4B-GGUF")
         self.download()
         path = self.model_path()
         with path.open("r+b") as stream:
@@ -1526,6 +1563,9 @@ class TestChatApi(UiBase):
         self.assertEqual(by["auto"]["memory"]["ctx"], 131072, "llama.cpp may use the whole trained context")
         self.assertEqual(by["auto"]["memory"]["where"], "no", "16 GB of cache at 128k tokens does not fit 16 GB")
         self.assertIn("--fit", by["auto"]["memory"]["note"])
+        with unittest.mock.patch.object(self.app.hw, "vram_mb", 2048):
+            short = next(x for x in self.preview()["presets"] if x["id"] == "short")
+            self.assertEqual(short["memory"]["where"], "partial")
 
     def test_a_model_whose_header_cannot_be_read_says_so(self):
         self.download()                                       # the fake download is not a GGUF file
@@ -2081,6 +2121,48 @@ class TestModelsApi(UiBase):
         self.assertIn("draft", body["error"])
         self.assertNotEqual(self.app.chat.status().get("state"), "starting")
 
+    def test_split_refusal_follows_the_second_shard_through_replacement(self):
+        first = "Pair-00001-of-00002.gguf"
+        second = self.dir / "Pair-00002-of-00002.gguf"
+        shutil.copy(self.dir / "shape.gguf", self.dir / first)
+        bad = gguf_with_tensors([("x", [8], 142, 0)], 32, layers=True)
+        second.write_bytes(bad)
+        (self.dir / (first + ".part")).write_bytes(bad)
+        (self.dir / (first + ".source")).write_text("o/Pair", encoding="utf-8")
+
+        def row():
+            return next(m for m in self.get_json("/api/models")["models"] if m["id"] == first)
+
+        why = row()["unknown_why"]
+        self.assertIn("type 142", why)
+        self.app.offered["pair"] = {"repo": "o/Pair", "files": [(first, (self.dir / first).stat().st_size),
+                                                               (second.name, second.stat().st_size)], "title": "Pair"}
+        with unittest.mock.patch.object(self.app.chat, "start", return_value=(202, {})) as start:
+            for mid in ("local:" + first, "pair"):
+                self.assertEqual(self.app.chat_start({"id": mid}), (409, {"error": why}))
+            start.assert_not_called()
+            status, body = self.app.compare_start({"ids": ["shape.gguf", first]})
+            self.assertEqual(status, 409)
+            self.assertIn(why, body["error"])
+            self.assertIsNone(self.app.compare)
+
+            replacement = self.dir / "replacement"
+            replacement.write_bytes(gguf_with_tensors([("x", [8], F32, 0)], 32, layers=True))
+            self.assertEqual(replacement.stat().st_size, second.stat().st_size)
+            shutil.copystat(second, replacement)
+            replacement.replace(second)
+            self.assertEqual(row()["unknown_why"], "")
+            self.assertEqual(self.app.chat_start({"id": "local:" + first})[0], 202)
+            start.assert_called_once()
+
+    def test_split_refusal_for_draft_in_later_shard(self):
+        first = "Pair-00001-of-00002.gguf"
+        shutil.copy(self.dir / "shape.gguf", self.dir / first)
+        (self.dir / "Pair-00002-of-00002.gguf").write_bytes(gguf_with_arch("dflash"))
+        by = {m["id"]: m for m in self.get_json("/api/models")["models"]}
+        self.assertIn("draft", by[first]["draft"])
+        self.assertEqual(self.app.chat_start({"id": "local:" + first}), (409, {"error": by[first]["draft"]}))
+
     def test_a_file_with_an_unknown_tensor_type_cannot_be_compared_and_says_why(self):
         """The owner's decision of 2026-12-19: the official llama-server stops on a tensor type it does not know, so
         the comparison is refused before it starts, with the reason My models shows."""
@@ -2602,7 +2684,7 @@ class TestLlamaApi(UiBase):
         self.addCleanup(setattr, self.app.chat, "job", {"state": "idle"})
         offer = {"repo": "o/M-GGUF", "files": [("m.gguf", 4)], "size": 4, "title": "M"}
         self.app.offered["o/M-GGUF|m.gguf"] = offer
-        unittest.mock.patch.object(self.app, "_chat_model", return_value=((Path("m.gguf"), "M"), None)).start()
+        unittest.mock.patch.object(self.app, "_chat_model", return_value=((Path("m.gguf"), "M", ["m.gguf"]), None)).start()
         self.addCleanup(unittest.mock.patch.stopall)
         out = {}
         t = threading.Thread(target=lambda: out.setdefault("chat", self.app.chat_start({"id": "o/M-GGUF|m.gguf"})))
@@ -3491,6 +3573,74 @@ class TestServe(unittest.TestCase):
     Windows CI runner that whole range was unavailable (Windows reserves blocks of ports around 49xxx, and other
     test servers use ephemeral ports), so the test failed by machine, not by code. The ports are now simulated."""
 
+    def setUp(self):
+        home = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(unittest.mock.patch.object(Path, "home", return_value=Path(home)))
+
+    def test_concurrent_launch_reopens_only_the_verified_page(self):
+        # Simulate a busy requested port without assuming any adjacent ports are available.
+        class Page(ui_server.Server):
+            def __init__(self, address, handler):
+                if address[1] == 8765:
+                    raise OSError("busy")
+                super().__init__((address[0], 0), handler)
+
+        with unittest.mock.patch.object(ui_server, "App", return_value=unittest.mock.Mock(trace_text="")) as app, \
+                unittest.mock.patch.object(ui_server, "Server", Page), \
+                unittest.mock.patch.object(ui_server.webbrowser, "open") as browser:
+            def running(server):
+                worker = threading.Thread(target=ThreadingHTTPServer.serve_forever, args=(server,))
+                worker.start()
+                try:
+                    actual = server.server_port
+                    self.assertEqual(ui_server.chat_server.http_get(actual, "/api/instance", auth=False)[0], 400)
+                    with unittest.mock.patch.object(ui_server, "App", side_effect=AssertionError("duplicate App")):
+                        self.assertEqual(ui_server.serve(None, 8765, False), 0)
+                        browser.assert_not_called()
+                        self.assertEqual(ui_server.serve(None, 8765, True, "#radar"), 0)
+                        browser.assert_called_once_with(f"http://127.0.0.1:{actual}/#radar")
+                finally:
+                    server.shutdown()
+                    worker.join()
+
+            with unittest.mock.patch.object(Page, "serve_forever", running):
+                self.assertEqual(ui_server.serve(None, 8765, False), 0)
+            app.assert_called_once()
+            self.assertFalse(ui_server._instance_path(8765).exists())
+
+    def test_stale_record_cannot_redirect_a_new_start(self):
+        record = ui_server._instance_path(8765)
+        record.write_text("8766 " + "a" * 64)
+        with unittest.mock.patch.object(ui_server.chat_server, "http_get") as probe:
+            self.assertEqual(self.run_serve(set())[:3], (0, [8765], [8765]))
+            probe.assert_not_called()
+
+    def test_wrong_instance_proof_never_opens_a_browser_or_starts_a_second_page(self):
+        record = ui_server._instance_path(8765)
+        record.write_text("8766 " + "a" * 64)
+        with state._file_lock(record, transfer=True) as owner, \
+                unittest.mock.patch.object(ui_server.chat_server, "http_get", return_value=(200, {}, b'"wrong"')), \
+                unittest.mock.patch.object(ui_server, "time") as clock, \
+                unittest.mock.patch.object(ui_server, "App") as app, \
+                unittest.mock.patch.object(ui_server.webbrowser, "open") as browser:
+            self.assertTrue(owner)
+            clock.monotonic.side_effect = [0, 1, 16]
+            self.assertEqual(ui_server.serve(None), 1)
+            browser.assert_not_called()
+            app.assert_not_called()
+
+    def test_lock_open_error_is_reported(self):
+        record = ui_server._instance_path(8765)
+        record.with_name(record.name + ".download.lock").mkdir()
+        out = io.StringIO()
+        with unittest.mock.patch("sys.stdout", out):
+            self.assertEqual(ui_server.serve(None), 1)
+        self.assertIn("Check your home folder permissions", out.getvalue())
+
+    def test_zero_requests_a_fresh_port(self):
+        with unittest.mock.patch.object(ui_server, "_instance_path", side_effect=AssertionError("unexpected lock")):
+            self.assertEqual(self.run_serve(set(), 0)[:3], (0, [0], [0]))
+
     def run_serve(self, busy, port=8765):
         tried, started = [], []
 
@@ -3638,7 +3788,7 @@ class TestConflictMatrix(UiBase):
         self.app._offer_hub_model({"repo": "o/m", "file": "m.gguf", "files": [("m.gguf", 5)], "size": 5, "name": "m",
                                    "title": "M"})
         self.mid = "o/m|m.gguf"
-        self.app._chat_model = lambda mid: ((self.dir / "m.gguf", "M"), None) if mid == self.mid else (
+        self.app._chat_model = lambda mid: ((self.dir / "m.gguf", "M", ["m.gguf"]), None) if mid == self.mid else (
             None, (404, {"error": "Unknown model. Reload the page."}))
         p = unittest.mock.patch.object(downloads, "run", lambda *a, **kw: downloads.Result([], "cancelled", ""))
         p.start()
@@ -4581,11 +4731,32 @@ class TestSpeechApi(UiBase):
             self.assertIn("error", data)
         self.assertEqual(self.get_json("/api/speech", token=False)["session"]["audio_ms"], 0)
 
-    def test_closing_the_setup_server_leaves_no_session_to_resume(self):
+    def test_stopping_whisper_ends_a_joint_recording_and_releases_transcribe(self):
+        self.start_both()
+        old = self.begin()
+        self.assertEqual(self.post("/api/whisper/stop", {})[0], 200)
+        self.assertIsNone(self.app.speech.status()["session"])
+        new = self.begin(["transcribe.cpp"])
+        self.assertEqual(self.raw_post(f"/api/speech/feed?session={old}", self.PART)[0], 404)
+        self.assertEqual(self.post(f"/api/speech/finish?session={old}", {})[0], 404)
+        self.assertEqual(self.feed(new)["audio_ms"], 500)
+
+    def test_stopping_transcribe_spares_whisper_only_recordings(self):
         self.start_both()
         self.begin()
+        self.assertEqual(self.post("/api/transcribe/stop", {})[0], 200)
+        self.assertIsNone(self.app.speech.status()["session"])
+        new = self.begin(["whisper.cpp"])
+        self.assertEqual(self.post("/api/transcribe/stop", {})[0], 200)
+        self.assertEqual(self.feed(new)["audio_ms"], 500)
+
+    def test_closing_the_setup_server_leaves_no_session_to_resume(self):
+        self.start_both()
+        old = self.begin()
         self.app.close()
         self.assertEqual(self.app.transcribe.status()["state"], "stopped")
+        self.assertIsNone(self.app.speech.status()["session"])
+        self.assertEqual(self.app.speech.feed(old, self.PART)[0], 404)
 
 
 if __name__ == "__main__":

@@ -2834,6 +2834,7 @@ function modelDetail(m) {
   if (!m) return [h("p", { class: "muted" }, "Choose a model to see its details.")];
   const complete = m.kind === "model";
   const asking = modelsAsk === m.id;
+  const downloading = m.availability === "Downloading";
   const pages = modelActive(m) ? chatPages(S.chat) : [];
   const picked = comparePicked.includes(m.id);
   const [status, tone] = modelStatus(m);
@@ -2842,7 +2843,7 @@ function modelDetail(m) {
     complete && !m.header_error && !m.draft && !m.unknown_why ? h("span", { class: "pill" }, m.vision ? "Text and images" : "Text") : null,
     h("span", { class: "pill" }, fmtSize(m.size)), m.duplicate ? h("span", { class: "pill" }, "Possible duplicate") : null];
   const files = (m.files || []).filter((file) => file !== m.id);
-  const del = m.library ? null : asking
+  const del = m.library || downloading ? null : asking
     ? h("div", { class: "notice warn", role: "alert" }, icon("alert"), h("div", { class: "notice-body" },
         h("b", {}, "Delete " + m.id + " (" + fmtSize(m.size) + ")?"), " It is removed from this computer; you can download it again later.",
         h("div", { class: "model-controls" }, h("button", { class: "btn small danger", onclick: () => deleteModel(m.id) }, "Yes, delete"),
@@ -2860,12 +2861,13 @@ function modelDetail(m) {
       m.availability ? libButton(m.favourite ? "Unfavourite" : "Favourite", () => favourite(m)) : null,
       complete && S.llama_server && !m.draft && !m.unknown_why && !m.library ? h("button", { class: "btn small model-pick", "aria-pressed": String(picked),
         onclick: () => togglePick(m.id) }, picked ? "Picked" : "Pick to compare") : null,
-      m.library || asking ? null : h("button", { class: "btn small model-delete", "aria-label": "Delete " + m.id,
+      m.library || asking || downloading ? null : h("button", { class: "btn small model-delete", "aria-label": "Delete " + m.id,
         onclick: () => { modelsAsk = m.id; modelDetailsChange(m.id, ".danger"); } }, "Delete")),
     m.draft ? h("p", { class: "model-draft" }, m.draft) : null,
     m.unknown_why ? h("p", { class: "model-draft" }, m.unknown_why) : null,
     m.kind === "link" && m.why ? h("p", { class: "model-draft" }, m.why) : null,
-    m.kind === "incomplete" && m.need ? h("p", {}, "Incomplete file: " + fmtSize(m.size) + " of " + fmtSize(m.need) + ". It cannot load: delete it, or get the model again.")
+    downloading ? h("p", {}, "Wait for the download to finish before starting the model.")
+      : m.kind === "incomplete" && m.need ? h("p", {}, "Incomplete file: " + fmtSize(m.size) + " of " + fmtSize(m.need) + ". It cannot load: delete it, or get the model again.")
       : KIND[m.kind] ? h("p", {}, KIND[m.kind]) : null,
     modelsError[m.id] ? h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, modelsError[m.id])) : null,
     del,

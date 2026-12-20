@@ -348,6 +348,22 @@ class TestSourceAudit(unittest.TestCase):
         self.assertEqual(re.findall(r"STATE_FILE", text), ["STATE_FILE", "STATE_FILE"],
                          "the location comes from STATE_FILE (docstring and path()) or the checkout's .launchpad-state")
 
+    def test_linux_parent_only_arms_parent_death_and_executes_the_given_argv(self):
+        """The Linux launcher helper runs in the same child, with a single inherited status pipe."""
+        text = (UTILS.parent / "scripts" / "lib" / "linux_parent.py").read_text(encoding="utf-8")
+        tree = ast.parse(text)
+        imports = {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names}
+        self.assertEqual(imports, {"ctypes", "os", "signal", "sys"})
+        self.assertFalse(any(isinstance(n, ast.ImportFrom) for n in ast.walk(tree)))
+        calls = [ast.unparse(n.func) for n in ast.walk(tree) if isinstance(n, ast.Call)]
+        self.assertEqual(calls.count("os.execvp"), 1)
+        self.assertIn("os.execvp(argv[0], argv)", text)
+        self.assertIn("libc.prctl(1, signal.SIGKILL, 0, 0, 0)", text)
+        self.assertIn("os.getppid() != parent", text)
+        self.assertEqual({name for name in calls if name.startswith("os.")},
+                         {"os.set_inheritable", "os.getppid", "os.strerror", "os.write", "os.execvp"})
+        self.assertNotRegex(text, r"\b(eval|exec|open|compile|__import__)\(")
+
     def test_chat_server_runs_only_llama_server_and_port_lookups_and_writes_only_the_key_file(self):
         """chat_server.py starts the llama-server it was given, and asks the OS's own tools who holds a busy port.
         It keeps the server's output in memory. Its one file is llama-server's per-run password (--api-key-file): created

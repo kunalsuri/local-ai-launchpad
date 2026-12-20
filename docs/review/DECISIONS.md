@@ -1,0 +1,16 @@
+# Coordination decisions
+
+[Dashboard](STATUS.md)
+
+- Use the active Launchpad transfer record to label partial files. A file on disk alone does not establish an active download.
+- Allow only the fixed capture module on the verified Speech origin alongside the existing nonce. Other pages retain their script policy. Keep the compatibility fallback.
+- Use verified cache dimensions for the three pinned catalog hashes. Unrecognized files retain the estimate. Cache memory excludes weights and other runtime overhead.
+
+- The reviewed baseline is [0eb4869](https://github.com/kunalsuri/local-ai-launchpad/commit/0eb4869). The assessment is a historical snapshot. S00 tracks new work here.
+- The owner approved separate implementation sessions and a repeated review cycle. The integration branch is the only destination for accepted work. No changes go directly to main.
+- Project rule 16 reserves the developer ledger for final owner review. This folder contains working records. [Existing decisions](../../launchpad/dev/decisions.md) still govern runtime choices, privacy and optional software.
+- Local approval covers the stated test conditions only. Keep real hardware, end-to-end trials and CI visible as separate gates.
+- Preserve the official runtime, optional app versions and existing fallback ports. Never adopt or stop another process based on a port number or a saved process ID alone.
+- Duplicate setup launches share an instance only after a fresh loopback challenge succeeds. Port zero requests an independent page. The private launch record identifies the page. It does not provide account isolation for page access.
+- Linux uses the kernel parent-death signal for the direct model server. Startup fails if the system blocks this protection. Other platforms retain their existing lifecycle behavior. This implementation choice is subject to platform acceptance.
+- Stopping a participating engine ends the joint recording. Stopping an unused engine leaves the recording alone. Detach the old session before waiting for stream cleanup and allow only one caller to end its stream.

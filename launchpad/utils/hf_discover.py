@@ -292,7 +292,7 @@ def speed(size_bytes: int, mode: str, share: float, tps_fn, moe_ratio: float = 1
 
 # --- One file: where it runs and how fast (the one engine every path uses) -----------------------------
 def assess(size_bytes: int, hw, tps_fn, name: str = "", quant: str = "", total_b: float = 0.0,
-           ctx: int = DEFAULT_CTX, train_ctx: int = 0) -> dict:
+           ctx: int = DEFAULT_CTX, train_ctx: int = 0, *, cache_mb: int | None = None) -> dict:
     """One model file (all parts summed) -> {mode, gpu_share, need_mb, kv_mb, tps, params_b, moe, moe_ratio}.
     The catalog, the weekly check, New models, the radar command and discover all call this, so a model gets one verdict.
     name: the repo or model name; '30B' and 'A3B' in it give the parameter counts (total_b overrides the total).
@@ -302,7 +302,7 @@ def assess(size_bytes: int, hw, tps_fn, name: str = "", quant: str = "", total_b
     moe = bool(active_b and total_b and active_b < total_b * 0.8)
     ratio = total_b / active_b if moe else 1.0
     params = total_b or size_bytes * 8 / (quant_bits(quant) * 1e9)
-    kv = kv_cache_mb(params, ctx, train_ctx)
+    kv = kv_cache_mb(params, ctx, train_ctx) if cache_mb is None else cache_mb
     need = size_bytes // MIB + kv + overhead_mb(size_bytes // MIB)
     mode, share = place(need, hw)
     tps = 0 if mode == "no" else speed(size_bytes, mode, share, tps_fn, ratio, quant)

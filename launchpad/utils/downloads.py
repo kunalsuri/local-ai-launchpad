@@ -253,7 +253,7 @@ def run(repo: str, files: list, *, progress=None, cancelled=None, track=None, on
     total = sum(size for _, size in files)
     if tracked:
         state.update({"dl_active": "1", "dl_state": "downloading", "dl_repo": repo, "dl_file": files[0][0] if files else "",
-                      "dl_done": 0, "dl_total": total, **track})
+                      "dl_part": "", "dl_done": 0, "dl_total": total, **track})
     paths: list = []
 
     def stop(code: str, file: str, why: str = "") -> Result:
@@ -315,12 +315,14 @@ def run(repo: str, files: list, *, progress=None, cancelled=None, track=None, on
                 options = {"revision": revision} if revision else {}
                 if prefix:
                     options["prefix"] = prefix
+                if tracked and not have:
+                    state.update({"dl_part": dest.with_name(dest.name + ".part"), "dl_done": base})
                 paths.append(dest if have else download_part(repo, f, size, expected, on_chunk, **options))
             except Failed as e:
                 return stop(e.code, f)
             base += size
             if tracked:
-                state.update({"dl_done": base})         # exact at the end of each part (chunk writes are throttled)
+                state.update({"dl_done": base, "dl_part": ""})  # exact at the end of each part
             if progress:
                 progress(base, f)
         return Result(paths, "", "")

@@ -1143,6 +1143,17 @@ const scenarios = {
     if (p.text("model-detail").includes("o/Shape-GGUF")) return "the panel still shows the deleted model: " + p.text("model-detail");
   },
 
+  async "My models: an active download does not invite a second download or deletion"() {
+    const models = [{ id: "busy.gguf.part", kind: "partial", availability: "Downloading", size: 100, files: ["busy.gguf.part"] }];
+    const p = makePage({ hash: "#models", routes: idle(path => path === "/api/models" ? { models, dir: "/p", total: 100 } : {}) });
+    await p.start();
+    chooseRow(p, "busy.gguf.part").click(); await p.settle();
+    const detail = p.text("model-detail");
+    if (!detail.includes("Downloading") || /again|missing|unfinished/i.test(detail)) return detail;
+    for (const action of ["Use this model", "Pick to compare", "Delete"])
+      if (p.button("model-detail", action)) return "active download offers " + action;
+  },
+
   async "My models: a shortcut says it is one and why it cannot start, never incomplete or unfinished"() {
     const why = "This is a shortcut (a symbolic link) to a file in another place. Launchpad does not start a model through a shortcut.";
     const list = { dir: "/p/models", total: 2e9, free: 50e9, models: [

@@ -155,6 +155,58 @@ class TestStart(Base):
         self.assertEqual(status, 409)
         self.assertIn("already open", body["error"])
 
+    def test_a_second_start_cannot_take_over_while_the_stream_opens(self):
+        entered, release = threading.Event(), threading.Event()
+        start = self.transcribe.stream_start
+
+        def delayed(body):
+            entered.set()
+            if not release.wait(10):
+                return 503, {"error": "Test stream timed out."}
+            return start(body)
+
+        self.transcribe.stream_start = delayed
+        first = []
+        worker = threading.Thread(target=lambda: first.append(self.lab.start(["transcribe.cpp"])))
+        worker.start()
+        try:
+            self.assertTrue(entered.wait(5))
+            self.assertEqual(self.lab.start(["whisper.cpp"])[0], 409)
+            self.assertIsNone(self.lab.status()["session"])
+        finally:
+            release.set()
+            worker.join(10)
+        self.assertFalse(worker.is_alive())
+        status, body = first[0]
+        self.assertEqual(status, 200, body)
+        self.feed(body["session"])
+        self.assertEqual(self.lab.finish(body["session"])[0], 200)
+
+    def test_stop_during_stream_start_cannot_replace_the_next_recording(self):
+        entered, release = threading.Event(), threading.Event()
+
+        def delayed(body):
+            entered.set()
+            release.wait(10)
+            return 200, {"stream": "late"}
+
+        self.transcribe.stream_start = delayed
+        self.whisper.stop = lambda: {"state": "stopped"}
+        first = []
+        worker = threading.Thread(target=lambda: first.append(self.lab.start(list(speech_lab.ENGINES))))
+        worker.start()
+        try:
+            self.assertTrue(entered.wait(5))
+            self.lab.stop_engine(speech_lab.WHISPER)
+            new = self.open("whisper.cpp")
+        finally:
+            release.set()
+            worker.join(10)
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(first[0][0], 409)
+        self.assertEqual(self.transcribe.finished, ["late"])
+        self.feed(new)
+
     def test_an_idle_session_is_closed_by_the_next_start(self):
         old = self.open()
         self.feed(old)
@@ -172,6 +224,8 @@ class TestStart(Base):
         self.assertEqual(status, 503)
         self.assertIn("transcribe.cpp could not start a stream: The model is not there yet.", body["error"])
         self.assertIsNone(self.lab.status()["session"])
+        self.transcribe.start_answer = None
+        self.open()
 
     def test_status_says_which_engines_run(self):
         self.transcribe.running = False
@@ -307,6 +361,50 @@ class TestFeed(Base):
 
 
 class TestFinish(Base):
+    def block_stream_finish(self):
+        entered, release = threading.Event(), threading.Event()
+
+        def blocked(stream):
+            self.transcribe.finished.append(stream)
+            entered.set()
+            release.wait(15)
+            return 200, {"display": "done"}
+
+        self.transcribe.stream_finish = blocked
+        self.whisper.stop = lambda: {"state": "stopped"}
+        return entered, release
+
+    def test_stop_does_not_wait_forever_for_the_other_engine(self):
+        entered, release = self.block_stream_finish()
+        self.open()
+        worker = threading.Thread(target=self.lab.stop_engine, args=(speech_lab.WHISPER,))
+        worker.start()
+        try:
+            self.assertTrue(entered.wait(5))
+            worker.join(5)
+            self.assertFalse(worker.is_alive())
+            self.assertIsNone(self.lab.status()["session"])
+        finally:
+            release.set()
+            worker.join(5)
+
+    def test_stop_during_finish_ends_the_stream_once_and_preserves_the_next_recording(self):
+        entered, release = self.block_stream_finish()
+        old = self.open()
+        result = []
+        worker = threading.Thread(target=lambda: result.append(self.lab.finish(old)))
+        worker.start()
+        try:
+            self.assertTrue(entered.wait(5))
+            self.lab.stop_engine(speech_lab.WHISPER)
+            new = self.open("whisper.cpp")
+        finally:
+            release.set()
+            worker.join(10)
+        self.assertEqual(self.transcribe.finished, ["s1"])
+        self.assertEqual(result[0][0], 404)
+        self.feed(new)
+
     def test_finish_gives_the_final_texts_and_closes_the_session(self):
         sid = self.open()
         self.feed(sid, 3)

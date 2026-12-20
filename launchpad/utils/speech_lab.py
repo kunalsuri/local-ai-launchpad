@@ -70,6 +70,7 @@ class Track:
         self.thread = None                  # the running call, if any
         self.pending = b""                  # transcribe.cpp: audio not yet sent (a call was running)
         self.stream = None                  # transcribe.cpp: the engine's stream id
+        self.ending = False                 # only one of finish and engine stop may end this stream
         self.last_call_at = 0               # whisper.cpp: the audio length (ms) at its last call
         self.dead = False                   # transcribe.cpp: the stream is lost, nothing more is sent
 
@@ -115,6 +116,9 @@ class Lab:
         self.idle_seconds = idle_seconds
         self.finish_timeout = FINISH_TIMEOUT
         self.lock = threading.Lock()
+        self.starting = None
+        self.stopping = {name: 0 for name in ENGINES}
+        self.closed = False
         self.session = None
 
     # --- what runs ---
@@ -127,6 +131,32 @@ class Lab:
         return {"engines": [{"name": name, "running": up} for name, up in self.running().items()],
                 "step_ms": STEP_MS, "window_ms": WINDOW_MS, "session": session.report() if session else None}
 
+    def close(self) -> None:
+        """Detach all recordings before the setup server stops both child processes."""
+        with self.lock:
+            self.closed = True
+            self.starting = self.session = None
+
+    def stop_engine(self, name: str) -> dict:
+        """Cancel only recordings that use this engine, including starts still awaiting a reply."""
+        with self.lock:
+            self.stopping[name] += 1
+            if self.starting and name in self.starting.tracks:
+                self.starting = None
+            old = self.session
+            if old and name in old.tracks:
+                self.session = None
+        try:
+            if name == WHISPER and old and name in old.tracks and TRANSCRIBE in old.tracks:
+                # The surviving engine accepts one stream. Release it without waiting for a stuck call.
+                cleanup = threading.Thread(target=self._close_quietly, args=(old,), daemon=True)
+                cleanup.start()
+                cleanup.join(2)
+            return self.hosts[name].stop()
+        finally:
+            with self.lock:
+                self.stopping[name] -= 1
+
     # --- start ---
     def start(self, engines) -> tuple:
         if not isinstance(engines, list) or not engines or not all(isinstance(e, str) for e in engines):
@@ -135,20 +165,40 @@ class Lab:
         if unknown:
             return 400, {"error": f"Unknown engine {', '.join(unknown)}. The lab compares: " + ", ".join(ENGINES) + "."}
         names = [e for e in ENGINES if e in engines]            # once each, in the lab's order
+        session = Session(secrets.token_hex(16), names, self.clock)
+        with self.lock:
+            if self.closed or any(self.stopping[n] for n in names):
+                return 409, {"error": "The Speech lab or a selected engine is stopping."}
+            if self.starting:
+                return 409, {"error": "A recording is starting. Wait for it to open."}
+            self.starting = session
+        try:
+            return self._start_session(session)
+        finally:
+            with self.lock:
+                if self.starting is session:
+                    self.starting = None
+
+    def _start_session(self, session: Session) -> tuple:
+        """Keep the one recording slot reserved without holding the lab lock during engine calls."""
         up = self.running()
-        down = [n for n in names if not up[n]]
+        down = [n for n in session.tracks if not up[n]]
         if down:
             return 409, {"error": (f"{' and '.join(down)} {'is' if len(down) == 1 else 'are'} not running. "
                                    "Start it on this page first, then record.")}
         with self.lock:
+            if self.starting is not session:
+                return 409, {"error": NOT_OPEN}
             old = self.session
             if old is not None and self.clock() - old.last_at < self.idle_seconds:
                 return 409, {"error": "A recording is already open. Stop it (finish) before starting another."}
             self.session = None
         if old is not None:
             self._close_quietly(old)                            # idle: the engine allows one stream, so end it first
-        session = Session(secrets.token_hex(16), names, self.clock)
-        if TRANSCRIBE in names:
+        if TRANSCRIBE in session.tracks:
+            with self.lock:
+                if self.starting is not session:
+                    return 409, {"error": NOT_OPEN}
             status, answer = self.hosts[TRANSCRIBE].stream_start({})
             stream = answer.get("stream") if isinstance(answer, dict) else None
             if status != 200 or not isinstance(stream, str):
@@ -156,14 +206,18 @@ class Lab:
                                                                      + _words(answer)}
             session.tracks[TRANSCRIBE].stream = stream
         with self.lock:
-            self.session = session
-        return 200, session.report()
+            if self.starting is session:
+                self.session = session
+                self.starting = None
+                return 200, session.report()
+        self._close_quietly(session)
+        return 409, {"error": NOT_OPEN}
 
     def _close_quietly(self, session: Session) -> None:
         track = session.tracks.get(TRANSCRIBE)
         if track is not None and track.stream and not track.dead:
             try:
-                self.hosts[TRANSCRIBE].stream_finish(track.stream)
+                self._end_stream(track)
             except Exception:                                   # an engine that is gone has nothing to close
                 pass
 
@@ -186,6 +240,8 @@ class Lab:
         if session is None:
             return 404, {"error": NOT_OPEN}
         with session.feeding:
+            if self._open(session_id) is not session:
+                return 404, {"error": NOT_OPEN}
             with session.lock:
                 if session.first_at is None:
                     session.first_at = self.clock()
@@ -233,6 +289,8 @@ class Lab:
                 track.first_word_ms = int(round((now - session.first_at) * 1000))
 
     def _whisper_call(self, session: Session, track: Track, window: bytes) -> None:
+        if self._open(session.id) is not session:
+            return
         began = self.clock()
         try:
             status, answer = self.hosts[WHISPER].transcribe(window)
@@ -243,6 +301,8 @@ class Lab:
         self._record(session, track, began, "", _words(answer))
 
     def _transcribe_call(self, session: Session, track: Track, pcm: bytes) -> None:
+        if self._open(session.id) is not session:
+            return
         began = self.clock()
         try:
             status, answer = self.hosts[TRANSCRIBE].stream_feed(track.stream, pcm)
@@ -262,6 +322,8 @@ class Lab:
         if session is None:
             return 404, {"error": NOT_OPEN}
         with session.feeding:
+            if self._open(session_id) is not session:
+                return 404, {"error": NOT_OPEN}
             for track in session.tracks.values():               # let the call that is running end first
                 thread = track.thread
                 if thread is not None:
@@ -285,12 +347,15 @@ class Lab:
                 t.join(self.finish_timeout)
             session.final = True
             with self.lock:
-                if self.session is session:
-                    self.session = None
+                if self.session is not session:
+                    return 404, {"error": NOT_OPEN}
+                self.session = None
             return 200, session.report()
 
     def _finish_stream(self, session: Session, track: Track):
         def work():
+            if self._open(session.id) is not session:
+                return
             began = self.clock()
             try:
                 status, answer = self._flush_then_finish(track)
@@ -309,4 +374,11 @@ class Lab:
             status, answer = self.hosts[TRANSCRIBE].stream_feed(track.stream, data)
             if status != 200:
                 return status, answer
+        return self._end_stream(track)
+
+    def _end_stream(self, track: Track) -> tuple:
+        with self.lock:
+            if track.ending:
+                return 404, {"error": NOT_OPEN}
+            track.ending = True
         return self.hosts[TRANSCRIBE].stream_finish(track.stream)
