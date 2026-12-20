@@ -18,7 +18,15 @@ At aa51098, `--quiet -k test_concurrent_launch_reopens_only` failed because the 
 
 For the CLI check, reserve a loopback port with another listener. In a temporary home with an isolated STATE_FILE, run `.venv/bin/python -u launchpad/utils/model_setup.py --ui --no-browser --port PORT` twice with that port. The baseline printed 56580 and 56581. On the integrated revision both printed 38966 for requested port 38965. After a normal stop the next start reused 38966. Four simultaneous starts with 35749 occupied all printed 35750. Three exited successfully and one remained running. The harness checked the setup URL separately from the Guard and tracing URLs and stopped only its own test processes.
 
-At 0eb4869 two simulated setup starts used actual adjacent loopback ports. A forced parent exit left the fake server listening. A new controller returned 409 on restart. The exact test child was cleaned up. See [the reproduction](../../REVIEW.md#findings). Forced-exit recovery and GPU tests are still pending.
+At 0eb4869 two simulated setup starts used actual adjacent loopback ports. A forced parent exit left the fake server listening. A new controller returned 409 on restart. The exact test child was cleaned up. See [the reproduction](../../REVIEW.md#findings).
+
+For c6b8016 the original regression selected by `-k test_forced_exit_releases_only` failed after five seconds. The final test is `test_launcher_exit_releases_only_our_port`. It forces exit on Linux and checks ordinary shutdown elsewhere. The worker repaired the local interpreter path after the launcher bootstrap detected a different checkout. The following selection passed 289 Linux tests.
+
+```sh
+UV_OFFLINE=1 .venv/bin/python launchpad/tests/run.py --quiet -k test_chat_server -k test_source_audit -k TestEveryModuleHasTests -k TestLaunchers -k TestProjectOwnPython -k TestLauncherExitStatus -k test_docs
+```
+
+S08 independently launched the stand-in from a temporary request thread, waited for the thread to exit and the server to report ready, then killed the disposable launcher. At 04751a2 the child survived a four-second wait and restart returned 409. At adb7cd1 the child exited within the wait and restart returned 202 and reached running. An unrelated loopback listener accepted a connection in both trials. The harness held a Linux process descriptor for cleanup. No GPU or real model was used.
 
 ## S02
 
@@ -69,6 +77,12 @@ done
 MLflow reported six rows across one package. Open WebUI reported 58 across 13 packages. Counting unique package, version and advisory triples gave three and 51 respectively. Findings can overlap across apps. These are scanner results. Applicability and remediation still need review.
 
 ## S08
+
+At adb7cd1 all 13 groups passed, covering 414 targeted Linux test runs. The independent forced-exit check is recorded under S01.
+
+```sh
+NODE_PATH=/workspace/local-ai-launchpad/launchpad/node_modules .venv/bin/python launchpad/tests/run.py --quiet --jobs 4 -k test_chat_server -k test_source_audit -k test_library -k test_router -k test_local_models -k TestModelsApi -k TestCompareApi -k TestChatApi -k TestRouterApi -k TestConflictMatrix -k test_a_chat_start_and_an_install_at_the_same_moment_do_not_both_run -k test_docs -k TestEveryModuleHasTests
+```
 
 Combined targeted command on 7b1ba37 passed all 151 tests in 114 seconds on Linux, including Chromium.
 

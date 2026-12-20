@@ -4,7 +4,7 @@
 
 | Area | Finding | Remaining risk |
 |---|---|---|
-| Processes | Duplicate setup launches now share one verified page on Linux. The stand-in survived a forced parent exit. | Restore child cleanup without touching unrelated processes. Verify macOS and Windows profile behavior. |
+| Processes | Duplicate setup launches share one verified page on Linux. The direct stand-in now exits with the launcher. | A forced exit can leave the temporary key file. Windows and macOS still need forced-exit protection. Verify actual GPU release. |
 | Speech | Two concurrent starts returned success for one slot. | Engine stop and setup shutdown still need lifecycle tests. |
 | Models | A later part could contain unsupported tensors or mark a draft. The setup page now checks the group before launch. | Repeat the synthetic replacement test on other filesystems and verify with real weights. |
 | Performance | A synthetic cache estimate differed in both directions. | Do not hard-code synthetic dimensions as properties of real models. |
