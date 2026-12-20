@@ -631,6 +631,26 @@ class TestGuards(UiBase):
         for path in ("/api/radar", "/api/radar?sync=1", "/api/radar/history"):
             self.assertEqual(self.call("GET", path, headers={"X-LP-Token": self.app.token})[0], 404, path)
 
+    def test_speech_worklet_has_one_exact_script_source(self):
+        path = "/speech/capture.js"
+        nonces = set()
+        for host in (f"127.0.0.1:{self.port}", f"localhost:{self.port}"):
+            status, resp, raw = self.call("GET", "/speech", host=host)
+            self.assertEqual(status, 200)
+            scripts = re.search(r"script-src ([^;]+)", resp.getheader("Content-Security-Policy")).group(1).split()
+            nonce = re.search(rb'<script nonce="([^"]+)"', raw).group(1).decode()
+            nonces.add(nonce)
+            self.assertEqual(scripts, [f"http://{host}{path}", f"'nonce-{nonce}'"])
+            status, resp, module = self.call("GET", path, host=host)
+            self.assertEqual(status, 200)
+            self.assertEqual(resp.getheader("Content-Type").split(";")[0], "text/javascript")
+            self.assertEqual(resp.getheader("X-Content-Type-Options"), "nosniff")
+            self.assertEqual(module, (ui_server.SPEECH_PAGE.parent / "capture.js").read_bytes())
+        self.assertEqual(len(nonces), 2)
+        for url in (path, "/speech"):
+            self.assertEqual(self.call("GET", url, host=f"unrelated.example:{self.port}")[0], 403)
+        self.assertEqual(self.call("GET", path + ".other")[0], 404)
+
     def test_pages_get_a_fresh_script_nonce_each_time(self):
         for path in ("/", "/guard"):
             nonces = []
