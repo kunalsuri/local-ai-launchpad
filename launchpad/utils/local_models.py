@@ -65,6 +65,19 @@ def describe(path) -> dict:
     return _DESCRIBED[key]
 
 
+def describe_model(folder: Path, files: list) -> dict:
+    """Keep the first header's model metadata and check tensor support across all shards in a scan row."""
+    first = describe(folder / files[0])
+    unknown = set(first.get("unknown_types", []))
+    for name in files[1:]:
+        if name.lower().endswith(".gguf"):                 # scan also includes .source and .part records
+            unknown.update(describe(folder / name).get("unknown_types", []))
+    if not unknown:
+        return first
+    types = sorted(unknown)
+    return dict(first, unknown_types=types, unknown_why=gguf.unknown_why(types))
+
+
 def _need(path: Path) -> int:
     """How long this .gguf file must be, from its tensor table; 0 when the header cannot say (never a guess)."""
     return describe(path).get("need_bytes", 0) if path.exists() else 0

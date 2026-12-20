@@ -33,6 +33,15 @@ class Base(unittest.TestCase):
 
 
 class TestEntries(Base):
+    def test_unsupported_tensor_in_second_shard_excludes_the_whole_model(self):
+        first = "Fork-00001-of-00002.gguf"
+        self.put(first, "owner/repo")
+        self.put("Fork-00002-of-00002.gguf", data=gguf_with_tensors([("x", [64], 142, 0)], 32, layers=True))
+        left = []
+        self.assertEqual(router.entries(self.dir, left), [])
+        self.assertEqual([name for name, why in left], [first])
+        self.assertIn("type 142", left[0][1])
+
     def test_each_complete_model_once_with_its_projector(self):
         self.put("gemma-3-4b-it-Q4_K_M.gguf", "ggml-org/gemma-3-4b-it-GGUF")
         self.put("mmproj-model-f16.gguf", "ggml-org/gemma-3-4b-it-GGUF")
