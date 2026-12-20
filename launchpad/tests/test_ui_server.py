@@ -4705,11 +4705,32 @@ class TestSpeechApi(UiBase):
             self.assertIn("error", data)
         self.assertEqual(self.get_json("/api/speech", token=False)["session"]["audio_ms"], 0)
 
-    def test_closing_the_setup_server_leaves_no_session_to_resume(self):
+    def test_stopping_whisper_ends_a_joint_recording_and_releases_transcribe(self):
+        self.start_both()
+        old = self.begin()
+        self.assertEqual(self.post("/api/whisper/stop", {})[0], 200)
+        self.assertIsNone(self.app.speech.status()["session"])
+        new = self.begin(["transcribe.cpp"])
+        self.assertEqual(self.raw_post(f"/api/speech/feed?session={old}", self.PART)[0], 404)
+        self.assertEqual(self.post(f"/api/speech/finish?session={old}", {})[0], 404)
+        self.assertEqual(self.feed(new)["audio_ms"], 500)
+
+    def test_stopping_transcribe_spares_whisper_only_recordings(self):
         self.start_both()
         self.begin()
+        self.assertEqual(self.post("/api/transcribe/stop", {})[0], 200)
+        self.assertIsNone(self.app.speech.status()["session"])
+        new = self.begin(["whisper.cpp"])
+        self.assertEqual(self.post("/api/transcribe/stop", {})[0], 200)
+        self.assertEqual(self.feed(new)["audio_ms"], 500)
+
+    def test_closing_the_setup_server_leaves_no_session_to_resume(self):
+        self.start_both()
+        old = self.begin()
         self.app.close()
         self.assertEqual(self.app.transcribe.status()["state"], "stopped")
+        self.assertIsNone(self.app.speech.status()["session"])
+        self.assertEqual(self.app.speech.feed(old, self.PART)[0], 404)
 
 
 if __name__ == "__main__":

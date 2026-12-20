@@ -533,6 +533,7 @@ class App:
     def close(self) -> None:
         """The page server is stopping: stop the chat, the OCR engine and the external apps it started (and nothing
         else), and the guard's address."""
+        self.speech.close()
         self.library.cancel.set()
         self.compare_stop()
         self.apps.close()
@@ -651,7 +652,7 @@ class App:
         return self.transcribe.start()
 
     def transcribe_stop(self) -> tuple:
-        return 200, self.transcribe.stop()
+        return 200, self.speech.stop_engine(speech_lab.TRANSCRIBE)
 
     def transcribe_stream_start(self, body: dict) -> tuple:
         return self.transcribe.stream_start(body)
@@ -1815,7 +1816,7 @@ ROUTES = {
     ("POST", "/api/whisper/install"): Route(lambda app, q, body: app.whisper_install(body), token=True),
     ("POST", "/api/whisper/model"): Route(lambda app, q, body: app.whisper_model(body), token=True),
     ("POST", "/api/whisper/start"): Route(lambda app, q, body: app.whisper_start(body), token=True),
-    ("POST", "/api/whisper/stop"): Route(lambda app, q, body: (200, app.whisper.stop()), token=True),
+    ("POST", "/api/whisper/stop"): Route(lambda app, q, body: (200, app.speech.stop_engine(speech_lab.WHISPER)), token=True),
     ("POST", "/api/whisper/transcribe"): Route(lambda app, q, body: app.whisper.transcribe(body), token=True, raw=True,
                                                limit=WHISPER_LIMIT),
 }

@@ -182,6 +182,31 @@ class TestStart(Base):
         self.feed(body["session"])
         self.assertEqual(self.lab.finish(body["session"])[0], 200)
 
+    def test_stop_during_stream_start_cannot_replace_the_next_recording(self):
+        entered, release = threading.Event(), threading.Event()
+
+        def delayed(body):
+            entered.set()
+            release.wait(10)
+            return 200, {"stream": "late"}
+
+        self.transcribe.stream_start = delayed
+        self.whisper.stop = lambda: {"state": "stopped"}
+        first = []
+        worker = threading.Thread(target=lambda: first.append(self.lab.start(list(speech_lab.ENGINES))))
+        worker.start()
+        try:
+            self.assertTrue(entered.wait(5))
+            self.lab.stop_engine(speech_lab.WHISPER)
+            new = self.open("whisper.cpp")
+        finally:
+            release.set()
+            worker.join(10)
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(first[0][0], 409)
+        self.assertEqual(self.transcribe.finished, ["late"])
+        self.feed(new)
+
     def test_an_idle_session_is_closed_by_the_next_start(self):
         old = self.open()
         self.feed(old)
@@ -336,6 +361,50 @@ class TestFeed(Base):
 
 
 class TestFinish(Base):
+    def block_stream_finish(self):
+        entered, release = threading.Event(), threading.Event()
+
+        def blocked(stream):
+            self.transcribe.finished.append(stream)
+            entered.set()
+            release.wait(15)
+            return 200, {"display": "done"}
+
+        self.transcribe.stream_finish = blocked
+        self.whisper.stop = lambda: {"state": "stopped"}
+        return entered, release
+
+    def test_stop_does_not_wait_forever_for_the_other_engine(self):
+        entered, release = self.block_stream_finish()
+        self.open()
+        worker = threading.Thread(target=self.lab.stop_engine, args=(speech_lab.WHISPER,))
+        worker.start()
+        try:
+            self.assertTrue(entered.wait(5))
+            worker.join(5)
+            self.assertFalse(worker.is_alive())
+            self.assertIsNone(self.lab.status()["session"])
+        finally:
+            release.set()
+            worker.join(5)
+
+    def test_stop_during_finish_ends_the_stream_once_and_preserves_the_next_recording(self):
+        entered, release = self.block_stream_finish()
+        old = self.open()
+        result = []
+        worker = threading.Thread(target=lambda: result.append(self.lab.finish(old)))
+        worker.start()
+        try:
+            self.assertTrue(entered.wait(5))
+            self.lab.stop_engine(speech_lab.WHISPER)
+            new = self.open("whisper.cpp")
+        finally:
+            release.set()
+            worker.join(10)
+        self.assertEqual(self.transcribe.finished, ["s1"])
+        self.assertEqual(result[0][0], 404)
+        self.feed(new)
+
     def test_finish_gives_the_final_texts_and_closes_the_session(self):
         sid = self.open()
         self.feed(sid, 3)

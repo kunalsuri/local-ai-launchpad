@@ -51,6 +51,10 @@ programs ([the Guard guide](security.md)).
 1. Press **Record**. The browser asks once for the microphone; allow it. The page only uses it while you record.
 2. Speak. Press **Stop recording** when you are done.
 
+Press **Stop recording** before you stop an engine to get the final text. Stopping an engine during a recording
+interrupts the whole recording, even when both engines are listening. The other engine stays on. You can start
+a new recording with it. Stopping an engine that is outside the recording leaves the recording alone.
+
 The page sends the audio in parts of half a second to the setup page on this computer, which gives each part to every
 running engine. Nothing leaves this computer. If an engine is slower than your speech, the page says *The engines are
 behind* once more than 4 seconds of audio are waiting; no audio is dropped, and the rest is sent after you stop.
