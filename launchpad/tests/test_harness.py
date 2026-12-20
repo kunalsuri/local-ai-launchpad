@@ -1901,13 +1901,18 @@ class TestSparseFile(unittest.TestCase):
         # Windows FileIO.truncate uses _chsize_s, which writes every new byte.
         # Count that cost without actually writing a multi-GB file on any host.
         size = 8 * 1024 ** 3
-        stream = unittest.mock.MagicMock()
-        stream.__enter__.return_value = stream
-        with unittest.mock.patch.object(fakes, "open", return_value=stream, create=True):
-            fakes.make_sparse_file("model.gguf", size)
-        written = sum(len(call.args[0]) for call in stream.write.call_args_list)
-        extended = sum(call.args[0] for call in stream.truncate.call_args_list)
-        self.assertLessEqual(written + extended, 1)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "model.gguf"
+            with path.open("wb") as file:
+                # Delegate fileno to the real file for the NTFS sparse control call.
+                stream = unittest.mock.MagicMock(wraps=file)
+                stream.__enter__.return_value = stream
+                stream.truncate.return_value = size
+                with unittest.mock.patch.object(fakes, "open", return_value=stream, create=True):
+                    fakes.make_sparse_file(path, size)
+                stream.truncate.assert_not_called()
+                self.assertLessEqual(sum(len(call.args[0]) for call in stream.write.call_args_list), 1)
+            self.assertEqual(path.stat().st_size, size)
 
     def test_empty_download_clears_an_existing_file(self):
         from fakes import make_sparse_file
