@@ -629,9 +629,26 @@ class TestApiKey(Base):
 
 class TestLifecycle(Base):
     def test_lifecycle_thread_failure_reaps_child(self):
-        with unittest.mock.patch.object(threading.Thread, "start", side_effect=RuntimeError("no threads")):
+        start = threading.Thread.start
+
+        def fail_reader(thread):
+            if thread._target == self.cs._read:    # ensure the failure happens after the child is launched
+                raise RuntimeError("no threads")
+            start(thread)
+
+        with unittest.mock.patch.object(threading.Thread, "start", fail_reader):
             self.assertEqual(self.cs.start(self.model, "M")[0], 500)
         self.assertIsNotNone(self.cs.proc.poll())
+        self.assertFalse(self.cs.key_file)
+        self.assertEqual(self.cs.status()["state"], "failed")
+
+    def test_first_thread_failure_leaves_no_live_child(self):
+        with unittest.mock.patch.object(threading.Thread, "start", side_effect=RuntimeError("no threads")):
+            self.assertEqual(self.cs.start(self.model, "M")[0], 500)
+        if sys.platform == "linux":
+            self.assertIsNone(self.cs.proc)
+        else:
+            self.assertIsNotNone(self.cs.proc.poll())
         self.assertFalse(self.cs.key_file)
         self.assertEqual(self.cs.status()["state"], "failed")
 
@@ -1053,6 +1070,50 @@ class TestOnlyItsOwnServer(Base):
         time.sleep(0.3)
         self.assertIsNone(other.poll(), "a llama-server this page did not start was stopped")
 
+    def test_launcher_exit_releases_only_our_port(self):
+        """Force the Linux launcher to exit. Other platforms exercise graceful shutdown."""
+        other = Occupied(self)
+        # The fake's independent timer bounds its lifetime even if the launcher regresses.
+        parent = """
+from test_chat_server import Base, OLD_HELP, SERVER, sys, threading, os
+fixture = Base()
+fixture.help_text = OLD_HELP
+fixture.setUp()
+fixture.env["PORT"] = sys.argv[1]
+bounded = [sys.executable, "-c", "import os, threading, runpy, sys; threading.Timer(30,os._exit,[1]).start(); runpy.run_path(sys.argv[1], run_name='__main__')", SERVER[1]]
+fixture.cs = fixture.make(bounded)
+thread = threading.Thread(target=fixture.cs.start, args=(fixture.model, "example"))
+thread.start()
+thread.join(10)
+assert not thread.is_alive()
+fixture.wait("running", timeout=10)
+print("ready", flush=True)
+sys.stdin.read(1)
+fixture.cs.stop()
+"""
+        port = free_port()
+        with subprocess.Popen([sys.executable, "-c", parent, str(port)], cwd=HERE, stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, text=True) as owner:
+            try:
+                lines = []
+                reader = threading.Thread(target=lambda: lines.append(owner.stdout.readline().strip()), daemon=True)
+                reader.start()
+                reader.join(25)
+                self.assertEqual(lines, ["ready"])
+                self.assertTrue(chat_server.port_in_use(port))
+                if sys.platform != "linux":
+                    owner.stdin.close()
+                    self.assertEqual(owner.wait(15), 0)
+            finally:
+                if owner.poll() is None:
+                    owner.kill()
+                owner.wait(10)
+        end = time.monotonic() + 5
+        while chat_server.port_in_use(port) and time.monotonic() < end:
+            time.sleep(0.05)
+        self.assertFalse(chat_server.port_in_use(port))
+        self.assertTrue(chat_server.port_in_use(other.port))
+
     def test_stopping_ours_leaves_others_running(self):
         other = self.other_llama_server()
         self.cs.start(self.model, "My Model")
@@ -1060,6 +1121,35 @@ class TestOnlyItsOwnServer(Base):
         self.cs.stop()
         time.sleep(0.3)
         self.assertIsNone(other.poll(), "a llama-server this page did not start was stopped")
+
+    def test_linux_launcher_status_pipe_has_a_deadline(self):
+        with unittest.mock.patch.object(chat_server, "time") as clock, unittest.mock.patch("os.set_blocking"), \
+                unittest.mock.patch("os.read", side_effect=BlockingIOError):
+            clock.monotonic.side_effect = [0, 1, 16]
+            with self.assertRaises(TimeoutError):
+                chat_server._launch_status(7)
+
+    def test_missing_executable_fails_before_reporting_started(self):
+        cs = self.make([str(HERE / "missing-model-server")])
+        self.addCleanup(cs.stop)
+        code, body = cs.start(self.model, "fixture")
+        self.assertEqual(code, 500, body)
+        self.assertIn("could not be started", body["error"])
+        self.assertEqual(cs.status()["state"], "failed")
+
+    def test_linux_helper_refuses_to_exec_without_a_live_parent_and_protection(self):
+        import runpy
+        launch = runpy.run_path(str(HERE.parent / "scripts" / "lib" / "linux_parent.py"))["launch"]
+        with unittest.mock.patch("ctypes.CDLL") as libc, unittest.mock.patch("os.execvp") as run, \
+                unittest.mock.patch("os.set_inheritable"), unittest.mock.patch("os.write") as report, \
+                unittest.mock.patch("os.getppid", return_value=42), unittest.mock.patch("signal.SIGKILL", 9, create=True):
+            libc.return_value.prctl.return_value = -1
+            self.assertEqual(launch(42, 7, ["fixture"]), 1)
+            report.assert_called_once()
+            libc.return_value.prctl.return_value = 0
+            self.assertEqual(launch(43, 7, ["fixture"]), 1)
+            self.assertIn(b"stopped", report.call_args.args[1])
+            run.assert_not_called()
 
     def test_stop_uses_no_posix_signals_or_process_name_kills(self):
         """Windows has no POSIX signals: stop the one process we started through Popen (TerminateProcess there),
