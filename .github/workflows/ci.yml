@@ -122,7 +122,7 @@ jobs:
 
   # Published vulnerabilities in the pinned packages (pip-audit, PyPI's advisory data). The launchpad's own developer
   # packages and the engines' fail the run. The external apps' locks are reported only: Open WebUI and MLflow pin those
-  # versions themselves (re-locking changes nothing), so what to do about them is the owner's call, kept in engineering/backlog.md.
+  # versions themselves (re-locking changes nothing), so what to do about them is the owner's call, kept in docs/dev/backlog.md.
   audit:
     runs-on: ubuntu-latest
     timeout-minutes: 15

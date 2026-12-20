@@ -6,7 +6,7 @@ Each time you push more commits to an open pull request, rewrite the title and t
 every commit. A description of the first commit alone goes stale.
 
 Name screens and buttons as the page names them. Give paths in backticks, not links: a relative link does not
-resolve in a pull request's description. Give a reason in words, never a ledger ID from engineering/.
+resolve in a pull request's description. Give a reason in words, never a ledger ID from docs/dev/.
 -->
 
 ## What changes
@@ -29,7 +29,7 @@ resolve in a pull request's description. Give a reason in words, never a ledger 
 ## Ledger and documentation
 
 <!-- The docs updated in the same change (AGENTS.md section 0, "If you change X, update Y").
-     The engineering/ entries proposed in the ledger pass, and the owner's answer: write, edit or skip. -->
+     The docs/dev/ entries proposed in the ledger pass, and the owner's answer: write, edit or skip. -->
 
 ## Findings
 

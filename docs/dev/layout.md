@@ -2,7 +2,7 @@
 
 The map of every file and folder, one line each. It is read by the drift test test_docs.TestAgentGuide, which fails when
 a file or folder exists that this tree does not name, or the tree names one that does not exist. Update it in the same
-change as the file ([AGENTS.md](../AGENTS.md) section 2 says where things are in short).
+change as the file ([AGENTS.md](../../AGENTS.md) section 2 says where things are in short).
 
 ## Repository layout
 
@@ -30,17 +30,17 @@ local-ai-launchpad/
 │   │   ├── other-programs.md  # Use the model from OpenAI-API programs, Open WebUI, Continue, aider, OpenCode
 │   │   ├── external-apps.md   # Install, start, open and remove Open WebUI and MLflow; sending a trace; what each may connect to
 │   │   └── security.md        # The Guard page, how to check it yourself, what it cannot do
+│   ├── dev/                       # The ledger that survives sessions (rule 16)
+│   │   ├── README.md              # The procedure and the row format
+│   │   ├── backlog.md             # Outstanding issues
+│   │   ├── features.md            # What ships: one row per feature, with its code, its documentation and the PR that added it
+│   │   ├── architecture.md        # Component boundaries
+│   │   ├── layout.md              # This map
+│   │   ├── roadmap.md             # Future ideas
+│   │   ├── decisions.md           # Owner decisions, binding
+│   │   └── specs/README.md       # Active feature template
 │   └── media/                 # The documentation's pictures and videos
 │       └── manifest.json      # What each was made from (date, machine, llama-server, model)
-├── engineering/                       # The ledger that survives sessions (rule 16)
-│   ├── README.md              # The procedure and the row format
-│   ├── backlog.md             # Outstanding issues
-│   ├── features.md            # What ships: one row per feature, with its code, its documentation and the PR that added it
-│   ├── architecture.md        # Component boundaries
-│   ├── layout.md              # This map
-│   ├── roadmap.md             # Future ideas
-│   └── decisions.md           # Owner decisions, binding
-├── specs/README.md            # Template for active work
 ├── LICENSE, NOTICE            # Apache License 2.0 and its copyright notice
 ├── CONTRIBUTING.md, SECURITY.md # Contributions are not accepted for now; how to report a vulnerability privately
 ├── .gitattributes             # Line endings per file type (the launchers need LF or CRLF)
