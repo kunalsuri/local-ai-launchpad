@@ -15,7 +15,7 @@ The following results supersede the assignments above. See [test evidence](../TE
 - F01 2a0a147 reviewed by startup and integrated at 5fb0bfa. Check early termination on native hosts.
 - F02 a7c26f0 reviewed by F00 and integrated at 6319a9b. Check timing under parallel load.
 - F03 2e241c1 reviewed by F00 and integrated at ad267af. Retain full logs for novel diagnostics.
-- F04 reviewed audit results. Await compatible upstream locks under D-11.
+- F04 reviewed audit results. Await compatible upstream locks under the accepted audit policy.
 - F05 final/windows b648d9d reviewed by startup and integrated at 1bd3e36. Native lifecycle checks remain open.
 - F06 final/radar 6e2561d reviewed by startup and integrated at 24360c5. Recheck speech, memory and transfers in acceptance. Real microphone, GPU, weights and other filesystems remain external.
 - F07 F00 owns the single Linux acceptance run on the assembled tree. Check evidence before retrying anything.
