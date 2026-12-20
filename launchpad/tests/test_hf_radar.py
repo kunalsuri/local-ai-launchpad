@@ -303,9 +303,18 @@ class TestDownloadCliResolvesTheRequestedFile(unittest.TestCase):
         self.speed_calls.append(Path(path))
         return 2
 
-    def fake_part(self, repo, f, size, expected, on_progress=None, revision=""):
+    def test_occupied_download_name_uses_the_repository_prefix(self):
+        name = "M-Q4_K_M.gguf"
+        occupied = self.models / name
+        occupied.write_bytes(b"other model")
+        with mock.patch.object(downloads, "download_part", side_effect=self.fake_part) as download:
+            self.assertEqual(self.run_cli("o/M-GGUF", custom_file=name), 0)
+        self.assertEqual(download.call_args.kwargs["prefix"], 1)
+        self.assertEqual(occupied.read_bytes(), b"other model")
+
+    def fake_part(self, repo, f, size, expected, on_progress=None, revision="", *, prefix=0):
         self.calls.append((f, size))
-        return Path(f)
+        return downloads.local_path(repo, f, size, prefix=prefix)[0] if prefix else Path(f)
 
     def run_cli(self, *args, **kw):
         with mock.patch("sys.stdout", io.StringIO()):
