@@ -1,5 +1,16 @@
 # Test and review record
 
+## Linux opening evidence · 16b5c0d
+
+Managed CPython 3.14.10 in .python, .venv and hashed requirements. Counts overlap. Use launchpad/tests/run.py with separate -k filters.
+
+- TestSetupPageAddress, TestLauncherArguments, TestLauncherExitStatus, TestLaunchpadLauncher and test_llama_install passed 134 checks. test_source_audit, concurrent_launch_reopens and wrong_instance_proof passed 43.
+- test_local_models, test_router, test_gguf, test_recommend and test_library passed 119 checks. Real CPU probe used the official stable v1.2.0 pointer to b13368, verified Ubuntu x64 archive digest and all three ggml-org/models tinyllamas/split stories15M Q8_0 LFS hashes. Router accepted the group. ChatServer rejected a missing file, then served two cycles on one port. Each rejected a wrong key with 401 and answered two concurrent authenticated completion requests. These small weights cannot validate large-model estimates.
+- L03 ran 74 checks per round three times with three workers and unchanged limits. All 222 passed. The Guard group took 17, 12 and 12 seconds. Speech and transfer fixtures covered interruption, stream reuse, range recovery, hashes and cancellation. A separate Linux trace confirmed close before unlink of the cancelled partial file.
+- [Main CI](https://github.com/kunalsuri/local-ai-launchpad/actions/runs/50655300260) at 07ccb45 passed Ubuntu Python, Linux and Linux ARM personas, Chromium on Ubuntu, coverage, audit and all Mac jobs. Windows Python exceeded 30 minutes. Windows Chromium hit 15 second selector waits during phone and desktop download navigation and history. Job logs came from the GitHub CLI run archive. Branch pushes cannot start this suite.
+
+## Earlier evidence
+
 ## Linux opening checks · 07ccb45
 
 24 passed in 15.706 seconds using project-managed Python 3.14.10. Used launchpad/tests/run.py --quiet with repeated -k for TestLaunchpadLauncher, TestLauncherExitStatus, TestLauncherArguments, TestApiKeyFile, test_launcher_exit_releases_only_our_port, test_a_two_megabyte_line_is_scanned, test_a_short_file_keeps_its_part and test_inherited_pipe_limits. The Guard test took 9.5 seconds overall. The forced-exit test covers a ready stand-in. No startup kill or GPU claim.

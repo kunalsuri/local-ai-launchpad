@@ -1,5 +1,11 @@
 # Linux work queue
 
+## Active cycle · 16b5c0d
+
+The [dashboard](../STATUS.md) supersedes the opening queue below. L00 holds the integration lease. L01 reproduced an orphaned key after SIGKILL during a 503 response. The child released the port and the unrelated listener and decoy survived. L02 checked the main audit archive. L03 completed three concurrent rounds. L04 exercised the official server with real split weights. See [evidence](../TEST-RESULTS.md).
+
+## Opening queue
+
 L00 coordinates engineering/linux-stabilisation from 07ccb45. [Opening checks](../TEST-RESULTS.md) passed 24 cases. New fixes await reproduction, assignment, test evidence, review and commit.
 
 | ID | Priority | State | Next action |

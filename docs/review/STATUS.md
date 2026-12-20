@@ -1,5 +1,17 @@
 # Linux stabilisation
 
+## Current Linux dashboard · 20 December 2026
+
+All L00 records use engineering/linux-stabilisation. See [verification](TEST-RESULTS.md), [handover](HANDOVER.md) and [lease](RECOVERY.md). Rows without code changes do not need a merge.
+
+| ID | Priority | Problem | Status | Owner | Branch | Commit | Tests | Review | Integration | Blocker | Next action |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| L01 | P0 | Kill before readiness strands a key | Implementing | Astra | linux/lifecycle | 16b5c0d base | Reproduced | Pending | Pending | None | Review the candidate and repeat real server tests |
+| L02 | P0 | Optional lock advisories and CI | Investigating | SOL | linux/audit | 07ccb45 | Main Linux green | L00 checked logs | — | Shared pins | Assess a separate candidate lock |
+| L03 | P1 | Timing, recording and transfer recovery | Verified | SOL | linux/resilience | 16b5c0d | 222 passed | L00 evidence | — | None | Monitor final suite |
+| L04 | P2 | Model support and resource estimates | Testing | L00 | engineering/linux-stabilisation | 16b5c0d | 119 checks, CPU split generation | L00 evidence | — | No GPU or microphone | Check final build |
+| L05 | P3 | Linux acceptance | Pending | L00 | engineering/linux-stabilisation | 16b5c0d | 134 bootstrap and 43 security selections passed | Pending | — | Await L01 | Run Chromium and one complete suite |
+
 Main advanced to 07ccb45 with owner approval. All six topics are included. Production acceptance remains open. See the [Linux queue](sessions/LINUX.md). Windows and macOS are deferred to the owner.
 
 ## Archived final stabilisation
