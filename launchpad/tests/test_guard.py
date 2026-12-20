@@ -342,6 +342,7 @@ class TestRules(unittest.TestCase):
                 self.assertEqual(spans[-1][1], len(text))
                 for (a1, b1), (a2, b2) in zip(spans, spans[1:]):
                     self.assertLessEqual(a2, b1, f"{rid}: text between {b1} and {a2} was never searched")
+                    self.assertLessEqual(b1 - a2, guard.LINE_OVERLAP, f"{rid} scanned the overlap twice")
                     self.assertGreater(a2, a1)
         self.assertGreater(searched, 0, "no rule walked the whole text, so coverage was not checked")
 
@@ -364,7 +365,7 @@ class TestRules(unittest.TestCase):
             for back in (0, 1, 2):
                 with self.subTest(tail=tail, back=back):
                     pad = guard.LINE_MAX - len("rm -rf /") - back
-                    text = " " * pad + "rm -rf " + tail
+                    text = "x" * (pad - 1) + " rm -rf " + tail
                     self.assertEqual([f["id"] for f in guard.scan(text, "output", rules)
                                       if f["id"] == "wipe"], [])
         real = " " * (guard.LINE_MAX - len("rm -rf /")) + "rm -rf /"
@@ -391,7 +392,7 @@ class TestRules(unittest.TestCase):
         starts |= set(range(guard.LINE_MAX - len(command) - 30, guard.LINE_MAX + 5, 23))
         for start in sorted(starts):
             with self.subTest(start=start):
-                text = " " * start + command + " " * 3000
+                text = "x" * (start - 1) + " " + command + "y" * 3000
                 self.assertIn("wipe", [f["id"] for f in guard.scan(text, "output", rules)])
 
     def test_a_finding_in_a_long_line_keeps_the_text_around_it(self):

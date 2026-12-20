@@ -64,7 +64,7 @@ WHERE = ("output", "template")
 MAX_EVENTS, MAX_ACTIVITY = 500, 100
 BLOCK_AT = SEVERITIES[0]          # block mode stops a tool call with a finding of this (the highest) severity
 MODES = ("log", "block")          # LP_GUARD_MODE; "ask the user first" is planned, not built (docs/guides/security.md)
-LINE_MAX = 4000                   # longest stretch of text one rule is run over at a time
+LINE_MAX = 4000                   # number of possible match starts per window
 LINE_OVERLAP = 1000               # windows overlap by this much: more than the longest match of any rule (a test checks)
 MAX_SCAN = 2_000_000              # characters of one reply that are checked
 MAX_BODY = 64 * 1024 * 1024       # agents send whole files as context; anything bigger is refused
@@ -396,14 +396,14 @@ def scan(text: str, where: str, rules: list) -> list:
 
 
 def _scan_view(text: str, where: str, rules: list) -> list:
-    """One view of the text. Text longer than LINE_MAX is
-    searched in overlapping windows of LINE_MAX, so no rule ever scans more than that at once (a 2 MB line of
-    `curl curl curl` would otherwise take quadratic time) and a match across a cut is still found."""
+    """Search one view in windows of at most LINE_MAX + LINE_OVERLAP characters. The overlap lets a match
+    cross a cut without giving any rule the whole of a long line at once."""
     # Rules bound their whitespace (\s{1,50}) so they cannot run away; a shell ignores how many spaces there are, so a
     # run of spaces and tabs is read as one space first, and padding cannot slip a command past a bound.
     text = _BLANKS.sub(" ", text[:MAX_SCAN])
-    spans =[(0, len(text))] if len(text) <= LINE_MAX else [
-        (a, min(a + LINE_MAX, len(text))) for a in range(0, len(text) - LINE_OVERLAP, LINE_MAX - LINE_OVERLAP)]
+    # Each window owns LINE_MAX possible starting positions. The search below already adds the overlap to
+    # the right, so stepping back here would double the overlap on every miss.
+    spans = [(a, min(a + LINE_MAX, len(text))) for a in range(0, len(text), LINE_MAX)] or [(0, 0)]
     found = []
     for r in rules:
         m = None
