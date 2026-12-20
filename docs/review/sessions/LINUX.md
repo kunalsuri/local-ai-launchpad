@@ -1,5 +1,9 @@
 # Linux work queue
 
+## Reviewed integration · 3965c6a
+
+L00 integrated 49f04de through 105ab86, 9fe4688 through 3262664 and 27aec2f through 3965c6a. GPT-6.3 Astra handled L01 and independent L06 review in separate sessions. GPT-6.2 SOL handled L02 and L03 including L08. No outstanding review findings. See the [combined results](../TEST-RESULTS.md).
+
 ## Active cycle · 16b5c0d
 
 The [dashboard](../STATUS.md) supersedes the opening queue below. L00 holds the integration lease. L01 reproduced an orphaned key after SIGKILL during a 503 response. The child released the port and the unrelated listener and decoy survived. L02 checked the main audit archive. L03 completed three concurrent rounds. L04 exercised the official server with real split weights. See [evidence](../TEST-RESULTS.md).

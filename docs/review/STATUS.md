@@ -6,11 +6,13 @@ All L00 records use engineering/linux-stabilisation. See [verification](TEST-RES
 
 | ID | Priority | Problem | Status | Owner | Branch | Commit | Tests | Review | Integration | Blocker | Next action |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| L01 | P0 | Kill before readiness strands a key | Integrated | Astra | linux/lifecycle | 49f04de | 321 combined, real SIGKILL | L06 approved | 105ab86 | None | Check close failure follow-up |
+| L01 | P0 | Kill before readiness strands a key | Integrated | Astra | linux/lifecycle | 49f04de | 321 combined, real SIGKILL | L06 approved | 105ab86 | None | See L07 |
 | L02 | P0 | Optional lock advisories and CI | Complete | SOL | linux/audit | 07ccb45 | [Trial lock](sessions/S07.md) | L00 checked logs | — | Compatibility pins | Recheck after upstream fixes |
 | L03 | P1 | Timing, recording and transfer recovery | Verified | SOL | linux/resilience | 16b5c0d | 222 passed | L00 evidence | — | None | Monitor final suite |
-| L04 | P2 | Model support and resource estimates | Testing | L00 | engineering/linux-stabilisation | 16b5c0d | 119 checks, CPU split generation | L00 evidence | — | No GPU or microphone | Check final build |
-| L05 | P3 | Linux acceptance | Pending | L00 | engineering/linux-stabilisation | 16b5c0d | 134 bootstrap and 43 security selections passed | Pending | — | Await L01 | Run Chromium and one complete suite |
+| L04 | P2 | Model support and resource estimates | Verified | L00 | engineering/linux-stabilisation | 3965c6a | 119 checks, CPU split generation | L00 evidence | — | No GPU or microphone | Measure on equipped host |
+| L05 | P3 | Linux acceptance | Testing | L00 | engineering/linux-stabilisation | 3965c6a | 134 bootstrap and 43 security checks | L06 approved code | — | None | Record one full run |
+| L07 | P1 | Close error interrupts startup or Stop | Integrated | L01 | linux/lifecycle | 27aec2f | 88 combined | L06 approved | 3965c6a | None | Monitor acceptance |
+| L08 | P2 | Unverified app version in heading | Integrated | L03 | linux/resilience | 9fe4688 | Page and API tests | L06 approved | 3262664 | None | Chromium passed |
 
 Main advanced to 07ccb45 with owner approval. All six topics are included. Production acceptance remains open. See the [Linux queue](sessions/LINUX.md). Windows and macOS are deferred to the owner.
 

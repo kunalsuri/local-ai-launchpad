@@ -1,5 +1,12 @@
 # Test and review record
 
+## Linux integration · 3965c6a
+- Chromium required with LP_REQUIRE_BROWSER=1. TestBrowser, TestPageScript and TestSharedUiIsInSync passed 22 checks in 75.5 seconds with no skips. Started on 3262664. The later close-error fix leaves this UI unchanged.
+
+- L01 first merge 105ab86 passed 321 checks. See [process evidence](sessions/S01.md). Injected close errors initially interrupted readiness and Stop. Follow-up 27aec2f passed 41 checks. L06 independently approved after 18 checks. Combined lifecycle, source audit and ledger selection passed 88.
+- L08 reproduced the heading “Open WebUI 9.8.7 Installed” using only a recipe pin. Commit 9fe4688 labels the version to install separately. The author passed 16 page and sync checks and nine API checks. Independent L06 review passed five checks. Merge 3262664 keeps the API and package pins.
+- Repeated the real CPU probe and both SIGKILL cases on 3965c6a. Both terminated servers exited with signal 9. A 512-token context gave a conservative 428 MiB estimate including the approved 400 MiB allowance. Resident memory after generation was 59,628 and 59,664 KiB. This small model does not measure peak allocation or justify tuning the shared allowance.
+
 ## Linux opening evidence · 16b5c0d
 
 Managed CPython 3.14.10 in .python, .venv and hashed requirements. Counts overlap. Use launchpad/tests/run.py with separate -k filters.
