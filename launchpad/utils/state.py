@@ -7,6 +7,7 @@ The public names `all` and `set` shadow the builtins inside this module, so noth
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import secrets
 import threading
@@ -64,6 +65,21 @@ def track(title: str) -> dict:
     return {"dl_title": title, "dl_job": secrets.token_hex(12), "dl_bench": ""}
 
 
+def part_id(part: Path) -> str:
+    """Match the exact download destination across processes without recording a user's folder name."""
+    return hashlib.sha256(os.fsencode(os.path.normcase(os.path.abspath(part)))).hexdigest()
+
+
+def active_part() -> str:
+    """A stale state file after an interrupted transfer must not mark a partial file as downloading."""
+    st = all()
+    if st.get("dl_part") and st.get("dl_job") and st.get("dl_active") == "1" and st.get("dl_state") == "downloading":
+        with download_lock() as acquired:
+            if not acquired:
+                return st["dl_part"]
+    return ""
+
+
 def progress() -> dict:
     """An ownerless job was interrupted. Only recover jobs written by lock-aware launchers."""
     st = all()
@@ -105,6 +121,8 @@ def get_int(key: str) -> int:
 
 def update(mapping: dict) -> None:
     """Read the state file, change these keys and write it back, one thread at a time (so no update is lost)."""
+    if isinstance(mapping.get("dl_part"), Path):
+        mapping = {**mapping, "dl_part": part_id(mapping["dl_part"])}
     target = path()
     with _lock, _file_lock(target):
         try:

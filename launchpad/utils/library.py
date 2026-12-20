@@ -397,6 +397,7 @@ class Library:
         budget = hf_discover.budget_mb(self.app.hw)
         server = self.app.ms.find_llama_server() if rows else ""
         engine = bool(server and self.app._server_version(server)[0])
+        active_part = None
         for r in rows:
             shape = r.pop("shape", None)
             r.pop("stamps", None)
@@ -414,7 +415,13 @@ class Library:
                 status = "Storage offline"
             elif r["kind"] == "link":
                 status = "Shortcut: cannot start"              # local_models.LINK_WHY says why
-            elif r["kind"] in ("partial", "incomplete"):
+            elif r["kind"] in ("partial", "incomplete") and r["path"].lower().endswith(".gguf.part"):
+                # Added folders (including old snapshots) file these under "incomplete".
+                r["kind"] = "partial"
+                if active_part is None:
+                    active_part = state.active_part()
+                status = "Downloading" if active_part == state.part_id(Path(r["path"])) else "Unfinished download"
+            elif r["kind"] == "incomplete":
                 status = "Missing model components"
             elif r["kind"] == "managed":
                 status = "Managed by another application"
