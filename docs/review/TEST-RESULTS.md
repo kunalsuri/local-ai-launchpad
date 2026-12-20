@@ -26,6 +26,8 @@ At 6609eda the regression `-k test_speech_lab.TestStart` initially showed two su
 
 ## S03
 
+For 763c740, the first two checks selected by `--quiet -k test_split_refusal` failed before the change. The added-folder case then exposed a stale saved row that still allowed a draft to start. After correction all three checks passed. The wider selection `--quiet -k test_library -k test_router -k test_local_models -k TestModelsApi -k TestCompareApi -k TestChatApi -k TestRouterApi -k test_a_chat_start_and_an_install_at_the_same_moment_do_not_both_run --jobs 4` passed 140 tests. The worker also passed six checks with `--quiet -k TestConflictMatrix -k test_split_refusal`. These selections overlap.
+
 Before 2b14471, `-k test_unsupported_tensor_in_second_shard` listed an incompatible model. Afterward `--quiet -k test_router -k test_local_models -k test_a_file_llama_server_cannot_load_alone` passed 43 checks with loopback access. The reviewer checked the refusal reason and sidecar exclusions.
 
 ## S04

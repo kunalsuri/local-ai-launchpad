@@ -11,7 +11,7 @@ The hourly coordinator resumes from this table. Each session has an isolated bra
 | [S00 · Coordination](sessions/S00.md) | Active | Check branch heads and assign ready work |
 | [S01 · Processes](sessions/S01.md) | Duplicate launch fix integrated | Recover owned model processes after forced exit |
 | [S02 · Speech](sessions/S02.md) | Startup reservation integrated | Clean up sessions on stop and shutdown |
-| [S03 · Models](sessions/S03.md) | Router correction integrated | Check later parts before direct launch and comparison |
+| [S03 · Models](sessions/S03.md) | Split-model validation integrated | Check replacement on other platforms and real weights |
 | [S04 · Performance](sessions/S04.md) | Synthetic estimates checked | Verify actual model headers |
 | [S05 · Experience](sessions/S05.md) | Redirected output corrected | Separate active and interrupted downloads |
 | [S06 · Browser checks](sessions/S06.md) | Visibility correction integrated | Review intermittent failures on affected systems |

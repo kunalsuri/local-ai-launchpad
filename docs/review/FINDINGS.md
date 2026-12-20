@@ -6,7 +6,7 @@
 |---|---|---|
 | Processes | Duplicate setup launches now share one verified page on Linux. The stand-in survived a forced parent exit. | Restore child cleanup without touching unrelated processes. Verify macOS and Windows profile behavior. |
 | Speech | Two concurrent starts returned success for one slot. | Engine stop and setup shutdown still need lifecycle tests. |
-| Models | The router accepted an unsupported type in part two. | Check all launch paths and invalidate cached results when any part changes. |
+| Models | A later part could contain unsupported tensors or mark a draft. The setup page now checks the group before launch. | Repeat the synthetic replacement test on other filesystems and verify with real weights. |
 | Performance | A synthetic cache estimate differed in both directions. | Do not hard-code synthetic dimensions as properties of real models. |
 | Downloads | A simulated 2.30 GB transfer logged 186,570 bytes. | Check unfinished and active download labels separately. |
 | Browser | Closed controls triggered false accessibility warnings. | Keep visible summaries under test. |
