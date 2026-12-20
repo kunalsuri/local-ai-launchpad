@@ -3,7 +3,7 @@
 What the launchpad does today, one row per feature, so a new session can find a feature's code, its user documentation
 and the change that made it without reading the history. Format and procedure: [README.md](README.md). This lists
 what ships on `main`; open work is in [backlog.md](backlog.md), proposals in the
-[roadmap](../../docs/dev/README.md). "First upload" is commit `967e3e3` (2026-12-12), which brought the project in
+[roadmap](roadmap.md). "First upload" is commit `967e3e3` (2026-12-12), which brought the project in
 whole.
 
 ## Start and set up
@@ -11,7 +11,7 @@ whole.
 | Feature | Code | Documentation | Added |
 | --- | --- | --- | --- |
 | One command on each OS; the project's own Python 3.14 set up by `uv`, with a lock so two starts cannot collide | `launchpad.sh`, `launchpad.bat`, `launchpad.command`, `launchpad/scripts/lib/bootstrap.sh` | [Getting started](../docs/getting-started.md) | First upload; PR #17 (lock) |
-| Home: the local models, the first ready one shown large with **Start the Model** and **Configure**, the running model's actions and **Stop**, and the "This computer" panel (refreshed every 5 s) | `launchpad/ui/setup/src/home.js` | [Home](../docs/setup-page.md#home-) | PR #24; PR #29 (open: large model, panel) |
+| Home: the local models, the first ready one shown large with **Start the Model** and **Configure**, the running model's actions and **Stop**, and the "This computer" panel (refreshed every 5 s) | `launchpad/ui/setup/src/home.js` | [Home](../docs/setup-page.md#home-) | PR #24; PR #29 (large model, panel) |
 | Get a model: a recommendation for this computer, a resumable download checked with SHA-256, a local speed test | `launchpad/utils/model_setup.py`, `launchpad/utils/downloads.py`, `launchpad/ui/setup/src/recommendations.js` | [Get a model](../docs/setup-page.md#get-a-model) | First upload; PR #3 and PR #4 (pinned, protected downloads); PR #35 (a 14B model for computers with a lot of memory) |
 | Presets (short chats, long documents, fastest replies) with the memory each needs, from the model file's header | `launchpad/utils/gguf.py`, `launchpad/utils/chat_server.py` PRESETS | [Presets](../docs/setup-page.md#how-will-you-use-it-presets) | First upload; PR #35 (smaller overhead under 1 GB of weights) |
 | Get and update llama.cpp: the latest stable release for the GPU, verified before it is kept | `launchpad/utils/llama_install.py` | [Get llama.cpp](../docs/setup-page.md#get-llamacpp-llama) | First upload; PR #3 (refuse unchecked builds); PR #18 (stable only) |
@@ -49,7 +49,7 @@ whole.
 | Feature | Code | Documentation | Added |
 | --- | --- | --- | --- |
 | The Guard: network, model file and agent checks, log or block, an HMAC-chained log, the Guard page | `launchpad/utils/guard.py`, `launchpad/utils/guard_run.py`, `launchpad/ui/guard/index.html` | [Security guide](../docs/guides/security.md) | First upload; PR #3; PR #18 (audit) |
-| "This computer now": memory, processor and graphics card in use, one reading shared by the pages that ask within 2 s | `launchpad/utils/live_stats.py`, `launchpad/utils/ui_server.py` now_status | [Security guide](../docs/guides/security.md) | First upload; PR #29 (open: shared reading) |
+| "This computer now": memory, processor and graphics card in use, one reading shared by the pages that ask within 2 s | `launchpad/utils/live_stats.py`, `launchpad/utils/ui_server.py` now_status | [Security guide](../docs/guides/security.md) | First upload; PR #29 (shared reading) |
 | Traces to a local MLflow, on by default, with an On/Off switch on the Guard page | `launchpad/utils/guard.py` start_traces | [External apps](../docs/guides/external-apps.md) | PR #5; PR #16 (switch) |
 | The setup server: localhost only, a page token, Host and Origin checks, a strict CSP | `launchpad/utils/ui_server.py` | [Security guide](../docs/guides/security.md) | First upload; PR #18 |
 
@@ -57,5 +57,5 @@ whole.
 
 | Feature | Code | Documentation | Added |
 | --- | --- | --- | --- |
-| One look for every page, copied from one source (light and dark, lime or olive accent) | `launchpad/ui/_shared/`, `launchpad/tools/ui_sync.py` | [DESIGN.md](../ui/DESIGN.md) | First upload; PR #29 (open: Technical Console look) |
-| The offline test suite, the page harnesses, the real-browser checks, CI on three OSes with four simulated machines and coverage | `launchpad/tests/`, `.github/workflows/ci.yml` | [Tests](../tests/README.md) | First upload; PR #21 (weekly advisory audit) |
+| One look for every page, copied from one source (light and dark, lime or olive accent) | `launchpad/ui/_shared/`, `launchpad/tools/ui_sync.py` | [DESIGN.md](../launchpad/ui/DESIGN.md) | First upload; PR #29 (Technical Console look) |
+| The offline test suite, the page harnesses, the real-browser checks, CI on three OSes with four simulated machines and coverage | `launchpad/tests/`, `.github/workflows/ci.yml` | [Tests](../launchpad/tests/README.md) | First upload; PR #21 (weekly advisory audit) |

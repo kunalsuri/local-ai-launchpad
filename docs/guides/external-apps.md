@@ -5,7 +5,7 @@ start it, and point it at your local model through the Guard. It can install [ML
 the same way: a trace server that shows what your agents did. Back to the [documentation home](../README.md).
 
 Open WebUI is not part of this project. Its code is downloaded on your computer from PyPI, and it keeps its own
-licence. What the recipe says is in [launchpad/external-apps/open-webui/README.md](../../external-apps/open-webui/README.md).
+licence. What the recipe says is in [launchpad/external-apps/open-webui/README.md](../../launchpad/external-apps/open-webui/README.md).
 
 ## What you need
 
@@ -54,7 +54,7 @@ card copies (or that `launchpad app start` says where to find). Without a login,
 use Open WebUI, because it answers every web origin by default. It uses your local model only, through the guarded address with a key of its own, so the Guard page counts its
 requests as `open-webui` ([Watch what the local AI does](security.md#external-apps)). Its update check, community sharing,
 Ollama connection and web search are off. The full list, with the reason for each, is in the
-[recipe's README](../../external-apps/open-webui/README.md#how-it-is-started).
+[recipe's README](../../launchpad/external-apps/open-webui/README.md#how-it-is-started).
 
 **Changes you make in its admin panel are lost when it restarts.** Its settings are read from the environment on every
 start, so a moved guarded address is picked up. Your chats are kept.
@@ -95,12 +95,12 @@ MLflow keeps a record of each run of your agents (their steps, tool calls and mo
 browser; experiments and a model registry are in the same pages. It does not call the model, so it starts without a
 chat. MLflow is not part of this project: its code is downloaded on your computer from PyPI, and it keeps its own
 licence, the Apache License 2.0. What the recipe says, and why, is in
-[launchpad/external-apps/mlflow/README.md](../../external-apps/mlflow/README.md).
+[launchpad/external-apps/mlflow/README.md](../../launchpad/external-apps/mlflow/README.md).
 
 **It has no login.** It listens on `127.0.0.1` only, so only programs on this computer can reach it, but every one of
 them can read, write and delete its traces, and so can every other user account on this computer. It refuses changes
 sent by web pages from other sites, and requests that do not name a local address
-([how](../../external-apps/mlflow/README.md#how-it-is-started)). Do not put secrets you would not show to every program
+([how](../../launchpad/external-apps/mlflow/README.md#how-it-is-started)). Do not put secrets you would not show to every program
 on this computer into a trace.
 
 **Any web page served from this computer can change its settings.** MLflow counts a page from `localhost` or
@@ -192,8 +192,8 @@ export MLFLOW_TRACKING_URI=http://127.0.0.1:5055 MLFLOW_DISABLE_TELEMETRY=true
 ```
 
 In its code, choose an experiment with `mlflow.set_experiment("my-agent")` and put `@mlflow.trace` on the functions to
-record. [send_trace.py](../../lab/mlflow-traces/agent/send_trace.py) is a complete example (an agent, a tool and a
-model-call step), from the [MLflow experiment](../../lab/mlflow-traces/README.md). In MLflow, open the experiment and
+record. [send_trace.py](../../launchpad/lab/mlflow-traces/agent/send_trace.py) is a complete example (an agent, a tool and a
+model-call step), from the [MLflow experiment](../../launchpad/lab/mlflow-traces/README.md). In MLflow, open the experiment and
 choose **Traces**, then a trace to see its steps. (The Traces list and a trace's steps were seen once, in headless
 Chromium on Linux; other browsers were not tried.)
 

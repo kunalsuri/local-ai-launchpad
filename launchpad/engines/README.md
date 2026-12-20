@@ -37,12 +37,12 @@ And outside the folder:
 - **Environment:** the engine's packages go into `.engines/<name>/` (git-ignored), built from the project's own
   Python 3.14, never into `.venv`.
 - **Files it downloads** go under `models/engines/` (git-ignored), never into the repository.
-- **The ledger:** `launchpad/dev/layout.md` names the folder and its files.
+- **The ledger:** `engineering/layout.md` names the folder and its files.
 
 Serving needs no network: anything to download happens in the setup step, and `hosts` says where it goes.
 
 **A page for an engine** belongs to the setup page, not to the engine. The OCR engine's page is `/ocr` on the setup
-page ([the OCR page](../docs/guides/ocr.md)): `launchpad/utils/ocr_engine.py` starts and stops the engine with its own
+page ([the OCR page](../../docs/guides/ocr.md)): `launchpad/utils/ocr_engine.py` starts and stops the engine with its own
 Python and forwards each file to it on 127.0.0.1, so the browser talks only to the setup page (with its token) and the
 engine keeps refusing every web page.
 

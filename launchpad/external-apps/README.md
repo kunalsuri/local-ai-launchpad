@@ -3,7 +3,7 @@
 An **external app** is a program the launchpad did not write that uses your local model, such as a chat app with
 conversation history. The launchpad can install it into this project folder, start it, point it at the Guard and open it.
 The entry point for agents is [AGENTS.md](../../AGENTS.md). The guide
-for users is [Install and run an app](../docs/guides/external-apps.md).
+for users is [Install and run an app](../../docs/guides/external-apps.md).
 
 An external app is not an [engine](../engines/README.md). An engine runs a model llama.cpp cannot run, and the launchpad
 blocks its network use. An external app runs on top of the model llama.cpp already serves, and its network use is
@@ -32,7 +32,7 @@ breaks the rules below.
 | `launchpad/external-apps/<name>/` | yes | `app.json` and a README: the recipe |
 | `.external-apps/<name>/` | no (git-ignored) | `env` (the app's own Python environment), `data` (its chats, traces and settings; the folder it is started in), and for an app that uses the model `key` (the label the Guard uses to name it), `secret` (its session secret) and `admin` (the password of its one sign-in) |
 
-`LP_APPS_DIR` moves `.external-apps/` ([Configuration](../docs/reference.md#configuration)). To remove an app and its data,
+`LP_APPS_DIR` moves `.external-apps/` ([Configuration](../../docs/reference.md#configuration)). To remove an app and its data,
 delete its folder there.
 
 ## `app.json`
@@ -77,7 +77,7 @@ Without a `lock`, the installer still installs `package` alone, and its dependen
 2. Copy `open-webui/` to `<name>/` and fill in `app.json` and the README. Lock the packages as above.
 3. Add the tests in `launchpad/tests/test_external_apps.py` first (rule 1).
 4. Run `launchpad app list --check` and `python launchpad/tests/run.py -k external_apps`.
-5. Add the folder to [launchpad/dev/layout.md](../dev/layout.md), a row for its licence and a row for its licence to the README's licence table.
+5. Add the folder to [engineering/layout.md](../../engineering/layout.md), a row for its licence and a row for its licence to the README's licence table.
 
 ## Not built yet
 

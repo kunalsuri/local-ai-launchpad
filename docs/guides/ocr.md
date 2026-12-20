@@ -11,14 +11,14 @@ one is running, and stops it when you press **Stop OCR model** or close the setu
 OCRia-nano's model files are under their own licence, not the project's. It is free for research, personal use and
 commercial use by organisations under $2M annual revenue and $2M total funding, with limits on products that compete
 with LlamaIndex's. The OCR page shows this summary and a **Read the licence** link until the model is started. Read
-[the engine's page](../../engines/ocria/README.md) and the full licence before you use it.
+[the engine's page](../../launchpad/engines/ocria/README.md) and the full licence before you use it.
 
 ## Set it up, once
 
 The setup page cannot build the engine's own Python yet: you run these
 commands once, from the repository root. They need `uv` (the launchers already need it) and the network, once. The
 full list of what they contact is in
-[the engine's page](../../engines/ocria/README.md#set-it-up-by-hand-until-the-launchers-do-it). The OCR page shows the
+[the engine's page](../../launchpad/engines/ocria/README.md#set-it-up-by-hand-until-the-launchers-do-it). The OCR page shows the
 same commands for your system, each with a copy button, while the engine is not set up.
 
 On Windows PowerShell:

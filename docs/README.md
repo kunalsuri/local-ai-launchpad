@@ -1,7 +1,7 @@
 # local-ai-launchpad documentation
 
 Run a language model on your own computer with [llama.cpp](https://github.com/ggml-org/llama.cpp), from a page in your
-browser or from a terminal. These pages explain how, one task at a time. The project's [README](../../README.md) is the
+browser or from a terminal. These pages explain how, one task at a time. The project's [README](../README.md) is the
 one-page summary; this folder goes further.
 
 ## Start here
@@ -32,14 +32,14 @@ Each guide does one thing, from start to finish.
 ## Pictures and videos
 
 Pictures here are made by a script from the real program, never mocked up:
-[the rules and how to make them](../tools/docs-media/README.md).
+[the rules and how to make them](../launchpad/tools/docs-media/README.md).
 
 ## For contributors
 
-- [Local AI ecosystem roadmap](../../docs/dev/README.md) describes proposed features and how to test them.
-- [launchpad/dev/README.md](../dev/README.md): the ledger of open work and the owner's decisions.
-- [AGENTS.md](../../AGENTS.md) (referenced by [CLAUDE.md](../../CLAUDE.md)): the rules for code in this project, and the map of
-  the repository. [launchpad/tests/README.md](../tests/README.md): the test workflow.
+- [Local AI ecosystem roadmap](../engineering/roadmap.md) describes proposed features for future work.
+- [engineering/README.md](../engineering/README.md): the ledger of open work and the owner's decisions.
+- [AGENTS.md](../AGENTS.md) (referenced by [CLAUDE.md](../CLAUDE.md)): the rules for code in this project, and the map of
+  the repository. [launchpad/tests/README.md](../launchpad/tests/README.md): the test workflow.
 
 ### Writing these pages
 
@@ -49,6 +49,6 @@ Pictures here are made by a script from the real program, never mocked up:
 - **Name things as the screen names them**: **Start the Model**, **Open the chat**, *General chat*. Buttons in bold,
   menu items and options in italics, commands and files in `code`.
 - **Commands for every OS** the step applies to: `launchpad.bat …` for Windows, `./launchpad.sh …` for Linux and macOS.
-- **Pictures come from `launchpad/tools/docs-media/capture.py`** only ([rules](../tools/docs-media/README.md)), and only files
+- **Pictures come from `launchpad/tools/docs-media/capture.py`** only ([rules](../launchpad/tools/docs-media/README.md)), and only files
   listed in [media/manifest.json](media/manifest.json) may appear on a page. `launchpad/tests/test_docs.py` checks this, and that
   every link and `#anchor` in these pages resolves.

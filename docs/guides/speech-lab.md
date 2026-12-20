@@ -13,7 +13,7 @@ Two engines are in the lab:
   off the front once you have spoken for more than 5 seconds.
 - **transcribe.cpp** streams. Each half second of audio is added to one open stream, and its text grows: the newest
   words are tentative and can still change, older ones are kept. The model is Nvidia's Nemotron 3.5 ASR streaming
-  0.6B ([the engine's page](../../engines/transcribe/README.md)).
+  0.6B ([the engine's page](../../launchpad/engines/transcribe/README.md)).
 
 Seeing the two behave differently on the same sentence is the point.
 
@@ -26,7 +26,7 @@ offers **Start whisper.cpp**.
 
 ## 2. Set up the transcribe engine
 
-Follow [the engine's README](../../engines/transcribe/README.md#set-it-up-by-hand-until-the-launchers-do-it): three
+Follow [the engine's README](../../launchpad/engines/transcribe/README.md#set-it-up-by-hand-until-the-launchers-do-it): three
 commands, once, from the repository root. The last one downloads the model. The engine's model is under the
 OpenMDW-1.1 licence. Until the download finishes, **Speech lab** shows the licence name, its summary and a **Read the
 licence** link above the download command, so you read it first. If the engine is not set up, the card lists the

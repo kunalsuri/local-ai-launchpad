@@ -6,5 +6,5 @@ runtime required by an external app recipe (via `launchpad/scripts/lib/app_insta
 except this `README.md` is git-ignored and stays strictly local to your computer (never uploaded).
 
 Keeping Python here avoids relying on any system-wide Python installation. See
-[launchpad/docs/getting-started.md](../launchpad/docs/getting-started.md) and
-[launchpad/docs/reference.md](../launchpad/docs/reference.md#troubleshooting).
+[docs/getting-started.md](../docs/getting-started.md) and
+[docs/reference.md](../docs/reference.md#troubleshooting).

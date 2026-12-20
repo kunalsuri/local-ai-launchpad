@@ -129,7 +129,7 @@ guarded address.
 - **Its network use is stated, not blocked.** Unlike an engine, an app is not stopped from connecting out. Open WebUI may
   contact `huggingface.co` on every start (its document-search model) and the services you turn on in its settings. What its
   page loads in your browser is not checked. The list is in the
-  [recipe's README](../../external-apps/open-webui/README.md#what-it-may-still-connect-to).
+  [recipe's README](../../launchpad/external-apps/open-webui/README.md#what-it-may-still-connect-to).
 - **The Guard does not watch the app's own connections.** It watches llama-server and the traffic through the guarded
   address. An outgoing-traffic monitor for apps is not built.
 
@@ -153,7 +153,7 @@ key or token of yours reaches it or what it starts; its home is its data folder,
 folder is readable by your user only on macOS and Linux (Windows not checked); and Stop ends every process it started.
 What stays open: a local page can still drive it, and `claude` or `codex` on the PATH with a sign-in kept outside the
 home folder (for example the macOS Keychain; not checked) would run with prompts off. Stop MLflow when you do not use
-it. What it may still connect to is in [its README](../../external-apps/mlflow/README.md#what-it-may-still-connect-to).
+it. What it may still connect to is in [its README](../../launchpad/external-apps/mlflow/README.md#what-it-may-still-connect-to).
 
 ### Traces to MLflow
 
@@ -223,7 +223,7 @@ It requests uncompressed POST replies so it can inspect model output, including 
 | How llama-server is started | Always passes `--host 127.0.0.1`. Refuses `EXTRA_ARGS` that would undo that, or make llama-server download a model by itself (`-hf…`, `--hf-…`, `--model-url`, `--docker-repo`). Same rule in the setup page and in `serve` (`launchpad/utils/serve.py`). | Before anything starts: the chat does not start, and the reason is shown. |
 | llama-server's network connections, and those of the speech programs (whisper.cpp's `whisper-server` and the transcribe engine) while the setup page runs them | Every 3 seconds (every 5 for `whisper-server`), lists the sockets of that one process with your computer's own tools: `lsof` (macOS, Linux), `ss` (Linux), `netstat` (Windows). A speech program is named in what it reports ("whisper-server", "transcribe engine"); only its network is watched, not the audio or the text. | A connection leaves this computer, or a socket listens where other computers can reach it. |
 | The model file | Reads the chat template stored inside it (`tokenizer.chat_template…`), which llama-server puts around every conversation. A template given with `--chat-template` or `--chat-template-file` (for example in `EXTRA_ARGS`) replaces the one in the file: the Guard reads that text (a file up to 2 MB) and warns when it cannot. Not checked: llama-server's built-in template (used when the file stores none) and the files served by All my models. | Hidden instructions ("ignore previous instructions" and similar wordings, "secretly"…), a condition on the words of a message that adds a system turn, an install or download command, a web address, or invisible characters (zero-width, text-direction or Unicode tag characters). |
-| Agent replies and tool calls | Gives agents a **guarded address** (the chat's port + 1, e.g. `http://127.0.0.1:8081/v1`) that passes everything to llama-server unchanged, streamed replies included, and checks each finished reply against the rules in [`launchpad/utils/guard_rules.json`](../../utils/guard_rules.json). It reads tool calls in the OpenAI chat form (`tool_calls`), the older OpenAI `function_call`, Anthropic Messages (`/v1/messages`, `tool_use`) and OpenAI Responses (`/v1/responses`), as a whole reply or as a stream. With `LP_GUARD_MODE=block` it also stops the worst tool calls (see [Block mode](#block-mode-stop-a-dangerous-tool-call)). | A tool call (or, one level lower, a reply) downloads and runs a script, touches SSH keys or saved passwords, changes startup files, decodes and runs hidden text, deletes a home folder or disk, opens a remote shell, uploads data, turns off security tools, asks for administrator rights. |
+| Agent replies and tool calls | Gives agents a **guarded address** (the chat's port + 1, e.g. `http://127.0.0.1:8081/v1`) that passes everything to llama-server unchanged, streamed replies included, and checks each finished reply against the rules in [`launchpad/utils/guard_rules.json`](../../launchpad/utils/guard_rules.json). It reads tool calls in the OpenAI chat form (`tool_calls`), the older OpenAI `function_call`, Anthropic Messages (`/v1/messages`, `tool_use`) and OpenAI Responses (`/v1/responses`), as a whole reply or as a stream. With `LP_GUARD_MODE=block` it also stops the worst tool calls (see [Block mode](#block-mode-stop-a-dangerous-tool-call)). | A tool call (or, one level lower, a reply) downloads and runs a script, touches SSH keys or saved passwords, changes startup files, decodes and runs hidden text, deletes a home folder or disk, opens a remote shell, uploads data, turns off security tools, asks for administrator rights. |
 
 If a check cannot run, for example because `lsof` is not installed, the page shows a **warning** that names every
 place it looked. It never treats "could not check" as "nothing found": a tool that reports no socket at all for
@@ -303,7 +303,7 @@ What block mode does, for chats that go through the guarded address:
   is not valid JSON, the guard holds it and refuses it, as a call it cannot show to be safe. Plain text that only
   mentions such a word is passed on.
 - **If a tool call breaks a rule of the highest severity** (`alert` in
-  [`launchpad/utils/guard_rules.json`](../../utils/guard_rules.json)), the tool call is **not passed on**. The program gets an
+  [`launchpad/utils/guard_rules.json`](../../launchpad/utils/guard_rules.json)), the tool call is **not passed on**. The program gets an
   ordinary assistant message in its place, in the form it asked for (one JSON reply, or a stream), saying that the guard
   blocked a tool call and which rule stopped it. The Guard page records a **Blocked** event, and so does the log.
 - **A tool call that only matches a `warn` rule is passed on** and reported, as in log mode. So is anything a model

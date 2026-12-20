@@ -50,7 +50,7 @@ runtime). To put them elsewhere, set `LITEPARSE_MODEL_DIR` before `--pull` and b
 
 **From the setup page.** Open the **OCR** tab of the setup page, press **Start OCR model**, then drop a PDF or a
 picture: you get its Markdown and plain text. The setup page starts this engine and passes each file to it.
-[The OCR page guide](../../docs/guides/ocr.md) says how to use it. The commands in "Set it up" above are also what that
+[The OCR page guide](../../../docs/guides/ocr.md) says how to use it. The commands in "Set it up" above are also what that
 page shows when the engine is not set up (`launchpad/utils/ocr_engine.py` reads them from this file).
 
 Read one file and print its Markdown:
@@ -92,4 +92,4 @@ Whether LiteParse checks ONNX Runtime's checksum, whether it is safe across thre
 that it opens no connection while reading a file, its default DPI (its README says 250, its source 300), and how well it
 reads real scans, photos and other scripts. The tests use a fake parser. The OCR page has been checked in Chromium
 against the setup page with a stand-in engine, not yet with LiteParse and the real model. Record what you find in
-[the backlog](../../dev/backlog.md).
+[the backlog](../../../engineering/backlog.md).

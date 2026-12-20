@@ -23,8 +23,8 @@ This project enables running open-weight models (LLM / VLM / SLM etc.) on your o
 <br>
 
 > [!TIP]
->**New here?** [Getting started](launchpad/docs/getting-started.md) goes from nothing to a first reply. Everything else is in the
-[documentation](launchpad/docs/README.md).
+>**New here?** [Getting started](docs/getting-started.md) goes from nothing to a first reply. Everything else is in the
+[documentation](docs/README.md).
 
 <br>
 
@@ -64,7 +64,7 @@ file) and **agents** that act on the model's text. The Guard watches those two p
 
 <br>
 
-What the Guard checks, and everything it cannot do, is in [Watch what the local AI does](launchpad/docs/guides/security.md).
+What the Guard checks, and everything it cannot do, is in [Watch what the local AI does](docs/guides/security.md).
 
 <br>
 
@@ -121,7 +121,7 @@ to see what is already installed.
 
 ## What you can do
 
-The setup page (normally `http://127.0.0.1:8765/`) does all of this; the [full reference](launchpad/docs/setup-page.md) lists
+The setup page (normally `http://127.0.0.1:8765/`) does all of this; the [full reference](docs/setup-page.md) lists
 every option.
 
 - **Home** (`/`) lists local models and keeps the running model’s actions in reach. Choose
@@ -137,7 +137,7 @@ every option.
   compare models on the same prompts or serve several at one address.
 - **Labs** (`/#labs`) opens **OCR** and **Speech lab**, manages Whisper downloads and links to **Decisions** when supported.
 - **Settings** (`/#settings`) shows your hardware, checks local AI programs and lets you install Open WebUI and MLflow.
-  Use **Sync hardware** to check memory, CPU and graphics again. See [local files and upgrades](launchpad/docs/reference.md#local-files-and-upgrades).
+  Use **Sync hardware** to check memory, CPU and graphics again. See [local files and upgrades](docs/reference.md#local-files-and-upgrades).
 - **Guard** (`/guard`): the verdict, connections, agent activity and the log. See below.
 
 Every command the page shows is for your OS and uses only programs it found.
@@ -174,7 +174,7 @@ was started, and any API key works on the guarded one:
 
 The setup page shows the address, key and model name, and ready settings for Open WebUI, AnythingLLM, Continue, aider and OpenCode
 (which asks before every edit, command or web fetch). See
-[Use the model from other programs](launchpad/docs/guides/other-programs.md).
+[Use the model from other programs](docs/guides/other-programs.md).
 
 </details>
 
@@ -185,7 +185,7 @@ The setup page shows the address, key and model name, and ready settings for Ope
 <details>
 <summary><b>Loopback only, watched by the Guard, logged in a signed log</b>: what is built, and what it does not do</summary>
 
-What is built, in plain terms (details and limits: [Watch what the local AI does](launchpad/docs/guides/security.md)):
+What is built, in plain terms (details and limits: [Watch what the local AI does](docs/guides/security.md)):
 
 - **Loopback only.** llama-server always gets `--host 127.0.0.1`. `EXTRA_ARGS` is checked against an allowlist; flags
   that would open it to the network or make it download a model are refused, with the reason.
@@ -194,14 +194,14 @@ What is built, in plain terms (details and limits: [Watch what the local AI does
   gets through the guarded address. `serve` runs llama-server behind it on a private port with a fresh key, kept in a
   file other users cannot read when your llama-server takes `--api-key-file` (otherwise the key is on its command line,
   which other users can read; with neither flag there is no key). A program running as you can read the key and skip
-  the Guard ([details](launchpad/docs/guides/security.md#models-started-from-the-terminal)). `LP_GUARD_MODE=block` stops the worst tool calls.
+  the Guard ([details](docs/guides/security.md#models-started-from-the-terminal)). `LP_GUARD_MODE=block` stops the worst tool calls.
 - **A signed log** keeps one metadata line per POST that llama-server answers: which model, token counts, time. No prompt or reply text
   unless you set `LP_GUARD_LOG_CONTENT=1`. Each line is signed with a key kept in a file beside the log, so edits, forged lines and lines cut off the end show. A program running as you can read that key, so it is not proof against your own account.
 - **The setup page** listens only on `127.0.0.1`, loads nothing from the internet, and every action that changes
   something needs the page's own token. The token stops other web pages in your browser; it is not a barrier against
-  programs on this computer ([the setup page's token](launchpad/docs/guides/security.md#the-setup-pages-token)).
+  programs on this computer ([the setup page's token](docs/guides/security.md#the-setup-pages-token)).
 - **Network and files.** The code connects only to the hosts
-  [listed here](launchpad/docs/guides/security.md#which-hosts-the-launchpad-contacts), over HTTPS, and a test fails if it
+  [listed here](docs/guides/security.md#which-hosts-the-launchpad-contacts), over HTTPS, and a test fails if it
   connects anywhere else. The launchpad writes inside its own folder except for the Guard's temporary password
   file. That file is anonymous on Linux and in a private folder on Windows and macOS. The launchpad needs no
   admin rights. `winget` and `brew` install llama.cpp system-wide.
@@ -228,7 +228,7 @@ working on your own fork. Security problems: [SECURITY.md](SECURITY.md).
 
 [AGENTS.md](AGENTS.md) is the entry for AI agents and fork authors: the rules (each from a real bug) and the map of the
 code. [launchpad/tests/README.md](launchpad/tests/README.md) is the test workflow (test first: red, green, refactor), and
-[launchpad/dev/backlog.md](launchpad/dev/backlog.md) lists what is open and [launchpad/dev/decisions.md](launchpad/dev/decisions.md) what the owner decided.
+[engineering/backlog.md](engineering/backlog.md) lists what is open and [engineering/decisions.md](engineering/decisions.md) what the owner decided.
 
 ```bash
 python launchpad/tests/run.py        # offline, no GPU or llama.cpp needed; the same command on every OS and in CI
@@ -270,8 +270,8 @@ can go out of date: the licence at the link is the one that counts.
 | llama.cpp (`llama-server`, `llama-bench`) | Installs the official release into `bin/`, or uses yours; runs every GGUF model | MIT | [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp/blob/master/LICENSE) |
 | Python 3.14 (CPython) | Installed by uv into `.python/`; runs the launchpad | PSF License Version 2 (parts under Zero-Clause BSD) | [python/cpython](https://github.com/python/cpython/blob/main/LICENSE) |
 | uv | You install it; the launchers use it to set up Python | Apache-2.0 or MIT, your choice | [astral-sh/uv](https://github.com/astral-sh/uv) |
-| Open WebUI | Installed on demand into `.external-apps/open-webui/` from PyPI, started behind the Guard ([guide](launchpad/docs/guides/external-apps.md)) | **Open WebUI License** (BSD-3-Clause plus a branding clause: do not remove its name or logo above 50 users in 30 days without permission) | [LICENSE at v0.14.0](https://github.com/open-webui/open-webui/blob/v0.14.0/LICENSE) |
-| MLflow | Installed on demand into `.external-apps/mlflow/` from PyPI, as a local trace server for agents ([guide](launchpad/docs/guides/external-apps.md#mlflow-a-trace-server-for-your-agents)) | Apache-2.0 | [LICENSE.txt at v3.18.1](https://github.com/mlflow/mlflow/blob/v3.18.1/LICENSE.txt) |
+| Open WebUI | Installed on demand into `.external-apps/open-webui/` from PyPI, started behind the Guard ([guide](docs/guides/external-apps.md)) | **Open WebUI License** (BSD-3-Clause plus a branding clause: do not remove its name or logo above 50 users in 30 days without permission) | [LICENSE at v0.14.0](https://github.com/open-webui/open-webui/blob/v0.14.0/LICENSE) |
+| MLflow | Installed on demand into `.external-apps/mlflow/` from PyPI, as a local trace server for agents ([guide](docs/guides/external-apps.md#mlflow-a-trace-server-for-your-agents)) | Apache-2.0 | [LICENSE.txt at v3.18.1](https://github.com/mlflow/mlflow/blob/v3.18.1/LICENSE.txt) |
 | LiteParse | Runs the OCRia engine, in `.engines/ocria/` | Apache-2.0 | [run-llama/liteparse](https://github.com/run-llama/liteparse/blob/main/LICENSE) |
 | ONNX Runtime | Downloaded by the OCRia engine's setup | MIT | [microsoft/onnxruntime](https://github.com/microsoft/onnxruntime/blob/main/LICENSE) |
 | transcribe.cpp | Runs the transcribe engine, in `.engines/transcribe/` (the `transcribe-cpp` package from PyPI) | MIT | [handy-computer/transcribe.cpp](https://github.com/handy-computer/transcribe.cpp/blob/main/LICENSE) |

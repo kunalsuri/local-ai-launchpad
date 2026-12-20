@@ -351,19 +351,11 @@ and checks it against the SHA-256 Hugging Face publishes. A file in the models f
 
 ## OCR (`/ocr`)
 
-Open **OCR** from **Labs**. **Start OCR model** starts the OCR engine on 127.0.0.1 alongside any chat model.
-**Stop OCR model** or shutting down Launchpad stops it. While it runs, drop a PDF or a
-picture to get its text as Markdown and plain text. Until the engine is set up, the page shows the commands to run once.
-Everything it can say, and what to do: [Read the text of a scan or a photo](guides/ocr.md).
+Open **Labs** → **OCR** to extract text from a PDF or picture. See [OCR setup and troubleshooting](guides/ocr.md).
 
 ## Speech lab (`/speech`)
 
-Open **Speech lab** from **Labs**. **Start whisper.cpp** and **Start transcribe.cpp**
-start the two speech engines on this computer (each card offers its Start button only when that engine can run, and
-otherwise says what is missing), **Record** sends the same microphone audio to every running engine, and the result
-cards show each engine's text, the time to its first word and its speed. **Stop whisper.cpp**, **Stop transcribe.cpp**
-and closing the setup page stop the engines. Everything it can say, and what to do:
-[Compare speech-to-text engines](guides/speech-lab.md).
+Open **Labs** → **Speech lab** to compare the same recording across running engines. See [engine setup, recording and results](guides/speech-lab.md).
 
 ## Behaviour that applies everywhere
 
