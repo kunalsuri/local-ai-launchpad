@@ -316,7 +316,7 @@ def run(repo: str, files: list, *, progress=None, cancelled=None, track=None, on
                 if prefix:
                     options["prefix"] = prefix
                 if tracked and not have:
-                    state.update({"dl_part": dest.with_name(dest.name + ".part")})
+                    state.update({"dl_part": dest.with_name(dest.name + ".part"), "dl_done": base})
                 paths.append(dest if have else download_part(repo, f, size, expected, on_chunk, **options))
             except Failed as e:
                 return stop(e.code, f)
