@@ -1,8 +1,8 @@
 # How the pictures are made
 
 Every screenshot, GIF, video and terminal recording in the documentation is made by [`capture.py`](capture.py) from the
-real program on a real machine, and listed in [`launchpad/docs/media/manifest.json`](../../docs/media/manifest.json) with how it
-was made. Back to the [documentation home](../../docs/README.md).
+real program on a real machine, and listed in [`docs/media/manifest.json`](../../../docs/media/manifest.json) with how it
+was made. Back to the [documentation home](../../../docs/README.md).
 
 **Status:** no media has been captured yet, so no page shows a picture.
 
@@ -10,13 +10,13 @@ was made. Back to the [documentation home](../../docs/README.md).
 
 1. **The real program only.** The setup page is started by `launchpad/utils/model_setup.py --ui`, as `launchpad.sh` does; `launchpad serve` is
    typed into a real terminal; the Tasks and Translation pages are served by that `llama-server`. Publishing into
-   `launchpad/docs/media/` is refused when `llama-server` is the test suite's fake (`launchpad/tests/fake_llama_server.py`) or any other
+   `docs/media/` is refused when `llama-server` is the test suite's fake (`launchpad/tests/fake_llama_server.py`) or any other
    program that does not report a llama.cpp version.
 2. **Real model, named.** Each run records every model it used: file name, Hugging Face repository and SHA-256. The
    replies on screen are the model's own, unedited, including its mistakes.
 3. **Real input.** What is typed into the pages is taken from this project's own files when the scene runs: the
    README's introduction to summarize, a function from `launchpad/utils/model_setup.py` to explain, a sentence of
-   `launchpad/docs/setup-page.md` to rewrite, two README sentences to translate.
+   `docs/setup-page.md` to rewrite, two README sentences to translate.
 4. **Every change is stated.** Only these are made, and each is written into the manifest entry of the file it
    affects:
    - a wait longer than 8 seconds (finding models, a download, a model loading, a long answer) is sped up to about
@@ -51,7 +51,7 @@ On Linux or macOS (terminal scenes need a Unix pseudo-terminal), in the project 
 ```bash
 npm ci && npx playwright install chromium     # Playwright, Chromium and xterm.js (developer tools only)
 python launchpad/tools/docs-media/capture.py --list     # the scenes, and anything missing to run them
-python launchpad/tools/docs-media/capture.py            # everything, into launchpad/docs/media/ and manifest.json
+python launchpad/tools/docs-media/capture.py            # everything, into docs/media/ and manifest.json
 python launchpad/tools/docs-media/capture.py --only serve --model MODEL.gguf   # one scene, with a model from models/
 ```
 

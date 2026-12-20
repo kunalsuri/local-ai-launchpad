@@ -5,7 +5,7 @@ document upload. The launchpad installs version 0.14.0 into `.external-apps/open
 `http://127.0.0.1:3000` and points it at your local model through the Guard. The code is downloaded from PyPI on your
 computer; it is not part of this project. The recipe is [app.json](app.json); the rules for recipes are in
 [the external apps README](../README.md). The steps for users are in
-[Install and run an app](../../docs/guides/external-apps.md).
+[Install and run an app](../../../docs/guides/external-apps.md).
 
 ## Licence in plain words
 

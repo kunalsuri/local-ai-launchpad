@@ -6,4 +6,4 @@ Installed external apps (programs that use your local model, such as Open WebUI)
 and stays strictly local to your computer (never uploaded).
 
 See [launchpad/external-apps/README.md](../launchpad/external-apps/README.md) for how recipes work, and `LP_APPS_DIR` in
-[launchpad/docs/reference.md](../launchpad/docs/reference.md#configuration) to change where apps are installed.
+[docs/reference.md](../docs/reference.md#configuration) to change where apps are installed.

@@ -122,7 +122,7 @@ process.on("unhandledRejection", (e) => fake.results.push({ name: "the page thre
     const box = p.el("engine-setup");
     if (box.hidden) return "the setup steps are hidden";
     if (!has(box.text(), "not set up")) return "words: " + box.text();
-    if (!has(box.text(), "launchpad/docs/guides/ocr.md")) return "the guide is not named: " + box.text();
+    if (!has(box.text(), "docs/guides/ocr.md")) return "the guide is not named: " + box.text();
     const codes = box.all().filter((e) => e.tagName === "CODE").map((e) => e.textContent);
     if (codes.length !== 1 || codes[0] !== BASE.setup_steps[0]) return "commands: " + JSON.stringify(codes);
     if (p.timers.list.length) return "a timer keeps polling: " + JSON.stringify(timerDelays(p));

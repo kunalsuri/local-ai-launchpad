@@ -49,7 +49,7 @@ class TestRealLlamaServerOnly(unittest.TestCase):
         self.assertIn("did not print a version", capture.llama_problem("/opt/llama-server", "error: bad"))
 
     def test_publishing_into_docs_media_needs_a_real_server(self):
-        media = ROOT / "docs" / "media"
+        media = ROOT.parent / "docs" / "media"
         self.assertIn("refusing", capture.publish_problem(media, "llama-server is the test suite's fake"))
         self.assertIn("refusing", capture.publish_problem(media / "sub", "llama-server is the test suite's fake"))
         self.assertEqual(capture.publish_problem(media, ""), "")

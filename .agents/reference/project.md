@@ -13,7 +13,7 @@ Entry point: [AGENTS.md](../../AGENTS.md). This page is the full text; AGENTS.md
 
 ## Folders
 
-The file-by-file map is [launchpad/dev/layout.md](../../launchpad/dev/layout.md); `test_docs.TestAgentGuide` fails when it drifts. The folders:
+The file-by-file map is [engineering/layout.md](../../engineering/layout.md); `test_docs.TestAgentGuide` fails when it drifts. The folders:
 
 | Folder | What is in it |
 | --- | --- |
@@ -22,8 +22,9 @@ The file-by-file map is [launchpad/dev/layout.md](../../launchpad/dev/layout.md)
 | `scripts/` | The bootstrap every launcher calls (`lib`) and the Windows developer setup (`dev-setup.ps1`). The launchers themselves are `launchpad.bat`, `launchpad.sh` and `launchpad.command` in the repository root. |
 | `tests/` | The offline suite and its doubles ([launchpad/tests/README.md](../../launchpad/tests/README.md)). |
 | `tools/` | Developer tools, not part of the app (`ui_sync.py`, the documentation media). |
+| `specs/` | One approved plan per active feature at the repository root. |
 | `docs/` | User documentation, checked by `launchpad/tests/test_docs.py`. |
-| `dev/` | The ledger that survives sessions: backlog, decisions, layout (rule 16). |
+| `engineering/` | The ledger that survives sessions: backlog, decisions, layout (rule 16). |
 | `engines/` | Programs that run a model llama.cpp does not (OCR first), each in its own environment, outside `utils/`. The contract: [launchpad/engines/README.md](../../launchpad/engines/README.md); `launchpad/utils/engines.py --check` enforces it. |
 | `external-apps/` | Recipes of apps that use the model (Open WebUI first), installed on demand into `.external-apps/` and never shipped with the code. The rules: [launchpad/external-apps/README.md](../../launchpad/external-apps/README.md). |
 | `lab/` | Experiments, never shipped or started by the launchers ([launchpad/lab/README.md](../../launchpad/lab/README.md)). |

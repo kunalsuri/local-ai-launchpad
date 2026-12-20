@@ -1,5 +1,5 @@
 {
-  "about": "Drawn illustrations a page may show. They show no program output, so they need no capture run; screenshots and videos of the program go in launchpad/docs/media/ with their provenance. Checked by tests/test_docs.py (TestIllustrations).",
+  "about": "Drawn illustrations a page may show. They show no program output, so they need no capture run; screenshots and videos of the program go in docs/media/ with their provenance. Checked by tests/test_docs.py (TestIllustrations).",
   "illustrations": [
     {
       "file": "banner.svg",

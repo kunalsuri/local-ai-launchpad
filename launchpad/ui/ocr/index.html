@@ -871,7 +871,7 @@ function initGuardPill() {
       return note("warn", "alert", [
         h("p", null, "The OCR engine is not set up on this computer yet, so it cannot be started."
           + (steps.length ? " Run " + (steps.length === 1 ? "this command" : "these commands") + " once in a terminal, then press Check again." : "")
-          + " The OCR guide (launchpad/docs/guides/ocr.md) explains each step.")
+          + " The OCR guide (docs/guides/ocr.md) explains each step.")
       ].concat(commands(steps)));
     });
     var pull = s ? words(s.pull_command) : "";

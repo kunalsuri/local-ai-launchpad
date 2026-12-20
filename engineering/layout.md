@@ -2,7 +2,7 @@
 
 The map of every file and folder, one line each. It is read by the drift test test_docs.TestAgentGuide, which fails when
 a file or folder exists that this tree does not name, or the tree names one that does not exist. Update it in the same
-change as the file ([AGENTS.md](../../AGENTS.md) section 2 says where things are in short).
+change as the file ([AGENTS.md](../AGENTS.md) section 2 says where things are in short).
 
 ## Repository layout
 
@@ -14,7 +14,33 @@ local-ai-launchpad/
 ├── launchpad.command          # The same, double-clickable in macOS Finder (mode 100755)
 ├── CLAUDE.md                  # Imports AGENTS.md (and points at section 0)
 ├── README.md                  # End-user documentation (one page)
-├── docs/dev/README.md         # Proposed ecosystem features and implementation guidance for coding agents
+├── docs/                      # User documentation (start at README.md); checked by tests/test_docs.py
+│   ├── README.md              # Documentation home, and the style rules for these pages
+│   ├── getting-started.md     # From nothing to a first reply, on every OS
+│   ├── setup-page.md          # What every screen of the setup page does and checks
+│   ├── reference.md           # Commands, every setting (Configuration), fixes
+│   ├── guides/                # One task each
+│   │   ├── serve.md           # Run a model from the terminal
+│   │   ├── decisions.md       # The Decisions page
+│   │   ├── tasks.md           # The Tasks interface
+│   │   ├── translation.md     # The Translation interface
+│   │   ├── ocr.md             # The OCR page: set up the engine, read a scan or a photo
+│   │   ├── speech-lab.md      # The Speech lab: start whisper.cpp and the transcribe engine, record once, compare their text and speed
+│   │   ├── dictation.md       # Dictation already on Windows, Linux and VS Code: which keeps the voice local
+│   │   ├── other-programs.md  # Use the model from OpenAI-API programs, Open WebUI, Continue, aider, OpenCode
+│   │   ├── external-apps.md   # Install, start, open and remove Open WebUI and MLflow; sending a trace; what each may connect to
+│   │   └── security.md        # The Guard page, how to check it yourself, what it cannot do
+│   └── media/                 # The documentation's pictures and videos
+│       └── manifest.json      # What each was made from (date, machine, llama-server, model)
+├── engineering/                       # The ledger that survives sessions (rule 16)
+│   ├── README.md              # The procedure and the row format
+│   ├── backlog.md             # Outstanding issues
+│   ├── features.md            # What ships: one row per feature, with its code, its documentation and the PR that added it
+│   ├── architecture.md        # Component boundaries
+│   ├── layout.md              # This map
+│   ├── roadmap.md             # Future ideas
+│   └── decisions.md           # Owner decisions, binding
+├── specs/README.md            # Template for active work
 ├── LICENSE, NOTICE            # Apache License 2.0 and its copyright notice
 ├── CONTRIBUTING.md, SECURITY.md # Contributions are not accepted for now; how to report a vulnerability privately
 ├── .gitattributes             # Line endings per file type (the launchers need LF or CRLF)
@@ -41,7 +67,7 @@ local-ai-launchpad/
 │   ├── README.md              # How to add a model by hand
 │   └── engines/               # What an engine's setup step downloads; its contents are git-ignored
 │       └── README.md          # What goes here
-└── launchpad/                 # Everything the launchers run, and everything about it
+└── launchpad/                 # Application code, tests and tooling
     ├── pytest.ini                 # Pytest config (promotes SyntaxWarning/FutureWarning/invalid escape to errors)
     ├── requirements.in            # Developer Python dependencies only (pytest, coverage), the short file a person edits
     ├── requirements.txt           # Made from requirements.in by uv pip compile: every package pinned with its hashes; the bootstrap installs it with --require-hashes
@@ -129,30 +155,6 @@ local-ai-launchpad/
     │   ├── translation/index.html # Translation UI with vous/tu switch and browser history
     │   ├── ocr/index.html         # OCR page (/ocr): start/stop the OCR engine, then a PDF or a picture in, Markdown and plain text out
     │   └── speech/index.html      # Speech lab page (/speech): start/stop whisper.cpp and the transcribe engine, record once, compare their text, first word and speed
-    ├── docs/                      # User documentation (start at README.md); checked by tests/test_docs.py
-    │   ├── README.md              # Documentation home, and the style rules for these pages
-    │   ├── getting-started.md     # From nothing to a first reply, on every OS
-    │   ├── setup-page.md          # What every screen of the setup page does and checks
-    │   ├── reference.md           # Commands, every setting (Configuration), fixes
-    │   ├── guides/                # One task each
-    │   │   ├── serve.md           # Run a model from the terminal
-    │   │   ├── decisions.md       # The Decisions page
-    │   │   ├── tasks.md           # The Tasks interface
-    │   │   ├── translation.md     # The Translation interface
-    │   │   ├── ocr.md             # The OCR page: set up the engine, read a scan or a photo
-    │   │   ├── speech-lab.md      # The Speech lab: start whisper.cpp and the transcribe engine, record once, compare their text and speed
-
-    │   │   ├── dictation.md       # Dictation already on Windows, Linux and VS Code: which keeps the voice local
-    │   │   ├── other-programs.md  # Use the model from OpenAI-API programs, Open WebUI, Continue, aider, OpenCode
-    │   │   ├── external-apps.md   # Install, start, open and remove Open WebUI and MLflow; sending a trace; what each may connect to
-    │   │   └── security.md        # The Guard page, how to check it yourself, what it cannot do
-    │   └── media/                 # The documentation's pictures and videos
-    │       └── manifest.json      # What each was made from (date, machine, llama-server, model)
-    ├── dev/                       # The ledger that survives sessions (rule 16)
-    │   ├── README.md              # The procedure and the row format
-    │   ├── backlog.md             # What was found, open or done
-    │   ├── features.md            # What ships: one row per feature, with its code, its documentation and the PR that added it
-    │   └── decisions.md           # Owner decisions, binding
     ├── scripts/                   # The bootstrap every launcher calls, and the Windows developer setup
     │   ├── lib/                   # The bootstrap every launcher calls (bootstrap.bat, bootstrap.sh) and venv_check.py: uv, .python/, .venv, requirements.txt
     │   │   ├── app_install.py     # The external apps' installer: the only code besides the bootstrap that names uv

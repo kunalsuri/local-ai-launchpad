@@ -15,9 +15,9 @@ import unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-APP = HERE.parent                  # launchpad/: the code, tests, docs and ledger
+APP = HERE.parent                  # launchpad/: the code and tests
 ROOT = APP.parent                  # the repository: the launchers, README, AGENTS.md, models/, .github
-DOCS = APP / "docs"
+DOCS = ROOT / "docs"
 MEDIA = DOCS / "media"
 sys.path.insert(0, str(APP / "tools" / "docs-media"))
 import capture  # noqa: E402
@@ -27,7 +27,7 @@ PAGES = [ROOT / "README.md", ROOT / "models" / "README.md", APP / "tools" / "doc
 GUIDES = ([ROOT / "AGENTS.md", ROOT / "CLAUDE.md", HERE / "README.md", ROOT / "CONTRIBUTING.md", ROOT / "SECURITY.md",
            ROOT / "models" / "README.md", ROOT / "models" / "engines" / "README.md",
            ROOT / ".engines" / "README.md", ROOT / ".external-apps" / "README.md", ROOT / ".python" / "README.md"]
-          + sorted((APP / "dev").glob("*.md")) + sorted((ROOT / "docs" / "dev").rglob("*.md"))
+          + sorted((ROOT / "engineering").glob("*.md")) + sorted((ROOT / "specs").rglob("*.md"))
           + sorted((ROOT / ".agents").rglob("*.md"))
           + sorted((APP / "engines").rglob("README.md")) + [APP / "lab" / "README.md"])
 LINK = re.compile(r"!?\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)|<(?:img|video|source|a)\b[^>]*?(?:src|href)=\"([^\"]+)\"")
@@ -145,7 +145,7 @@ class TestLinks(unittest.TestCase):
 
     def test_readme_points_to_the_documentation_home(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertTrue("(launchpad/docs/README.md)" in readme, "README.md never links to docs/README.md")
+        self.assertTrue("(docs/README.md)" in readme, "README.md never links to docs/README.md")
 
 
 def section(text, start, end):
@@ -364,10 +364,10 @@ class TestClaims(unittest.TestCase):
 
     def test_no_document_cites_a_line_number(self):
         """`file.py:123` rots with the next edit (the old goals audit cited a commit that is gone and most of its places
-        had moved). A document names a function or a heading. The Where column of dev/backlog.md has the same rule."""
+        had moved). A document names a function or a heading. The Where column of engineering/backlog.md has the same rule."""
         problems = []
         for page in ([ROOT / "README.md", ROOT / "SECURITY.md", ROOT / "CONTRIBUTING.md", ROOT / "AGENTS.md",
-                      ROOT / "models" / "README.md"] + sorted(DOCS.rglob("*.md")) + sorted((APP / "dev").glob("*.md"))
+                      ROOT / "models" / "README.md"] + sorted(DOCS.rglob("*.md")) + sorted((ROOT / "engineering").glob("*.md"))
                      + sorted((ROOT / ".agents").rglob("*.md"))):
             for hit in re.findall(r"\b[\w/.-]+\.(?:py|js|md|sh|ps1|bat|html|json|css|command|catalog):\d+", page.read_text(encoding="utf-8")):
                 problems.append(f"{page.relative_to(ROOT)}: {hit}")
@@ -566,11 +566,11 @@ class TestClaims(unittest.TestCase):
 
     def test_no_page_outside_dev_cites_a_line_number(self):
         """A `file.py:123` citation rots with the next edit (it did, within one change: docs/goals-audit.md). Name a
-        function or a heading instead. dev/ has its own check (TestDevLedger) for its Where column."""
+        function or a heading instead. engineering/ has its own check (TestDevLedger) for its Where column."""
         files, _ = repo_tree()
         cite = re.compile(r"[\w/-]+\.(?:py|js|json|html|css|md|sh|ps1|bat|yml):\d+")
         problems, seen = [], set()
-        for rel in (f for f in files if f.endswith(".md") and not f.startswith("launchpad/dev/")):
+        for rel in (f for f in files if f.endswith(".md") and not f.startswith("engineering/")):
             found = cite.findall((ROOT / rel).read_text(encoding="utf-8"))
             if rel in self.HISTORY_WITH_LINE_NUMBERS:
                 seen.add(rel)
@@ -612,7 +612,7 @@ class TestPullRequestTemplate(unittest.TestCase):
 
     def test_the_template_has_no_link_a_pull_request_cannot_follow_and_no_ledger_id(self):
         """Its text is copied into each pull request's description, where a relative link points nowhere; and nothing
-        outside dev/ cites a ledger ID (AGENTS.md rule 16)."""
+        outside engineering/ cites a ledger ID (AGENTS.md rule 16)."""
         text = self.TEMPLATE.read_text(encoding="utf-8")
         relative = [t for t in links_in(text) if not re.match(r"[a-z]+:", t)]
         self.assertEqual(relative, [], "a relative link does not resolve in a pull request's description")
@@ -625,11 +625,11 @@ class TestPullRequestTemplate(unittest.TestCase):
 
 
 class TestDevLedger(unittest.TestCase):
-    """dev/ is the project's memory between sessions: what was found, what is open, what the owner decided and must
+    """engineering/ is the project's memory between sessions: what was found, what is open, what the owner decided and must
     not be undone. It only works if it stays small, parseable and true, so the format is checked (AGENTS.md rule 16).
     The ledger starts empty at v0.1, so these checks hold for any number of rows, none included. A row names a place by
     path plus a function or heading, never by line number: line numbers rot within one change."""
-    DEV = APP / "dev"
+    DEV = ROOT / "engineering"
     STATUSES = {"open", "doing", "done", "wontfix"}
     PATH_LIKE = re.compile(r"/|\.(py|js|md|sh|ps1|html|json|css|yml|catalog|command)$")
 
@@ -641,7 +641,7 @@ class TestDevLedger(unittest.TestCase):
 
     def test_the_three_files_exist(self):
         for name in ("README.md", "backlog.md", "decisions.md"):
-            self.assertTrue((self.DEV / name).is_file(), f"dev/{name} is missing")
+            self.assertTrue((self.DEV / name).is_file(), f"engineering/{name} is missing")
 
     def test_backlog_rows_have_the_six_columns_a_valid_status_and_a_unique_id(self):
         rows = self.rows()
@@ -676,31 +676,31 @@ class TestDevLedger(unittest.TestCase):
 
     def test_agents_md_makes_the_ledger_a_rule_and_the_readme_says_how(self):
         agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
-        self.assertRegex(agents, r"(?m)^16\. \*\*[^\n]*\*\*[^\n]*dev/README\.md")
-        self.assertIn("dev/decisions.md", agents)
+        self.assertRegex(agents, r"(?m)^16\. \*\*[^\n]*\*\*[^\n]*engineering/README\.md")
+        self.assertIn("engineering/decisions.md", agents)
         readme = (self.DEV / "README.md").read_text(encoding="utf-8")
         flat = " ".join(readme.split())
-        self.assertLess(len(readme.splitlines()), 70, "dev/README.md is a page, not a manual")
+        self.assertLess(len(readme.splitlines()), 70, "engineering/README.md is a page, not a manual")
         for word in ("backlog.md", "decisions.md", "Status"):
             self.assertIn(word, readme)
-        self.assertIn("(../../AGENTS.md)", readme, "dev/README.md says AGENTS.md is the entry point")
+        self.assertIn("(../AGENTS.md)", readme, "engineering/README.md says AGENTS.md is the entry point")
         self.assertRegex(readme, r"(?i)rule 16", "the rule lives in AGENTS.md rule 16; this page is the procedure")
         self.assertRegex(flat, r"(?i)never reused", "an ID is never reused")
 
     def test_the_procedure_writes_nothing_mid_task_and_asks_the_owner_once_at_the_end(self):
         """The ledger is written in one final pass the owner answers with write, edit or skip, never while the work is
         going on (a half-finished change would leave rows that are wrong by the time it lands). Rule 16, the pre-push
-        skill and dev/README.md must say the same thing, or an agent follows whichever copy it read first."""
+        skill and engineering/README.md must say the same thing, or an agent follows whichever copy it read first."""
         flat = " ".join((self.DEV / "README.md").read_text(encoding="utf-8").split())
-        self.assertRegex(flat, r"(?i)write nothing in `dev/` while you work")
+        self.assertRegex(flat, r"(?i)write nothing in `engineering/` while you work")
         self.assertRegex(flat, r"(?i)final pass")
         for answer in ("write", "edit", "skip"):
             self.assertIn(f"**{answer}**", flat)
         skill = " ".join((ROOT / ".agents" / "skills" / "pre-push" / "SKILL.md").read_text(encoding="utf-8").split())
         self.assertRegex(skill, r"(?i)ledger pass")
-        self.assertIn("dev/README.md", skill)
+        self.assertIn("engineering/README.md", skill)
         agents = " ".join((ROOT / "AGENTS.md").read_text(encoding="utf-8").split())
-        self.assertRegex(agents, r"(?i)nothing in `launchpad/dev/` while you work|write nothing in `dev/`")
+        self.assertRegex(agents, r"(?i)nothing in `engineering/` while you work|write nothing in `engineering/`")
 
     LEDGER_ID = re.compile(r"\b[DBC]-\d{2,3}\b")
     TEXT = {".py", ".md", ".js", ".html", ".sh", ".bat", ".yml", ".txt", ".json", ".css", ".ps1", ".command", ".catalog"}
@@ -712,7 +712,7 @@ class TestDevLedger(unittest.TestCase):
         files, _ = repo_tree()
         problems = []
         for rel in files:
-            if rel.startswith("launchpad/dev/") or Path(rel).suffix not in self.TEXT:
+            if rel.startswith("engineering/") or Path(rel).suffix not in self.TEXT:
                 continue
             path = ROOT / rel
             if path.stat().st_size > 2_000_000:
@@ -720,7 +720,7 @@ class TestDevLedger(unittest.TestCase):
             for n, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
                 if self.LEDGER_ID.search(line):
                     problems.append(f"{rel}:{n}: {line.strip()[:80]}")
-        self.assertEqual(problems, [], "a ledger ID outside launchpad/dev/: say the reason in words")
+        self.assertEqual(problems, [], "a ledger ID outside engineering/: say the reason in words")
 
 
 class TestAgentGuide(unittest.TestCase):
@@ -746,20 +746,20 @@ class TestAgentGuide(unittest.TestCase):
             self.assertRegex((APP / where).read_text(encoding="utf-8"), rf"(?m)^(def|class) {needle}\b")
         self.assertIn("-k test_guard", start, "the exact command for the Guard's tests")
         page_row = next(l for l in start.splitlines() if l.startswith("| A documentation page"))
-        for needed in ("docs/README.md", "dev/layout.md", "TestAgentGuide"):
+        for needed in ("docs/README.md", "engineering/layout.md", "TestAgentGuide"):
             self.assertIn(needed, page_row)
-    START_HERE_LINKS = ("README.md", "launchpad/docs/README.md", "launchpad/docs/reference.md", "launchpad/docs/guides/security.md",
-                        "launchpad/docs/guides/serve.md", "launchpad/tests/README.md", ".agents/skills/pre-push/SKILL.md", "launchpad/dev/backlog.md",
-                        "launchpad/dev/decisions.md")
+    START_HERE_LINKS = ("README.md", "docs/README.md", "docs/reference.md", "docs/guides/security.md",
+                        "docs/guides/serve.md", "launchpad/tests/README.md", ".agents/skills/pre-push/SKILL.md", "engineering/backlog.md",
+                        "engineering/decisions.md")
 
     def text(self):
         return self.AGENTS.read_text(encoding="utf-8")
 
     def tree(self):
-        """[(path from the repository root, is_folder, comment)] of the fenced tree in dev/layout.md. A line's
+        """[(path from the repository root, is_folder, comment)] of the fenced tree in engineering/layout.md. A line's
         depth is the number of 4-character groups before its branch (`├── ` or `└── `); one line may name several
         files ("LICENSE, NOTICE"); a name with a slash (".github/workflows/ci.yml") is a path from its parent."""
-        block = (APP / "dev" / "layout.md").read_text(encoding="utf-8").split("## Repository layout", 1)[1]
+        block = (ROOT / "engineering" / "layout.md").read_text(encoding="utf-8").split("## Repository layout", 1)[1]
         fence = re.search(r"(?ms)^```[a-z]*\n(.*?)^```", block).group(1)
         entries, stack = [], []
         for line in fence.splitlines():
@@ -807,9 +807,9 @@ class TestAgentGuide(unittest.TestCase):
         wanted |= {f for f in files if re.fullmatch(r"utils/[^/]+\.(py|json)", f)}
         wanted |= {f for f in files if re.fullmatch(r"ui/[^/]+/index\.html", f)}
         wanted |= {f for f in files if re.fullmatch(r"tests/[^/]+\.js", f)}
-        wanted |= {f for f in files if re.fullmatch(r"launchpad/docs/.+\.md", f)} - self.FOLDED_DOCS
+        wanted |= {f for f in files if re.fullmatch(r"docs/.+\.md", f)} - self.FOLDED_DOCS
         missing = sorted(w for w in wanted if not any(n == w or n.startswith(w + "/") for n in named))
-        self.assertFalse(missing, "dev/layout.md does not list: " + ", ".join(missing))
+        self.assertFalse(missing, "engineering/layout.md does not list: " + ", ".join(missing))
 
     def test_agents_is_in_the_link_check_and_its_start_here_links_every_entry_page(self):
         self.assertIn(self.AGENTS, GUIDES, "TestLinks must scan AGENTS.md")
@@ -827,7 +827,7 @@ class TestAgentGuide(unittest.TestCase):
 
     def test_agents_keeps_no_second_list_of_settings_and_no_where_the_rest_lives(self):
         text = self.text()
-        self.assertIn("(launchpad/docs/reference.md#configuration)", text)
+        self.assertIn("(docs/reference.md#configuration)", text)
         self.assertNotRegex(text, r"(?m)^- `LP_[A-Z_]+`", "docs/reference.md is the one list of settings")
         self.assertNotIn("Where the rest lives", text, "section 0 is the map now")
 
@@ -907,7 +907,7 @@ class TestAgentGuide(unittest.TestCase):
         self.assertIn("../../../AGENTS.md", skill, "the skill points back at the entry point")
         self.assertRegex(skill, r"\bnot run\b", "an unrun check is reported as 'not run', never as passed")
         for step in ("python launchpad/tests/run.py --quiet", "mac-intel", "linux-arm", "--cov --min 85", "git status",
-                     "dev/README.md", "CI"):
+                     "engineering/README.md", "CI"):
             self.assertIn(step, skill)
         # The owner's rule (2026-12-12, AGENTS.md "Spend test time once"): one full run on the host OS; the personas and
         # coverage are each another full run and are left to CI unless the owner asks, so none is a command to type.
@@ -977,7 +977,7 @@ class TestReadmeIsTheShortEntry(unittest.TestCase):
     def test_develop_links_the_map_and_the_ledger_and_has_one_test_command_and_no_folder_sketch(self):
         develop = md_section(read("README.md"), "Develop", "Contributions")
         self.assertIn("](AGENTS.md)", develop)
-        self.assertIn("](launchpad/dev/backlog.md)", develop)
+        self.assertIn("](engineering/backlog.md)", develop)
         self.assertIn("](launchpad/tests/README.md)", develop)
         self.assertEqual(len([l for l in develop.splitlines() if "python launchpad/tests/run.py" in l]), 1,
                          "one test command; the others are in tests/README.md")
@@ -1110,14 +1110,14 @@ class TestOneSourcePerFact(unittest.TestCase):
     def test_the_environment_variables_are_a_table_only_in_the_reference(self):
         holders = [p.relative_to(ROOT).as_posix() for p in self.pages()
                    if any(l.startswith("| `EXTRA_ARGS`") or l.startswith("| `PORT`") for l in p.read_text(encoding="utf-8").splitlines())]
-        self.assertEqual(holders, ["launchpad/docs/reference.md"])
+        self.assertEqual(holders, ["docs/reference.md"])
         serve = flat(read("docs/guides/serve.md"))
         self.assertIn("All settings: [reference](../reference.md#configuration)", serve)
         self.assertIn("PORT=9000 UI=translation", serve, "the guide keeps its example commands")
 
     def test_the_presets_are_a_table_only_in_the_setup_page_reference(self):
         holders = [p.relative_to(ROOT).as_posix() for p in self.pages() if "| *Short chats* |" in p.read_text(encoding="utf-8")]
-        self.assertEqual(holders, ["launchpad/docs/setup-page.md"])
+        self.assertEqual(holders, ["docs/setup-page.md"])
         start = flat(read("docs/getting-started.md"))
         self.assertIn("setup-page.md#how-will-you-use-it-presets", start)
 
@@ -1143,9 +1143,9 @@ class TestDocsHomeAndMedia(unittest.TestCase):
         rules = APP / "tools" / "docs-media" / "README.md"
         self.assertTrue(rules.is_file())
         self.assertTrue((MEDIA / "manifest.json").is_file(), "the manifest stays where the tests and the tool read it")
-        self.assertIn("(../../docs/media/manifest.json)", rules.read_text(encoding="utf-8"))
+        self.assertIn("(../../../docs/media/manifest.json)", rules.read_text(encoding="utf-8"))
         self.assertIn("(capture.py)", rules.read_text(encoding="utf-8"))
-        self.assertIn("](../tools/docs-media/README.md)", read("docs/README.md"))
+        self.assertIn("](../launchpad/tools/docs-media/README.md)", read("docs/README.md"))
 
     def test_the_picture_rules_are_checked_for_dead_links_like_the_pages(self):
         self.assertIn(APP / "tools" / "docs-media" / "README.md", PAGES)
@@ -1158,7 +1158,7 @@ class TestDocsHomeAndMedia(unittest.TestCase):
 
     def test_for_contributors_points_at_the_ledger_the_rules_and_the_tests_not_at_dated_audits(self):
         text = part(read("docs/README.md"), "\n## For contributors\n", "\n### ")
-        for target in ("../dev/README.md", "../../AGENTS.md", "../tests/README.md"):
+        for target in ("../engineering/README.md", "../AGENTS.md", "../launchpad/tests/README.md"):
             self.assertIn(f"]({target})", text)
         self.assertNotIn("goals-audit", text)
         self.assertNotIn("security-audit", text)

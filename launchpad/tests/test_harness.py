@@ -561,8 +561,8 @@ class TestPythonMinimum(unittest.TestCase):
         app_line = re.compile(r"Open WebUI")
         files = [REPO / "README.md", REPO / "AGENTS.md", REPO / "CONTRIBUTING.md", REPO / ".github" / "workflows" / "ci.yml"]
         files += sorted((REPO / ".agents").rglob("*.md"))
-        files += sorted(p for p in (ROOT / "scripts").rglob("*.*") if p.suffix in (".sh", ".bat", ".ps1", ".py", ".command")) + sorted(REPO.glob("launchpad.*")) + sorted((ROOT / "docs").glob("*.md"))
-        files += sorted((ROOT / "docs" / "guides").glob("*.md")) + sorted((ROOT / "utils").glob("*.py"))
+        files += sorted(p for p in (ROOT / "scripts").rglob("*.*") if p.suffix in (".sh", ".bat", ".ps1", ".py", ".command")) + sorted(REPO.glob("launchpad.*")) + sorted((REPO / "docs").glob("*.md"))
+        files += sorted((REPO / "docs" / "guides").glob("*.md")) + sorted((ROOT / "utils").glob("*.py"))
         for path in files:
             for n, line in enumerate(source(path).splitlines(), 1):
                 if app_line.search(line) and "3.14" in line:      # the app's Python, said beside the project's own

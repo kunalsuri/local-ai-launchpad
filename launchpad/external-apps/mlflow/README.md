@@ -7,7 +7,7 @@ Experiments and the model registry are in the same pages. The launchpad installs
 `.external-apps/mlflow/` and starts it on `http://127.0.0.1:5055`. The code is downloaded from PyPI on your computer; it
 is not part of this project. The recipe is [app.json](app.json); the rules for recipes are in
 [the external apps README](../README.md). The steps for users are in
-[Install and run an app](../../docs/guides/external-apps.md#mlflow-a-trace-server-for-your-agents).
+[Install and run an app](../../../docs/guides/external-apps.md#mlflow-a-trace-server-for-your-agents).
 
 MLflow does not call the model (`"uses_model": false` in the recipe): it starts without a chat, and the launchpad gives
 it no guarded address, Guard key or sign-in.
@@ -115,7 +115,7 @@ The Guard sends every exchange through the guarded address to MLflow as one trac
 MLflow's REST API when it is missing. The code is `TraceExporter` and `build_otlp` in `launchpad/utils/guard.py`, with
 the Python standard library only; the setting is `LP_TRACE_URL` (default `http://127.0.0.1:5055`, `off` turns it off,
 only this computer), and `LP_TRACE_CONTENT=1` adds the text. What a trace holds, what is not traced and what happens
-when MLflow is down: [Every chat through the Guard is traced](../../docs/guides/external-apps.md#every-chat-through-the-guard-is-traced).
+when MLflow is down: [Every chat through the Guard is traced](../../../docs/guides/external-apps.md#every-chat-through-the-guard-is-traced).
 
 Before the first trace the Guard checks that the program on the port answers `/health`, `/version` and the experiment
 lookup as MLflow does. That catches a wrong port; it is not proof. On a computer others share, a program that listens

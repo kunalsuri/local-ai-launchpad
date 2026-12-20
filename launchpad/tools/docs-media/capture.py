@@ -39,7 +39,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-MEDIA = ROOT / "docs" / "media"
+MEDIA = ROOT.parent / "docs" / "media"
 sys.path.insert(0, str(ROOT / "utils"))
 
 KINDS = ("screenshot", "video", "gif", "terminal")

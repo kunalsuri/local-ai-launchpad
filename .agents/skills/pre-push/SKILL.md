@@ -1,6 +1,6 @@
 ---
 name: pre-push
-description: The one "before you say done" checklist for this repo - one full run on the host OS, then git status, push, open a PR so CI runs every OS, the personas and coverage, read CI, update the dev/ ledger, and report which platforms and checks were not run. Use before git push, opening a PR, or saying a change is finished.
+description: The one "before you say done" checklist for this repo - one full run on the host OS, then git status, push, open a PR so CI runs every OS, the personas and coverage, read CI, update the engineering/ ledger, and report which platforms and checks were not run. Use before git push, opening a PR, or saying a change is finished.
 ---
 
 # Pre-push check
@@ -35,7 +35,7 @@ Then:
    before opening one). GitHub fills a new pull request's description from `.github/pull_request_template.md`: fill in
    every section. When the branch already has an open pull request, rewrite its title and description after the push so
    they cover every commit, not only the first. Real macOS and Linux are only covered by CI. Say which step of a failed job failed ([CI rules](../../reference/ci.md)).
-3. The ledger pass (rule 16, procedure in [launchpad/dev/README.md](../../../launchpad/dev/README.md)), once, after the tests pass and CI is green. List what you propose: new backlog rows (findings you did not fix), new decisions, rows to close with their PR or commit. Ask the owner: **write**, **edit** or **skip**. Only on write, commit the `launchpad/dev/` entries alone; on skip, write nothing and say so in the report. Nothing in `launchpad/dev/` is written before this step.
+3. The ledger pass (rule 16, procedure in [engineering/README.md](../../../engineering/README.md)), once, after the tests pass and CI is green. List what you propose: new backlog rows (findings you did not fix), new decisions, rows to close with their PR or commit. Ask the owner: **write**, **edit** or **skip**. Only on write, commit the `engineering/` entries alone; on skip, write nothing and say so in the report. Nothing in `engineering/` is written before this step.
 4. Report plainly, in these words: which runs passed, which failed, and which were **not run** locally (usually
    everything except the host OS: the `--as` personas and coverage are left to CI; the Playwright checks are skipped
    without Chromium, so say so). Write "not run" for anything you did not run, never "passed". Do not say "done" until CI is read.

@@ -178,7 +178,7 @@ async function inspect(page) {
         const got = await page.evaluate(() => ({ start: !document.querySelector("#start").hidden, steps: [...document.querySelectorAll("#engine-setup code")].map((c) => c.textContent),
           copy: document.querySelectorAll("#engine-setup .copy-btn").length, words: document.querySelector("#engine-setup").innerText, why: document.querySelector("#drop-why").textContent }));
         if (got.start || got.steps.length !== 1 || got.copy !== 1) return JSON.stringify(got);
-        return got.words.includes("launchpad/docs/guides/ocr.md") && got.why === "Set up the OCR engine to read a file." ? "" : JSON.stringify(got);
+        return got.words.includes("docs/guides/ocr.md") && got.why === "Set up the OCR engine to read a file." ? "" : JSON.stringify(got);
       });
       await ctx.close();
     }
