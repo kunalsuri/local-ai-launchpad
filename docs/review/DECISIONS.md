@@ -7,3 +7,4 @@
 - Project rule 16 reserves the developer ledger for final owner review. This folder contains working records. [Existing decisions](../../launchpad/dev/decisions.md) still govern runtime choices, privacy and optional software.
 - Local approval covers the stated test conditions only. Keep real hardware, end-to-end trials and CI visible as separate gates.
 - Preserve the official runtime, optional app versions and existing fallback ports. Never adopt or stop another process based on a port number or a saved process ID alone.
+- Duplicate setup launches share an instance only after a fresh loopback challenge succeeds. Port zero requests an independent page. The private launch record identifies the page. It does not provide account isolation for page access.

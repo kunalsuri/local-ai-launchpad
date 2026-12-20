@@ -4,7 +4,7 @@
 
 | Area | Finding | Remaining risk |
 |---|---|---|
-| Processes | The Linux stand-in survived a forced parent exit. Restart returned 409. | Prevent port conflicts without taking control of another user's process. |
+| Processes | Duplicate setup launches now share one verified page on Linux. The stand-in survived a forced parent exit. | Restore child cleanup without touching unrelated processes. Verify macOS and Windows profile behavior. |
 | Speech | Two concurrent starts returned success for one slot. | Engine stop and setup shutdown still need lifecycle tests. |
 | Models | The router accepted an unsupported type in part two. | Check all launch paths and invalidate cached results when any part changes. |
 | Performance | A synthetic cache estimate differed in both directions. | Do not hard-code synthetic dimensions as properties of real models. |

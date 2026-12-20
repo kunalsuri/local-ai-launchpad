@@ -10,7 +10,15 @@ The original baseline run and documentation correction are in [the review](../..
 
 ## S01
 
-At 0eb4869 two simulated setup starts used actual adjacent loopback ports. A forced parent exit left the fake server listening. A new controller returned 409 on restart. The exact test child was cleaned up. See [the reproduction](../../REVIEW.md#findings). Design review only. No fix or GPU test yet.
+At aa51098, `--quiet -k test_concurrent_launch_reopens_only` failed because the second launch constructed another App. The worker also corrected lock-open error handling after review. The independent instance reviewer approved 2a4f8a2. The worker and S08 each passed 204 tests with the following command.
+
+```sh
+.venv/bin/python launchpad/tests/run.py --quiet -k test_ui_server.TestServe -k test_ui_server.TestRouteTable -k test_source_audit -k test_harness.TestEveryModuleHasTests -k test_docs -k test_state
+```
+
+For the CLI check, reserve a loopback port with another listener. In a temporary home with an isolated STATE_FILE, run `.venv/bin/python -u launchpad/utils/model_setup.py --ui --no-browser --port PORT` twice with that port. The baseline printed 56580 and 56581. On the integrated revision both printed 38966 for requested port 38965. After a normal stop the next start reused 38966. Four simultaneous starts with 35749 occupied all printed 35750. Three exited successfully and one remained running. The harness checked the setup URL separately from the Guard and tracing URLs and stopped only its own test processes.
+
+At 0eb4869 two simulated setup starts used actual adjacent loopback ports. A forced parent exit left the fake server listening. A new controller returned 409 on restart. The exact test child was cleaned up. See [the reproduction](../../REVIEW.md#findings). Forced-exit recovery and GPU tests are still pending.
 
 ## S02
 
