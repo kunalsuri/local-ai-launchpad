@@ -14,7 +14,7 @@ Rules this file keeps:
     and the guard's address (guard.AuditProxy) sends it upstream, so a web page or program that finds llama-server's
     own port cannot skip the guard. A "Start the Model" run does not use --path, so no page needs that port without it.
   - when --help lists --api-key-file the password goes there instead of on the command line (which every local user
-    can read in the process list): a file only its owner can read, in a private temporary folder, removed when
+    can read in the process list): a file only its owner can read, anonymous on Linux, removed when
     llama-server becomes ready or exits, or if startup fails
 
 Python standard library only. Its only file is that password file; the server's output is kept in memory (the last
@@ -473,9 +473,25 @@ def hide_key(argv: list) -> list:
             for i, a in enumerate(argv)]
 
 
-def _write_key_file(key: str) -> str:
-    """The key in a new file only its owner can read, in a new private folder (tempfile.mkdtemp: mode 0700) -> the
-    file's path. For --api-key-file: the key is then not in the process list."""
+_KeyFile = collections.namedtuple("_KeyFile", "path handle", defaults=(None,))
+
+
+def _write_key_file(key: str) -> _KeyFile:
+    """Keep the secret off the command line. On Linux the launcher alone holds an anonymous file open.
+    The server opens it through procfs at startup. Even a forced launcher exit drops the handle."""
+    if sys.platform == "linux":
+        handle = tempfile.TemporaryFile(mode="w+", encoding="utf-8")
+        try:
+            path = f"/proc/{os.getpid()}/fd/{handle.fileno()}"
+            if not os.path.samefile(path, handle.fileno()) or not os.access(path, os.R_OK):
+                raise OSError("Cannot read the private key file through /proc")
+            handle.write(key + "\n")
+            handle.flush()
+            return _KeyFile(path, handle)
+        except BaseException:
+            handle.close()
+            raise
+
     folder = tempfile.mkdtemp(prefix="lp-key-")
     path = os.path.join(folder, "api-key")
     try:
@@ -483,15 +499,24 @@ def _write_key_file(key: str) -> str:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(key + "\n")
     except OSError:
-        _remove_key_file(path)
+        _remove_key_file(_KeyFile(path))
         raise
-    return path
+    return _KeyFile(path)
 
 
-def _remove_key_file(path: str) -> bool:
+def _remove_key_file(key_file) -> bool:
     """Return whether the key and private folder are gone. Retry a failed removal at shutdown."""
-    if not path:
+    if not key_file:
         return True
+    if key_file.handle is not None:
+        # Closing the file object twice is safe even if another run has reused its descriptor number.
+        try:
+            key_file.handle.close()
+        except OSError:
+            # A close can report an error after releasing the file. Retry only a still-open handle.
+            return key_file.handle.closed
+        return True
+    path = key_file.path
     for remove, target in ((os.remove, path), (os.rmdir, os.path.dirname(path))):
         try:
             remove(target)
@@ -873,7 +898,7 @@ class ChatServer:
             raise
 
     def _launch(self, model, title, port, settings, ready, key, key_file, release):
-        argv, port = self.command(model, port, settings, "" if key_file else key, key_file)
+        argv, port = self.command(model, port, settings, "" if key_file else key, key_file.path if key_file else "")
         if port_in_use(port) and not self._released_soon(port):
             _remove_key_file(key_file)
             busy = self.busy(port)

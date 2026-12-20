@@ -1,4 +1,23 @@
-# Final stabilisation
+# Linux stabilisation
+
+## Current Linux dashboard · 20 December 2026
+
+All L00 records use engineering/linux-stabilisation. See [verification](TEST-RESULTS.md), [handover](HANDOVER.md) and [lease](RECOVERY.md). Rows without code changes do not need a merge.
+
+| ID | Priority | Problem | Status | Owner | Branch | Commit | Tests | Review | Integration | Blocker | Next action |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| L01 | P0 | Kill before readiness strands a key | Integrated | Astra | linux/lifecycle | 49f04de | 321 combined, real SIGKILL | L06 approved | 105ab86 | None | See L07 |
+| L02 | P0 | Optional lock advisories and CI | Complete | SOL | linux/audit | 07ccb45 | [Trial lock](sessions/S07.md) | L00 checked logs | — | Compatibility pins | Recheck after upstream fixes |
+| L03 | P1 | Timing, recording and transfer recovery | Verified | SOL | linux/resilience | 16b5c0d | 222 passed | L00 evidence | — | None | Full suite passed |
+| L04 | P2 | Model support and resource estimates | Verified | L00 | engineering/linux-stabilisation | 3965c6a | 119 checks, CPU split generation | L00 evidence | — | No GPU or microphone | Measure on equipped host |
+| L05 | P3 | Linux acceptance | Complete | L00 | engineering/linux-stabilisation | bcc8f1e | Full suite passed, 22 browser and page checks | L06 approved code | 3965c6a | PR 36 open | Check candidate CI |
+| L07 | P1 | Close error interrupts startup or Stop | Integrated | L01 | linux/lifecycle | 27aec2f | 88 combined | L06 approved | 3965c6a | None | Acceptance passed |
+| L08 | P2 | Unverified app version in heading | Integrated | L03 | linux/resilience | 9fe4688 | Page and API tests | L06 approved | 3262664 | None | Chromium passed |
+| L09 | P1 | Windows sparse download stall | Integrated | L00 | linux/ci-fixtures | 26fd9ed | 175 combined, 18 browser and page | Astra approved revised diff | f66084c | Native checks on PR 36 | Verify latest Actions run |
+
+Main advanced to 07ccb45 with owner approval. All six topics are included. Linux CPU acceptance passed. Hold merge pending candidate CI. See the [Linux queue](sessions/LINUX.md). Windows and macOS are deferred to the owner.
+
+## Archived final stabilisation
 
 **Hold merge.** Six reviewed changes integrated. The full Linux run failed. All six affected methods passed focused rechecks. See the [final report](FINAL-REPORT.md) for native platform and hardware gates.
 

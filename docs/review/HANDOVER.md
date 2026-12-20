@@ -1,4 +1,12 @@
-# Final handover
+# Linux handover
+
+**Linux CPU acceptance passed at bcc8f1e.** No active writer. No further full run for these records. Check PR 36 for native CI after the sparse fixture correction. Merge needs owner approval. The recovery task is paused. See the [final assessment](FINAL-REPORT.md).
+
+Use the [current dashboard](STATUS.md) and [Linux results](TEST-RESULTS.md). The startup key, close-error handling and install version label reached 3965c6a. Verify the tip and lease before work. Never start a second acceptance suite. Native follow-up should check forced exit, unrelated listeners and password cleanup. Windows also needs the browser navigation timeouts and 30-minute test cancellation investigated. Keep optional packages isolated and review [upstream compatibility](sessions/S07.md) before changing any pins.
+
+Start with [Recovery](RECOVERY.md) and [Linux tasks](sessions/LINUX.md). Use project-managed Python under .python and .venv to avoid first-run downloads during launcher tests. No further main push is authorised.
+
+## Archived final handover
 
 Start at [Recovery](RECOVERY.md). Use engineering/final-stabilisation. Runtime changes end at 6215027. Focused acceptance passed at 97cce19. See the [final report](FINAL-REPORT.md). The previous instructions below apply only to the archived phase.
 

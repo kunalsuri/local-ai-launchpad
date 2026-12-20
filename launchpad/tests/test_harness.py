@@ -1896,6 +1896,32 @@ class TestSparseFile(unittest.TestCase):
     """A stand-in download has the advertised length without the bytes (fakes.make_sparse_file)."""
     GB3 = 3 * 1024 ** 3
 
+    def test_large_download_does_not_zero_fill_the_file(self):
+        import fakes
+        # Windows FileIO.truncate uses _chsize_s, which writes every new byte.
+        # Count that cost without actually writing a multi-GB file on any host.
+        size = 8 * 1024 ** 3
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "model.gguf"
+            with path.open("wb") as file:
+                # Delegate fileno to the real file for the NTFS sparse control call.
+                stream = unittest.mock.MagicMock(wraps=file)
+                stream.__enter__.return_value = stream
+                stream.truncate.return_value = size
+                with unittest.mock.patch.object(fakes, "open", return_value=stream, create=True):
+                    fakes.make_sparse_file(path, size)
+                stream.truncate.assert_not_called()
+                self.assertLessEqual(sum(len(call.args[0]) for call in stream.write.call_args_list), 1)
+            self.assertEqual(path.stat().st_size, size)
+
+    def test_empty_download_clears_an_existing_file(self):
+        from fakes import make_sparse_file
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "model.gguf"
+            path.write_bytes(b"old")
+            make_sparse_file(path, 0)
+            self.assertEqual(path.read_bytes(), b"")
+
     def test_a_3_gb_file_takes_no_disk_and_reads_as_zeros(self):
         sys.path.insert(0, str(HERE))
         from fakes import make_sparse_file

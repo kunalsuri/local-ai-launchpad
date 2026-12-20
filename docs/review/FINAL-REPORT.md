@@ -1,4 +1,18 @@
-# Final stabilisation · 20 December 2026
+# Linux engineering report
+
+## Linux acceptance · 20 December 2026
+
+**[PR 36](https://github.com/kunalsuri/local-ai-launchpad/pull/36) is open. Check CI before merging.** The tested Linux CPU configuration is suitable for trusted single-user use. This evidence does not establish general production readiness on shared hosts, GPUs or all optional apps.
+
+- From main 07ccb45, engineering/linux-stabilisation integrated independently reviewed 49f04de, 27aec2f and 9fe4688. See the [dashboard](STATUS.md) for merge commits. No main, ledger or policy changes. See TEST-RESULTS.md for the subsequent test fixture change.
+- Linux uses an anonymous key file through procfs. A forced launcher exit drops the handle before readiness. File close errors no longer interrupt state transitions. The setup page labels optional app versions as install targets.
+- [Linux evidence](TEST-RESULTS.md) includes one passing 2,354-run suite at bcc8f1e, 22 required browser and page checks, managed bootstrap, concurrent Guard checks and real split CPU generation. The [process probe](sessions/S01.md) verified forced termination on both sides of readiness. No threshold change. PR 36 later changed the sparse test fixture.
+- [Main CI](https://github.com/kunalsuri/local-ai-launchpad/actions/runs/50655300260) passed Linux. Windows browser waits failed and Windows Python exceeded 30 minutes. The owner will address Windows and Mac supervision and native testing separately.
+- [Optional app findings](sessions/S07.md) remain report-only. Avoid untrusted documents. Keep the approved versions until compatibility and migration checks pass. Use a current official server with key-file support and accessible procfs. Keep the setup page on a trusted account and machine.
+- GPU memory release, representative large weights, real microphone input, OCR and speech engines on native workloads remain unverified. Simulated input and a small CPU model cannot establish those results. No equipment was attached for GPU or audio checks.
+- [Recovery](RECOVERY.md) is paused. The automation exposes inherited environment selection without execution evidence. Verify access before relying on scheduled continuation.
+
+## Archived previous recommendation
 
 **Hold merge.** Main stayed at 8a762d1. Six changes reached engineering/final-stabilisation after independent review. See the [commit map](sessions/FINAL.md) and [test results](TEST-RESULTS.md).
 

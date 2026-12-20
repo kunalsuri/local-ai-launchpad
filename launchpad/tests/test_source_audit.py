@@ -367,7 +367,7 @@ class TestSourceAudit(unittest.TestCase):
     def test_chat_server_runs_only_llama_server_and_port_lookups_and_writes_only_the_key_file(self):
         """chat_server.py starts the llama-server it was given, and asks the OS's own tools who holds a busy port.
         It keeps the server's output in memory. Its one file is llama-server's per-run password (--api-key-file): created
-        owner-only (0o600) in a folder of its own from tempfile.mkdtemp, and removed (os.remove, os.rmdir) with the run."""
+        anonymous on Linux, elsewhere owner-only (0o600) in a folder of its own from tempfile.mkdtemp."""
         text = (UTILS / "chat_server.py").read_text(encoding="utf-8")
         self.assertEqual(set(re.findall(r'which\("([^"]+)"\)', text)), {"lsof", "ss", "netstat", "tasklist"})
         self.assertEqual(text.count("subprocess.Popen("), 1, "one place starts a process: llama-server")
@@ -375,6 +375,8 @@ class TestSourceAudit(unittest.TestCase):
         self.assertEqual(writes, ["open(", "os.remove"], "chat_server.py writes only the password file")
         self.assertEqual(re.findall(r"os\.open\(([^\n]*)\)", text), ["path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, \"O_BINARY\", 0), 0o600"])
         self.assertEqual(text.count("tempfile.mkdtemp("), 1, "a private folder of its own, never the shared temporary one")
+        self.assertEqual(re.findall(r"tempfile\.TemporaryFile\(([^\n]*)\)", text), ['mode="w+", encoding="utf-8"'])
+        self.assertIn('path = f"/proc/{os.getpid()}/fd/{handle.fileno()}"', text)
         self.assertNotRegex(text, r"https?://(?!127\.0\.0\.1)", "talks only to localhost")
 
     def test_llama_install_talks_only_to_ggml_org_releases_and_writes_only_into_bin(self):

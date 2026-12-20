@@ -1,5 +1,13 @@
 # Coordination decisions
 
+## Linux phase
+
+Preserve approved optional app versions and report-only alerts. Trial new locks separately. Use the official stable release pointer for CPU tests. Treat persona runs as simulations. Restrict forced termination checks to child processes created for each probe and observe exit by process handle. Leave the ledger and native Windows and Mac changes to the owner.
+
+## Earlier decisions
+
+20 December 2026. The owner authorised the main update through 07ccb45. Linux comes first. The owner will work through Windows and macOS separately. Older branch restrictions describe their respective phases.
+
 [Dashboard](STATUS.md)
 
 - Use the active Launchpad transfer record to label partial files. A file on disk alone does not establish an active download.

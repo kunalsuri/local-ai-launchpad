@@ -202,8 +202,9 @@ What is built, in plain terms (details and limits: [Watch what the local AI does
   programs on this computer ([the setup page's token](launchpad/docs/guides/security.md#the-setup-pages-token)).
 - **Network and files.** The code connects only to the hosts
   [listed here](launchpad/docs/guides/security.md#which-hosts-the-launchpad-contacts), over HTTPS, and a test fails if it
-  connects anywhere else. The launchpad writes inside its own folder (the Guard's key file goes in a private temp
-  folder) and needs no admin rights; `winget` and `brew` install llama.cpp system-wide.
+  connects anywhere else. The launchpad writes inside its own folder except for the Guard's temporary password
+  file. That file is anonymous on Linux and in a private folder on Windows and macOS. The launchpad needs no
+  admin rights. `winget` and `brew` install llama.cpp system-wide.
 - **`utils/` is standard library only**, and a source audit in the tests enforces it, along with bans on `shell=True`
   and `eval`.
 

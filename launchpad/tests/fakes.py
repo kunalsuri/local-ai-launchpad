@@ -94,11 +94,9 @@ def wait_until(read, done, seconds=60.0, clock=time.monotonic, sleep=time.sleep)
 def make_sparse_file(path, size):
     """Create (or cut) `path` so it is `size` bytes long without allocating those bytes on any OS.
 
-    `f.truncate(size)` alone is sparse on Linux and macOS, but not on Windows NTFS: there a file is sparse only
-    once it carries the sparse attribute (FSCTL_SET_SPARSE, see Microsoft's documentation of that control code),
-    otherwise extending it allocates the clusters and writes the zeros. That stalled stand-in downloads of GB size
-    and filled the Windows CI disk. So on Windows the attribute is set first; a failure raises OSError and never
-    falls back to writing the data.
+    Mark NTFS files sparse before extending them. Even with that attribute, Python 3.14 on Windows uses
+    _chsize_s for truncate, which writes zeros across the entire extension. Seek over the hole instead.
+    A failure to set the attribute raises OSError and never falls back to writing the data.
     """
     with open(path, "wb") as f:
         if os.name == "nt":
@@ -116,7 +114,9 @@ def make_sparse_file(path, size):
                                             ctypes.byref(returned), None):
                 code = ctypes.get_last_error()
                 raise OSError(code, f"FSCTL_SET_SPARSE failed on {path}: {ctypes.FormatError(code)}")
-        f.truncate(size)
+        if size:
+            f.seek(size - 1)
+            f.write(b"\0")
 
 
 def write_model_header(path, name="Test Model", arch="qwen3", layers=36, width=2560, heads=32, kv_heads=8, ctx=40960):

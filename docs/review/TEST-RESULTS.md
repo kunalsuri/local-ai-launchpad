@@ -1,5 +1,36 @@
 # Test and review record
 
+## PR 36 · CI fixture follow-up
+
+Windows Chromium stalled during the 8.4 GB stand-in download on e16d581 and main. CPython 3.14 FileIO.truncate uses _chsize_s on Windows. The CRT fills extensions with zeros even after marking the file sparse. Seek across the hole and write one byte instead. Keep NTFS sparse marking, catalog ranking, all large sizes and timing gates. The 8 GiB regression failed on the original extension and passed after the change. Review caught a mock descriptor in 0958cd0 and approved the revised 26fd9ed using a real file. Four sparse checks passed. Linux Chromium and page checks passed 18 with the changed helper. Merge f66084c passed 175 sparse, chat API and model setup checks. Counts overlap. See [PR checks](https://github.com/kunalsuri/local-ai-launchpad/pull/36/checks) for native results.
+
+## Linux acceptance · 20 December 2026
+
+Final records passed 112 focused documentation and ledger checks.
+**PASS at [bcc8f1e](https://github.com/kunalsuri/local-ai-launchpad/commit/bcc8f1eef77a2f6575b1fb47dce03a942d26543b0dbf9d828811869088f1aff7)**. Clean tree 8411b5c0b9bb. Managed Python 3.14.10. One run of `.venv/bin/python launchpad/tests/run.py --quiet --jobs auto` returned 0. All 14 groups passed, 2,354 test runs, zero reported failures or errors. No retries. Passing group output hides skip totals. A separate TestBootstrapBat, TestBootstrapSh and TestRealProcess selection confirmed three cmd.exe skips and ten passes. Do not add overlapping selections. Later commits update review records only. No candidate CI without a pull request.
+
+## Linux integration · 3965c6a
+- Chromium required with LP_REQUIRE_BROWSER=1. TestBrowser, TestPageScript and TestSharedUiIsInSync passed 22 checks in 75.5 seconds with no skips. Started on 3262664. The later close-error fix leaves this UI unchanged.
+
+- L01 first merge 105ab86 passed 321 checks. See [process evidence](sessions/S01.md). Injected close errors initially interrupted readiness and Stop. Follow-up 27aec2f passed 41 checks. L06 independently approved after 18 checks. Combined lifecycle, source audit and ledger selection passed 88.
+- L08 reproduced the heading “Open WebUI 9.8.7 Installed” using only a recipe pin. Commit 9fe4688 labels the version to install separately. The author passed 16 page and sync checks and nine API checks. Independent L06 review passed five checks. Merge 3262664 keeps the API and package pins.
+- Repeated the real CPU probe and both SIGKILL cases on 3965c6a. Both terminated servers exited with signal 9. A 512-token context gave a conservative 428 MiB estimate including the approved 400 MiB allowance. Resident memory after generation was 59,628 and 59,664 KiB. This small model does not measure peak allocation or justify tuning the shared allowance.
+
+## Linux opening evidence · 16b5c0d
+
+Managed CPython 3.14.10 in .python, .venv and hashed requirements. Counts overlap. Use launchpad/tests/run.py with separate -k filters.
+
+- TestSetupPageAddress, TestLauncherArguments, TestLauncherExitStatus, TestLaunchpadLauncher and test_llama_install passed 134 checks. test_source_audit, concurrent_launch_reopens and wrong_instance_proof passed 43.
+- test_local_models, test_router, test_gguf, test_recommend and test_library passed 119 checks. Real CPU probe used the official stable v1.2.0 pointer to b13368, verified Ubuntu x64 archive digest and all three ggml-org/models tinyllamas/split stories15M Q8_0 LFS hashes. Router accepted the group. ChatServer rejected a missing file, then served two cycles on one port. Each rejected a wrong key with 401 and answered two concurrent authenticated completion requests. These small weights cannot validate large-model estimates.
+- L03 ran 74 checks per round three times with three workers and unchanged limits. All 222 passed. The Guard group took 17, 12 and 12 seconds. Speech and transfer fixtures covered interruption, stream reuse, range recovery, hashes and cancellation. A separate Linux trace confirmed close before unlink of the cancelled partial file.
+- [Main CI](https://github.com/kunalsuri/local-ai-launchpad/actions/runs/50655300260) at 07ccb45 passed Ubuntu Python, Linux and Linux ARM personas, Chromium on Ubuntu, coverage, audit and all Mac jobs. Windows Python exceeded 30 minutes. Windows Chromium hit 15 second selector waits during phone and desktop download navigation and history. Job logs came from the GitHub CLI run archive. Branch pushes cannot start this suite.
+
+## Earlier evidence
+
+## Linux opening checks · 07ccb45
+
+24 passed in 15.706 seconds using project-managed Python 3.14.10. Used launchpad/tests/run.py --quiet with repeated -k for TestLaunchpadLauncher, TestLauncherExitStatus, TestLauncherArguments, TestApiKeyFile, test_launcher_exit_releases_only_our_port, test_a_two_megabyte_line_is_scanned, test_a_short_file_keeps_its_part and test_inherited_pipe_limits. The Guard test took 9.5 seconds overall. The forced-exit test covers a ready stand-in. No startup kill or GPU claim.
+
 [Back to status](STATUS.md) · 20 December 2026 UTC · Linux, CPython 3.14.10
 
 Run the selectors below from the applicable checkout after `.venv/bin/python launchpad/tests/run.py`. Browser tests used Playwright 1.66 and headless Chromium 160. The separate worktrees shared the installed browser packages through NODE_PATH. Loopback tests ran with sandbox permission where needed.

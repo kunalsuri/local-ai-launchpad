@@ -465,16 +465,26 @@ class TestRealRun(unittest.TestCase):
         path = self.key_file_of()
         self.assertIsNotNone(path)
         self.assertTrue(path.is_file())
+        key_stat = path.stat()
         self.reader.wait_for(r"main: server is listening")
         status, _ = self.call(self.port, body={"model": "m", "messages": [{"role": "user", "content": "hi"}]})
         self.assertEqual(status, 200, "the guard reads the same key llama-server read from the file")
         if os.name != "nt":
             self.assertEqual(path.stat().st_mode & 0o077, 0)
         gate.touch()
+        def key_remains():
+            if sys.platform != "linux":
+                return path.parent.exists()
+            # /proc/PID/fd is permanent for the launcher's lifetime. The number can be reused.
+            try:
+                return os.path.samestat(path.stat(), key_stat)
+            except FileNotFoundError:
+                return False
+
         deadline = time.monotonic() + 10
-        while path.parent.exists() and time.monotonic() < deadline:
+        while key_remains() and time.monotonic() < deadline:
             time.sleep(0.05)
-        self.assertFalse(path.parent.exists())
+        self.assertFalse(key_remains())
         self.assertEqual(self.call(self.port, body={"model": "m", "messages": [{"role": "user", "content": "hi"}]})[0], 200)
         proc.send_signal(signal.SIGTERM if sys.platform != "win32" else signal.CTRL_BREAK_EVENT)
         proc.wait(20)
