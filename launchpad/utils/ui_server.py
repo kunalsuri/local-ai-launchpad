@@ -1585,6 +1585,8 @@ class App:
 
             def on_progress(cur, fn):
                 self._set(done=cur)
+                if not sys.stderr.isatty():
+                    return
                 pct = int(cur * 100 // max(total_size, 1))
                 bar_len = 25
                 filled = int(bar_len * pct // 100)
