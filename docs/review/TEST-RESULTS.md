@@ -1,5 +1,9 @@
 # Test and review record
 
+## PR 36 · CI fixture follow-up
+
+Windows Chromium stalled during the 8.4 GB stand-in download on e16d581 and main. CPython 3.14 FileIO.truncate uses _chsize_s on Windows. The CRT fills extensions with zeros even after marking the file sparse. Seek across the hole and write one byte instead. Keep NTFS sparse marking, catalog ranking, all large sizes and timing gates. The 8 GiB regression failed on the original extension and passed after the change. Review caught a mock descriptor in 0958cd0 and approved the revised 26fd9ed using a real file. Four sparse checks passed. Linux Chromium and page checks passed 18 with the changed helper. Merge f66084c passed 175 sparse, chat API and model setup checks. Counts overlap. See [PR checks](https://github.com/kunalsuri/local-ai-launchpad/pull/36/checks) for native results.
+
 ## Linux acceptance · 20 December 2026
 
 Final records passed 112 focused documentation and ledger checks.
