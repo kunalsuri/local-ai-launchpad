@@ -1,10 +1,12 @@
-# How to resume
+# Merge handover
 
 [Dashboard](STATUS.md) · [Test record](TEST-RESULTS.md) · [Review](../../REVIEW.md)
 
 Next, check temporary key cleanup after forced exits and whether harmless messages hide the real startup error. Keep external checks separate from local results.
 
-The hourly coordinator runs in ChatGPT. GitHub stores progress. No GitHub token or runner is needed in this folder. The separate one-time review at 04:36 UTC has no integration duties.
+All completed work is on `main`. The hourly coordinator is paused. For new work, start from current `main` and use the dashboard to identify remaining risks.
+
+## Previous workflow (archived)
 
 1. Fetch the integration and topic heads. Check the current branch and uncommitted changes. Skip an active session. Use a separate worktree for each session. If a cloud checkout is missing, restore the remote branch. Read AGENTS.md, owner decisions and applicable area rules.
 2. Select the highest-priority ready row in STATUS. S00 alone edits this folder. Record the base commit and assign a worker. Start the next change from the latest reviewed integration head. Fast-forward a clean topic where possible. If histories diverge, review both sides before merging. Never reset or force push. Serialize overlapping edits.

@@ -7,7 +7,7 @@
 - Use verified cache dimensions for the three pinned catalog hashes. Unrecognized files retain the estimate. Cache memory excludes weights and other runtime overhead.
 
 - The reviewed baseline is [0eb4869](https://github.com/kunalsuri/local-ai-launchpad/commit/0eb4869). The assessment is a historical snapshot. S00 tracks new work here.
-- The owner approved separate implementation sessions and a repeated review cycle. The integration branch is the only destination for accepted work. No changes go directly to main.
+- The owner approved merging the reviewed work and assessment into `main` on 20 December 2026. This supersedes the earlier branch restriction.
 - Project rule 16 reserves the developer ledger for final owner review. This folder contains working records. [Existing decisions](../../launchpad/dev/decisions.md) still govern runtime choices, privacy and optional software.
 - Local approval covers the stated test conditions only. Keep real hardware, end-to-end trials and CI visible as separate gates.
 - Preserve the official runtime, optional app versions and existing fallback ports. Never adopt or stop another process based on a port number or a saved process ID alone.

@@ -130,4 +130,4 @@ The run reported 2,343 tests and four failures across three groups. Passing grou
 
 At d018e32 all 17 checks passed in 17.9 seconds without competing test jobs. This includes all four previous failures. Guard timing remains an open risk. Run `--quiet -k test_a_two_megabyte_line_is_scanned -k test_each_preset_says_how_much_memory -k TestDownloadCliResolvesTheRequestedFile`.
 
-Full acceptance, Windows, macOS, hardware trials and CI for this branch remain pending.
+The merge preserved the product and tests from d018e32. Git ancestry and whitespace checks passed. No additional suite ran during the merge. Windows, macOS, hardware trials and CI on the merged revision still need verification.

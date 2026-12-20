@@ -2,6 +2,8 @@
 
 [Source snapshot](https://github.com/kunalsuri/local-ai-launchpad/tree/11243ad2600613fde7695343ef4fb19cd359b09fb4c3ac8443ccee690d6ede84) · main after [PR 35](https://github.com/kunalsuri/local-ai-launchpad/pull/35)
 
+The project merged the completed work into `main` on 20 December 2026. See the [current status](docs/review/STATUS.md) for fixes and remaining checks. This report describes the original snapshot.
+
 ## Follow-up · 20 December 2026 at 04:36 UTC
 
 Main still pointed to the source snapshot above. GitHub returned zero open issues. The project ledger still had 30 open rows. The assessment below describes main.
