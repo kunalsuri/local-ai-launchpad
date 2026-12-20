@@ -1546,6 +1546,9 @@ class TestChatApi(UiBase):
         self.assertIn("-c 32768 -ctk q8_0", p["cmd"])
 
     def test_each_preset_says_how_much_memory_it_needs_and_where_it_fits(self):
+        # The first recommendation can split across GPU and RAM. Use a known weight size for this fixture.
+        models = self.get_json("/api/recommend?use=chat")["models"]
+        self.top = next(m for m in models if self.app.offered[m["id"]]["repo"] == "ggml-org/Qwen3-4B-GGUF")
         self.download()
         path = self.model_path()
         with path.open("r+b") as stream:
@@ -1560,6 +1563,9 @@ class TestChatApi(UiBase):
         self.assertEqual(by["auto"]["memory"]["ctx"], 131072, "llama.cpp may use the whole trained context")
         self.assertEqual(by["auto"]["memory"]["where"], "no", "16 GB of cache at 128k tokens does not fit 16 GB")
         self.assertIn("--fit", by["auto"]["memory"]["note"])
+        with unittest.mock.patch.object(self.app.hw, "vram_mb", 2048):
+            short = next(x for x in self.preview()["presets"] if x["id"] == "short")
+            self.assertEqual(short["memory"]["where"], "partial")
 
     def test_a_model_whose_header_cannot_be_read_says_so(self):
         self.download()                                       # the fake download is not a GGUF file
