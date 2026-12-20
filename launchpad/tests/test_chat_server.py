@@ -900,8 +900,15 @@ class TestApiKeyFile(Base):
         self.assertFalse(self.path.parent.exists())
 
     def test_the_file_is_gone_when_llama_server_dies_by_itself(self):
-        with unittest.mock.patch.dict(os.environ, {"FAKE_LLAMA_EXIT": "3"}):
-            self.started()
+        write = chat_server._write_key_file
+
+        def capture(key):
+            self.path = Path(write(key))
+            return str(self.path)
+
+        with unittest.mock.patch.dict(os.environ, {"FAKE_LLAMA_EXIT": "3"}), \
+                unittest.mock.patch.object(chat_server, "_write_key_file", capture):
+            self.assertEqual(self.cs.start(self.model, "My Model")[0], 202)
             self.wait("failed")
         end = time.monotonic() + 5
         while self.path.parent.exists() and time.monotonic() < end:
