@@ -10,6 +10,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import unittest
@@ -864,17 +865,22 @@ class TestGpuNote(Base):
 class TestApiKeyFile(Base):
     """Security: a key on the command line shows in the process list (ps, /proc/PID/cmdline) to every local user, who
     could then skip the guard. When llama-server lists --api-key-file the key goes in a file only its owner can read,
-    in a private folder of its own, that is removed when llama-server stops."""
+    in a private folder of its own, removed at readiness or on exit."""
 
     def started(self, cs=None):
         cs = cs or self.cs
-        with unittest.mock.patch.object(chat_server.subprocess, "Popen", wraps=subprocess.Popen) as popen:
+        gate = Path(self.enterContext(tempfile.TemporaryDirectory())) / "ready"
+        with unittest.mock.patch.dict(os.environ, {"FAKE_LLAMA_READY_FILE": str(gate)}), \
+                unittest.mock.patch.object(chat_server.subprocess, "Popen", wraps=subprocess.Popen) as popen:
             code, body = cs.start(self.model, "My Model")
         self.assertEqual(code, 202, body)
         argv = popen.call_args[0][0]
         self.path = Path(argv[argv.index("--api-key-file") + 1]) if "--api-key-file" in argv else None
         self.assertIsNotNone(self.path, argv)
-        self.seen = self.path.read_text(encoding="utf-8").strip()       # while it runs: it is gone after Stop
+        self.seen = self.path.read_text(encoding="utf-8").strip()
+        self.file_mode = self.path.stat().st_mode
+        self.folder_mode = self.path.parent.stat().st_mode
+        gate.touch()
         return argv, body
 
     def test_the_key_is_in_a_file_and_not_in_the_arguments(self):
@@ -889,9 +895,16 @@ class TestApiKeyFile(Base):
     def test_the_file_is_private_in_a_folder_of_its_own(self):
         self.started()
         if os.name != "nt":                 # Windows has no group/other mode bits; its temp folder is the user's own
-            self.assertEqual(self.path.stat().st_mode & 0o077, 0, oct(self.path.stat().st_mode))
-            self.assertEqual(self.path.parent.stat().st_mode & 0o077, 0, oct(self.path.parent.stat().st_mode))
+            self.assertEqual(self.file_mode & 0o077, 0, oct(self.file_mode))
+            self.assertEqual(self.folder_mode & 0o077, 0, oct(self.folder_mode))
         self.assertNotEqual(self.path.parent, Path(os.environ.get("TMPDIR") or "/tmp"), "a private folder, not the shared one")
+
+    def test_ready_server_keeps_authentication_without_a_key_on_disk(self):
+        self.started()
+        self.wait("running")
+        self.assertFalse(self.path.parent.exists())
+        self.assertEqual(self.cs.api_key, self.seen)
+        self.assertEqual(chat_server.KEYS[int(self.env["PORT"])], self.seen)
 
     def test_the_file_and_its_folder_are_gone_when_llama_server_stops(self):
         self.started()
@@ -901,8 +914,15 @@ class TestApiKeyFile(Base):
         self.assertFalse(self.path.parent.exists())
 
     def test_the_file_is_gone_when_llama_server_dies_by_itself(self):
-        with unittest.mock.patch.dict(os.environ, {"FAKE_LLAMA_EXIT": "3"}):
-            self.started()
+        write = chat_server._write_key_file
+
+        def capture(key):
+            self.path = Path(write(key))
+            return str(self.path)
+
+        with unittest.mock.patch.dict(os.environ, {"FAKE_LLAMA_EXIT": "3"}), \
+                unittest.mock.patch.object(chat_server, "_write_key_file", capture):
+            self.assertEqual(self.cs.start(self.model, "My Model")[0], 202)
             self.wait("failed")
         end = time.monotonic() + 5
         while self.path.parent.exists() and time.monotonic() < end:
@@ -1089,9 +1109,9 @@ class TestOnlyItsOwnServer(Base):
         other = Occupied(self)
         # The fake's independent timer bounds its lifetime even if the launcher regresses.
         parent = """
-from test_chat_server import Base, OLD_HELP, SERVER, sys, threading, os
+from test_chat_server import Base, SERVER, sys, threading, os, tempfile
+tempfile.tempdir = sys.argv[2]
 fixture = Base()
-fixture.help_text = OLD_HELP
 fixture.setUp()
 fixture.env["PORT"] = sys.argv[1]
 bounded = [sys.executable, "-c", "import os, threading, runpy, sys; threading.Timer(30,os._exit,[1]).start(); runpy.run_path(sys.argv[1], run_name='__main__')", SERVER[1]]
@@ -1101,12 +1121,14 @@ thread.start()
 thread.join(10)
 assert not thread.is_alive()
 fixture.wait("running", timeout=10)
+assert fixture.cs.api_key and "--api-key-file" in fixture.cs.argv
 print("ready", flush=True)
 sys.stdin.read(1)
 fixture.cs.stop()
 """
         port = free_port()
-        with subprocess.Popen([sys.executable, "-c", parent, str(port)], cwd=HERE, stdin=subprocess.PIPE,
+        folder = self.enterContext(tempfile.TemporaryDirectory())
+        with subprocess.Popen([sys.executable, "-c", parent, str(port), folder], cwd=HERE, stdin=subprocess.PIPE,
                               stdout=subprocess.PIPE, text=True) as owner:
             try:
                 lines = []
@@ -1127,6 +1149,7 @@ fixture.cs.stop()
             time.sleep(0.05)
         self.assertFalse(chat_server.port_in_use(port))
         self.assertTrue(chat_server.port_in_use(other.port))
+        self.assertEqual(list(Path(folder).glob("lp-key-*")), [])
 
     def test_stopping_ours_leaves_others_running(self):
         other = self.other_llama_server()

@@ -60,14 +60,15 @@ as a signal Python can catch, so `llama-server` may be left running there.
 **Where the key is kept.** A key on the command line shows in the process list (`ps`, `/proc/PID/cmdline`) to every
 other user of the computer, who could then skip the guard. When your `llama-server` lists `--api-key-file` (the setup
 page checks its `--help`), the key is written to a new file that only you can read, in a private temporary folder, and
-only the file's path is passed. The file is removed when `llama-server` stops or fails to start. A build without that
+only the file's path is passed. Launchpad removes the file when the server is ready. It retries on exit
+and also cleans up after a failed start. A forced exit during startup can leave the file behind. A build without that
 flag gets `--api-key` on the command line instead, where other local users can see it; update `llama-server` to close
 that gap. A build that lists neither flag gets no key at all: its private port then answers any program on this
 computer without going through the guard, and `guard_run.py` says so when it starts. This applies to the setup page's
 chat as well.
 
 **What a program running as you can do.** The key file is closed to other users, not to you: a program running as the
-same user can read it, and the file's path is in `llama-server`'s command line, so it can find it. With the key it
+same user can read it during startup. The path appears in `llama-server`'s command line. With the key it
 can talk to the private port directly and skip the guard (its requests are not checked or logged there; the socket watch still runs). Such a program can also stop the guard
 process or rewrite its log, and write a log that passes the check, because it can read the log's key (see "The log"). The key keeps out other users of the computer and programs that simply use the
 address they were given, from the private port only: the guarded address asks for no key, so other accounts on the

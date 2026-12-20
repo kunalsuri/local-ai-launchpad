@@ -70,7 +70,8 @@ def main():
             if self.path == "/models" and router:          # router mode: the presets' sections are the models
                 return self.answer(200, {"data": [{"id": n, "status": {"value": "unloaded"}} for n in router]})
             if self.path == "/health":
-                ok = time.monotonic() >= ready_at
+                gate = os.environ.get("FAKE_LLAMA_READY_FILE")
+                ok = time.monotonic() >= ready_at and (not gate or os.path.exists(gate))
                 body = {"status": "ok"} if ok else {"error": {"code": 503, "message": "Loading model"}}
                 return self.answer(200 if ok else 503, body)
             if self.path == "/props":

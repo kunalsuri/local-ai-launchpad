@@ -459,7 +459,8 @@ class TestRealRun(unittest.TestCase):
         return Path(args[args.index("--api-key-file") + 1]) if "--api-key-file" in args else None
 
     def test_the_key_is_in_a_private_file_that_is_gone_when_it_stops(self):
-        proc = self.start()
+        gate = self.tmp / "ready"
+        proc = self.start(FAKE_LLAMA_READY_FILE=str(gate))
         self.private_port()
         path = self.key_file_of()
         self.assertIsNotNone(path)
@@ -469,6 +470,12 @@ class TestRealRun(unittest.TestCase):
         self.assertEqual(status, 200, "the guard reads the same key llama-server read from the file")
         if os.name != "nt":
             self.assertEqual(path.stat().st_mode & 0o077, 0)
+        gate.touch()
+        deadline = time.monotonic() + 10
+        while path.parent.exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertFalse(path.parent.exists())
+        self.assertEqual(self.call(self.port, body={"model": "m", "messages": [{"role": "user", "content": "hi"}]})[0], 200)
         proc.send_signal(signal.SIGTERM if sys.platform != "win32" else signal.CTRL_BREAK_EVENT)
         proc.wait(20)
         self.assertFalse(path.exists())
