@@ -1,5 +1,9 @@
 # Test and review record
 
+## Linux opening checks · 07ccb45
+
+24 passed in 15.706 seconds using project-managed Python 3.14.10. Used launchpad/tests/run.py --quiet with repeated -k for TestLaunchpadLauncher, TestLauncherExitStatus, TestLauncherArguments, TestApiKeyFile, test_launcher_exit_releases_only_our_port, test_a_two_megabyte_line_is_scanned, test_a_short_file_keeps_its_part and test_inherited_pipe_limits. The Guard test took 9.5 seconds overall. The forced-exit test covers a ready stand-in. No startup kill or GPU claim.
+
 [Back to status](STATUS.md) · 20 December 2026 UTC · Linux, CPython 3.14.10
 
 Run the selectors below from the applicable checkout after `.venv/bin/python launchpad/tests/run.py`. Browser tests used Playwright 1.66 and headless Chromium 160. The separate worktrees shared the installed browser packages through NODE_PATH. Loopback tests ran with sandbox permission where needed.

@@ -1,5 +1,7 @@
 # Coordination decisions
 
+20 December 2026. The owner authorised the main update through 07ccb45. Linux comes first. The owner will work through Windows and macOS separately. Older branch restrictions describe their respective phases.
+
 [Dashboard](STATUS.md)
 
 - Use the active Launchpad transfer record to label partial files. A file on disk alone does not establish an active download.

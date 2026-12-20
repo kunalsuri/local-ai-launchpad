@@ -1,4 +1,8 @@
-# Final stabilisation
+# Linux stabilisation
+
+Main advanced to 07ccb45 with owner approval. All six topics are included. Production acceptance remains open. See the [Linux queue](sessions/LINUX.md). Windows and macOS are deferred to the owner.
+
+## Archived final stabilisation
 
 **Hold merge.** Six reviewed changes integrated. The full Linux run failed. All six affected methods passed focused rechecks. See the [final report](FINAL-REPORT.md) for native platform and hardware gates.
 

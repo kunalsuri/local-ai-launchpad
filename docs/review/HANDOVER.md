@@ -1,4 +1,8 @@
-# Final handover
+# Linux handover
+
+Start with [Recovery](RECOVERY.md) and [Linux tasks](sessions/LINUX.md). Use project-managed Python under .python and .venv to avoid first-run downloads during launcher tests. No further main push is authorised.
+
+## Archived final handover
 
 Start at [Recovery](RECOVERY.md). Use engineering/final-stabilisation. Runtime changes end at 6215027. Focused acceptance passed at 97cce19. See the [final report](FINAL-REPORT.md). The previous instructions below apply only to the archived phase.
 
