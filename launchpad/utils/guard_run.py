@@ -269,9 +269,9 @@ def main(argv=None) -> int:
         say("Also on this address: " + ", ".join(pages) + " (this project's pages, using the same model).")
     say(mode_text)
     say(traces)
-    if cs.key_file:
-        say(f"llama-server runs on private port {private} with a key in a private file; a program running as you can read "
-            "it (see docs/guides/security.md). LP_GUARD=0 starts it without the guard.")
+    if "--api-key-file" in cs.argv:
+        say(f"llama-server runs on private port {private} with a key in a private file at startup. A program running as you can read "
+            "it during startup (see docs/guides/security.md). LP_GUARD=0 starts it without the guard.")
     elif cs.api_key:
         say(f"llama-server runs on private port {private} with a key on its command line, which other users of this "
             "computer can list; a program running as you can read it too (see docs/guides/security.md). A newer "

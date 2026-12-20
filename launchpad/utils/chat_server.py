@@ -487,15 +487,18 @@ def _write_key_file(key: str) -> str:
     return path
 
 
-def _remove_key_file(path: str) -> None:
-    """Remove a key file and its folder (nothing when path is "" or already gone)."""
+def _remove_key_file(path: str) -> bool:
+    """Return whether the key and private folder are gone. Retry a failed removal at shutdown."""
     if not path:
-        return
+        return True
     for remove, target in ((os.remove, path), (os.rmdir, os.path.dirname(path))):
         try:
             remove(target)
-        except OSError:
+        except FileNotFoundError:
             pass
+        except OSError:
+            return False
+    return True
 
 
 def who_uses(port: int, system: str, which, run) -> tuple:
@@ -740,7 +743,7 @@ class ChatServer:
         self.job = {"state": "idle"}
         self.log = collections.deque(maxlen=LOG_LINES)
         self.api_key = ""                                   # this run's --api-key ("" when none); see start()
-        self.key_file = ""                                  # the file holding it (--api-key-file), removed with the run
+        self.key_file = ""                                  # pending cleanup after startup or on exit
 
     @property
     def system(self) -> str:
@@ -974,6 +977,13 @@ class ChatServer:
             if state == "starting":
                 answer = http_get(port, ready)
                 if answer and answer[0] == 200:
+                    # llama-server reads its key at startup. Keep the Guard's copy in memory, but leave
+                    # no file for a forced launcher exit to strand. A stale watcher must not touch a new run.
+                    with self.lock:
+                        if proc is not self.proc:
+                            return
+                        if _remove_key_file(self.key_file):
+                            self.key_file = ""
                     self._set(proc, state, state="running", **self._modalities(port))
             time.sleep(0.25)
 
