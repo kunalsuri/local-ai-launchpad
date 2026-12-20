@@ -15,7 +15,7 @@ Rules this file keeps:
     own port cannot skip the guard. A "Start the Model" run does not use --path, so no page needs that port without it.
   - when --help lists --api-key-file the password goes there instead of on the command line (which every local user
     can read in the process list): a file only its owner can read, in a private temporary folder, removed when
-    llama-server stops or could not be started
+    llama-server becomes ready or exits, or if startup fails
 
 Python standard library only. Its only file is that password file; the server's output is kept in memory (the last
 lines).

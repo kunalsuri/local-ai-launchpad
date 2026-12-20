@@ -1,4 +1,8 @@
-# Merge handover
+# Final handover
+
+Start at [Recovery](RECOVERY.md). Use engineering/final-stabilisation. Runtime changes end at 6215027. Focused acceptance passed at 97cce19. See the [final report](FINAL-REPORT.md). The previous instructions below apply only to the archived phase.
+
+# Archived merge handover
 
 [Dashboard](STATUS.md) · [Test record](TEST-RESULTS.md) · [Review](../../REVIEW.md)
 

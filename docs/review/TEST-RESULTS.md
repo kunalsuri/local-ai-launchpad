@@ -143,3 +143,11 @@ Use launchpad/tests/run.py with -k for each selection below.
 F01 regression replay using the new tests on 8a762d1 failed as expected because the directory remained. F02 detected double overlap on seven rules. All 317 test_guard selections passed on a7c26f0. The large-line timing test took 10.4 seconds total. No limits changed. This does not establish a stable runtime across machines.
 
 Combined 5fb0bfa selection of 333 reported one failure. TestAgentGuide detected my extra .venv314 directory. Moving the virtual environment to the standard .venv path resolved it. All 14 TestAgentGuide checks passed. No test exceptions added.
+
+## Acceptance · 20 December 2026
+- Linux Python 3.14.10 at 3f20aed. One launchpad/tests/run.py --quiet --jobs auto run reported 2,348 tests. **Failed** in groups 3, 4, 7, 11 and 13. Six distinct failing methods. Passing groups suppress skips.
+- TestLaunchpadLauncher, TestLauncherArguments and TestLauncherExitStatus covered four failing methods. The first checkout used Python installed outside the project. Bootstrap tried to fetch Python again. Connections failed and another launcher timed out waiting for the setup lock. A separate checkout used UV_PYTHON_INSTALL_DIR=$PWD/.python, uv python install --no-bin 3.14, a managed .venv and hashed requirements. All eight launcher checks passed there.
+- TestDevLedger rejected two internal identifiers in the review records. TestParallelRunner repeated that failure. Removed the identifiers at 97cce19.
+- At 3f20aed LP_REQUIRE_BROWSER=1 with -k test_browser passed 14 checks on Linux using Playwright 1.66.0 and Chromium. Browser flows use fixtures. No microphone or real model verification.
+- F08 6215027 after the full run. Both simulated inherited pipe checks expected two seconds and observed ten before the fix. OCR passed 30 tests and transcription passed 26. Mock joins verify the wait argument, not native pipe timing.
+- At 97cce19 all 178 focused checks passed with --quiet --jobs 3 and repeated -k for TestDevLedger, TestParallelRunner, TestLauncherArguments, TestLauncherExitStatus, TestLaunchpadLauncher, test_ocr_engine, test_transcribe_engine, test_source_audit, TestRules, TestApiKeyFile, TestDownloadCliResolvesTheRequestedFile, TestFindWhisperServer and TestLifecycle. No second full run.

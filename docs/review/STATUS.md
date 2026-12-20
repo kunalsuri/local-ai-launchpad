@@ -1,5 +1,7 @@
 # Final stabilisation
 
+**Hold merge.** Six reviewed changes integrated. The full Linux run failed. All six affected methods passed focused rechecks. See the [final report](FINAL-REPORT.md) for native platform and hardware gates.
+
 [Live tasks and evidence](sessions/FINAL.md) · [Recovery](RECOVERY.md) · Integration branch `engineering/final-stabilisation`. The previous phase below is archived.
 
 # Launchpad stabilisation

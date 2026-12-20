@@ -19,3 +19,7 @@ The following results supersede the assignments above. See [test evidence](../TE
 - F05 final/windows b648d9d reviewed by startup and integrated at 1bd3e36. Native lifecycle checks remain open.
 - F06 final/radar 6e2561d reviewed by startup and integrated at 24360c5. Recheck speech, memory and transfers in acceptance. Real microphone, GPU, weights and other filesystems remain external.
 - F07 F00 owns the single Linux acceptance run on the assembled tree. Check evidence before retrying anything.
+
+## Acceptance result
+F08 P1 startup final/pipes 6215027. F00 reviewed both diffs and integrated by fast-forward. Check output held by real descendants on native hosts.
+F07 P3 F00 integration 97cce19. Full Linux run failed on 3f20aed. All affected selections passed after setup and documentation fixes. See [evidence](../TEST-RESULTS.md). Next gate is fresh CI with managed Python and native hosts. No merge recommendation.
