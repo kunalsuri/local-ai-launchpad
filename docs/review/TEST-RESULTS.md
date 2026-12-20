@@ -1,5 +1,10 @@
 # Test and review record
 
+## Linux acceptance · 20 December 2026
+
+Final records passed 112 focused documentation and ledger checks.
+**PASS at [bcc8f1e](https://github.com/kunalsuri/local-ai-launchpad/commit/bcc8f1eef77a2f6575b1fb47dce03a942d26543b0dbf9d828811869088f1aff7)**. Clean tree 8411b5c0b9bb. Managed Python 3.14.10. One run of `.venv/bin/python launchpad/tests/run.py --quiet --jobs auto` returned 0. All 14 groups passed, 2,354 test runs, zero reported failures or errors. No retries. Passing group output hides skip totals. A separate TestBootstrapBat, TestBootstrapSh and TestRealProcess selection confirmed three cmd.exe skips and ten passes. Do not add overlapping selections. Later commits update review records only. No candidate CI without a pull request.
+
 ## Linux integration · 3965c6a
 - Chromium required with LP_REQUIRE_BROWSER=1. TestBrowser, TestPageScript and TestSharedUiIsInSync passed 22 checks in 75.5 seconds with no skips. Started on 3262664. The later close-error fix leaves this UI unchanged.
 

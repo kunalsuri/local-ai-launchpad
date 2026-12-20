@@ -1,6 +1,6 @@
 # Linux recovery · 20 December 2026
-Branch engineering/linux-stabilisation from approved main 07ccb45. L00 lease linux-1797792701 until 2026-12-20T19:51:41Z. Read sessions/LINUX.md and STATUS.md. Older phase instructions are archived.
-Reviewed code 3965c6a. All topic changes integrated. L00 reserved the one acceptance run on this records commit. Check running processes and recorded results before resuming. Never duplicate a run.
+Branch engineering/linux-stabilisation from approved main 07ccb45. No active writer. Read sessions/LINUX.md and STATUS.md. Older phase instructions are archived.
+Linux CPU acceptance passed once at bcc8f1e. Later records only. No queued Linux fixes. Do not repeat the run. See FINAL-REPORT.md for hardware, upstream and owner gates. No PR or merge authorised.
 Check remote heads, active workers and recent commits first. Skip active work. Claim this record with a unique UTC lease for 60 minutes using a fast-forward push from the observed tip. Stop on conflict. Renew before expiry. Verify ownership before pushes and release when idle.
 Follow AGENTS.md and owner decisions. Use separate worktrees, failing regression, focused runner, independent review and verified integration. Update evidence after each checkpoint. One full run at Linux acceptance. No main changes, issues, PRs, releases, ledger edits or force pushes. Leave Windows and macOS to the owner.
-Coordinator Automation_d7deede977848191b56ec4be4b567914 has a 30-minute schedule. Check live state. Pause when Linux work is complete or only external blockers remain.
+Coordinator Automation_d7deede977848191b56ec4be4b567914 is paused with a 30-minute schedule. No visible run records. Inherited environment access unverified. Check live state. Pause when Linux work is complete or only external blockers remain.
