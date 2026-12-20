@@ -51,7 +51,8 @@ async function inspect(page, phone) {
     const text = document.body.innerText;
     const leaked =text.match(/\b((?:null)+|undefined|NaN|\[object Object\])\b/);
     if (leaked) problems.push(`"${leaked[0]}" is shown on the page`);
-    const visible = (e) => e.offsetParent !== null && getComputedStyle(e).visibility !== "hidden";
+    // Chromium can give content inside closed details an offsetParent even when only the summary is visible.
+    const visible = (e) => e.checkVisibility({ visibilityProperty: true });
     // ui/DESIGN.md, held in the rendered page (the merged restyle left the Open WebUI card with a browser-blue licence
     // link, a monospace warning list and 700-weight labels, and no test saw it):
     // a link in the content wears a shared style (rule 1: greys build the UI, so no browser-default blue) ...
@@ -180,6 +181,22 @@ async function chatFlow(browser) {
 
 (async () => {
   const browser = await chromium.launch();
+  if (process.argv[3] === "details") {
+    // Deliberately unnamed controls tell us which parts of the disclosure inspect() actually checks.
+    try {
+      const page = await browser.newPage();
+      await page.setContent('<details><summary>More <button id="summary"></button></summary><button id="body"></button></details>');
+      for (const open of [false, true, false, true]) {
+        await page.locator("details").evaluate((e, value) => { e.open = value; }, open);
+        const problems = await inspect(page, false);
+        const missing = problems.filter((p) => p.includes("has no accessible name"));
+        if (!missing.some((p) => p.includes('id="summary"')) || missing.some((p) => p.includes('id="body"')) !== open) {
+          throw new Error(`details open=${open}: ${JSON.stringify(problems)}`);
+        }
+      }
+    } finally { await browser.close(); }
+    return;
+  }
   if (process.argv[3] === "library") {
     const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
     page.setDefaultTimeout(15000);
