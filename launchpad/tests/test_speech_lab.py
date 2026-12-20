@@ -155,6 +155,33 @@ class TestStart(Base):
         self.assertEqual(status, 409)
         self.assertIn("already open", body["error"])
 
+    def test_a_second_start_cannot_take_over_while_the_stream_opens(self):
+        entered, release = threading.Event(), threading.Event()
+        start = self.transcribe.stream_start
+
+        def delayed(body):
+            entered.set()
+            if not release.wait(10):
+                return 503, {"error": "Test stream timed out."}
+            return start(body)
+
+        self.transcribe.stream_start = delayed
+        first = []
+        worker = threading.Thread(target=lambda: first.append(self.lab.start(["transcribe.cpp"])))
+        worker.start()
+        try:
+            self.assertTrue(entered.wait(5))
+            self.assertEqual(self.lab.start(["whisper.cpp"])[0], 409)
+            self.assertIsNone(self.lab.status()["session"])
+        finally:
+            release.set()
+            worker.join(10)
+        self.assertFalse(worker.is_alive())
+        status, body = first[0]
+        self.assertEqual(status, 200, body)
+        self.feed(body["session"])
+        self.assertEqual(self.lab.finish(body["session"])[0], 200)
+
     def test_an_idle_session_is_closed_by_the_next_start(self):
         old = self.open()
         self.feed(old)
@@ -172,6 +199,8 @@ class TestStart(Base):
         self.assertEqual(status, 503)
         self.assertIn("transcribe.cpp could not start a stream: The model is not there yet.", body["error"])
         self.assertIsNone(self.lab.status()["session"])
+        self.transcribe.start_answer = None
+        self.open()
 
     def test_status_says_which_engines_run(self):
         self.transcribe.running = False

@@ -115,6 +115,7 @@ class Lab:
         self.idle_seconds = idle_seconds
         self.finish_timeout = FINISH_TIMEOUT
         self.lock = threading.Lock()
+        self.starting = False
         self.session = None
 
     # --- what runs ---
@@ -141,10 +142,21 @@ class Lab:
             return 409, {"error": (f"{' and '.join(down)} {'is' if len(down) == 1 else 'are'} not running. "
                                    "Start it on this page first, then record.")}
         with self.lock:
+            if self.starting:
+                return 409, {"error": "A recording is starting. Wait for it to open."}
             old = self.session
             if old is not None and self.clock() - old.last_at < self.idle_seconds:
                 return 409, {"error": "A recording is already open. Stop it (finish) before starting another."}
+            self.starting = True
             self.session = None
+        try:
+            return self._start_session(names, old)
+        finally:
+            with self.lock:
+                self.starting = False
+
+    def _start_session(self, names: list, old: Session | None) -> tuple:
+        """Keep the one recording slot reserved without holding the lab lock during engine calls."""
         if old is not None:
             self._close_quietly(old)                            # idle: the engine allows one stream, so end it first
         session = Session(secrets.token_hex(16), names, self.clock)
