@@ -1,5 +1,15 @@
 # Findings and residual risk
 
+## Linux cycle · 20 December 2026
+
+- A launcher killed before readiness left a private password on disk. Existing direct-child death protection returned the port. No unrelated resource was lost. See [process evidence](sessions/S01.md).
+- [Dependency assessment](sessions/S07.md) confirms the optional app alerts. A report-only pass does not clear them. The setup page receives a recipe version even when the only installed check is executable presence.
+- Existing fixes cover recording teardown, shared setup challenge, redirected progress, partial labels, later shard validation, hidden controls, cache dimensions for three catalog hashes and startup diagnostics. Guard timing did not reproduce under concurrent checks. No threshold change.
+- Official b13368 Clover and Zonos3 both require a positive interval without explicit recurrent flags. The zero sentinel in gguf.shape correctly rejects missing data. Retain the approved ranking, estimate and model policies. GPU polling and large-model memory and speed remain unmeasured here.
+- Existing scope leaves Voxtral transport, speech-to-chat, engine consolidation, decision scanning changes, GET history and model ranking policy outside this stabilisation queue. Preserve the accepted setup-page account access and uv configuration risks. Use a trusted single-user machine.
+
+## Historical findings
+
 [Dashboard](STATUS.md) · [Original 30 assessments](../../REVIEW.md)
 
 | Area | Finding | Remaining risk |
