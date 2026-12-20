@@ -12,7 +12,7 @@ A place to try a model, a library or an idea before it becomes part of the launc
 - Still applies: Python files must compile without warnings and hold no stray control characters (the repository's own
   checks), and no model file, secret or personal data is committed.
 - What you found goes into the experiment's README; anything worth doing next goes under "Findings" in your report, and
-  the owner approves a row in [the backlog](../../engineering/backlog.md) in the ledger pass.
+  the owner approves a row in [the backlog](../../docs/dev/backlog.md) in the ledger pass.
 
 ## From the lab to an engine
 

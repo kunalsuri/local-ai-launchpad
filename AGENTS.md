@@ -14,15 +14,15 @@ not accepted at the moment ([CONTRIBUTING.md](CONTRIBUTING.md)). `CLAUDE.md` onl
 | --- | --- |
 | Know what the project is | Section 1 below. The user's view is [README.md](README.md); the documentation home is [docs/README.md](docs/README.md) |
 | Run it | `./launchpad.sh` (macOS: `launchpad.command`, Windows: `launchpad.bat`) opens the setup page, normally at `http://127.0.0.1:8765/`. From a terminal: [docs/guides/serve.md](docs/guides/serve.md) |
-| Find the code for X | Section 2, then [engineering/layout.md](engineering/layout.md) (one line per file). What each screen does: [docs/setup-page.md](docs/setup-page.md). Where llama-server is looked for: `find_llama_server` in `launchpad/utils/hardware.py` (`launchpad/utils/detect_tools.py` is the separate installed-tools probe). What `serve` prints about the Guard: `Announcer` in `launchpad/utils/guard_run.py`; the Guard's checks: `launchpad/utils/guard.py`; their tests: `python launchpad/tests/run.py -k test_guard` |
+| Find the code for X | Section 2, then [docs/dev/layout.md](docs/dev/layout.md) (one line per file). What each screen does: [docs/setup-page.md](docs/setup-page.md). Where llama-server is looked for: `find_llama_server` in `launchpad/utils/hardware.py` (`launchpad/utils/detect_tools.py` is the separate installed-tools probe). What `serve` prints about the Guard: `Announcer` in `launchpad/utils/guard_run.py`; the Guard's checks: `launchpad/utils/guard.py`; their tests: `python launchpad/tests/run.py -k test_guard` |
 | Follow the rules | Section 3: binding. The full text, with the bug behind each rule: [.agents/reference/golden-rules.md](.agents/reference/golden-rules.md) |
 | Run tests | `python launchpad/tests/run.py -k <what you changed>` while you work, one full run at the end: [Spend test time once](#spend-test-time-once-the-owners-rule-2026-12-12). Flags, test doubles and the browser checks: [launchpad/tests/README.md](launchpad/tests/README.md) |
 | Say "done" | The [pre-push skill](.agents/skills/pre-push/SKILL.md): the only checklist |
-| Find a shipped feature | [engineering/features.md](engineering/features.md) |
-| See what is open or decided | [engineering/backlog.md](engineering/backlog.md) (open work) and [engineering/decisions.md](engineering/decisions.md) (the owner's decisions, binding) |
-| Plan a feature | [Ideas](engineering/roadmap.md), [architecture](engineering/architecture.md), [spec template](specs/README.md). Follow the loop below. |
+| Find a shipped feature | [docs/dev/features.md](docs/dev/features.md) |
+| See what is open or decided | [docs/dev/backlog.md](docs/dev/backlog.md) (open work) and [docs/dev/decisions.md](docs/dev/decisions.md) (the owner's decisions, binding) |
+| Plan a feature | [Ideas](docs/dev/roadmap.md), [architecture](docs/dev/architecture.md), [spec template](docs/dev/specs/README.md). Follow the loop below. |
 | Answer the owner | In Simple Technical English: [section 5](#5-how-to-talk-to-the-owner-the-owners-rule-2026-12-18) |
-| Record a finding you are not fixing | Under "Findings" in your final report; the owner approves the backlog row in the pre-push ledger pass (rule 16, [engineering/README.md](engineering/README.md)) |
+| Record a finding you are not fixing | Under "Findings" in your final report; the owner approves the backlog row in the pre-push ledger pass (rule 16, [docs/dev/README.md](docs/dev/README.md)) |
 | Check a claim about settings, ports or the Guard | [docs/reference.md](docs/reference.md) (every setting: [Configuration](docs/reference.md#configuration)) and [docs/guides/security.md](docs/guides/security.md) |
 
 **If you change X, update Y in the same change:**
@@ -33,10 +33,10 @@ not accepted at the moment ([CONTRIBUTING.md](CONTRIBUTING.md)). `CLAUDE.md` onl
 | A port, an address or what the Guard does | [docs/guides/security.md](docs/guides/security.md), [docs/guides/serve.md](docs/guides/serve.md), README "Start" | partly `TestClaims` |
 | A button or a screen label | Every place that quotes it: `grep -rn "Old label" . --exclude-dir=.git --exclude-dir=node_modules` (guides, `launchpad/tests/*.js`, `launchpad/tools/docs-media/scenes.js`, messages in `utils/`) | `test_docs.TestUserDocsSayWhatTheProgramDoes.test_every_button_the_guides_name_is_on_a_page` (a fixed list of labels, guides only); the page harnesses for the rest |
 | `launchpad/ui/_shared/` | Run `python launchpad/tools/ui_sync.py` (rule 15) | `test_harness.TestSharedUiIsInSync` |
-| A file or folder named in [engineering/layout.md](engineering/layout.md) | That tree. A new `utils/` module also needs `launchpad/tests/test_<name>.py` | `test_docs.TestAgentGuide`, `test_harness.TestEveryModuleHasTests` |
+| A file or folder named in [docs/dev/layout.md](docs/dev/layout.md) | That tree. A new `utils/` module also needs `launchpad/tests/test_<name>.py` | `test_docs.TestAgentGuide`, `test_harness.TestEveryModuleHasTests` |
 | A launcher | All three root launchers (`launchpad.bat`, `launchpad.sh`, `launchpad.command`) and both bootstraps in `launchpad/scripts/lib/` | `test_harness.TestLaunchers` |
 | A CI action pin | Rule 13 and [.agents/reference/ci.md](.agents/reference/ci.md) | `test_harness.TestRepoCanBeCheckedOutByCi` |
-| A documentation page | Link it from [docs/README.md](docs/README.md), list it in [engineering/layout.md](engineering/layout.md), follow [Writing these pages](docs/README.md#writing-these-pages) | `test_docs.TestLinks`, `test_docs.TestAgentGuide` |
+| A documentation page | Link it from [docs/README.md](docs/README.md), list it in [docs/dev/layout.md](docs/dev/layout.md), follow [Writing these pages](docs/README.md#writing-these-pages) | `test_docs.TestLinks`, `test_docs.TestAgentGuide` |
 | An instruction for agents | This file (short) or a page in `.agents/` (full), never `.claude/`, which holds Claude Code's settings only | `test_docs.TestAgentGuide` |
 
 ## 1. The project
@@ -45,15 +45,17 @@ Launchpad runs local models on Windows, macOS and Linux. See [project and Python
 
 ## 2. Where things are
 
-The file-by-file map is [engineering/layout.md](engineering/layout.md); the folders, one line each:
+The file-by-file map is [docs/dev/layout.md](docs/dev/layout.md); the folders, one line each:
 [.agents/reference/project.md](.agents/reference/project.md#folders). Before you edit an area, read its rules:
 [utils](.agents/rules/utils.md), [ui and tests](.agents/rules/ui-and-tests.md), [launchers](.agents/rules/launchers.md).
 The push hook in `.claude/hooks/` runs only in Claude Code; for every other agent, CI is the gate.
 
 ## Feature workflow
 
+Start one branch from current `main` per feature or fix. Never push directly or force-push to `main`.
+
 1. Read the relevant code, tests and decisions. Check for an existing spec. Ideas on the roadmap need owner approval.
-2. For a significant feature, agree on one spec in `specs/<feature>.md` before coding. Small fixes can use the issue or PR.
+2. For a significant feature, agree on one spec in `docs/dev/specs/<feature>.md` before coding. Small fixes can use the issue or PR.
 3. Pick one unchecked criterion. Reproduce the gap, make the smallest change and run the focused check.
    Inspect actual output. For UI work, try the user flow. Mark progress only with evidence.
 4. Repeat for the next criterion. If the same failure repeats twice, pause retries and inspect the cause.
@@ -62,6 +64,8 @@ The push hook in `.claude/hooks/` runs only in Claude Code; for every other agen
    Keep results in the PR. Commit the spec before removing it so Git retains the plan.
    Remove it when all criteria pass and durable knowledge is saved. Keep unfinished specs for the next session.
    Never add separate session reports or handovers.
+6. Use one PR per branch. Merge only after all checks pass on the final commit and the owner explicitly approves.
+7. Verify the merge, delete only the merged branch if still present, then verify CI on the merge commit on `main`.
 
 ## 3. Golden rules (each exists because it caused a real bug)
 
@@ -80,7 +84,7 @@ The push hook in `.claude/hooks/` runs only in Claude Code; for every other agen
 13. **CI must be able to check the repo out.** This sha256 repo needs an `actions/checkout` release verified for sha256.
 14. **Verify before you claim, and put no unverified claim in the repo.** Read the source or reproduce; else say "unchecked".
 15. **One source for the look:** `launchpad/ui/_shared/`, copied by `python launchpad/tools/ui_sync.py`. Icons plus words.
-16. **Leave a trace, once, at the end.** Write nothing in `engineering/` while you work; the owner answers the ledger pass ([engineering/README.md](engineering/README.md)).
+16. **Leave a trace, once, at the end.** Write nothing in `docs/dev/` while you work (ledger only, active specs are separate). The owner answers the ledger pass ([docs/dev/README.md](docs/dev/README.md)).
 17. **Never pass a gate by weakening it.** Fix the code, or stop and tell the owner why the test is wrong.
 
 ## 4. Commands

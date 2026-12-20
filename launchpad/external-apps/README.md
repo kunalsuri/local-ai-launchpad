@@ -77,7 +77,7 @@ Without a `lock`, the installer still installs `package` alone, and its dependen
 2. Copy `open-webui/` to `<name>/` and fill in `app.json` and the README. Lock the packages as above.
 3. Add the tests in `launchpad/tests/test_external_apps.py` first (rule 1).
 4. Run `launchpad app list --check` and `python launchpad/tests/run.py -k external_apps`.
-5. Add the folder to [engineering/layout.md](../../engineering/layout.md), a row for its licence and a row for its licence to the README's licence table.
+5. Add the folder to [docs/dev/layout.md](../../docs/dev/layout.md), a row for its licence and a row for its licence to the README's licence table.
 
 ## Not built yet
 

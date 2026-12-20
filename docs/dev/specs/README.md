@@ -1,7 +1,7 @@
 # Feature template
 
 Copy the six headings into one file named after the feature. Get owner approval for scope and checks.
-Resume from the first unchecked item after verifying the last result. Follow the [feature workflow](../AGENTS.md#feature-workflow).
+Resume from the first unchecked item after verifying the last result. Follow the [feature workflow](../../../AGENTS.md#feature-workflow).
 
 ## Objective
 Who needs this and what problem does it solve?

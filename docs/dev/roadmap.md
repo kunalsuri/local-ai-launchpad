@@ -1,7 +1,7 @@
 # Future ideas
 
 These are proposals. The owner chooses the next feature. Check [what ships](features.md) first.
-Use the [template](../specs/README.md) only for the chosen scope.
+Use the [template](specs/README.md) only for the chosen scope.
 
 ## Next candidates
 

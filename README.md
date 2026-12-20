@@ -228,7 +228,7 @@ working on your own fork. Security problems: [SECURITY.md](SECURITY.md).
 
 [AGENTS.md](AGENTS.md) is the entry for AI agents and fork authors: the rules (each from a real bug) and the map of the
 code. [launchpad/tests/README.md](launchpad/tests/README.md) is the test workflow (test first: red, green, refactor), and
-[engineering/backlog.md](engineering/backlog.md) lists what is open and [engineering/decisions.md](engineering/decisions.md) what the owner decided.
+[docs/dev/backlog.md](docs/dev/backlog.md) lists what is open and [docs/dev/decisions.md](docs/dev/decisions.md) what the owner decided.
 
 ```bash
 python launchpad/tests/run.py        # offline, no GPU or llama.cpp needed; the same command on every OS and in CI

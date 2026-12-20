@@ -37,7 +37,7 @@ And outside the folder:
 - **Environment:** the engine's packages go into `.engines/<name>/` (git-ignored), built from the project's own
   Python 3.14, never into `.venv`.
 - **Files it downloads** go under `models/engines/` (git-ignored), never into the repository.
-- **The ledger:** `engineering/layout.md` names the folder and its files.
+- **The ledger:** `docs/dev/layout.md` names the folder and its files.
 
 Serving needs no network: anything to download happens in the setup step, and `hosts` says where it goes.
 
