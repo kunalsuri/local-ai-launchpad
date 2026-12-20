@@ -311,6 +311,25 @@ class TestShippedCatalog(Base):
     """The shipped catalog is the models the owner chose, each with its licence: two small ones for every computer, and
     one larger one for computers with a lot of memory (the owner's decision of 2026-12-19)."""
 
+    def test_pinned_cache_sizes_and_changed_pin_fallback(self):
+        hw = self.hw(32768, 24576, "nvidia", True, 8)
+        for model, cache in zip(ms.load_catalog(), (448, 576, 640), strict=True):
+            with self.subTest(model=model["name"]):
+                row, = ms.recommend("chat", hw, [model])
+                self.assertEqual(row["need_mb"], model["size"] // 1048576 + cache + 600)
+                self.assertEqual(ms._catalog_cache_mb(model, 8192), cache * 2)
+                other, = ms.recommend("chat", hw, [dict(model, sha256="f" * 64)])
+                fallback = ms.hf_discover.kv_cache_mb(ms.hf_discover.parse_params_b(model["name"]), 4096)
+                self.assertEqual(other["need_mb"], model["size"] // 1048576 + fallback + 600)
+        self.assertEqual(self.urls, [])
+
+    def test_pinned_cache_changes_placement_in_both_directions(self):
+        small, _, large = ms.load_catalog()
+        # 2160 MiB of usable VRAM cannot fit the small model. 9837 MiB can fit the large one.
+        for model, vram, mode in ((small, 2400, "partial"), (large, 10930, "gpu")):
+            row, = ms.recommend("chat", self.hw(32768, vram, "nvidia", True, 8), [model])
+            self.assertEqual(row["mode"], mode)
+
     def test_it_is_qwen3_1_7b_4b_and_14b_all_apache(self):
         rows = ms.load_catalog()
         TestRecommend.assert_well_formed(self, rows, at_least=1)

@@ -148,10 +148,10 @@ def describe_hw(hw: Hw) -> str:
 
 # --- Fit and speed estimates ----------------------------------------------------------------
 def assess(size_bytes: int, hw: Hw, name: str = "", quant: str = "", total_b: float = 0.0, ctx: int = hf_discover.DEFAULT_CTX,
-           train_ctx: int = 0) -> dict:
+           train_ctx: int = 0, *, cache_mb: int | None = None) -> dict:
     """Where a model file runs and how fast, by the one engine in hf_discover (the catalog, the weekly check, the
     radar and discover all use it). This only supplies this machine's speed table (est_tps)."""
-    return hf_discover.assess(size_bytes, hw, tps_fn(hw), name, quant, total_b, ctx, train_ctx)
+    return hf_discover.assess(size_bytes, hw, tps_fn(hw), name, quant, total_b, ctx, train_ctx, cache_mb=cache_mb)
 
 
 def fit(size_bytes: int, hw: Hw, name: str = "", quant: str = "") -> str:
@@ -215,6 +215,24 @@ def catalog_pin(repo: str, files: list):
     return None
 
 
+# GGUF metadata from the pinned models.catalog revisions, read with gguf.read_header(stop_at_tokenizer=True).
+# These Qwen3 files have 8 KV heads per layer, key and value lengths 128, and a 40960-token context.
+# Key by file digest so a changed model automatically goes back to the parameter estimate.
+_QWEN3_LAYERS = {
+    "d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5": 28,  # 1.7B
+    "ab27b9bfa375a178d6cba48f3ad892b94b7739659dcc7aae8058ce0ffed6b328": 36,  # 4B
+    "5ff1fe7a07aebc8d090682d01b17cf268a1b4680c6477050ce75a600aecb9efb": 40,  # 14B
+}
+
+
+def _catalog_cache_mb(model: dict, ctx: int) -> int | None:
+    layers = _QWEN3_LAYERS.get(model.get("sha256"))
+    if not layers:
+        return None
+    shape = dict(n_head_kv=[8] * layers, k_len=128, v_len=128, train_ctx=40960)
+    return gguf.kv_cache_bytes(shape, min(ctx, shape["train_ctx"])) // gguf.MIB
+
+
 def recommend(use: str, hw: Hw, catalog: list | None = None) -> list:
     """Up to five use-matched catalog files, with viable fits and usable local copies first."""
     ranked = []
@@ -222,7 +240,8 @@ def recommend(use: str, hw: Hw, catalog: list | None = None) -> list:
         if use not in ("any", "") and use not in m["tags"]:
             continue
         # A bandwidth estimate can use a previous run. Only this file's benchmark can be labelled measured.
-        a = assess(m["size"], hw, m["name"], hf_discover.quant_of(m["file"]))
+        a = assess(m["size"], hw, m["name"], hf_discover.quant_of(m["file"]),
+                   cache_mb=_catalog_cache_mb(m, hf_discover.DEFAULT_CTX))
         mode, estimate = a["mode"], a["tps"]
         if mode == "no":
             continue
