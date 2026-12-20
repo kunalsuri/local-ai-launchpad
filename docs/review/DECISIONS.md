@@ -1,0 +1,9 @@
+# Coordination decisions
+
+[Dashboard](STATUS.md)
+
+- The reviewed baseline is [0eb4869](https://github.com/kunalsuri/local-ai-launchpad/commit/0eb4869). The assessment is a historical snapshot. S00 tracks new work here.
+- The owner approved separate implementation sessions and a repeated review cycle. The integration branch is the only destination for accepted work. No changes go directly to main.
+- Project rule 16 reserves the developer ledger for final owner review. This folder contains working records. [Existing decisions](../../launchpad/dev/decisions.md) still govern runtime choices, privacy and optional software.
+- Local approval covers the stated test conditions only. Keep real hardware, end-to-end trials and CI visible as separate gates.
+- Preserve the official runtime, optional app versions and existing fallback ports. Never adopt or stop another process based on a port number or a saved process ID alone.

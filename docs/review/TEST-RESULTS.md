@@ -1,0 +1,75 @@
+# Test and review record
+
+[Back to status](STATUS.md) · 20 December 2026 UTC · Linux, CPython 3.14.10
+
+Run the selectors below from the applicable checkout after `.venv/bin/python launchpad/tests/run.py`. Browser tests used Playwright 1.66 and headless Chromium 160. The separate worktrees shared the installed browser packages through NODE_PATH. Loopback tests ran with sandbox permission where needed.
+
+## S00
+
+The original baseline run and documentation correction are in [the review](../../REVIEW.md). Earlier main CI results predate these changes. The coordinator reviews each branch before integration and checks the combined diff and documentation links.
+
+## S01
+
+At 0eb4869 two simulated setup starts used actual adjacent loopback ports. A forced parent exit left the fake server listening. A new controller returned 409 on restart. The exact test child was cleaned up. See [the reproduction](../../REVIEW.md#findings). Design review only. No fix or GPU test yet.
+
+## S02
+
+At 6609eda the regression `-k test_speech_lab.TestStart` initially showed two successes. One of ten failed. After the change, `-k test_speech_lab -k TestSpeechApi -k test_source_audit` reported a successful 79-test run with one browser skip. Socket errors on the restricted run cleared on the permitted rerun. Review covered reservation release on error and retry.
+
+## S03
+
+Before 2b14471, `-k test_unsupported_tensor_in_second_shard` listed an incompatible model. Afterward `--quiet -k test_router -k test_local_models -k test_a_file_llama_server_cannot_load_alone` passed 43 checks with loopback access. The reviewer checked the refusal reason and sidecar exclusions.
+
+## S04
+
+From the checkout at 0eb4869, run the following synthetic comparison.
+
+```sh
+PYTHONPATH=launchpad/utils .venv/bin/python -B -c 'import hf_discover as h,gguf as g;print([(p,c,h.kv_cache_mb(p,c),g.kv_cache_bytes(dict(n_head_kv=[8]*n,k_len=128,v_len=128),c)//2**20) for p,n in [(1.7,28),(4,36),(14,40)] for c in (4096,8192)])'
+```
+
+| Parameters | 4K estimate / synthetic MiB | 8K estimate / synthetic MiB |
+|---|---|---|
+| 1.7B | 214 / 448 | 428 / 896 |
+| 4B | 342 / 576 | 685 / 1,152 |
+| 14B | 683 / 640 | 1,366 / 1,280 |
+
+These inputs are illustrative. No model was loaded.
+
+## S05
+
+Before 86c1a67 one test failed with `-k test_progress_reaches_the_state_file -k test_download_progress_bar_still_reaches_a_terminal`. All three passed after the change and in independent review. The wider run `-k test_ui_server.TestInstall -k test_ui_server.TestCancel -k test_source_audit --quiet` passed 57 checks. The first sandbox attempt could not open loopback sockets.
+
+## S06
+
+Before 789d193, `-k test_details_visibility_in_a_real_browser` flagged the hidden body button. Afterward `-k test_browser.TestBrowser` passed all six checks. One navigation logged a broken pipe. The reviewer checked that visible summary controls still trigger accessibility checks.
+
+## S07
+
+Before 638cf2d, `-k TestCiAuditsEveryWeek` found one combined step instead of two. Afterward `-k TestCiAuditsEveryWeek -k TestRepoCanBeCheckedOutByCi` passed eight tests. A second reviewer reran the three weekly checks.
+
+The original command with both requirements files stopped at duplicate alembic pins. Run the following separately for each app.
+
+```sh
+for app in mlflow open-webui; do
+  uvx pip-audit==2.10.1 --disable-pip --no-deps --progress-spinner off -r "launchpad/external-apps/$app/requirements.lock"
+done
+```
+
+MLflow reported six rows across one package. Open WebUI reported 58 across 13 packages. Counting unique package, version and advisory triples gave three and 51 respectively. Findings can overlap across apps. These are scanner results. Applicability and remediation still need review.
+
+## S08
+
+Combined targeted command on 7b1ba37 passed all 151 tests in 114 seconds on Linux, including Chromium.
+
+```sh
+NODE_PATH=/workspace/local-ai-launchpad/launchpad/node_modules .venv/bin/python launchpad/tests/run.py --quiet -k test_browser.TestBrowser -k test_speech_lab -k TestSpeechApi -k test_router -k test_local_models -k test_ui_server.TestInstall -k test_ui_server.TestCancel -k TestCiAuditsEveryWeek -k TestRepoCanBeCheckedOutByCi -k test_source_audit
+```
+
+Final full-suite command after all scoped changes land
+
+```sh
+.venv/bin/python launchpad/tests/run.py --quiet --jobs auto
+```
+
+Full acceptance, Windows, macOS, hardware trials and CI for this branch remain pending.

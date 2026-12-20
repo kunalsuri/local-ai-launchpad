@@ -1,0 +1,15 @@
+# Findings and residual risk
+
+[Dashboard](STATUS.md) · [Original 30 assessments](../../REVIEW.md)
+
+| Area | Finding | Remaining risk |
+|---|---|---|
+| Processes | The Linux stand-in survived a forced parent exit. Restart returned 409. | Prevent port conflicts without taking control of another user's process. |
+| Speech | Two concurrent starts returned success for one slot. | Engine stop and setup shutdown still need lifecycle tests. |
+| Models | The router accepted an unsupported type in part two. | Check all launch paths and invalidate cached results when any part changes. |
+| Performance | A synthetic cache estimate differed in both directions. | Do not hard-code synthetic dimensions as properties of real models. |
+| Downloads | A simulated 2.30 GB transfer logged 186,570 bytes. | Check unfinished and active download labels separately. |
+| Browser | Closed controls triggered false accessibility warnings. | Keep visible summaries under test. |
+| Dependencies | A combined audit stopped on duplicate alembic requirements. The report-only step can hide this behind a green job. | Separate audits produced findings. Check applicability before upgrading packages. |
+
+The full assessment includes deferred and optional items. They are outside the current fix queue unless the owner changes scope.
