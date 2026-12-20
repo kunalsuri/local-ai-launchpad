@@ -1,3 +1,7 @@
+# Final stabilisation
+
+[Live tasks and evidence](sessions/FINAL.md) · [Recovery](RECOVERY.md) · Integration branch `engineering/final-stabilisation`. The previous phase below is archived.
+
 # Launchpad stabilisation
 
 20 December 2026 UTC · **Twelve changes merged into `main` · 17 Linux rechecks passed · Final acceptance pending**
