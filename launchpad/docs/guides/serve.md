@@ -43,7 +43,8 @@ opening the setup page.
 ## What it passes to llama-server
 
 With the Guard (the default), the arguments are these, in this order. The key file is a new private file that `serve`
-removes when `llama-server` stops, and the private port is one `serve` picks that is not `PORT`. (`--host 127.0.0.1`
+removes when `llama-server` is ready or startup fails. On Linux, `llama-server` must be able to read it through
+`/proc/PID/fd` during startup. The private port is one `serve` picks that is not `PORT`. (`--host 127.0.0.1`
 comes twice, once from the Guard and once from the arguments `serve` built; both are the same address.)
 
 ```text

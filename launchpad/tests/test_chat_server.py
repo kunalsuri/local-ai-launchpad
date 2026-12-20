@@ -865,9 +865,9 @@ class TestGpuNote(Base):
 class TestApiKeyFile(Base):
     """Security: a key on the command line shows in the process list (ps, /proc/PID/cmdline) to every local user, who
     could then skip the guard. When llama-server lists --api-key-file the key goes in a file only its owner can read,
-    in a private folder of its own, removed at readiness or on exit."""
+    anonymous on Linux or in a private folder of its own, removed at readiness or on exit."""
 
-    def started(self, cs=None):
+    def started(self, cs=None, *, ready=True):
         cs = cs or self.cs
         gate = Path(self.enterContext(tempfile.TemporaryDirectory())) / "ready"
         with unittest.mock.patch.dict(os.environ, {"FAKE_LLAMA_READY_FILE": str(gate)}), \
@@ -877,11 +877,21 @@ class TestApiKeyFile(Base):
         argv = popen.call_args[0][0]
         self.path = Path(argv[argv.index("--api-key-file") + 1]) if "--api-key-file" in argv else None
         self.assertIsNotNone(self.path, argv)
+        self.file = cs.key_file
+        self.stat = self.path.stat()
         self.seen = self.path.read_text(encoding="utf-8").strip()
-        self.file_mode = self.path.stat().st_mode
         self.folder_mode = self.path.parent.stat().st_mode
-        gate.touch()
+        if ready:
+            gate.touch()
+        self.gate = gate
         return argv, body
+
+    def assert_removed(self, key_file):
+        if sys.platform == "linux":
+            self.assertTrue(key_file.handle.closed)
+        else:
+            self.assertFalse(Path(key_file.path).exists())
+            self.assertFalse(Path(key_file.path).parent.exists())
 
     def test_the_key_is_in_a_file_and_not_in_the_arguments(self):
         argv, body = self.started()
@@ -895,14 +905,17 @@ class TestApiKeyFile(Base):
     def test_the_file_is_private_in_a_folder_of_its_own(self):
         self.started()
         if os.name != "nt":                 # Windows has no group/other mode bits; its temp folder is the user's own
-            self.assertEqual(self.file_mode & 0o077, 0, oct(self.file_mode))
+            self.assertEqual(self.stat.st_mode & 0o077, 0, oct(self.stat.st_mode))
             self.assertEqual(self.folder_mode & 0o077, 0, oct(self.folder_mode))
+        if sys.platform == "linux":
+            self.assertEqual(self.stat.st_nlink, 0, "the key has no directory entry")
+            self.assertEqual(self.path.parent, Path(f"/proc/{os.getpid()}/fd"))
         self.assertNotEqual(self.path.parent, Path(os.environ.get("TMPDIR") or "/tmp"), "a private folder, not the shared one")
 
     def test_ready_server_keeps_authentication_without_a_key_on_disk(self):
         self.started()
         self.wait("running")
-        self.assertFalse(self.path.parent.exists())
+        self.assert_removed(self.file)
         self.assertEqual(self.cs.api_key, self.seen)
         self.assertEqual(chat_server.KEYS[int(self.env["PORT"])], self.seen)
 
@@ -910,63 +923,75 @@ class TestApiKeyFile(Base):
         self.started()
         self.wait("running")
         self.cs.stop()
-        self.assertFalse(self.path.exists())
-        self.assertFalse(self.path.parent.exists())
+        self.assert_removed(self.file)
 
-    def test_the_file_is_gone_when_llama_server_dies_by_itself(self):
+    def capture_key_files(self):
         write = chat_server._write_key_file
+        made = []
 
         def capture(key):
-            self.path = Path(write(key))
-            return str(self.path)
+            made.append(write(key))
+            return made[-1]
 
-        with unittest.mock.patch.dict(os.environ, {"FAKE_LLAMA_EXIT": "3"}), \
-                unittest.mock.patch.object(chat_server, "_write_key_file", capture):
+        self.enterContext(unittest.mock.patch.object(chat_server, "_write_key_file", capture))
+        return made
+
+    def test_the_file_is_gone_when_llama_server_dies_by_itself(self):
+        made = self.capture_key_files()
+        with unittest.mock.patch.dict(os.environ, {"FAKE_LLAMA_EXIT": "3"}):
             self.assertEqual(self.cs.start(self.model, "My Model")[0], 202)
             self.wait("failed")
-        end = time.monotonic() + 5
-        while self.path.parent.exists() and time.monotonic() < end:
-            time.sleep(0.05)
-        self.assertFalse(self.path.parent.exists())
+        self.assert_removed(made[0])
 
     def test_the_file_is_gone_when_llama_server_could_not_be_started(self):
-        made = []
-        real = chat_server.tempfile.mkdtemp
-
-        def spy(*a, **k):
-            made.append(Path(real(*a, **k)))
-            return str(made[-1])
-        with unittest.mock.patch.object(chat_server.tempfile, "mkdtemp", spy), \
-                unittest.mock.patch.object(chat_server.subprocess, "Popen", side_effect=OSError("no such program")):
+        made = self.capture_key_files()
+        with unittest.mock.patch.object(chat_server.subprocess, "Popen", side_effect=OSError("no such program")):
             code, body = self.cs.start(self.model, "My Model")
         self.assertEqual(code, 500, body)
         self.assertEqual(len(made), 1)
-        self.assertFalse(made[0].exists(), "no key file is left behind")
+        self.assert_removed(made[0])
         self.assertEqual(self.cs.api_key, "")
 
     def test_a_busy_port_leaves_no_file_behind(self):
-        made = []
-        real = chat_server.tempfile.mkdtemp
-
-        def spy(*a, **k):
-            made.append(Path(real(*a, **k)))
-            return str(made[-1])
+        made = self.capture_key_files()
         held = Occupied(self)
-        with unittest.mock.patch.object(chat_server.tempfile, "mkdtemp", spy):
-            self.env["PORT"] = str(held.port)
-            code, body = self.cs.start(self.model, "My Model")
+        self.env["PORT"] = str(held.port)
+        code, body = self.cs.start(self.model, "My Model")
         self.assertEqual(code, 409, body)
-        self.assertTrue(all(not d.exists() for d in made), made)
+        self.assertEqual(len(made), 1)
+        self.assert_removed(made[0])
 
     def test_a_new_file_and_key_every_run(self):
-        self.started()
-        first, key = self.path, self.seen
+        self.started(ready=False)
+        first, key = self.file, self.seen
+        # Keep the first inode alive while testing file identity, even if its descriptor number is reused.
+        if sys.platform == "linux":
+            held = self.enterContext(self.path.open("rb"))
+        self.gate.touch()
         self.wait("running")
         self.cs.stop()
         self.env["PORT"] = str(free_port())
-        self.started()
-        self.assertNotEqual(self.path.parent, first.parent)
+        self.started(ready=False)
+        if sys.platform == "linux":
+            self.assertFalse(os.path.samefile(self.path, held.fileno()))
+            chat_server._remove_key_file(first)
+            self.assertFalse(self.file.handle.closed)
+        else:
+            self.assertNotEqual(self.path.parent, Path(first.path).parent)
         self.assertNotEqual(self.seen, key)
+
+    def test_unavailable_procfs_closes_the_file_and_allows_a_retry(self):
+        handle = self.enterContext(tempfile.TemporaryFile(mode="w+", encoding="utf-8"))
+        with unittest.mock.patch.object(sys, "platform", "linux"), \
+                unittest.mock.patch.object(tempfile, "TemporaryFile", return_value=handle), \
+                unittest.mock.patch("os.path.samefile", side_effect=PermissionError), \
+                unittest.mock.patch.object(chat_server, "_start_process") as start:
+            self.assertEqual(self.cs.start(self.model, "M")[0], 500)
+            start.assert_not_called()
+        self.assertTrue(handle.closed)
+        self.assertFalse(self.cs.api_key)
+        self.assertEqual(self.cs.status()["state"], "failed")
+        self.started()
 
     def test_the_preview_names_the_file_flag_and_no_key(self):
         cmd = self.cs.preview(self.model, check_port=False)["cmd"]
@@ -1106,6 +1131,12 @@ class TestOnlyItsOwnServer(Base):
 
     def test_launcher_exit_releases_only_our_port(self):
         """Force the Linux launcher to exit. Other platforms exercise graceful shutdown."""
+        self.check_launcher_exit("running")
+
+    def test_launcher_exit_before_readiness_releases_our_key_and_port(self):
+        self.check_launcher_exit("starting")
+
+    def check_launcher_exit(self, state):
         other = Occupied(self)
         # The fake's independent timer bounds its lifetime even if the launcher regresses.
         parent = """
@@ -1114,28 +1145,42 @@ tempfile.tempdir = sys.argv[2]
 fixture = Base()
 fixture.setUp()
 fixture.env["PORT"] = sys.argv[1]
+if sys.argv[3] == "starting":
+    os.environ["FAKE_LLAMA_READY_FILE"] = os.path.join(tempfile.tempdir, "never-ready")
 bounded = [sys.executable, "-c", "import os, threading, runpy, sys; threading.Timer(30,os._exit,[1]).start(); runpy.run_path(sys.argv[1], run_name='__main__')", SERVER[1]]
 fixture.cs = fixture.make(bounded)
 thread = threading.Thread(target=fixture.cs.start, args=(fixture.model, "example"))
 thread.start()
 thread.join(10)
 assert not thread.is_alive()
-fixture.wait("running", timeout=10)
+fixture.wait(sys.argv[3], timeout=10)
 assert fixture.cs.api_key and "--api-key-file" in fixture.cs.argv
-print("ready", flush=True)
+print(fixture.cs.argv[fixture.cs.argv.index("--api-key-file") + 1] if fixture.cs.key_file else "ready", flush=True)
 sys.stdin.read(1)
 fixture.cs.stop()
 """
         port = free_port()
-        folder = self.enterContext(tempfile.TemporaryDirectory())
-        with subprocess.Popen([sys.executable, "-c", parent, str(port), folder], cwd=HERE, stdin=subprocess.PIPE,
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        unrelated = folder / "lp-key-other" / "api-key"
+        unrelated.parent.mkdir()
+        unrelated.write_bytes(b"untouched")
+        with subprocess.Popen([sys.executable, "-c", parent, str(port), str(folder), state], cwd=HERE, stdin=subprocess.PIPE,
                               stdout=subprocess.PIPE, text=True) as owner:
             try:
                 lines = []
                 reader = threading.Thread(target=lambda: lines.append(owner.stdout.readline().strip()), daemon=True)
                 reader.start()
                 reader.join(25)
-                self.assertEqual(lines, ["ready"])
+                if state == "starting":
+                    self.assertTrue(lines and lines[0])
+                    key = Path(lines[0])
+                    self.assertTrue(key.is_file())
+                    end = time.monotonic() + 10
+                    while not chat_server.port_in_use(port) and time.monotonic() < end:
+                        time.sleep(0.05)
+                    self.assertEqual(chat_server.http_get(port, "/health")[0], 503)
+                else:
+                    self.assertEqual(lines, ["ready"])
                 self.assertTrue(chat_server.port_in_use(port))
                 if sys.platform != "linux":
                     owner.stdin.close()
@@ -1144,12 +1189,18 @@ fixture.cs.stop()
                 if owner.poll() is None:
                     owner.kill()
                 owner.wait(10)
+        if sys.platform == "linux":
+            self.assertEqual(owner.returncode, -9, "the owner was killed, without normal cleanup")
         end = time.monotonic() + 5
         while chat_server.port_in_use(port) and time.monotonic() < end:
             time.sleep(0.05)
         self.assertFalse(chat_server.port_in_use(port))
         self.assertTrue(chat_server.port_in_use(other.port))
-        self.assertEqual(list(Path(folder).glob("lp-key-*")), [])
+        self.assertEqual(chat_server.http_get(other.port, "/")[0], 200)
+        self.assertEqual(unrelated.read_bytes(), b"untouched")
+        if state == "starting":
+            self.assertFalse(key.exists())
+        self.assertEqual(list(folder.glob("lp-key-*")), [unrelated.parent])
 
     def test_stopping_ours_leaves_others_running(self):
         other = self.other_llama_server()
