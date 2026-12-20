@@ -30,6 +30,8 @@ S08 independently launched the stand-in from a temporary request thread, waited 
 
 ## S02
 
+At 56ef896 the browser reported script-processor. Requiring worklet failed before ff543f5. The worker then passed 175 Linux checks with `-k TestSpeechPage -k test_speech_page_scenarios -k TestGuards -k TestRouteTable -k test_source_audit -k test_docs`. Chromium used the worklet. Node covered both missing support and module loading failure. The browser used a simulated microphone.
+
 At 3e633de, the two engine stop routes and setup shutdown left stale sessions. A separate test reproduced two calls to finish the same stream during concurrent stop and finish. At 93678b4 the worker ran `--quiet -k test_speech_lab -k TestSpeechApi -k TestWhisperApi -k TestTranscribeApi -k test_source_audit -k test_docs`. The run succeeded with a browser skip. S08 included the browser dependencies in its own run below.
 
 The independent API check used the TestSpeechApi stand-ins and half a second of synthetic PCM. Start both engines and a joint recording. Send audio, stop one engine, then start a recording on the other engine and send audio with the previous ID. Repeat with the engines reversed. In a third run close the setup application during recording.
@@ -52,6 +54,8 @@ Before 2b14471, `-k test_unsupported_tensor_in_second_shard` listed an incompati
 
 ## S04
 
+At ed77f13, `-k test_pinned_cache` went from failing to passing. The worker passed 370 tests with `--quiet --jobs 4 -k test_model_setup -k test_hf_discover -k test_docs -k TestApi -k test_source_audit`. A 32 KiB range read of each pinned model verified the dimensions used below. S00 recalculated the cache from the saved headers with gguf.read_header, gguf.shape and gguf.kv_cache_bytes. Unknown hashes still use the parameter estimate. No full model download or GPU measurement was required.
+
 From the checkout at 0eb4869, run the following synthetic comparison.
 
 ```sh
@@ -71,6 +75,8 @@ These inputs are illustrative. No model was loaded.
 Before 86c1a67 one test failed with `-k test_progress_reaches_the_state_file -k test_download_progress_bar_still_reaches_a_terminal`. All three passed after the change and in independent review. The wider run `-k test_ui_server.TestInstall -k test_ui_server.TestCancel -k test_source_audit --quiet` passed 57 checks. The first sandbox attempt could not open loopback sockets.
 
 ## S06
+
+On 56ef896 the Linux runner passed all nine runs with `--quiet --repeat 3 -k test_a_two_megabyte_line_is_scanned -k test_ocr_engine.TestStartStop.test_start_twice_is_409 -k test_start_chatting_in_a_real_browser`. No thresholds changed. These checks do not exclude intermittent failures on other runners.
 
 Before 789d193, `-k test_details_visibility_in_a_real_browser` flagged the hidden body button. Afterward `-k test_browser.TestBrowser` passed all six checks. One navigation logged a broken pipe. The reviewer checked that visible summary controls still trigger accessibility checks.
 
