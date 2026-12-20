@@ -14,3 +14,6 @@
 - Duplicate setup launches share an instance only after a fresh loopback challenge succeeds. Port zero requests an independent page. The private launch record identifies the page. It does not provide account isolation for page access.
 - Linux uses the kernel parent-death signal for the direct model server. Startup fails if the system blocks this protection. Other platforms retain their existing lifecycle behavior. This implementation choice is subject to platform acceptance.
 - Stopping a participating engine ends the joint recording. Stopping an unused engine leaves the recording alone. Detach the old session before waiting for stream cleanup and allow only one caller to end its stream.
+
+## Final phase · 20 December
+Use engineering/final-stabilisation only. Main stays fixed. Keep D-11, including report-only optional app audits. Do not remove key folders by pattern or stop a listener by port. Remove the owned key at readiness and retry at shutdown. Preserve command-line fallback warnings. Windows Whisper discovery accepts .exe, .com, .cmd and .bat candidates. File type and access alone cannot prove a binary will start.

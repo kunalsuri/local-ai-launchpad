@@ -13,3 +13,9 @@
 | Dependencies | A combined audit stopped on duplicate alembic requirements. The report-only step can hide this behind a green job. | Separate audits produced findings. Check applicability before upgrading packages. |
 
 The full assessment includes deferred and optional items. They are outside the current fix queue unless the owner changes scope.
+
+## Final phase
+- F01 reduces exposure after readiness. Startup termination, filesystem errors and legacy command-line keys remain risks. A surviving server can retain GPU memory.
+- F04 Open WebUI includes document handling. The pypdf findings matter even with online search off. Review authentication dependencies before shared use. MLflow pins cryptography below 49 for Intel Mac wheels. Both locks need compatible upstream updates.
+- F05 Windows and macOS bypass the Linux parent helper. No native forced-exit evidence here. Test with a separate control listener, kill the launcher during startup and after readiness, verify port and GPU release and inspect the private directory.
+- F03 recognises common diagnostics and gives level E priority. Unrecognised formats can still require the full log.

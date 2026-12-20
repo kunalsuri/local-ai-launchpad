@@ -131,3 +131,15 @@ The run reported 2,343 tests and four failures across three groups. Passing grou
 At d018e32 all 17 checks passed in 17.9 seconds without competing test jobs. This includes all four previous failures. Guard timing remains an open risk. Run `--quiet -k test_a_two_megabyte_line_is_scanned -k test_each_preset_says_how_much_memory -k TestDownloadCliResolvesTheRequestedFile`.
 
 The merge preserved the product and tests from d018e32. Git ancestry and whitespace checks passed. No additional suite ran during the merge. Windows, macOS, hardware trials and CI on the merged revision still need verification.
+
+## Final phase · Linux Python 3.14.10
+Use launchpad/tests/run.py with -k for each selection below.
+- F01 f0676f0 test_chat_server and test_guard_run passed 167. After review 2a0a147 TestApiKeyFile passed 11. The failed-start test now captures the file at creation. The interrupted worker's initial red run is unconfirmed.
+- F03 2e241c1 both new cases failed before the change. test_chat_server passed 118 after it.
+- F05 b648d9d TestFindWhisperServer passed 8 after reproducing selection of an extensionless file and a false positive in the status list. Simulated Windows only.
+- F06 6e2561d TestDownloadCliResolvesTheRequestedFile passed 16 after reproducing a prefix keyword TypeError with an occupied destination.
+- F04 pip-audit 2.10.1 with CI arguments reported no known vulnerabilities in the shared developer and engine pins. MLflow had 6 rows (3 distinct IDs for cryptography). Open WebUI had 58 rows across 13 packages. Counts include duplicates. No exploitability tests. No Actions results returned for 8a762d1. Branch pushes do not trigger this workflow.
+
+F01 regression replay using the new tests on 8a762d1 failed as expected because the directory remained. F02 detected double overlap on seven rules. All 317 test_guard selections passed on a7c26f0. The large-line timing test took 10.4 seconds total. No limits changed. This does not establish a stable runtime across machines.
+
+Combined 5fb0bfa selection of 333 reported one failure. TestAgentGuide detected my extra .venv314 directory. Moving the virtual environment to the standard .venv path resolved it. All 14 TestAgentGuide checks passed. No test exceptions added.
