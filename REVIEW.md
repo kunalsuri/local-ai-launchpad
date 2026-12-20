@@ -2,6 +2,21 @@
 
 [Source snapshot](https://github.com/kunalsuri/local-ai-launchpad/tree/11243ad2600613fde7695343ef4fb19cd359b09fb4c3ac8443ccee690d6ede84) · main after [PR 35](https://github.com/kunalsuri/local-ai-launchpad/pull/35)
 
+## Follow-up · 20 December 2026 at 04:36 UTC
+
+Main still pointed to the source snapshot above. GitHub returned zero open issues. The project ledger still had 30 open rows. The assessment below describes main.
+
+**The optional app audit can stop before it produces a report.** Running the [combined command](.github/workflows/ci.yml#L126) with pip-audit 2.10.1 stopped on a duplicate alembic requirement. A successful workflow alone gives no assurance that this report exists. Run one audit per app and check that each one returns a result.
+
+| Lock checked separately | Reported rows | Unique package, version and advisory combinations |
+|---|---:|---:|
+| MLflow | 6 | 3 |
+| Open WebUI | 58 | 51 |
+
+The counts include repeated IDs in the raw output. These are scanner findings. They do not establish exposure in a particular installation. Review applicability and upstream compatibility before changing pins.
+
+**Evidence from a separate candidate.** The [combined test revision](https://github.com/kunalsuri/local-ai-launchpad/commit/7b1ba37) includes separate audit steps, a recording startup reservation, router checks across split files, terminal-only progress bars and a browser visibility correction. Its 151 targeted Linux tests passed, including Chromium. This run did not test real models, GPU recovery or other operating systems. The candidate does not change the dependency locks. None of these five changes is on main. The full acceptance run and live CI for the candidate remain pending.
+
 ## Release recommendation
 
 Continue single-user trials on trusted computers. Fix recording ownership and split-model checks before expanding those features. Demonstrate recovery after a forced exit before recommending unattended use. Shared computers need a separate decision on account isolation. The owner deferred account isolation.
