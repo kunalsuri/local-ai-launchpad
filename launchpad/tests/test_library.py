@@ -157,8 +157,46 @@ class TestLibrary(UiBase):
         rows = self.rows()
         self.assertEqual(len(rows), 5)
         self.assertEqual(sum(r["availability"] == "Ready to run" for r in rows), 2)
-        self.assertEqual(sum(r["availability"] == "Missing model components" for r in rows), 2)
+        by_name = {r["name"]: r["availability"] for r in rows}
+        self.assertEqual(by_name["b-00002-of-00002.gguf"], "Missing model components")
+        self.assertEqual(by_name["bad.gguf.part"], "Unfinished download")
         self.assertIn("Incompatible format", [r["availability"] for r in rows])
+
+    def test_only_the_active_part_says_downloading(self):
+        import downloads
+        import state
+        folder = self.app.ms.models_dir()
+        folder.mkdir(exist_ok=True)
+        first = "test-00001-of-00002.gguf"
+        second = "test-00002-of-00002.gguf"
+        (folder / "abandoned.gguf.part").touch()
+        (self.drive / (second + ".part")).touch()
+        self.add()
+        seen = []
+
+        def fake(repo, name, size, expected, on_progress, **kwargs):
+            part = folder / (name + ".part")
+            part.touch()
+            rows = self.app.local_models()["models"]
+            seen.append([r["path"] for r in rows if r["availability"] == "Downloading"])
+            if name == second:
+                raise downloads.Failed("cancelled")
+            return part.rename(folder / name)
+
+        with state.download_lock() as acquired, patch.object(downloads.hub, "published_hashes",
+                return_value={first: "a", second: "b"}), patch.object(downloads, "download_part", fake):
+            self.assertTrue(acquired)
+            job = downloads.run("org/Model", [(first, 1), (second, 1)], track=state.track("test"))
+            self.assertEqual(job.error, "cancelled")
+        self.assertEqual(seen, [[str(folder / (name + ".part"))] for name in (first, second)])
+        by_id = {r["id"]: r["availability"] for r in self.app.local_models()["models"]}
+        self.assertEqual(by_id[second + ".part"], "Unfinished download")
+        self.assertEqual(by_id["abandoned.gguf.part"], "Unfinished download")
+        self.assertEqual(by_id[first], "Missing model components")
+        # A forced exit can leave the last progress record, but releases the writer lock.
+        state.update({"dl_active": "1", "dl_state": "downloading"})
+        self.assertEqual(state.get("dl_part"), state.part_id(folder / (second + ".part")))
+        self.assertEqual(state.active_part(), "")
 
     def test_boundaries_and_incremental_scan(self):
         for path in ["../", str(self.tmp / "gone")]:

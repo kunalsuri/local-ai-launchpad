@@ -294,6 +294,10 @@ through a shortcut: it can lead outside the folders you chose, and it can be cha
 the folder of the original file in **Model locations** instead. **Delete** removes only the shortcut, and clearing
 unfinished downloads leaves it alone.
 
+- When you open **My models**, a `.gguf.part` file from the current Launchpad transfer shows *Downloading*.
+  Other partial downloads show *Unfinished download*. A split model with missing parts still shows
+  *Missing model components*. Reopen **My models** to refresh the list.
+
 - A file that ends before its last tensor (an interrupted download copied in, a full disk) is shown as
   *Incomplete file: 1.6 GB of 23.4 GB*, read from the tensor table in its header. It cannot be compared or served;
   delete it or get the model again. `python launchpad/utils/gguf.py FILE` says the same and exits with 1.
