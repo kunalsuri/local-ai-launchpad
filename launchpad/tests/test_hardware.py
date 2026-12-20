@@ -481,6 +481,7 @@ class TestFindWhisperServer(unittest.TestCase):
         self.assertEqual(hwmod.find_whisper_server(), "")
 
     def test_windows_skips_non_programs_even_when_access_succeeds(self):
+        import whisper_server
         stub = self.program(self.tmp / "setting")
         real = self.tmp / "whisper-server.EXE"
         real.touch()
@@ -491,6 +492,9 @@ class TestFindWhisperServer(unittest.TestCase):
                 Path(name).touch()
                 os.environ["WHISPER_SERVER"] = name
                 self.assertEqual(hwmod.find_whisper_server(), str(real))
+                looked = whisper_server.WhisperServer().status()["looked"]
+                self.assertFalse(looked[0]["found"])
+                self.assertTrue(looked[1]["found"])
 
     def test_a_file_that_is_not_executable_or_missing_is_skipped(self):
         # Whether a file is executable is pinned with a mock, not chmod: Windows has no execute bit (os.access says yes).
