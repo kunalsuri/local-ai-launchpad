@@ -120,6 +120,17 @@ class TestStatus(Base):
 
 
 class TestStartStop(Base):
+    def test_inherited_pipe_limits_the_wait_for_last_words(self):
+        eng = transcribe_engine.TranscribeEngine(system="Linux")
+        eng.proc = unittest.mock.Mock()
+        eng.proc.poll.return_value = 3
+        eng.job = {"state": "starting"}
+        reader = unittest.mock.Mock()  # a descendant still holds the pipe open
+        eng._watch(eng.proc, 8091, reader)
+        reader.join.assert_called_once_with(2.0)
+        self.assertEqual(eng.job["state"], "failed")
+        self.assertEqual(eng.job["exit_code"], 3)
+
     def test_start_running_and_stop_stops_only_its_process(self):
         eng = self.make()
         code, body = eng.start()

@@ -41,6 +41,7 @@ PORT_TRIES = 100                     # as far above the base port as chat_server
 MAX_BODY = 32 * 1024 * 1024          # the engine's own cap (ocria/server.py MAX_BODY)
 CHUNK = 64 * 1024                    # rule 9
 LOG_LINES = 200
+LAST_WORDS_WAIT = 2.0                # a descendant may keep the output pipe open after the engine exits
 READ_TIMEOUT = 600.0                 # a long PDF on a slow CPU
 CHILD_DROPS = ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV")      # the project's Python, not the engine's
 NOT_RUNNING = "The OCR engine is not running. Press Start first."
@@ -295,7 +296,7 @@ class OcrEngine:
                     return
                 state = self.job.get("state")
             if code is not None:
-                reader.join(10)                             # report the failure with the engine's last words
+                reader.join(LAST_WORDS_WAIT)
                 if state in ("starting", "running"):
                     why = ("The OCR engine stopped unexpectedly" if state == "running"
                            else "The OCR engine stopped before it was ready")

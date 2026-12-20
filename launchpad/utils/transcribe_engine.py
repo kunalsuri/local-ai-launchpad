@@ -48,6 +48,7 @@ PORT_TRIES = 100
 MAX_FEED = 4 * 1024 * 1024           # the engine's own cap on one feed (transcribe/server.py MAX_BODY)
 CHUNK = 64 * 1024                    # rule 9
 LOG_LINES = 200
+LAST_WORDS_WAIT = 2.0                # a descendant may keep the output pipe open after the engine exits
 READ_TIMEOUT = 60.0                  # one feed: a fraction of a second of audio; the first start loads the model
 WATCH_EVERY = 3.0                    # seconds between the Guard's network checks of the running engine
 CHILD_DROPS = ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV")
@@ -273,7 +274,7 @@ class TranscribeEngine:
                     return
                 state = self.job.get("state")
             if code is not None:
-                reader.join(10)                             # report the failure with the engine's last words
+                reader.join(LAST_WORDS_WAIT)
                 if state in ("starting", "running"):
                     why = ("The transcribe engine stopped unexpectedly" if state == "running"
                            else "The transcribe engine stopped before it was ready")
