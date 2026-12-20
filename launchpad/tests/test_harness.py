@@ -979,6 +979,14 @@ class TestLauncherExitStatus(unittest.TestCase):
 
 
 class TestLauncherArguments(unittest.TestCase):
+    def test_detect_stdout_is_one_json_document(self):
+        cmd = ([str(REPO / "launchpad.bat")] if sys.platform == "win32"
+               else ["bash", str(REPO / "launchpad.sh")])
+        done = subprocess.run(cmd + ["detect", "--json", "--no-version"], stdin=subprocess.DEVNULL,
+                              capture_output=True, timeout=120)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("tools", json.loads(done.stdout))
+
     def test_the_words_after_the_first_reach_the_tool_exactly_as_typed(self):
         """Seen in an audit (rule 6): launchpad.bat passed %2 to %9, which cmd splits again at "=", "," and ";", and it
         dropped the tenth word and later. The tool must get every argument as typed, on every OS."""

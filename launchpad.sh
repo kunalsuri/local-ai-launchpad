@@ -17,7 +17,8 @@ while [ -L "$SELF" ]; do
     case "$LINK" in /*) SELF="$LINK" ;; *) SELF="$(dirname "$SELF")/$LINK" ;; esac
 done
 HERE="$(cd "$(dirname "$SELF")" && pwd)"
-. "$HERE/launchpad/scripts/lib/bootstrap.sh" || exit 1
+# Keep setup diagnostics out of machine-readable command output.
+. "$HERE/launchpad/scripts/lib/bootstrap.sh" >&2 || exit 1
 case "${1:-}" in
     serve)  shift; TOOL=serve.py ;;
     setup)  shift; TOOL=model_setup.py ;;
