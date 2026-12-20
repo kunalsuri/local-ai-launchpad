@@ -1124,7 +1124,7 @@ class TestInstall(UiBase):
             return self.fake_download(repo, f, size)
         unittest.mock.patch.object(downloads, "download_part", many_chunks).start()
         unittest.mock.patch.object(state, "update", update).start()     # the page's download writes through state.update
-        unittest.mock.patch("sys.stderr", io.StringIO()).start()          # the progress bar is drawn per callback
+        log = unittest.mock.patch("sys.stderr", io.StringIO()).start()
         self.addCleanup(unittest.mock.patch.stopall)
         card = self.app.card({"repo": "o/Big-GGUF", "name": "Big-Q4_K_M", "size": 600, "tps": 20, "mode": "gpu",
                               "files": [("Big-Q4_K_M-00001-of-00002.gguf", 300), ("Big-Q4_K_M-00002-of-00002.gguf", 300)]})
@@ -1136,6 +1136,19 @@ class TestInstall(UiBase):
         self.assertLess(len(chunk_writes), 20, f"600 callbacks wrote {len(chunk_writes)} times")
         self.assertEqual(state_at_part_start, ["0", "300"], "the file is exact at the end of part 1")
         self.assertEqual(ms.state_get("dl_done"), "600")
+        self.assertIn("Starting download", log.getvalue())
+        self.assertIn("Download complete", log.getvalue())
+        self.assertNotIn("\r", log.getvalue(), "redirected stderr must not log a progress bar for every chunk")
+
+    def test_download_progress_bar_still_reaches_a_terminal(self):
+        terminal = io.StringIO()
+        terminal.isatty = lambda: True
+        top = self.get_json("/api/recommend?use=chat")["models"][0]
+        with unittest.mock.patch("sys.stderr", terminal):
+            self.post("/api/install", {"id": top["id"]})
+            self.assertEqual(self.wait_for("done", "error")["state"], "done")
+        self.assertIn("\r[LAUNCHPAD] [", terminal.getvalue())
+        self.assertIn("100%", terminal.getvalue())
 
     def test_a_checksum_mismatch_is_named_on_the_page_not_blamed_on_the_connection(self):
         fetched = []
