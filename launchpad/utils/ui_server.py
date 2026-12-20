@@ -9,11 +9,13 @@ Python standard library only. Safe by construction:
   - changing things (download) needs a random per-run token that only the page itself is given
   - the browser never sends a repo or file name: it sends an id of a model this server offered earlier
   - serves one fixed file; no directory listing, no file paths from the browser
-  - contacts nothing itself: Hugging Face traffic goes through model_setup.py, as in the command line
+  - verifies duplicate launches on loopback only. Hugging Face traffic goes through model_setup.py.
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
+import hmac
 import json
 import os
 import platform
@@ -26,6 +28,7 @@ import threading
 import time
 import webbrowser
 from collections import namedtuple
+from contextlib import ExitStack
 from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -1719,9 +1722,22 @@ def _guard_check(app, q, body):
     return 200, app.guard_status(full=True)
 
 
+def _instance_proof(app, q, body):
+    """Prove which page is listening without disclosing the launch secret or the page token."""
+    challenge = (q.get("challenge") or [""])[0]
+    if not re.fullmatch("[0-9a-f]{64}", challenge) or not getattr(app, "launch_secret", None):
+        return 400, {"error": "Invalid launch challenge."}
+    return 200, _proof(app.launch_secret, app.follow.setup_port, challenge)
+
+
+def _proof(secret: bytes, port: int, challenge: str) -> str:
+    return hmac.new(secret, f"{port}:{challenge}".encode(), "sha256").hexdigest()
+
+
 # Every route, once. GETs that ask the network or write caches need the page token (which only a script that read
 # /api/state has), like a POST; the rest of the guards (Host, Origin, body size) are applied once in the handler.
 ROUTES = {
+    ("GET", "/api/instance"): Route(_instance_proof, token=False),
     ("POST", "/api/library"): Route(lambda app, q, body: app.library.action(body), token=True),
     ("GET", "/"): Route(_page(PAGE, "setup"), token=False),
     ("GET", "/guard"): Route(_page(GUARD_PAGE, "guard"), token=False),
@@ -1962,8 +1978,70 @@ class Server(ThreadingHTTPServer):
         self.server_name, self.server_port = "127.0.0.1", self.server_address[1]
 
 
+def _instance_path(port: int) -> Path:
+    # Private profile directory, independent of any shared checkout or STATE_FILE.
+    folder = Path.home() / ".local-ai-launchpad-instances"
+    folder.mkdir(mode=0o700, exist_ok=True)
+    info = folder.lstat()
+    if folder.is_symlink() or folder.is_junction() or not folder.is_dir() or (
+            os.name != "nt" and (info.st_uid != os.getuid() or info.st_mode & 0o077)):
+        raise PermissionError(f"Expected a private folder: {folder}")
+    checkout = hashlib.sha256(os.fsencode(os.path.normcase(str(state.ROOT)))).hexdigest()
+    return folder / f"{checkout}-{port}"
+
+
+def _verified_port(record: Path) -> int | None:
+    try:
+        number, key = record.read_text(encoding="ascii").split()
+        actual = int(number)
+        if not 0 < actual < 65536 or not re.fullmatch("[0-9a-f]{64}", key):
+            return None
+    except (OSError, ValueError):
+        return None
+    challenge = secrets.token_hex(32)
+    answer = chat_server.http_get(actual, "/api/instance?challenge=" + challenge, timeout=0.5, auth=False)
+    expected = json.dumps(_proof(bytes.fromhex(key), actual, challenge)).encode()
+    if answer and answer[0] == 200 and hmac.compare_digest(answer[2], expected):
+        return actual
+    return None
+
+
 def serve(ms, port: int = 8765, open_browser: bool = True, initial_hash: str = "") -> int:
-    """Run the page until Ctrl+C. Uses the first free port from `port` upward."""
+    """Reuse the same account's setup page for this checkout and requested port. Zero requests a fresh port."""
+    if port == 0:
+        return _serve(ms, port, open_browser, initial_hash, None)
+    with ExitStack() as stack:
+        try:
+            record = _instance_path(port)
+            owner = stack.enter_context(state._file_lock(record, transfer=True))
+        except (OSError, RuntimeError) as exc:
+            print(f"Could not lock the setup page. Check your home folder permissions: {exc}")
+            return 1
+        if owner:
+            try:
+                return _serve(ms, port, open_browser, initial_hash, record)
+            finally:
+                # Keep the lock inode stable. A leftover record after a crash is never enough to reuse a page.
+                try:
+                    record.unlink(missing_ok=True)
+                except OSError as exc:
+                    print(f"Could not remove the setup page record: {exc}")
+        # The first launcher may still be detecting hardware or binding a fallback port.
+        until = time.monotonic() + 15
+        while time.monotonic() < until:
+            actual = _verified_port(record)
+            if actual:
+                url = f"http://127.0.0.1:{actual}/{initial_hash}"
+                print(f"  local-ai-launchpad setup page: {url}\n  Already running in another window.")
+                if open_browser:
+                    webbrowser.open(url)
+                return 0
+            time.sleep(0.2)
+        print("Another setup launch is in progress but could not be verified. Try again shortly.")
+        return 1
+
+
+def _serve(ms, port, open_browser, initial_hash, record):
     app = App(ms)
     server = None
     for p in range(port, port + 20):
@@ -1976,6 +2054,15 @@ def serve(ms, port: int = 8765, open_browser: bool = True, initial_hash: str = "
         print(f"Could not open a port between {port} and {port + 19}. Try --port N.")
         return 1
     app.follow.setup_port = server.server_address[1]
+    if record is not None:
+        app.launch_secret = secrets.token_bytes(32)
+        try:
+            hardware.write_atomic(record, f"{app.follow.setup_port} {app.launch_secret.hex()}")
+        except OSError as exc:
+            server.server_close()
+            app.close()
+            print(f"Could not save the setup page address: {exc}")
+            return 1
     target = f"{initial_hash}" if initial_hash else ""
     url = f"http://127.0.0.1:{server.server_address[1]}/{target}"
     print(f"\n  local-ai-launchpad setup page: {url}\n  Only this computer can open it. Press Ctrl+C to stop.\n")

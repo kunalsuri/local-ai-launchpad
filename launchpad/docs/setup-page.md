@@ -3,6 +3,11 @@
 Start it with `launchpad` ([how, for each OS](getting-started.md#1-open-the-setup-page)). It prints its address
 (normally `http://127.0.0.1:8765/`) and opens your browser. Back to the [documentation home](README.md).
 
+Start it again from the same account and project folder with the same requested port to reopen the running page.
+The second launcher prints its address and exits. With `--no-browser` it only prints the address.
+If another program uses the requested port, the first launcher tries the next 19 ports.
+Use `--port 0` for a separate page on a port chosen by the computer.
+
 ## Home (`/`)
 
 The header links to **Home**, **My models**, **Discover**, **Labs**, **Settings** and **Guard**. Translate, Tasks and

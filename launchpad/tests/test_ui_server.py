@@ -12,6 +12,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import unittest
@@ -3503,6 +3504,74 @@ class TestServe(unittest.TestCase):
     Regression (rule 2): this used to hold a real OS-assigned port P and assume one of P+1..P+19 was free. On the
     Windows CI runner that whole range was unavailable (Windows reserves blocks of ports around 49xxx, and other
     test servers use ephemeral ports), so the test failed by machine, not by code. The ports are now simulated."""
+
+    def setUp(self):
+        home = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(unittest.mock.patch.object(Path, "home", return_value=Path(home)))
+
+    def test_concurrent_launch_reopens_only_the_verified_page(self):
+        # Simulate a busy requested port without assuming any adjacent ports are available.
+        class Page(ui_server.Server):
+            def __init__(self, address, handler):
+                if address[1] == 8765:
+                    raise OSError("busy")
+                super().__init__((address[0], 0), handler)
+
+        with unittest.mock.patch.object(ui_server, "App", return_value=unittest.mock.Mock(trace_text="")) as app, \
+                unittest.mock.patch.object(ui_server, "Server", Page), \
+                unittest.mock.patch.object(ui_server.webbrowser, "open") as browser:
+            def running(server):
+                worker = threading.Thread(target=ThreadingHTTPServer.serve_forever, args=(server,))
+                worker.start()
+                try:
+                    actual = server.server_port
+                    self.assertEqual(ui_server.chat_server.http_get(actual, "/api/instance", auth=False)[0], 400)
+                    with unittest.mock.patch.object(ui_server, "App", side_effect=AssertionError("duplicate App")):
+                        self.assertEqual(ui_server.serve(None, 8765, False), 0)
+                        browser.assert_not_called()
+                        self.assertEqual(ui_server.serve(None, 8765, True, "#radar"), 0)
+                        browser.assert_called_once_with(f"http://127.0.0.1:{actual}/#radar")
+                finally:
+                    server.shutdown()
+                    worker.join()
+
+            with unittest.mock.patch.object(Page, "serve_forever", running):
+                self.assertEqual(ui_server.serve(None, 8765, False), 0)
+            app.assert_called_once()
+            self.assertFalse(ui_server._instance_path(8765).exists())
+
+    def test_stale_record_cannot_redirect_a_new_start(self):
+        record = ui_server._instance_path(8765)
+        record.write_text("8766 " + "a" * 64)
+        with unittest.mock.patch.object(ui_server.chat_server, "http_get") as probe:
+            self.assertEqual(self.run_serve(set())[:3], (0, [8765], [8765]))
+            probe.assert_not_called()
+
+    def test_wrong_instance_proof_never_opens_a_browser_or_starts_a_second_page(self):
+        record = ui_server._instance_path(8765)
+        record.write_text("8766 " + "a" * 64)
+        with state._file_lock(record, transfer=True) as owner, \
+                unittest.mock.patch.object(ui_server.chat_server, "http_get", return_value=(200, {}, b'"wrong"')), \
+                unittest.mock.patch.object(ui_server, "time") as clock, \
+                unittest.mock.patch.object(ui_server, "App") as app, \
+                unittest.mock.patch.object(ui_server.webbrowser, "open") as browser:
+            self.assertTrue(owner)
+            clock.monotonic.side_effect = [0, 1, 16]
+            self.assertEqual(ui_server.serve(None), 1)
+            browser.assert_not_called()
+            app.assert_not_called()
+
+    def test_lock_open_error_is_reported(self):
+        record = ui_server._instance_path(8765)
+        record.with_name(record.name + ".download.lock").mkdir()
+        out = io.StringIO()
+        with unittest.mock.patch("sys.stdout", out):
+            self.assertEqual(ui_server.serve(None), 1)
+        self.assertIn("Check your home folder permissions", out.getvalue())
+
+    def test_zero_requests_a_fresh_port(self):
+        with unittest.mock.patch.object(ui_server, "_instance_path", side_effect=AssertionError("unexpected lock")):
+            self.assertEqual(self.run_serve(set(), 0)[:3], (0, [0], [0]))
 
     def run_serve(self, busy, port=8765):
         tried, started = [], []
