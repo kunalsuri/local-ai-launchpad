@@ -30,6 +30,18 @@ S08 independently launched the stand-in from a temporary request thread, waited 
 
 ## S02
 
+At 3e633de, the two engine stop routes and setup shutdown left stale sessions. A separate test reproduced two calls to finish the same stream during concurrent stop and finish. At 93678b4 the worker ran `--quiet -k test_speech_lab -k TestSpeechApi -k TestWhisperApi -k TestTranscribeApi -k test_source_audit -k test_docs`. The run succeeded with a browser skip. S08 included the browser dependencies in its own run below.
+
+The independent API check used the TestSpeechApi stand-ins and half a second of synthetic PCM. Start both engines and a joint recording. Send audio, stop one engine, then start a recording on the other engine and send audio with the previous ID. Repeat with the engines reversed. In a third run close the setup application during recording.
+
+| Check | Before | After |
+|---|---|---|
+| Start on the remaining engine, both directions | 409 | 200 with a fresh session |
+| Send audio using the old session | 200 | 404 |
+| Session after closing the application | Still present | Cleared |
+
+The new recordings each accepted audio and finished successfully. Unit tests also cover delayed startup, a stuck stream, simultaneous finish and stop, and preserving a recording when an unused engine stops.
+
 At 6609eda the regression `-k test_speech_lab.TestStart` initially showed two successes. One of ten failed. After the change, `-k test_speech_lab -k TestSpeechApi -k test_source_audit` reported a successful 79-test run with one browser skip. Socket errors on the restricted run cleared on the permitted rerun. Review covered reservation release on error and retry.
 
 ## S03
@@ -77,6 +89,12 @@ done
 MLflow reported six rows across one package. Open WebUI reported 58 across 13 packages. Counting unique package, version and advisory triples gave three and 51 respectively. Findings can overlap across apps. These are scanner results. Applicability and remediation still need review.
 
 ## S08
+
+At 93678b4 all 239 selected Linux tests passed in 70 seconds with no skips. Chromium used a simulated microphone and local engine stand-ins. The browser scenario accepts either supported recording path. This result does not establish AudioWorklet selection or real transcription quality.
+
+```sh
+NODE_PATH=/workspace/local-ai-launchpad/launchpad/node_modules .venv/bin/python launchpad/tests/run.py --quiet -k test_speech_lab -k TestSpeechApi -k TestWhisperApi -k TestTranscribeApi -k test_source_audit -k test_docs -k TestSpeechPage -k test_speech_page_scenarios -k TestRouteTable
+```
 
 At adb7cd1 all 13 groups passed, covering 414 targeted Linux test runs. The independent forced-exit check is recorded under S01.
 
