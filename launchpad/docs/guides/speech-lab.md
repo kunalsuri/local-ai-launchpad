@@ -55,6 +55,9 @@ Press **Stop recording** before you stop an engine to get the final text. Stoppi
 interrupts the whole recording, even when both engines are listening. The other engine stays on. You can start
 a new recording with it. Stopping an engine that is outside the recording leaves the recording alone.
 
+The browser loads the audio processor from `/speech/capture.js` on the same local server. If the browser lacks
+AudioWorklet support or cannot load the processor, the page uses the older ScriptProcessor method.
+
 The page sends the audio in parts of half a second to the setup page on this computer, which gives each part to every
 running engine. Nothing leaves this computer. If an engine is slower than your speech, the page says *The engines are
 behind* once more than 4 seconds of audio are waiting; no audio is dropped, and the rest is sent after you stop.

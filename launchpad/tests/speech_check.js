@@ -118,7 +118,7 @@ const until = (page, id, words) => page.waitForFunction(([i, w]) => document.que
       await page.click("#record");
       await page.waitForSelector("#stop-record:not([hidden])");
       const path = await page.getAttribute("#rec-status", "data-path");
-      check(`FACT audio path taken under the server's policy: ${path}`, path === "worklet" || path === "script-processor" ? "" : "path: " + path);
+      check(`FACT audio path taken under the server's policy: ${path}`, path === "worklet" ? "" : "expected worklet, got " + path);
       await page.waitForTimeout(2000);
       await page.click("#stop-record");
       await page.waitForSelector("#record:not([hidden])");

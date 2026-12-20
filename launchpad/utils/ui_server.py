@@ -60,6 +60,7 @@ GUARD_PAGE = Path(__file__).resolve().parent.parent / "ui" / "guard" / "index.ht
 BAROMETER_PAGE = Path(__file__).resolve().parent.parent / "ui" / "barometer" / "index.html"
 OCR_PAGE = Path(__file__).resolve().parent.parent / "ui" / "ocr" / "index.html"
 SPEECH_PAGE = Path(__file__).resolve().parent.parent / "ui" / "speech" / "index.html"
+CAPTURE_URL = "/speech/capture.js"
 TRANSCRIBE_PROGRAM = "transcribe engine"      # how the Guard names the speech engine's process in what it reports
 GUARD_EVERY = guard.EVERY                    # seconds between the guard's checks of the running llama-server
 USES = ("chat", "coding", "translation", "fast")
@@ -263,8 +264,8 @@ CONFLICTS = {
 }
 
 
-# Scripts run only with the per-response nonce (see page_with_nonce): no inline handlers, no eval, nothing injected
-# can run. style-src keeps 'unsafe-inline' on purpose: the pages use inline style="" attributes and CSS cannot run
+# Inline scripts require a fresh nonce. Only Speech also permits one fixed worklet URL (see Handler.answer).
+# style-src keeps 'unsafe-inline' on purpose: the pages use inline style="" attributes and CSS cannot run
 # code here, so the risk is lower; the cost of removing them is not worth it.
 CSP_TEMPLATE = ("default-src 'none'; script-src {script}; style-src 'unsafe-inline'; "
                 "img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
@@ -1682,6 +1683,13 @@ def _page(path, name: str):
     return serve
 
 
+def _speech_capture(app, q, body):
+    try:
+        return Raw(SPEECH_PAGE.with_name("capture.js").read_bytes(), "text/javascript; charset=utf-8")
+    except OSError:
+        return 500, {"error": "ui/speech/capture.js is missing"}
+
+
 def _barometer(app, q, body):
     import barometer                    # only reads the saved snapshot: opening the page asks Hugging Face for nothing
     return 200, app.barometer_view()
@@ -1746,6 +1754,7 @@ ROUTES = {
     ("GET", "/barometer"): Route(_page(BAROMETER_PAGE, "barometer"), token=False),
     ("GET", "/ocr"): Route(_page(OCR_PAGE, "ocr"), token=False),
     ("GET", "/speech"): Route(_page(SPEECH_PAGE, "speech"), token=False),
+    ("GET", CAPTURE_URL): Route(_speech_capture, token=False),
     ("GET", "/api/ocr"): Route(lambda app, q, body: app.ocr_status(), token=False),
     ("GET", "/api/barometer"): Route(_barometer, token=False),
     ("GET", "/api/now"): Route(lambda app, q, body: (200, app.now_status()), token=False),
@@ -1859,7 +1868,12 @@ def make_handler(app: App):
         def answer(self, route, q: dict, body: dict) -> None:
             out = route.fn(app, q, body)
             if isinstance(out, Raw):
-                return self.send(200, out.body, out.ctype, out.csp, out.extra)
+                csp = out.csp
+                if route is ROUTES[("GET", "/speech")]:
+                    # do_GET already verified the exact loopback Host and bound port.
+                    source = f"http://{self.headers['Host']}{CAPTURE_URL}"
+                    csp = csp.replace("script-src ", f"script-src {source} ", 1)
+                return self.send(200, out.body, out.ctype, csp, out.extra)
             self.reply(*out)
 
         # --- routes: one table (ROUTES), the guards applied once ---
