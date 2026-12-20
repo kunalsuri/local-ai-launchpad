@@ -510,7 +510,11 @@ def _remove_key_file(key_file) -> bool:
         return True
     if key_file.handle is not None:
         # Closing the file object twice is safe even if another run has reused its descriptor number.
-        key_file.handle.close()
+        try:
+            key_file.handle.close()
+        except OSError:
+            # A close can report an error after releasing the file. Retry only a still-open handle.
+            return key_file.handle.closed
         return True
     path = key_file.path
     for remove, target in ((os.remove, path), (os.rmdir, os.path.dirname(path))):

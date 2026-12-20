@@ -993,6 +993,37 @@ class TestApiKeyFile(Base):
         self.assertEqual(self.cs.status()["state"], "failed")
         self.started()
 
+    def test_key_close_failure_at_readiness_retries_when_stopped(self):
+        proc = self.cs.proc = unittest.mock.Mock()
+        proc.poll.side_effect = [None, 0, 0, 0]
+        self.cs.job = {"state": "starting"}
+        handle = unittest.mock.Mock(closed=False)
+        handle.close.side_effect = [OSError("close failed"), None]
+        self.cs.key_file = chat_server._KeyFile("unused", handle)
+
+        def stop_after_ready(_):
+            self.assertEqual(self.cs.status()["state"], "running")
+            self.assertIs(self.cs.key_file.handle, handle)
+            self.assertEqual(self.cs.stop()["state"], "stopped")
+
+        with unittest.mock.patch.object(chat_server, "http_get", return_value=(200, {}, b"{}")), \
+                unittest.mock.patch.object(chat_server, "time") as clock:
+            clock.sleep.side_effect = stop_after_ready
+            self.cs._watch(proc, 80)
+        self.assertEqual(handle.close.call_count, 2)
+        self.assertFalse(self.cs.key_file)
+
+    def test_key_close_error_does_not_leave_stop_in_progress(self):
+        self.cs.proc = unittest.mock.Mock()
+        self.cs.proc.poll.return_value = 0
+        self.cs.job = {"state": "starting"}
+        handle = unittest.mock.Mock(closed=True)
+        handle.close.side_effect = OSError("close reported an error")
+        self.cs.key_file = chat_server._KeyFile("unused", handle)
+        self.assertEqual(self.cs.stop()["state"], "stopped")
+        self.assertFalse(self.cs.key_file)
+        handle.close.assert_called_once()
+
     def test_the_preview_names_the_file_flag_and_no_key(self):
         cmd = self.cs.preview(self.model, check_port=False)["cmd"]
         self.assertIn("--api-key-file", cmd)
