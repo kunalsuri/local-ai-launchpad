@@ -1,0 +1,176 @@
+"""One durable step per approved issue per poll. Only the provider can create a draft PR."""
+import hashlib
+import json
+import sqlite3
+import time
+
+
+def digest(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+
+
+def task(issue):
+    now = time.time()
+    return dict(number=issue["number"], approval=issue["approval"], fingerprint=digest(issue),
+                started=now, stage="code", reason="owner label", attempts=0, reviews=0,
+                interventions=1, failures=0, errors=[], feedback="", revision=None, pr=None,
+                ci=None, review=None, tokens=None, token_reports=0, cost_usd=None, cost_reports=0)
+
+
+def stop(job, reason):
+    job.update(stage="blocked", reason=reason)
+
+
+def retry(job, source, feedback):
+    key = digest([source, feedback.strip()])
+    job["failures"] += 1
+    if key in job["errors"]:
+        stop(job, "repeated failure")
+    elif job["attempts"] >= 3:
+        stop(job, "attempt limit")
+    else:
+        job.update(stage="code", reason=source, feedback=feedback)
+    job["errors"].append(key)
+
+
+def usage(job, response):
+    for field, count in (("tokens", "token_reports"), ("cost_usd", "cost_reports")):
+        if field in response:
+            job[field] = (job[field] or 0) + response[field]
+            job[count] += 1
+
+
+class Worker:
+    """Compare and swap the complete record. Never hold a transaction during an external call."""
+
+    def __init__(self, path, repo, github, provider):
+        self.repo = repo.lower()
+        self.github = github
+        self.provider = provider
+        self.db = sqlite3.connect(path)
+        with self.db:
+            self.db.execute("CREATE TABLE IF NOT EXISTS jobs (repo TEXT, issue INTEGER, "
+                            "approval TEXT, data TEXT, PRIMARY KEY(repo, issue, approval))")
+
+    def close(self):
+        self.db.close()
+
+    def records(self):
+        return self.db.execute("SELECT data FROM jobs WHERE repo=? ORDER BY rowid", (self.repo,)).fetchall()
+
+    def status(self):
+        results = []
+        for raw, in self.records():
+            job = json.loads(raw)
+            for key in ("errors", "feedback", "fingerprint"):
+                del job[key]
+            job["elapsed_seconds"] = max(0, job.get("ended", time.time()) - job["started"])
+            results.append(job)
+        return results
+
+    def save(self, job, previous):
+        if job["stage"] in ("blocked", "handoff"):
+            job["ended"] = time.time()
+        data = json.dumps(job)
+        with self.db:
+            result = self.db.execute("UPDATE jobs SET data=? WHERE repo=? AND issue=? "
+                                     "AND approval=? AND data=?",
+                                     (data, self.repo, job["number"], job["approval"], previous))
+        return data if result.rowcount else None
+
+    def poll(self):
+        numbers = set(self.github.numbers())
+        for raw, in self.records():
+            job = json.loads(raw)
+            if job["stage"] in ("ci", "code", "review"):
+                numbers.add(job["number"])
+        for number in sorted(numbers):
+            issue = self.github.approved(number)
+            if issue:
+                with self.db:
+                    self.db.execute("INSERT OR IGNORE INTO jobs VALUES (?,?,?,?)",
+                                    (self.repo, number, issue["approval"], json.dumps(task(issue))))
+            rows = self.db.execute("SELECT data FROM jobs WHERE repo=? AND issue=?",
+                                   (self.repo, number)).fetchall()
+            for raw, in rows:
+                job = json.loads(raw)
+                if job["stage"] not in ("ci", "code", "review"):
+                    continue
+                if digest(issue) != job["fingerprint"]:
+                    stop(job, "approval changed")
+                    self.save(job, raw)
+                else:
+                    self.advance(job, raw, issue)
+
+    def advance(self, job, raw, issue):
+        stage = job["stage"]
+        if stage == "ci":
+            job["ci"] = self.github.ci(job["pr"], job["revision"])
+            if job["ci"] == "passed":
+                job.update(stage="review", reason="CI passed")
+            elif job["ci"] == "failed":
+                retry(job, "ci", "Inspect failed CI steps on this PR and fix the cause.")
+            elif job["ci"] != "pending":
+                stop(job, "PR changed")
+            self.save(job, raw)
+            return
+
+        if job["pr"]:
+            job["ci"] = self.github.ci(job["pr"], job["revision"])
+            if stage == "review" and job["ci"] != "passed":
+                stop(job, "PR or CI changed before review")
+            elif stage == "code" and job["ci"] == "stale":
+                stop(job, "PR changed before correction")
+            if job["stage"] == "blocked":
+                self.save(job, raw)
+                return
+        request = dict(repo=self.repo, issue=issue, revision=job["revision"], pr=job["pr"])
+        if stage == "code":
+            job["attempts"] += 1
+            request.update(attempt=job["attempts"], feedback=job["feedback"])
+        else:
+            job["reviews"] += 1
+        job.update(stage="dispatching", reason=stage)
+        claimed = self.save(job, raw)
+        if not claimed:
+            return
+        # A crash leaves a durable claim. Only a fresh owner label can authorize another task.
+        try:
+            response = self.provider(stage, request)
+            usage(job, response)
+            if digest(self.github.approved(job["number"])) != job["fingerprint"]:
+                stop(job, "approval changed during dispatch")
+            else:
+                self.consume(job, stage, response)
+        except (RuntimeError, ValueError, OSError):
+            stop(job, "uncertain dispatch result")
+        self.save(job, claimed)
+
+    def consume(self, job, role, response):
+        status = response["status"]
+        if status == "blocked":
+            stop(job, "agent requests owner intervention")
+        elif role == "code":
+            if status == "failed":
+                retry(job, role, response["feedback"])
+            elif status != "ready" or job["pr"] not in (None, response["pr"]):
+                stop(job, "unexpected PR")
+            elif response["revision"] == job["revision"]:
+                stop(job, "unchanged revision")
+            else:
+                job.update(stage="ci", reason="waiting for CI", pr=response["pr"],
+                           revision=response["revision"], feedback="", ci="pending", review=None)
+        elif response["revision"] != job["revision"]:
+            stop(job, "review of wrong revision")
+        elif status == "changes":
+            job["review"] = status
+            retry(job, role, response["feedback"])
+        elif status == "approved":
+            job["review"] = status
+            job["ci"] = self.github.ci(job["pr"], job["revision"])
+            if job["ci"] == "passed":
+                job.update(stage="handoff", reason="ready for owner review")
+            else:
+                stop(job, "PR or CI changed during review")
+        else:
+            stop(job, "unrecognized review")
