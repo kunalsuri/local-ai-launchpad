@@ -11,3 +11,4 @@ Read the last lines with `python launchpad/tools/orient.py`. Never edit an old l
 - [2026-12-21] ingest | Added local system JSON export in Settings and the [experiment report](../reports/2026-12-21-autonomous-development-experiment-03.md).
 - [2026-12-21] ingest | Updated the [queue guide](../guides/agent-queue.md), recovery, review and local measurements. See [Experiment 04](../reports/2026-12-21-autonomous-development-experiment-04.md).
 - [2026-12-21] wip | Better evidence for the [agent queue](../guides/agent-queue.md): failed test names, hidden checks, a Guard timing test by growth, finished specs, a ruleset for `main`. Branch claude/beautiful-dijkstra-x3gv30. Next: the owner imports the ruleset.
+- [2026-12-21] ingest | Added [Blind Test](../guides/blind-test.md) in Labs: two local models, votes without names, a scoreboard. Checked the chat-server, guard and test-harness pages; no text changed.
