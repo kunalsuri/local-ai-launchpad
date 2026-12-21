@@ -17,13 +17,14 @@ and detection flags for the primary and other GPU slots. No claim of a complete 
 Use a JSON Blob, a temporary link and delayed URL cleanup. Revert the UI change to roll back.
 
 ## Acceptance criteria
-- [ ] Windows, macOS and Linux fixtures yield parseable JSON with only allowed values, including missing readings, CPU-only and both GPU slots. No request or private text escapes (test: test_ui_server.TestPageScript.test_scenarios)
-- [ ] Export reflects sync, handles creation errors and allows retry (test: test_ui_server.TestPageScript.test_scenarios)
-- [ ] A labelled keyboard button downloads the fixed file in Chromium (test: test_browser.TestBrowser.test_layout_rendering_and_flows_in_a_real_browser)
+- [x] Windows, macOS and Linux fixtures yield parseable JSON with only allowed values, including missing readings, CPU-only and both GPU slots. No request or private text escapes (test: test_ui_server.TestPageScript.test_scenarios)
+- [x] Export reflects sync, handles creation errors and allows retry (test: test_ui_server.TestPageScript.test_scenarios)
+- [x] A labelled keyboard button downloads the fixed file in Chromium (test: test_browser.TestBrowser.test_layout_rendering_and_flows_in_a_real_browser)
 
 ## Progress
 - [2026-12-21] Verified main eff87c3 and setup state. Next obtain approval then demonstrate a failing scenario.
 - [2026-12-21] Owner approved. Test browser and page scenarios before implementation.
+- [2026-12-21] All checks passed with wiki.py spec --write after c7dd6bb. Next run the pre-push checks.
 
 ## Tried and failed
-None.
+The first version reused the sync status. Review and a regression test showed it lost sync feedback.
