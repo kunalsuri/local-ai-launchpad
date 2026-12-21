@@ -30,17 +30,19 @@ issue edit and authorized provider access for live dispatch. Otherwise use isola
    one unchanged spec check. Keep full suite and platform gates intact.
 
 ## Acceptance criteria
-- [ ] Two workers make one claim. Missing, revoked or edited approval stops work (test: test_agent_worker.TestWorker.test_assignment_safety)
-- [ ] Interruptions before, during and after dispatch survive restart. Recover proven results once. Never replay unknown work or duplicate a PR (test: test_agent_worker.TestWorker.test_dispatch_recovery)
-- [ ] Missing commands, timeout and invalid responses give safe diagnostics. Live and simulated modes are distinct (test: test_agent_provider.TestAgentProvider.test_execution_modes)
-- [ ] Fresh review excludes coder context and rejects self-review and stale heads. Corrections need fresh approval of the new head (test: test_agent_worker.TestWorker.test_review_isolation)
-- [ ] Different failed steps across commits allow correction. A repeat or third unsuccessful attempt stops with feedback (test: test_agent_worker.TestWorker.test_ci_signatures)
-- [ ] A failing test, review defect and CI fault each route to correction in isolated trials. Verified recovery reaches handoff (test: test_agent_queue.TestAgentQueue.test_recovered_handoff)
-- [ ] Local status separates waits, execution, events and provider usage. Missing or partial totals remain unknown (test: test_agent_worker.TestWorker.test_measurements)
-- [ ] Unfinished specs appear first and completed owner gates remain visible (test: test_orient.TestOrient.test_active_first)
-- [ ] Identical selectors run once per check. Distinct checks remain independent (test: test_wiki.TestSpec.test_unique_selectors)
+- [x] Two workers make one claim. Missing, revoked or edited approval stops work (test: test_agent_worker.TestWorker.test_assignment_safety)
+- [x] Interruptions before, during and after dispatch survive restart. Recover proven results once. Never replay unknown work or duplicate a PR (test: test_agent_worker.TestWorker.test_dispatch_recovery)
+- [x] Missing commands, timeout and invalid responses give safe diagnostics. Live and simulated modes are distinct (test: test_agent_provider.TestAgentProvider.test_execution_modes)
+- [x] Fresh review excludes coder context and rejects self-review and stale heads. Corrections need fresh approval of the new head (test: test_agent_worker.TestWorker.test_review_isolation)
+- [x] Different failed steps across commits allow correction. A repeat or third unsuccessful attempt stops with feedback (test: test_agent_worker.TestWorker.test_ci_signatures)
+- [x] A failing test, review defect and CI fault each route to correction in isolated trials. Verified recovery reaches handoff (test: test_agent_queue.TestAgentQueue.test_recovered_handoff)
+- [x] Local status separates waits, execution, events and provider usage. Missing or partial totals remain unknown (test: test_agent_worker.TestWorker.test_measurements)
+- [x] Unfinished specs appear first and completed owner gates remain visible (test: test_orient.TestOrient.test_active_first)
+- [x] Identical selectors run once per check. Distinct checks remain independent (test: test_wiki.TestSpec.test_unique_selectors)
 
 ## Progress
+- [2026-12-21] Rechecked all nine after review fixes at 66e37a3. All passed. Next run the full suite on a clean commit. Live publication remains unverified.
+- [2026-12-21] All nine checks passed at 62368fc. No verified zero-charge provider. Keep the live trial gated.
 - [2026-12-21] Owner approved both. Start with interruption and assignment checks.
 - [2026-12-21] Main 547bde5 includes #43 and #44. All 31 focused queue tests passed on Python 3.14.10. Await owner agreement before the first failing test.
 

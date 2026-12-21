@@ -32,6 +32,7 @@ local-ai-launchpad/
 │   │   ├── external-apps.md   # Install, start, open and remove Open WebUI and MLflow; sending a trace; what each may connect to
 │   │   └── security.md        # The Guard page, how to check it yourself, what it cannot do
 │   ├── reports/                   # Research and evaluations
+│   │   ├── 2026-12-21-autonomous-development-experiment-04.md  # Queue recovery and independent review
 │   │   ├── 2026-12-21-autonomous-development-experiment-03.md  # System export and agent queue trials
 │   │   ├── 2026-12-21-orient.md  # Session summary experiment
 │   │   └── agent-workflow.md      # Agent workflow review and experiment
@@ -175,7 +176,8 @@ local-ai-launchpad/
     ├── tools/                     # Developer tools, not part of the app
     │   ├── agent_queue.py         # Poll approved issues or inspect local status
     │   ├── agent_github.py        # Verify issue approval and CI through gh
-    │   ├── agent_worker.py        # Persist dispatch, retries, review and measurements
+    │   ├── agent_worker.py        # Persist dispatch, receipts, retries and review
+    │   ├── agent_metrics.py       # Local call measurements and usage totals
     │   ├── agent_provider.py      # Run the two configured commands and validate responses
     │   ├── ui_sync.py             # Copies ui/_shared/ into the seven pages between LP-SHARED markers (--check fails on drift)
     │   ├── wiki.py                # The docs/dev wiki: about <file>, lint, stale, graph, spec (ticks criteria whose tests pass)

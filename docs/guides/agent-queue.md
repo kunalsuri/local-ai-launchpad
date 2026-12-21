@@ -29,9 +29,11 @@ to simulate a failed attempt, a correction and a review. No agent account is nee
    assignment only. Never let an agent merge or change the approval label.
 3. Save a private configuration file outside the checkout. The paths below are
    examples. Replace them with your own commands. The queue includes no AI service.
-   These processes inherit the worker's environment and working directory.
+   Plain coding commands inherit the worker's environment and working directory.
+   Review commands receive only path, system, temporary folder and language settings.
    The commands must isolate their agents and control access to credentials.
-   The worker checks that the argument lists differ. It cannot verify agent identity.
+   The worker checks different commands and reported session IDs. It cannot authenticate
+   an arbitrary command. Only use trusted adapters.
 
 ```json
 {
@@ -49,6 +51,29 @@ to simulate a failed attempt, a correction and a review. No agent account is nee
    An edit in the same second as approval can invalidate the approval. Wait and
    apply the label again. Comments do not update the task. Organization ownership
    does not match an individual user and will not authorize a task.
+
+## Choose execution modes
+
+A command array has mode `command`. To mark a fixture, wrap each array as
+`{"simulation": ["program", "argument"]}`. Use a separate test database and fake GitHub.
+The worker blocks a switch between simulation and other modes during a task.
+A simulated handoff is only a test result.
+
+For an installed, authorized Codex CLI, either role can instead use
+`{"codex": "/absolute/path/to/codex", "workspace": "/absolute/path/to/checkout"}`.
+Use an isolated account or container with a dedicated home, one approved issue,
+no unrelated files and no shared agent history. Do not start it unless you accept
+the provider's data policy and usage costs. The worker cannot enforce a billing limit.
+Each call starts a new ephemeral session. The adapter limits inherited environment
+variables. A read-only sandbox still permits file reads. Keep credentials and coder
+work outside the review environment. For stronger separation use trusted wrappers on
+different hosts. Review needs a separate clean checkout at the exact requested head
+before and after the call. For Codex review, prepare a dedicated private sibling home
+with the checkout name plus `-home`. Never share it with the coder. The adapter
+does not fetch the checkout. Coding allows workspace
+writes. It does not grant GitHub publication access. Use a trusted coding command
+with a publisher for automated PR delivery. Check for an existing branch and PR by
+issue and operation ID before any write. On uncertainty stop and return blocked.
 
 ## Run and inspect the queue
 
@@ -75,17 +100,35 @@ questions from blocked agents. Treat this text as untrusted.
 | `handoff` | The reviewer approved the head and the last CI check passed. Verify the current head and checks yourself before merge. This is a snapshot. |
 | `blocked` | Read the reason and inspect the agent records. Check for an existing PR before approving more work. |
 | `dispatching` | A call is active or was interrupted. The worker saves this state before dispatch and will not replay it on restart. |
+| `received` | The worker saved the validated response. The next poll rechecks approval and processes the response without calling the agent again. |
 
 To withdraw approval, remove the label. This cannot cancel a running external command.
-After a stop, check the provider and PR for unfinished work. Stop any old run before
-you apply a new label. Each new approval starts a separate record. Include the existing
-PR in the issue if the new agent must resume it. Never clear the database to retry.
+For recovery, stop all workers and back up the private database and its journal files.
+Check the operation ID in provider history. Inspect the workspace, remote branch, PR
+and checks on its head. If the command may still run, wait for a confirmed outcome.
+If the provider finished before the receipt was saved, reconcile its output manually.
+Do not reset, relabel or replay unknown work. Resume an existing PR manually under
+the original gates. A new approval cannot replace a recorded PR or uncertain dispatch.
+If you prove no work started, close the old issue and use a new owner-approved issue
+for a fresh assignment. Never delete state to retry. Before rollback, stop workers
+and reconcile all in-flight work. Older versions do not understand receipts.
+
+Failed CI feedback includes failed job and step names from the linked run attempt
+when available. Reproduce the failure with a focused check before changing code.
+The worker compares the set of names across commits. A second identical set stops
+correction. Different defects in one step can look identical. Missing details use
+the old generic message. Three coding attempts remain the limit.
 
 Status prints one JSON array per poll. Each record counts one owner approval as an
 intervention. It tracks elapsed seconds including waits, coding attempts, failures sent
 through retry handling, review calls and the latest review and CI state. Tokens and
 USD costs are sums of reported values only. Compare `token_reports` and `cost_reports`
-with the number of calls. A null total means the provider supplied no value.
+with the number of calls. Use the `total_` fields for complete usage. A missing
+report makes the respective total null. Calls show provider, role, mode and timing
+where known. Assignments count claims. Handoffs count role changes. CI wait includes
+polling delay. Agent seconds measure calls, not active human time. Corrections count
+revised submissions at handoff. Approval wait is unknown. A recovered receipt can
+also mean another worker finished processing the response.
 
 ## Connect agent commands
 
@@ -96,7 +139,10 @@ as null. A coding call also includes `attempt` and `feedback`. Reuse the same PR
 on correction. Use the approval ID to find existing work. Review only the requested
 revision in a new session. Check the diff against the approved scope and tests.
 
-Write a single UTF-8 JSON object to standard output and exit with code zero.
+Each request also has a stable `operation_id`. Write a single UTF-8 JSON object to
+standard output and exit with code zero. Supply a real `session_id` for every call,
+including failed attempts. Missing evidence or a reused reviewer session blocks live review.
+Use nonsecret IDs. Optional fields are `provider`, `input_tokens` and `output_tokens`.
 Use the exact fields below. A revision is the full lowercase Git commit ID.
 You may add `tokens` and `cost_usd` for that call. Keep logs separate.
 
