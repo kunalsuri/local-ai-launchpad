@@ -11,7 +11,9 @@ It behaves like the real program where the launchpad depends on it:
                       so tests can see exactly what it was started with. A busy port: prints an error, exits 1.
 GET /v1/models lists the model; FAKE_LLAMA_MODALITIES=text,decisions sets its architecture.output_modalities.
 Failure knobs (environment): FAKE_LLAMA_EXIT=<code> prints an error and exits with that code before listening;
-FAKE_LLAMA_VERSION_FAIL=1 makes --version fail; FAKE_LLAMA_CONNECT=HOST:PORT opens and holds an outbound TCP connection
+FAKE_LLAMA_VERSION_FAIL=1 makes --version fail; FAKE_LLAMA_MODELS=<JSON> sets one model apart, by its file name:
+{"a.gguf": {"text": answer, "tps": speed, "cut": true, "status": an HTTP error, "on": only for a prompt with this
+text, "exit": exit code before listening, "die": exit when asked}}; FAKE_LLAMA_CONNECT=HOST:PORT opens and holds an outbound TCP connection
 once listening (a server that phones home, for the guard). Standard library only.
 """
 import json
@@ -46,7 +48,8 @@ def main():
     print("fake llama-server args: " + json.dumps(sys.argv[1:]), flush=True)
     for line in filter(None, os.environ.get("FAKE_LLAMA_LOAD_LINES", "").split("||")):   # model-load log lines, "||"-separated
         print(line, flush=True)
-    code = os.environ.get("FAKE_LLAMA_EXIT")
+    own = json.loads(os.environ.get("FAKE_LLAMA_MODELS") or "{}").get(os.path.basename(arg("-m")), {})
+    code = os.environ.get("FAKE_LLAMA_EXIT") or own.get("exit")
     if code:
         print("error: failed to load model '" + arg("-m") + "'", flush=True)
         return int(code)
@@ -99,11 +102,19 @@ def main():
             delay = float(os.environ.get("FAKE_LLAMA_REPLY_S", "0"))
             if delay:
                 time.sleep(delay)
-            text = f"[{os.path.basename(model)}] {prompt}"
-            return self.answer(200, {"choices": [{"message": {"role": "assistant", "content": text}}],
+            mine = own if own.get("on", "") in prompt else {}
+            if mine.get("die"):
+                print("error: out of memory", flush=True)
+                os._exit(3)
+            if mine.get("status"):
+                return self.answer(mine["status"], {"error": {"code": mine["status"], "message": "the fake refuses"}})
+            text = mine.get("text", f"[{os.path.basename(model)}] {prompt}")
+            tps = mine.get("tps", 40.0)
+            return self.answer(200, {"choices": [{"message": {"role": "assistant", "content": text},
+                                                  "finish_reason": "length" if mine.get("cut") else "stop"}],
                                      "usage": {"completion_tokens": 7},
                                      "timings": {"prompt_n": 5, "prompt_ms": 12.5, "prompt_per_second": 400.0,
-                                                 "predicted_n": 7, "predicted_ms": 175.0, "predicted_per_second": 40.0}})
+                                                 "predicted_n": 7, "predicted_ms": 175.0, "predicted_per_second": tps}})
 
         def answer(self, code, obj):
             data = json.dumps(obj).encode()

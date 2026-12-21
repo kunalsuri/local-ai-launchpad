@@ -32,7 +32,7 @@ ALLOWED_IMPORTS = {"__future__", "argparse", "contextlib", "csv", "ctypes", "dat
                    "socket",                         # whisper_server.py only, for its private Unix socket (the owner's
                                                      # decision, 2026-12-18; test_no_dynamic_code_or_shell bans it elsewhere)
                    "hardware", "bench", "hf_discover", "ui_server", "detect_tools", "hf_radar", "model_setup", "state", "hub", "downloads", "term",
-                   "chat_server", "llama_install", "gguf", "local_models", "compare", "router",
+                   "chat_server", "llama_install", "gguf", "local_models", "compare", "blind_test", "router",
                    "clients", "guard", "guard_run",
                    "live_stats",                     # ui_server.py: the Guard page's "This computer now" card (reads only)
                    "engines", "ocr_engine", "transcribe_engine", "speech_lab",   # the OCR page: ocr_engine.py reads the
@@ -546,6 +546,15 @@ class TestSourceAudit(unittest.TestCase):
         self.assertNotRegex(text, r"(subprocess|urllib|run_cmd|write_text|write_bytes|open\(|unlink|shutil)")
         self.assertIn("chat_server.ChatServer(", text)
         self.assertIn('chat_server.http_post_json(port, "/v1/chat/completions"', text)
+
+    def test_blind_test_writes_only_the_votes(self):
+        """blind_test.py holds the user's prompts and the answers. One write (the scoreboard's totals) and one delete
+        (Clear) are all it does on disk; it prints nothing, starts nothing itself and opens no connection."""
+        text = (UTILS / "blind_test.py").read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r"write_atomic\((.*)\)", text),
+                         ['self.path(), json.dumps({"version": 1, "models": models}, indent=1) + "\\n"'])
+        self.assertEqual(re.findall(r"(\S+)\.unlink\(", text), ["self.path()"])
+        self.assertNotRegex(text, r"(subprocess|urllib|http\.|https?:|http_|run_cmd|write_text|write_bytes|open\(|shutil|print\(|logging)")
 
     def test_clients_only_builds_text(self):
         """clients.py holds addresses for other programs (Open WebUI in Docker reaches the host through

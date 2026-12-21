@@ -4,6 +4,7 @@ llama-server is tests/fake_llama_server.py, a real process on a real port: it an
 "[model file] prompt" and llama-server's own timings object, so the whole run is exercised, not a mock of it.
 """
 import io
+import json
 import os
 import sys
 import time
@@ -93,6 +94,27 @@ class TestComparison(Base):
         s = c.status()
         self.assertEqual([m["state"] for m in s["models"]], ["failed", "failed"])
         self.assertIn("failed to load model", s["models"][0]["error"] + "\n".join(s["models"][0]["log"]))
+
+    def test_a_strict_run_ends_at_the_first_model_that_fails(self):
+        """Blind Test needs both models: loading the second one after the first failed only costs time."""
+        c = self.make([(Path("/m/a.gguf"), "A"), (Path("/m/b.gguf"), "B")], strict=True)
+        with unittest.mock.patch.dict(os.environ, {"FAKE_LLAMA_MODELS": '{"a.gguf": {"exit": 1}}'}):
+            c.start()
+            s = self.wait(c, "failed", "done")
+        self.assertEqual(s["state"], "failed")
+        self.assertIn("failed to load model", s["error"])
+        self.assertNotIn("started", s["models"][1], "the second model was never loaded")
+        self.assertIsNone(c.servers_running())
+
+    def test_an_error_keeps_the_servers_reason_and_a_null_answer_is_empty(self):
+        for own, field, words in (({"status": 500}, "error", "the fake refuses"), ({"die": True}, "error", "out of memory"),
+                                  ({"text": None}, "text", ""), ({"cut": True, "text": "x"}, "cut", True)):
+            with self.subTest(own=own):
+                c = self.make([(Path("/m/a.gguf"), "A"), (Path("/m/b.gguf"), "B")], prompts=PROMPTS[:1])
+                with unittest.mock.patch.dict(os.environ, {"FAKE_LLAMA_MODELS": json.dumps({"a.gguf": own})}):
+                    c.start()
+                    row = self.wait(c, "done")["models"][0]["results"][0]
+                (self.assertIn if field == "error" else self.assertEqual)(words, row[field])
 
     def test_stop_ends_the_run_and_its_server(self):
         c = self.make([(Path("/m/a.gguf"), "A"), (Path("/m/b.gguf"), "B")])
