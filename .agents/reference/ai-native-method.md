@@ -61,7 +61,7 @@ Instructions live in `AGENTS.md` and `.agents/`, which every agent tool can read
 ### The map: AGENTS.md
 
 - Section 0 is a table: "You want to ... Go to ...". An agent finds its next file in one read.
-- A second table: "If you change X, update Y, and this test catches drift." This is how a change stays complete.
+- The [related updates table](project.md#related-updates) links each change to affected files and checks.
 - The golden rules: one line each. The full text, with how to apply each rule, is in
   [golden-rules.md](golden-rules.md).
 - A test (`test_docs.TestAgentGuide`) checks that every path and test name in the map exists, that the file stays
@@ -145,11 +145,11 @@ the last log lines, and the lint and stale counts. It never fails: a session sta
    the final report.
 6. **Review with fresh eyes.** A separate agent, with no part in the work, reads the diff against the spec and the
    rules, because an agent grades its own work too kindly.
-7. **Final pass, part 1** (the [ledger-pass skill](../skills/ledger-pass/SKILL.md)): update each wiki page whose
+7. **Before the full run**, check the active spec and complete part 1 (the [ledger-pass skill](../skills/ledger-pass/SKILL.md)): update each wiki page whose
    sources changed, set `checked_at` in a commit of its own, add one log line. No owner approval is needed: these pages
    describe the code, and a test checks them.
 8. **One full test run**, then push, then read CI on every platform.
-9. **Final pass, part 2:** propose new backlog rows and decisions to the owner. The owner answers write, edit or skip.
+9. **After CI passes**, complete part 2 and propose new backlog rows and decisions to the owner. The owner answers write, edit or skip.
    Only on write do they go in.
 
 ## The gates

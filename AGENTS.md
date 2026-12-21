@@ -1,44 +1,23 @@
 # AGENTS.md — local-ai-launchpad AI Agent Guide
 
-The entry point for AI agents (Claude Code, Codex, Antigravity or any other) and people working on a fork of `local-ai-launchpad`.
-A short map: the full text is in [.agents/](.agents/README.md); the method as a whole, to copy elsewhere, is [ai-native-method.md](.agents/reference/ai-native-method.md).
-
----
-
 ## 0. Start here
 
-You are in the right file. It is for AI agents and people working on a fork: contributions to this repository are
-not accepted at the moment ([CONTRIBUTING.md](CONTRIBUTING.md)). `CLAUDE.md` only imports this file.
+For AI agents and people working on a fork. See [CONTRIBUTING.md](CONTRIBUTING.md) for the current contribution policy.
 
-| You want to | Go to |
+1. Run `python launchpad/tools/orient.py` and read [the index](docs/dev/index.md).
+2. Before editing, run `python launchpad/tools/wiki.py about <file>`. Read the relevant rules in section 2.
+3. Check [what else to update](.agents/reference/project.md#related-updates) and follow the feature workflow.
+
+| Task | Where to look |
 | --- | --- |
-| Start a session | `python launchpad/tools/orient.py` (Claude Code runs it at start), then [docs/dev/index.md](docs/dev/index.md). Before you edit a file: `python launchpad/tools/wiki.py about <file>` |
-| Know what the project is | Section 1 below. The user's view is [README.md](README.md); the documentation home is [docs/README.md](docs/README.md) |
-| Run it | `./launchpad.sh` (macOS: `launchpad.command`, Windows: `launchpad.bat`) opens the setup page, normally at `http://127.0.0.1:8765/`. From a terminal: [docs/guides/serve.md](docs/guides/serve.md) |
-| Find the code for X | Section 2, then [docs/dev/layout.md](docs/dev/layout.md) (one line per file). What each screen does: [docs/setup-page.md](docs/setup-page.md). Where llama-server is looked for: `find_llama_server` in `launchpad/utils/hardware.py` (`launchpad/utils/detect_tools.py` is the separate installed-tools probe). What `serve` prints about the Guard: `Announcer` in `launchpad/utils/guard_run.py`; the Guard's checks: `launchpad/utils/guard.py`; their tests: `python launchpad/tests/run.py -k test_guard` |
-| Follow the rules | Section 3: binding. The full text, with how to apply each rule: [.agents/reference/golden-rules.md](.agents/reference/golden-rules.md) |
-| Run tests | `python launchpad/tests/run.py -k <what you changed>` while you work, one full run at the end: [Spend test time once](#spend-test-time-once-the-owners-rule). Flags, test doubles and the browser checks: [launchpad/tests/README.md](launchpad/tests/README.md) |
-| Say "done" | The [pre-push skill](.agents/skills/pre-push/SKILL.md): the only checklist |
-| Find a feature, open work or a decision | [docs/dev/features.md](docs/dev/features.md), [docs/dev/backlog.md](docs/dev/backlog.md) (open work, by area), [docs/dev/decisions.md](docs/dev/decisions.md) (binding; read its index table first) |
-| Plan a feature | [Ideas](docs/dev/roadmap.md), [how the parts fit](docs/dev/index.md), [spec template](docs/dev/specs/README.md). Follow the loop below. |
-| Answer the owner | In Simple Technical English: [section 5](#5-how-to-talk-to-the-owner-the-owners-rule) |
-| Record a finding you are not fixing | Under "Findings" in your final report; the owner approves the backlog row in the pre-push ledger pass (rule 16, [docs/dev/README.md](docs/dev/README.md)) |
-| Check a claim about settings, ports or the Guard | [docs/reference.md](docs/reference.md) (every setting: [Configuration](docs/reference.md#configuration)) and [docs/guides/security.md](docs/guides/security.md) |
-
-**If you change X, update Y in the same change:**
-
-| Change | Update | Test that catches drift |
-| --- | --- | --- |
-| A setting that `utils/` reads | [Configuration in docs/reference.md](docs/reference.md#configuration) | `test_docs.TestClaims` |
-| A port, an address or what the Guard does | [docs/guides/security.md](docs/guides/security.md), [docs/guides/serve.md](docs/guides/serve.md), README "Start" | partly `TestClaims` |
-| A button or a screen label | Every place that quotes it: `grep -rn "Old label" . --exclude-dir=.git --exclude-dir=node_modules` (guides, `launchpad/tests/*.js`, `launchpad/tools/docs-media/scenes.js`, messages in `utils/`) | `test_docs.TestUserDocsSayWhatTheProgramDoes.test_every_button_the_guides_name_is_on_a_page` (a fixed list of labels, guides only); the page harnesses for the rest |
-| `launchpad/ui/_shared/` | Run `python launchpad/tools/ui_sync.py` (rule 15) | `test_harness.TestSharedUiIsInSync` |
-| A file or folder named in [docs/dev/layout.md](docs/dev/layout.md) | That tree. A new `utils/` module also needs `launchpad/tests/test_<name>.py` | `test_docs.TestAgentGuide`, `test_harness.TestEveryModuleHasTests` |
-| A launcher | All three root launchers (`launchpad.bat`, `launchpad.sh`, `launchpad.command`) and both bootstraps in `launchpad/scripts/lib/` | `test_harness.TestLaunchers` |
-| A CI action pin | Rule 13 and [.agents/reference/ci.md](.agents/reference/ci.md) | `test_harness.TestRepoCanBeCheckedOutByCi` |
-| A documentation page | Link it from [docs/README.md](docs/README.md), list it in [docs/dev/layout.md](docs/dev/layout.md), follow [Writing these pages](docs/README.md#writing-these-pages) | `test_docs.TestLinks`, `test_docs.TestAgentGuide` |
-| Code that a wiki page lists in `sources` | That page and its `checked_at`, in the [ledger pass](.agents/skills/ledger-pass/SKILL.md) | `test_docs.TestDevWiki` (lint); `wiki.py stale` warns |
-| An instruction for agents | This file (short) or a page in `.agents/` (full), never `.claude/`, which holds Claude Code's settings only | `test_docs.TestAgentGuide` |
+| Start Launchpad | [README](README.md), [docs](docs/README.md), [terminal guide](docs/guides/serve.md) |
+| Check settings or access | [Reference](docs/reference.md), [configuration](docs/reference.md#configuration), [security](docs/guides/security.md) |
+| Plan work | [Features](docs/dev/features.md), [backlog](docs/dev/backlog.md), [binding decisions](docs/dev/decisions.md), [roadmap](docs/dev/roadmap.md), [spec](docs/dev/specs/README.md) |
+| Understand a rule | [Agent resources](.agents/README.md), [golden rules](.agents/reference/golden-rules.md), [CI](.agents/reference/ci.md), [method](.agents/reference/ai-native-method.md) |
+| Test and finish | [Test guide](launchpad/tests/README.md), [pre-push checklist](.agents/skills/pre-push/SKILL.md). Report unresolved issues under Findings. |
+| Find llama-server or Guard output | `find_llama_server` in `launchpad/utils/hardware.py`, `Announcer` in `launchpad/utils/guard_run.py`. Run `python launchpad/tests/run.py -k test_guard`. |
+| A button or a screen label | Run `grep -rn "Old label" . --exclude-dir=.git --exclude-dir=node_modules`. Update guides, JS tests, docs-media scenes and messages. Check `test_every_button_the_guides_name_is_on_a_page` and page harnesses. |
+| A documentation page | Link from [docs/README.md](docs/README.md), follow its [writing guide](docs/README.md#writing-these-pages) and update [docs/dev/layout.md](docs/dev/layout.md). Run `TestLinks` and `TestAgentGuide`. |
 
 ## 1. The project
 

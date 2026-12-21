@@ -1,6 +1,6 @@
 ---
 name: ledger-pass
-description: The final pass over docs/dev/ at the end of a change - update the wiki pages whose sources changed and add a log line without asking, then propose backlog rows and decisions to the owner (write, edit or skip). Use once, as step 4 of the pre-push skill, after the tests pass and CI is green.
+description: Before the full test run, update the wiki and log (part 1) and check any active spec (part 3). After CI passes, ask the owner about backlog and decision changes (part 2).
 ---
 
 # Ledger pass (the wiki's "ingest")
@@ -12,7 +12,7 @@ ledger commit is pushed, and CI is read again.
 
 ## 1. The wiki, without asking (before the full test run)
 
-1. List the files you changed: `git diff --name-only origin/main...HEAD`.
+1. List committed changes with `git diff --name-only origin/main...HEAD`. Include staged and unstaged changes from `git diff --name-only HEAD` and new files from `git ls-files --others --exclude-standard`. Check each path once.
 2. For each one, run `python launchpad/tools/wiki.py about <file>`. Note each wiki page it names.
 3. For each such page, read the page and the code it names. Fix each sentence that is no longer true. Point at the code;
    do not copy a number or a list from it.
