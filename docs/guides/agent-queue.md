@@ -90,7 +90,7 @@ command after a restart. No background service starts automatically.
 A GitHub read error can stop the poll. Check access before restarting.
 Status reads local progress without running agents or contacting GitHub.
 Use `--status --details` in a private terminal to see stored feedback, including
-questions from blocked agents. Treat this text as untrusted.
+questions from blocked agents and the reviewer's hidden checks. Treat this text as untrusted.
 
 | Stage | What to check |
 | --- | --- |
@@ -152,9 +152,16 @@ You may add `tokens` and `cost_usd` for that call. Keep logs separate.
 | --- | --- | --- |
 | code | ready | pr (positive integer), revision |
 | code | failed | feedback describing a safe correction |
-| review | approved | revision |
-| review | changes | revision, feedback |
+| review | approved | revision, hidden_check |
+| review | changes | revision, feedback, hidden_check |
 | either | blocked | feedback explaining the gate |
+
+The coder writes its own tests, so those tests can agree with its mistakes. For
+`hidden_check` the reviewer writes one check from the issue before it reads the diff,
+runs it on the revision and reports the check and its result as text. It approves only
+if the check passes. The worker refuses a review without this field and never sends it
+to the coder. Use `--status --details` to read it. In `feedback` the reviewer describes
+the wrong behaviour, not the check. The worker cannot prove that the check ran.
 
 A timeout, nonzero exit or invalid response stops the task because the outcome
 is uncertain. Inspect provider records before any new approval. The worker hides

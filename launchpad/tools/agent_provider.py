@@ -5,11 +5,14 @@ object with status and the fields below, plus optional tokens (nonnegative integ
 and cost_usd (finite nonnegative number). Keep secrets out of feedback.
 
   code:   ready (revision, pr), failed (feedback), blocked (feedback)
-  review: approved (revision), changes (revision, feedback), blocked (feedback)
+  review: approved (revision, hidden_check), changes (revision, feedback, hidden_check), blocked (feedback)
 
 revision is a full lowercase Git ID. pr is a positive draft PR number. feedback
-is nonblank text. Command and protocol failures raise RuntimeError so the worker
-can stop when the outcome is unknown.
+is nonblank text. hidden_check is nonblank text: one check that the reviewer wrote from
+the issue before it read the diff, and its result. The coder writes its own tests, so
+they agree with its mistakes; the worker never sends this field to the coder. Command
+and protocol failures raise RuntimeError so the worker can stop when the outcome is
+unknown.
 """
 import json
 import math
@@ -21,7 +24,8 @@ from pathlib import Path
 
 _FIELDS = {
     "code": {"ready": {"revision", "pr"}, "failed": {"feedback"}, "blocked": {"feedback"}},
-    "review": {"approved": {"revision"}, "changes": {"revision", "feedback"}, "blocked": {"feedback"}},
+    "review": {"approved": {"revision", "hidden_check"}, "changes": {"revision", "feedback", "hidden_check"},
+               "blocked": {"feedback"}},
 }
 
 
@@ -45,10 +49,10 @@ def _valid(role, reply):
         revision = reply["revision"]
         if not isinstance(revision, str) or not re.fullmatch(r"[a-f0-9]{40}(?:[a-f0-9]{24})?", revision):
             return False
-    if "feedback" in fields:
-        if not isinstance(reply["feedback"], str) or not reply["feedback"].strip():
+    for key in fields & {"feedback", "hidden_check"}:
+        if not isinstance(reply[key], str) or not reply[key].strip():
             return False
-        reply["feedback"].encode("utf-8")  # Reject unpaired surrogates.
+        reply[key].encode("utf-8")  # Reject unpaired surrogates.
     pr = reply.get("pr", 1)
     for key in ("provider", "session_id"):
         if key in reply and (not isinstance(reply[key], str) or not re.fullmatch(r"[a-zA-Z0-9._:-]{1,128}", reply[key])):
@@ -109,7 +113,12 @@ def _prompt(role, payload):
             "Return ready with pr and revision, or failed with focused test feedback."
             if role == "code" else
             "Independently review this exact revision against main for defects, security and privacy. "
-            "Return approved with revision or changes with revision and actionable feedback.")
+            "Before you read the diff, write one check of the most important behaviour from the issue alone. "
+            "Run it on this revision without saving a file. Approve only if it passes. "
+            "Put the check and its result in hidden_check. The author never sees hidden_check: "
+            "in feedback describe the wrong behaviour, not the check. "
+            "Return approved with revision and hidden_check, or changes with revision, hidden_check and "
+            "actionable feedback.")
     return (f"{task} Follow AGENTS.md. Do not merge, change approvals, expose secrets or bypass any gate. "
             "Return blocked with feedback if permissions or evidence are missing. "
             "Output only a JSON object with status and the specified fields. "

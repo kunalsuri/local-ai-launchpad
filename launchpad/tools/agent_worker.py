@@ -71,6 +71,7 @@ class Worker:
             job.pop("receipt", None)
             if not details:
                 del job["feedback"]
+                job.pop("hidden_checks", None)
             for key in ("errors", "fingerprint"):
                 del job[key]
             job["elapsed_seconds"] = max(0, job.get("ended", time.time()) - job["started"])
@@ -214,6 +215,8 @@ class Worker:
 
     def consume(self, job, role, response):
         status = response["status"]
+        if "hidden_check" in response:          # for the owner (--details); never part of a request to the coder
+            job.setdefault("hidden_checks", []).append(response["hidden_check"])
         if status == "blocked":
             job["feedback"] = response["feedback"]
             stop(job, "agent requests owner intervention")

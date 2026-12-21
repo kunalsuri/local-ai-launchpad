@@ -31,7 +31,9 @@ Then:
 1. Look at `git status` and `git diff`: no stray files (models, `.webui_secret_key`, `.launchpad-state`).
 2. Review by a fresh reader. An agent that writes a change rates it too well (Anthropic, "Harness design for
    long-running apps", 2026-03-24). Give a sub-agent that did not write the change only the diff
-   (`git diff origin/main...HEAD`), the spec and AGENTS.md section 3, and ask for bugs and broken rules. Fix what it
+   (`git diff origin/main...HEAD`), the spec and AGENTS.md section 3, and ask for bugs and broken rules. First it reads
+   only the spec or the request, writes one check of the main behaviour and runs it: tests by the author of a change can
+   agree with its mistakes. Fix what it
    finds, or list it under "Findings". A tool with no sub-agents uses a new session; if neither is possible, report
    "review: not run".
 3. Push (the hook in `.claude/hooks/` runs `--fast --jobs auto` unless the full run above recorded this commit; a

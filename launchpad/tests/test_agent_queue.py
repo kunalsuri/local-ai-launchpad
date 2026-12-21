@@ -102,7 +102,7 @@ class TestAgentQueue(unittest.TestCase):
         api.ci.return_value = "passed"
         revision = "a" * 64
         replies = [dict(status="ready", revision=revision, pr=8, session_id="code"),
-                   dict(status="approved", revision=revision, session_id="review")]
+                   dict(status="approved", revision=revision, session_id="review", hidden_check="passed")]
         self.config.write_text(json.dumps(dict(self.settings, timeout=31)), encoding="utf-8")
         with patch("subprocess.run") as run:
             run.side_effect = [subprocess.CompletedProcess([], 0, json.dumps(r).encode()) for r in replies]
@@ -149,9 +149,9 @@ if role == "code":
 else:
     assert job["revision"] == hashlib.sha256(index.read_bytes()).hexdigest()
     rows = json.loads(index.read_text(encoding="utf-8"))
-    result = dict(status="approved", revision=job["revision"])
+    result = dict(status="approved", revision=job["revision"], hidden_check="read the index: passed")
     if len(set(rows)) != len(rows):
-        result.update(status="changes", feedback="duplicate entry")
+        result.update(status="changes", feedback="duplicate entry", hidden_check="read the index: failed")
 print(json.dumps(result))
 """
 
@@ -195,7 +195,7 @@ assert job["role"] == sys.argv[1]
 assert job["issue"]["body"] == "line\\n$(data)"
 if job["role"] == "review":
     assert job["pr"] == 8
-    result = dict(status="approved", revision=job["revision"])
+    result = dict(status="approved", revision=job["revision"], hidden_check="passed")
 elif job["attempt"] == 1:
     result = dict(status="failed", feedback="test failed")
 else:
