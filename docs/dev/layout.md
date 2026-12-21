@@ -20,6 +20,7 @@ local-ai-launchpad/
 │   ├── setup-page.md          # What every screen of the setup page does and checks
 │   ├── reference.md           # Commands, every setting (Configuration), fixes
 │   ├── guides/                # One task each
+│   │   ├── agent-queue.md     # Configure and supervise a local agent queue
 │   │   ├── serve.md           # Run a model from the terminal
 │   │   ├── decision-models.md # The Decisions page: ask a decision model typed questions
 │   │   ├── tasks.md           # The Tasks interface
@@ -171,6 +172,10 @@ local-ai-launchpad/
     │   │   └── dispatch.py        # launchpad.bat's dispatcher: gets every argument whole (%*), picks the tool from the first word
     │   └── dev-setup.ps1          # Windows developer setup: runs the bootstrap, then checks llama.cpp, Ollama and LM Studio
     ├── tools/                     # Developer tools, not part of the app
+    │   ├── agent_queue.py         # Poll approved issues or inspect local status
+    │   ├── agent_github.py        # Verify issue approval and CI through gh
+    │   ├── agent_worker.py        # Persist dispatch, retries, review and measurements
+    │   ├── agent_provider.py      # Run the two configured commands and validate responses
     │   ├── ui_sync.py             # Copies ui/_shared/ into the seven pages between LP-SHARED markers (--check fails on drift)
     │   ├── wiki.py                # The docs/dev wiki: about <file>, lint, stale, graph, spec (ticks criteria whose tests pass)
     │   ├── orient.py              # Session start: branch, commit, test record, next criterion, wiki pages for changed files (test_orient.py)
@@ -215,6 +220,10 @@ local-ai-launchpad/
         ├── test_harness.py        # Mechanical enforcement of repo/TDD/launcher/CI invariants
         ├── test_docs.py           # The docs: links, named files, claims, and this layout tree
         ├── test_wiki.py           # tools/wiki.py: about, lint, stale, graph, spec, on a small repository in a temporary folder
+        ├── test_agent_queue.py    # Queue CLI and offline process scenarios
+        ├── test_agent_github.py   # Approval and CI with fake GitHub responses
+        ├── test_agent_worker.py   # Durable state, gates, retries and measurements
+        ├── test_agent_provider.py # Command protocol and errors
         ├── test_orient.py         # tools/orient.py: the session summary, and that it never fails
         └── test_*.py              # Module and browser test suites (one test_<name>.py per utils/<name>.py)
 ```

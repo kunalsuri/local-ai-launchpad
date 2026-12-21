@@ -17,7 +17,8 @@ For AI agents and people working on a fork. See [CONTRIBUTING.md](CONTRIBUTING.m
 | Test and finish | [Test guide](launchpad/tests/README.md), [pre-push checklist](.agents/skills/pre-push/SKILL.md). Report unresolved issues under Findings. |
 | Find llama-server or Guard output | `find_llama_server` in `launchpad/utils/hardware.py`, `Announcer` in `launchpad/utils/guard_run.py`. Run `python launchpad/tests/run.py -k test_guard`. |
 | A button or a screen label | Run `grep -rn "Old label" . --exclude-dir=.git --exclude-dir=node_modules`. Update guides, JS tests, docs-media scenes and messages. Check `test_every_button_the_guides_name_is_on_a_page` and page harnesses. |
-| A documentation page | Link from [docs/README.md](docs/README.md), follow its [writing guide](docs/README.md#writing-these-pages) and update [docs/dev/layout.md](docs/dev/layout.md). Run `TestLinks` and `TestAgentGuide`. |
+| A documentation page | Link from [docs/README.md](docs/README.md), follow its [writing guide](docs/README.md#writing-these-pages) and update [docs/dev/layout.md](docs/dev/layout.md). Run `TestLinks`, `TestAgentGuide` and `TestDevLedger`. |
+| An approved issue | See the optional [agent queue](docs/guides/agent-queue.md). Assignment leaves all approval gates in place. |
 
 ## 1. The project
 
