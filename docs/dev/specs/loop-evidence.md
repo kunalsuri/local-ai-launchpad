@@ -20,7 +20,8 @@ applies it), a merge, new wiki pages, a code graph.
    Prove that the check still fails on a pattern without a bound.
 3. `orient.py` compares a completed spec with `main`. Remove the three merged specs.
 4. The review reply must hold `hidden_check`. The queue shows it to the owner only and never sends it to the coder.
-5. A GitHub ruleset for `main`: a pull request and passing CI. Rollback: delete the ruleset in the settings.
+5. A GitHub ruleset for `main`: a pull request and passing CI. The session's GitHub access refused the write, so the
+   repository holds the file and the owner imports it. Rollback: delete the ruleset in the settings.
 6. `docs/reports/agent-workflow.md`: two conditions, cost as the main result, and what 48 runs can and cannot show.
 
 ## Acceptance criteria
@@ -30,7 +31,8 @@ applies it), a merge, new wiki pages, a code graph.
 - [ ] A completed spec that is on main is reported as finished, and one that is not on main still waits for the owner (test: test_orient.TestOrient.test_a_finished_spec_on_main_is_to_be_removed)
 - [ ] A review without a hidden check is refused (test: test_agent_provider.TestAgentProvider.test_review_needs_a_hidden_check)
 - [ ] The hidden check reaches the owner and never the coder (test: test_agent_worker.TestWorker.test_hidden_check_stays_hidden)
-- [ ] `main` accepts only a pull request with passing CI (checked through the GitHub API)
+- [ ] The ruleset file requires a pull request and every CI job by its real name (test: test_harness.TestMainRuleset.test_the_ruleset_requires_a_pull_request_and_every_ci_job)
+- [ ] The owner imported the ruleset, and `gh api repos/kunalsuri/local-ai-launchpad/rulesets` lists it
 
 ## Progress
 - [2026-12-21] Measured the Guard rules and reproduced the queue stop. Next: failed test names.

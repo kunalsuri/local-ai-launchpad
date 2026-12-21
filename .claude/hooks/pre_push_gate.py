@@ -1,6 +1,7 @@
 """Claude Code PreToolUse hook: no `git push` unless the fast test suite passed on the code being pushed.
 
-AGENTS.md says "run the tests before you push"; this makes it a gate the agent cannot talk its way past (rule 17).
+AGENTS.md says "run the tests before you push"; this makes it a gate (rule 17). It catches a forgotten test run, not
+an agent that hides the push (`bash -c "git push"`): only the GitHub ruleset for main stops that (.agents/reference/ci.md).
 It reads the tool call from stdin and does nothing unless the Bash command runs `git push` (a command that only
 quotes the words, such as a commit message, is not a push). Then:
 

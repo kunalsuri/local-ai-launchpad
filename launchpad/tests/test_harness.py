@@ -1281,6 +1281,33 @@ class TestRunnerAndWorkflow(unittest.TestCase):
             self.assertIn(needle, text)
 
 
+class TestMainRuleset(unittest.TestCase):
+    """.github/rulesets/main.json is what the owner imports on GitHub to protect main. GitHub waits for a required
+    check by its name, so a job renamed in ci.yml alone would block every merge."""
+
+    @staticmethod
+    def check_names():
+        jobs = source(REPO / ".github" / "workflows" / "ci.yml").split("\njobs:\n")[1]
+        names = set()
+        for key, body in re.findall(r"(?ms)^  (\w+):\n(.*?)(?=^  \w+:\n|\Z)", jobs):
+            given = re.search(r"(?m)^    name: (.+)$", body)
+            name = given.group(1).strip() if given else key
+            matrix = re.search(r"\$\{\{ matrix\.(\w+) \}\}", name)
+            values = re.search(rf"(?m)^        {matrix.group(1)}: \[(.+)\]$", body).group(1) if matrix else ""
+            names |= {name.replace(matrix.group(0), v.strip()) for v in values.split(",")} if matrix else {name}
+        return names
+
+    def test_the_ruleset_requires_a_pull_request_and_every_ci_job(self):
+        ruleset = json.loads(source(REPO / ".github" / "rulesets" / "main.json"))
+        rules = {rule["type"]: rule.get("parameters", {}) for rule in ruleset["rules"]}
+        self.assertEqual((ruleset["enforcement"], ruleset["bypass_actors"]), ("active", []))
+        self.assertEqual(ruleset["conditions"]["ref_name"]["include"], ["~DEFAULT_BRANCH"])
+        self.assertEqual(set(rules), {"pull_request", "required_status_checks", "non_fast_forward", "deletion"})
+        required = {c["context"] for c in rules["required_status_checks"]["required_status_checks"]}
+        self.assertEqual(required, self.check_names())
+        self.assertIn("windows-latest / python 3.14", required)
+
+
 class TestRepoCanBeCheckedOutByCi(unittest.TestCase):
     """Rule 13: the repo uses `git init --object-format=sha256`. actions/checkout v4 cannot fetch such a commit
     ("couldn't find remote ref <64 hex>"), so every CI job would stop at checkout and no test would run, while the

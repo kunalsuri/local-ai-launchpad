@@ -56,6 +56,7 @@ local-ai-launchpad/
 ├── CONTRIBUTING.md, SECURITY.md # Contributions are not accepted for now; how to report a vulnerability privately
 ├── .gitattributes             # Line endings per file type (the launchers need LF or CRLF)
 ├── .github/workflows/ci.yml   # Matrix CI: {ubuntu, macos, windows} on 3.14, coverage, personas, real browser
+├── .github/rulesets/main.json # The rule for main, for the owner to import on GitHub: pull request, passing CI
 ├── .github/dependabot.yml     # Weekly update PRs for the pinned GitHub Actions
 ├── .github/pull_request_template.md # What every pull request's description holds; GitHub fills new ones from it
 ├── .github/assets/banner.svg  # The README's animated pixel-art banner (drawn by hand, not a program capture)
