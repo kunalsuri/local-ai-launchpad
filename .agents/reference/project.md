@@ -31,3 +31,18 @@ The file-by-file map is [docs/dev/layout.md](../../docs/dev/layout.md); `test_do
 | `models/`, `bin/`, `data/`, `.venv/`, `.python/`, `.engines/`, `.external-apps/` | Made or filled at run time, git-ignored (models, llama.cpp, New models snapshots, the project's own Python, the engines' environments, installed external apps). |
 
 A model llama.cpp runs, including a vision model with its `mmproj` file, is not an engine: it stays on the `llama-server` path.
+
+## Related updates
+
+For labels and documentation, see [Start here](../../AGENTS.md#0-start-here). Check these dependencies before editing. Update related files in the same change.
+
+| Change | Update | Test that catches drift |
+| --- | --- | --- |
+| A setting that `utils/` reads | [Configuration in docs/reference.md](../../docs/reference.md#configuration) | `test_docs.TestClaims` |
+| A port, an address or what the Guard does | [docs/guides/security.md](../../docs/guides/security.md), [docs/guides/serve.md](../../docs/guides/serve.md), README "Start" | partly `TestClaims` |
+| `launchpad/ui/_shared/` | Run `python launchpad/tools/ui_sync.py` (rule 15) | `test_harness.TestSharedUiIsInSync` |
+| A file or folder named in [docs/dev/layout.md](../../docs/dev/layout.md) | That tree. A new `utils/` module also needs `launchpad/tests/test_<name>.py` | `test_docs.TestAgentGuide`, `test_harness.TestEveryModuleHasTests` |
+| A launcher | All three root launchers (`launchpad.bat`, `launchpad.sh`, `launchpad.command`) and both bootstraps in `launchpad/scripts/lib/` | `test_harness.TestLaunchers` |
+| A CI action pin | Rule 13 and [.agents/reference/ci.md](ci.md) | `test_harness.TestRepoCanBeCheckedOutByCi` |
+| Code that a wiki page lists in `sources` | That page and its `checked_at`, in the [ledger pass](../skills/ledger-pass/SKILL.md) | `test_docs.TestDevWiki` (lint); `wiki.py stale` warns |
+| An instruction for agents | `AGENTS.md` (short) or a page in `.agents/` (full), never `.claude/`, which holds Claude Code's settings only | `test_docs.TestAgentGuide` |

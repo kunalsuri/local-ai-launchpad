@@ -1,6 +1,6 @@
 ---
 name: pre-push
-description: The one "before you say done" checklist for this repo - one full run on the host OS, then git status, push, open a PR so CI runs every OS, the personas and coverage, read CI, update the docs/dev/ ledger, and report which platforms and checks were not run. Use before git push, opening a PR, or saying a change is finished.
+description: The one "before you say done" checklist for this repo - update the wiki, log and active spec, then one full run on the host OS, then git status, push, open a PR so CI runs every OS, the personas and coverage, read CI, update the docs/dev/ ledger, and report which platforms and checks were not run. Use before git push, opening a PR, or saying a change is finished.
 ---
 
 # Pre-push check
@@ -8,7 +8,7 @@ description: The one "before you say done" checklist for this repo - one full ru
 Entry point for agents: [AGENTS.md](../../../AGENTS.md) (section 0 is the map). This file is the only "done" checklist;
 a passing local run is not enough (rule 11). Test time is spent once (the owner's rule,
 [Spend test time once](../../../AGENTS.md#spend-test-time-once-the-owners-rule)): targeted `-k` runs while
-you work, then part 1 of the [ledger-pass skill](../ledger-pass/SKILL.md) (the wiki pages and the log line, so the
+you work, then parts 1 and 3 of the [ledger-pass skill](../ledger-pass/SKILL.md) (the wiki pages, log line and active spec, so the
 tests cover them), then commit, then this one full run on the host OS, from the repo root, in the background, and read its output:
 
 ```
@@ -41,9 +41,9 @@ Then:
    before opening one). GitHub fills a new pull request's description from `.github/pull_request_template.md`: fill in
    every section. When the branch already has an open pull request, rewrite its title and description after the push so
    they cover every commit, not only the first. Real macOS and Linux are only covered by CI. Say which step of a failed job failed ([CI rules](../../reference/ci.md)).
-4. The ledger pass (rule 16, procedure in [docs/dev/README.md](../../../docs/dev/README.md), steps in the
+4. Part 2 of the ledger pass (rule 16, procedure in [docs/dev/README.md](../../../docs/dev/README.md), steps in the
    [ledger-pass skill](../ledger-pass/SKILL.md)), once, after the tests pass and CI is green. The wiki pages and the log
-   are already done (part 1, before the full run). For the ledger, list what you propose: new backlog rows (findings you did not fix), new decisions, rows to close with their PR or commit. Ask the owner: **write**, **edit** or **skip**. Only on write, commit the `docs/dev/` entries alone; on skip, write nothing and say so in the report. Active specs are working files: run `python launchpad/tools/wiki.py spec <spec> --write` to tick their criteria.
+   are already done (part 1, before the full run). For the ledger, list what you propose: new backlog rows (findings you did not fix), new decisions, rows to close with their PR or commit. Ask the owner: **write**, **edit** or **skip**. Only on write, commit the `docs/dev/` entries alone; on skip, write nothing and say so in the report.
 5. Report plainly, in these words: which runs passed, which failed, and which were **not run** locally (usually
    everything except the host OS: the `--as` personas and coverage are left to CI; the Playwright checks are skipped
    without Chromium, so say so). Write "not run" for anything you did not run, never "passed". Do not say "done" until CI is read.

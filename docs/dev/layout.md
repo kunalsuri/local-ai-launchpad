@@ -30,6 +30,8 @@ local-ai-launchpad/
 │   │   ├── other-programs.md  # Use the model from OpenAI-API programs, Open WebUI, Continue, aider, OpenCode
 │   │   ├── external-apps.md   # Install, start, open and remove Open WebUI and MLflow; sending a trace; what each may connect to
 │   │   └── security.md        # The Guard page, how to check it yourself, what it cannot do
+│   ├── reports/                   # Research and evaluations
+│   │   └── agent-workflow.md      # Agent workflow review and experiment
 │   ├── dev/                       # The wiki and ledger that survive sessions (rule 16); tools/wiki.py reads and checks it
 │   │   ├── README.md              # The procedure and the formats
 │   │   ├── index.md               # The catalogue an agent reads first: how the parts fit, one line per page

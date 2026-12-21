@@ -36,6 +36,8 @@ Pictures here are made by a script from the real program, never mocked up:
 
 ## For contributors
 
+- [Agent workflow review](reports/agent-workflow.md) covers the evidence and experiment design.
+
 - [Development guide](dev/README.md) covers the project map, decisions, open work and feature plans.
 - [AGENTS.md](../AGENTS.md) (referenced by [CLAUDE.md](../CLAUDE.md)): the rules for code in this project, and the map of
   the repository. [launchpad/tests/README.md](../launchpad/tests/README.md): the test workflow.
