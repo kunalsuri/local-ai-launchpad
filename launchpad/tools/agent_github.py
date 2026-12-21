@@ -54,6 +54,7 @@ class GitHub:
         if not re.fullmatch(r"[a-zA-Z0-9-]+/(?!\.\.?$)[a-zA-Z0-9_.-]+", repo):
             raise ValueError("Expected owner/repository")
         self.repo = repo.lower()
+        self.failure_steps = []
 
     def numbers(self):
         pages = _read(f"repos/{self.repo}/issues?state=open&labels={LABEL}&per_page=100", pages=True)
@@ -100,6 +101,7 @@ class GitHub:
 
     def ci(self, pr, revision):
         """Only the latest tests run for this PR and exact head can pass."""
+        self.failure_steps = []
         if not re.fullmatch(r"[a-f0-9]{40}(?:[a-f0-9]{24})?", revision):
             raise ValueError("Expected a full commit ID")
         pull = _read(f"repos/{self.repo}/pulls/{_number(pr)}")
@@ -115,4 +117,27 @@ class GitHub:
         latest = max(matches, key=lambda run: run["run_number"], default=None)
         if not latest or latest["status"] != "completed":
             return "pending"
-        return {"success": "passed", "failure": "failed"}.get(latest["conclusion"], "stale")
+        if latest["conclusion"] == "failure":
+            try:
+                self.failure_steps = self._failed_steps(latest)
+            except (RuntimeError, ValueError, KeyError, TypeError):
+                # Job details are optional. A failed workflow still cannot pass.
+                pass
+            return "failed"
+        return "passed" if latest["conclusion"] == "success" else "stale"
+
+    def _failed_steps(self, run):
+        """Use stable names across commits, with an empty step for a job-level failure."""
+        run_id, attempt = _number(run["id"]), _number(run["run_attempt"])
+        pages = _read(f"repos/{self.repo}/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100", pages=True)
+        failures = set()
+        for page in pages:
+            for job in page["jobs"]:
+                if job["conclusion"] != "failure":
+                    continue
+                steps = [step["name"] for step in job.get("steps", []) if step["conclusion"] == "failure"]
+                for step in steps or [""]:
+                    if not isinstance(job["name"], str) or not isinstance(step, str):
+                        raise ValueError("Invalid job or step name")
+                    failures.add((job["name"], step))
+        return [list(pair) for pair in sorted(failures)]

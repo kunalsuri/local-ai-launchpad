@@ -99,6 +99,25 @@ class TestAgentGitHub(unittest.TestCase):
         self.responses.extend([pr, [{"workflow_runs": [dict(run, pull_requests=[{"number": 10}])]}]])
         self.assertEqual(self.api.ci(9, SHA), "pending")
 
+    def test_failure_steps(self):
+        repo = {"full_name": REPO}
+        pr = {"number": 9, "state": "open", "draft": True, "base": {"repo": repo, "ref": "main"},
+              "head": {"repo": repo, "sha": SHA}}
+        run = {"id": 31, "run_number": 2, "run_attempt": 3, "status": "completed", "conclusion": "failure",
+               "head_sha": SHA, "event": "pull_request", "pull_requests": [{"number": 9}]}
+        runs = [{"workflow_runs": [dict(run, id=22, run_number=1), run,
+                                   dict(run, id=45, run_number=3, head_sha="b" * 64)]}]
+        job = {"name": "Windows", "conclusion": "failure", "steps": [
+            {"name": "Setup", "conclusion": "success"}, {"name": "Unit", "conclusion": "failure"}]}
+        self.responses.extend([pr, runs, [{"jobs": [job, dict(job, conclusion="success", name="Skip")]},
+                                          {"jobs": [dict(job, name="Linux", steps=[]), job]}]])
+        self.assertEqual(self.api.ci(9, SHA), "failed")
+        self.assertIn("actions/runs/31/attempts/3/jobs?per_page=100", " ".join(self.commands[-1]))
+        self.assertEqual(self.api.failure_steps, [["Linux", ""], ["Windows", "Unit"]])
+        self.responses.extend([pr, runs, [{"jobs": []}]])
+        self.assertEqual(self.api.ci(9, SHA), "failed")
+        self.assertEqual(self.api.failure_steps, [])
+
     def test_errors(self):
         with self.assertRaises(ValueError):
             github.GitHub("owner/../project")
