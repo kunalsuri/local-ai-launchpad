@@ -31,6 +31,7 @@ local-ai-launchpad/
 │   │   ├── external-apps.md   # Install, start, open and remove Open WebUI and MLflow; sending a trace; what each may connect to
 │   │   └── security.md        # The Guard page, how to check it yourself, what it cannot do
 │   ├── reports/                   # Research and evaluations
+│   │   ├── 2026-12-21-orient.md  # Session summary experiment
 │   │   └── agent-workflow.md      # Agent workflow review and experiment
 │   ├── dev/                       # The wiki and ledger that survive sessions (rule 16); tools/wiki.py reads and checks it
 │   │   ├── README.md              # The procedure and the formats
@@ -172,7 +173,7 @@ local-ai-launchpad/
     ├── tools/                     # Developer tools, not part of the app
     │   ├── ui_sync.py             # Copies ui/_shared/ into the seven pages between LP-SHARED markers (--check fails on drift)
     │   ├── wiki.py                # The docs/dev wiki: about <file>, lint, stale, graph, spec (ticks criteria whose tests pass)
-    │   ├── orient.py              # The first command of a session: branch, test record, next criterion, wiki pages for changed files
+    │   ├── orient.py              # Session start: branch, commit, test record, next criterion, wiki pages for changed files (test_orient.py)
     │   └── docs-media/            # Real-program screenshot/GIF/video capture & manifest validation (capture.py); README.md: how the pictures are made
     └── tests/                     # Offline test suite, AST source audit, harness checks, fakes, and JS harnesses
         ├── README.md              # Test runner flags, doubles, harnesses, what each test file guards

@@ -3,7 +3,7 @@
 
   python launchpad/tools/orient.py
 
-It prints the branch and uncommitted files, whether the last full test run matches this checkout, each active spec's
+It prints the branch, short commit ID and uncommitted file count, whether the last full test run matches this checkout, each active spec's
 next unchecked criterion and last progress line, the last lines of docs/dev/log.md, the files changed on this branch
 with their wiki pages and open backlog rows, and the wiki's lint and stale counts. It reads, never writes.
 
@@ -112,7 +112,8 @@ def orient(root: Path, git=None, base: str | None = None) -> list:
     try:
         branch = git("rev-parse", "--abbrev-ref", "HEAD").strip()
         dirty = len([l for l in git("status", "--porcelain").splitlines() if l.strip()])
-        out.append(f"Branch {branch}, {dirty} uncommitted file(s).")
+        revision = git("rev-parse", "--short", "HEAD").strip()
+        out.append(f"Branch {branch}, commit {revision}, {dirty} uncommitted file(s).")
         out += changed(root, git, base)
     except Exception as e:                          # never stop a session from starting
         out.append(f"Git: could not read the branch or the changes ({type(e).__name__}: {e}).")

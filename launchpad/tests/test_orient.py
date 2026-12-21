@@ -59,6 +59,8 @@ class TestOrient(unittest.TestCase):
         git("commit", "-qam", "change the guard")
         text = "\n".join(orient.orient(self.root, base="main"))
         self.assertIn("Branch work,", text)
+        revision = git("rev-parse", "--short", "HEAD").strip()
+        self.assertIn(f"commit {revision},", text.splitlines()[0])
         self.assertIn("launchpad/utils/guard.py", text)
         self.assertIn("docs/dev/wiki/guard.md", text)
         self.assertIn("B-1", text, "the open backlog row for the changed file")
