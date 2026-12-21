@@ -218,7 +218,9 @@ class TestWorker(unittest.TestCase):
             ("repeat", ["lint", "lint"], "repeated failure"),
             ("limit", ["lint", "unit", "audit"], "attempt limit"),
         ]:
-            self.github.approved.return_value = dict(self.issue, approval=approval)
+            number = 4 if approval == "repeat" else 5
+            self.github.numbers.return_value = [number]
+            self.github.approved.return_value = dict(self.issue, number=number, approval=approval)
             for index, name in enumerate(steps):
                 self.provider.return_value = dict(READY, revision="abc"[index] * 64)
                 self.assertEqual(self.step()["stage"], "ci")
