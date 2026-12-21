@@ -270,16 +270,46 @@ class TestRules(unittest.TestCase):
         line = "curl " * 400_000                                          # the case docs/guides/security.md quotes
         self.assertEqual(len(line), 2_000_000)
         self.assertLess(took(line, limit), limit)
-        # The other tokens that start a bounded span, at a fifth of the size and by how the time grows: text twice as
-        # long takes about twice as long (4000-character windows), a pattern that backtracks takes far more.
-        small = 400_000
-        base = took("x" * small)
-        for token in ("curl ", "nc ", "Remove-Item -Recurse "):
+        # Two other tokens that start a bounded span, at a fifth of the size. They normally take up to 1.9 times as long
+        # as harmless text. growth() below finds a pattern without a bound; this finds rules that became slow together.
+        base = took("x" * 400_000)
+        for token in ("nc ", "Remove-Item -Recurse "):
             with self.subTest(token=token):
-                half, full = (token * (n // len(token)) for n in (small // 2, small))
-                t_half, t_full = took(half), took(full)
-                self.assertLess(t_full, max(0.5, 2 * base), "slower than harmless text of the same size")
-                self.assertLess(t_full, 2.7 * t_half + 0.05, "time grew faster than the text did")
+                limit = max(1.0, 4 * base)
+                self.assertLess(took(token * (400_000 // len(token)), limit), limit)
+
+    @staticmethod
+    def growth(rule, token):
+        """How much longer one rule takes per character on a full scan window than on an eighth of it: about 1 when the
+        time follows the text, about 8 when each start reads to the end of the window. Both texts are timed in turn on
+        the same machine, so its speed cancels out. The best of at least 5 samples counts. More samples are taken only
+        while the result is high, so a burst of load does not fail a good rule and a bad rule stays high."""
+        window = guard.LINE_MAX + guard.LINE_OVERLAP
+        short, full = ((token * (window // len(token) + 1))[:n] for n in (window // 8, window))
+        t_short = t_full = float("inf")
+        for sample in range(40):
+            start = time.perf_counter()
+            for _ in range(8):
+                guard.scan(short, rule["where"][0], [rule])
+            middle = time.perf_counter()
+            guard.scan(full, rule["where"][0], [rule])
+            t_short, t_full = min(t_short, middle - start), min(t_full, time.perf_counter() - middle)
+            if sample >= 4 and t_full < 2 * t_short:
+                break
+        return t_full / t_short
+
+    def test_each_rule_takes_time_in_proportion_to_the_text(self):
+        """One rule at a time and inside one window. In a scan of a long text the other rules hide a slow one, and the
+        windows make the total grow in proportion whatever a pattern does."""
+        for rule in guard.load_rules():
+            words = {example.split()[0] + " " for example in rule["examples"]["hit"]}
+            for token in sorted(words | {"curl ", "nc ", "Remove-Item -Recurse "}):
+                with self.subTest(rule=rule["id"], token=token):
+                    self.assertLess(self.growth(rule, token), 4)
+        for pattern in (r"(?i)\b(?:curl|nc)\b.*\|\s*sh", r"curl[^\n]*\|", r"curl(?=[^\n]*zzz)"):
+            with self.subTest(pattern=pattern):
+                rule = {"id": "bad", "severity": "warn", "what": "", "where": ["output"], "rx": re.compile(pattern)}
+                self.assertGreater(self.growth(rule, "curl "), 4, "the check must find a pattern without a bound")
 
     def test_a_long_line_is_scanned_in_windows_so_a_match_across_a_cut_is_not_lost(self):
         rules = guard.load_rules()
