@@ -8,3 +8,4 @@ Read the last lines with `python launchpad/tools/orient.py`. Never edit an old l
 - [2026-12-21] restructure | Shorter agent guide, two stages for documentation checks and an agent workflow study in docs/reports/.
 - [2026-12-21] ingest | orient.py shows the short commit ID. Updated the layout and linked the [experiment](../reports/2026-12-21-orient.md).
 - [2026-12-21] ingest | Added the optional [agent queue](../guides/agent-queue.md), offline checks and layout entries.
+- [2026-12-21] ingest | Added local system JSON export in Settings and the [experiment report](../reports/2026-12-21-autonomous-development-experiment-03.md).
