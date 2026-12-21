@@ -532,6 +532,7 @@ class TestClaims(unittest.TestCase):
 
     # Backticked names the repository does not hold, on purpose: files other programs read or the program writes.
     NOT_IN_THE_REPOSITORY = {
+        "launchpad-system.json": "the browser download from Settings, checked by browser_check.js",
         "opencode.json": "the file the setup page writes for OpenCode, in the user's own project",
         "utils/_http.py": "a file of the huggingface_hub package",
         "release-publish.yml": "a workflow file of the llama.cpp repository (tests/README.md, fixtures)",

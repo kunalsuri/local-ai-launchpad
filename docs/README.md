@@ -40,6 +40,7 @@ Pictures here are made by a script from the real program, never mocked up:
 
 - [Agent workflow review](reports/agent-workflow.md) covers the evidence and experiment design.
 - [Session summary experiment](reports/2026-12-21-orient.md) tests a change to the first command an agent runs.
+- [Experiment 03](reports/2026-12-21-autonomous-development-experiment-03.md) tests the agent queue and a local system export.
 
 - [Development guide](dev/README.md) covers the project map, decisions, open work and feature plans.
 - [AGENTS.md](../AGENTS.md) (referenced by [CLAUDE.md](../CLAUDE.md)): the rules for code in this project, and the map of

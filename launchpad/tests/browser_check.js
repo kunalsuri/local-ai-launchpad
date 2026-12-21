@@ -7,6 +7,7 @@
 // in tool cards. Both passed every fake-DOM scenario. Each check below names the rule it protects.
 "use strict";
 const { chromium } = require("playwright");
+const { readFile } = require("node:fs/promises");
 
 const BASE = `http://127.0.0.1:${process.argv[2]}/`;
 const WIDTHS = [[360, 740, "phone"], [768, 1024, "tablet"], [1280, 900, "desktop"]];
@@ -258,6 +259,21 @@ async function chatFlow(browser) {
         }
         await page.close();
       }
+    }
+
+    {
+      const page = await browser.newPage();
+      const name = "Settings: Enter downloads the system JSON";
+      try {
+        await openView(page, "#settings");
+        const button = page.getByRole("button", { name: "Export system JSON", exact: true }).and(page.locator("#export-system"));
+        if (!(await button.isVisible())) throw Error("Export system JSON button missing");
+        const [file] = await Promise.all([page.waitForEvent("download", { timeout: 10000 }), button.press("Enter")]);
+        if (file.suggestedFilename() !== "launchpad-system.json") throw Error("unexpected download filename");
+        const system = JSON.parse(await readFile(await file.path(), "utf8"));
+        check(name, system.cpu_threads === 8 && system.ram_gb === 16 ? "" : "CPU or RAM differs from the test computer");
+      } catch (e) { check(name, e.message.split("\n")[0]); }
+      await page.close();
     }
 
     // The New models page (/barometer): every view at each width and scheme, from a saved snapshot (no refresh is clicked: that asks the Hub).

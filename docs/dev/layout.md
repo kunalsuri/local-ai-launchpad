@@ -32,6 +32,7 @@ local-ai-launchpad/
 │   │   ├── external-apps.md   # Install, start, open and remove Open WebUI and MLflow; sending a trace; what each may connect to
 │   │   └── security.md        # The Guard page, how to check it yourself, what it cannot do
 │   ├── reports/                   # Research and evaluations
+│   │   ├── 2026-12-21-autonomous-development-experiment-03.md  # System export and agent queue trials
 │   │   ├── 2026-12-21-orient.md  # Session summary experiment
 │   │   └── agent-workflow.md      # Agent workflow review and experiment
 │   ├── dev/                       # The wiki and ledger that survive sessions (rule 16); tools/wiki.py reads and checks it

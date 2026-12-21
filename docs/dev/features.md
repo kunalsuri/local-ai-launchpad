@@ -14,7 +14,7 @@ what ships on `main`; open work is in [backlog.md](backlog.md), proposals in the
 | Get a model: a recommendation for this computer, a resumable download checked with SHA-256, a local speed test | `launchpad/utils/model_setup.py`, `launchpad/utils/downloads.py`, `launchpad/ui/setup/src/recommendations.js` | [Get a model](../setup-page.md#get-a-model) |
 | Presets (short chats, long documents, fastest replies) with the memory each needs, from the model file's header | `launchpad/utils/gguf.py`, `launchpad/utils/chat_server.py` PRESETS | [Presets](../setup-page.md#how-will-you-use-it-presets) |
 | Get and update llama.cpp: the latest stable release for the GPU, verified before it is kept | `launchpad/utils/llama_install.py` | [Get llama.cpp](../setup-page.md#get-llamacpp-llama) |
-| Settings: hardware, **Sync hardware**, the local AI programs found, local files and upgrades | `launchpad/utils/detect_tools.py`, `launchpad/utils/hardware.py`, `launchpad/tools/organize_local.py` | [Settings](../setup-page.md#settings-settings), [Reference](../reference.md) |
+| Settings: hardware, **Sync hardware**, **Export system JSON**, the local AI programs found, local files and upgrades | `launchpad/ui/setup/src/tools.js`, `launchpad/utils/detect_tools.py`, `launchpad/utils/hardware.py`, `launchpad/tools/organize_local.py` | [Settings](../setup-page.md#settings-settings), [Reference](../reference.md) |
 
 ## Models
 
