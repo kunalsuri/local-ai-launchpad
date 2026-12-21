@@ -59,3 +59,4 @@ whole.
 | --- | --- | --- | --- |
 | One look for every page, copied from one source (light and dark, lime or olive accent) | `launchpad/ui/_shared/`, `launchpad/tools/ui_sync.py` | [DESIGN.md](../../launchpad/ui/DESIGN.md) | First upload; PR #29 (Technical Console look) |
 | The offline test suite, the page harnesses, the real-browser checks, CI on three OSes with four simulated machines and coverage | `launchpad/tests/`, `.github/workflows/ci.yml` | [Tests](../../launchpad/tests/README.md) | First upload; PR #21 (weekly advisory audit) |
+| docs/dev as a wiki for agents: index, log, pages per part; `wiki.py` (about, lint, stale, graph, spec) and `orient.py`, run at Claude Code session start | `launchpad/tools/wiki.py`, `launchpad/tools/orient.py`, `docs/dev/wiki/` | [docs/dev/README.md](README.md) | PR #40 |
