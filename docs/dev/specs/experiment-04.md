@@ -9,7 +9,7 @@ missing or a result is uncertain, show the reason and the evidence needed to con
 The owner controls assignment, scope, ledger decisions and merge.
 
 ## Scope
-Pending owner agreement on scope and checks. Extend the existing Python tools only.
+Owner approved scope and checks including the trial. No extra costs or merge.
 Keep the draft PR before GitHub CI and final independent review. Review this branch
 independently before push too. No service, new dependency, paid activation or merge.
 Trial candidate outside the application backlog is a small separate fix for wiki.py about
@@ -41,6 +41,7 @@ issue edit and authorized provider access for live dispatch. Otherwise use isola
 - [ ] Identical selectors run once per check. Distinct checks remain independent (test: test_wiki.TestSpec.test_unique_selectors)
 
 ## Progress
+- [2026-12-21] Owner approved both. Start with interruption and assignment checks.
 - [2026-12-21] Main 547bde5 includes #43 and #44. All 31 focused queue tests passed on Python 3.14.10. Await owner agreement before the first failing test.
 
 ## Tried and failed
