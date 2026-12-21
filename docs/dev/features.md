@@ -24,7 +24,7 @@ whole.
 | Discover (`/barometer`): new and trending models from Hugging Face, rated for this computer; `launchpad radar` in a terminal | `launchpad/utils/hf_radar.py`, `launchpad/utils/hf_discover.py`, `launchpad/utils/barometer.py`, `launchpad/ui/barometer/index.html` | [Discover](../setup-page.md#discover-barometer) | First upload; PR #1 (all of Hugging Face); PR #35 (EXCLUDE_RE on lists and sources, lower CPU speed for PTQ1_0, Q2_0, Q1_0) |
 | My models: the files on disk, compare models on the same prompts, several models at one address (router) | `launchpad/utils/compare.py`, `launchpad/utils/router.py`, `launchpad/ui/setup/src/library.js` | [My models](../setup-page.md#my-models-models) | First upload; PR #25; PR #35 (unknown tensor types and drafts refused by the server, shortcuts labelled) |
 | Unified Model Library: approved model locations catalogued, GGUF files run where they are | `launchpad/utils/library.py`, `launchpad/utils/local_models.py` | [My models](../setup-page.md#my-models-models) (Model locations) | PR #26 |
-| Native decision models and the Decisions page (`/v1/systemone`) | `launchpad/utils/serve.py`, `launchpad/ui/decisions/index.html` | [Decisions guide](../guides/decisions.md) | PR #12 |
+| Native decision models and the Decisions page (`/v1/systemone`) | `launchpad/utils/serve.py`, `launchpad/ui/decisions/index.html` | [Decisions guide](../guides/decision-models.md) | PR #12 |
 
 ## Using the model
 

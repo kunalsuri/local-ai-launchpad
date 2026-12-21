@@ -21,7 +21,7 @@ local-ai-launchpad/
 │   ├── reference.md           # Commands, every setting (Configuration), fixes
 │   ├── guides/                # One task each
 │   │   ├── serve.md           # Run a model from the terminal
-│   │   ├── decisions.md       # The Decisions page
+│   │   ├── decision-models.md # The Decisions page: ask a decision model typed questions
 │   │   ├── tasks.md           # The Tasks interface
 │   │   ├── translation.md     # The Translation interface
 │   │   ├── ocr.md             # The OCR page: set up the engine, read a scan or a photo

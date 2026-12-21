@@ -757,6 +757,16 @@ class TestDevWiki(unittest.TestCase):
     def test_the_wiki_has_no_lint_problem(self):
         self.assertEqual(self.wiki().lint(ROOT), [], "run python launchpad/tools/wiki.py lint")
 
+    def test_no_two_pages_share_a_file_name(self):
+        """docs/dev/decisions.md (the owner's decisions) and docs/guides/decisions.md (the Decisions page guide) once had
+        the same name: "read decisions.md" pointed at two files, and a search found both. README.md and SKILL.md are
+        the only names meant to repeat (one per folder)."""
+        seen = {}
+        for page in sorted(DOCS.rglob("*.md")) + sorted((ROOT / ".agents").rglob("*.md")):
+            if page.name not in ("README.md", "SKILL.md"):
+                seen.setdefault(page.name, []).append(page.relative_to(ROOT).as_posix())
+        self.assertEqual({n: p for n, p in seen.items() if len(p) > 1}, {}, "give each page its own name")
+
     def test_the_starter_pages_exist_and_the_index_is_short(self):
         for name in self.STARTER_PAGES:
             self.assertTrue((DEV_DOCS / "wiki" / f"{name}.md").is_file(), f"docs/dev/wiki/{name}.md")

@@ -188,7 +188,7 @@ you choose what to do with it (below). If you picked *Translation* on the first 
 - A native **decision model** (llama-server reports `decisions` and no `text` for it) is available too, but the page
   says "A decision model, not a chat": it answers typed questions at `/v1/systemone` and has no chat, so no
   **Open the chat**, **Translate** or **Tasks** link is offered. Instead it offers **Open Decisions**
-  ([ask typed questions](guides/decisions.md)), on the guarded address, and only while that address is up. A model that
+  ([ask typed questions](guides/decision-models.md)), on the guarded address, and only while that address is up. A model that
   does both text and decisions keeps the links and gets **Open Decisions** too; a model that only writes text has none.
 - **Stop** on the setup page stops only the chat this page started; so does stopping the setup page itself (Ctrl+C in its terminal). Closing
   the browser tab does not.
@@ -335,7 +335,7 @@ trace server, which starts without a chat) can be installed, started, opened in 
 ## Labs (`/#labs`)
 
 Open **OCR** or **Speech lab** here. **Open Decisions** appears when the running model offers the native
-[System-1 interface](guides/decisions.md).
+[System-1 interface](guides/decision-models.md).
 
 The **whisper.cpp** card is optional: it is the program the Speech lab uses to turn speech into text, on this computer.
 It looks for `whisper-server` in the `WHISPER_SERVER` setting, on your PATH, then in `bin/whisper/`, and lists every
