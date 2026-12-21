@@ -44,6 +44,16 @@ class TestOrient(unittest.TestCase):
         self.assertIn("git", text.lower(), "a part it cannot read says so")
         self.assertEqual(orient.main(["--root", str(self.root)]), 0)
 
+    def test_active_first(self):
+        folder = self.root / "docs/dev/specs"
+        (folder / "a.md").write_text("- [x] Done\n## Progress\n- Await owner approval.\n", encoding="utf-8")
+        (folder / "b.md").write_text("# Draft\n", encoding="utf-8")
+        (folder / "z.md").write_text(SPEC, encoding="utf-8")
+        text = "\n".join(orient.specs(self.root))
+        self.assertLess(text.index("b.md"), text.index("z.md"))
+        self.assertLess(text.index("The second part"), text.index("a.md"))
+        self.assertIn("a.md: 1/1 criteria checked\n  last progress: Await owner approval.", text)
+
     def test_it_points_at_the_wiki_page_for_a_changed_file(self):
         if not shutil.which("git"):
             self.skipTest("git is not installed, so no branch can be read")

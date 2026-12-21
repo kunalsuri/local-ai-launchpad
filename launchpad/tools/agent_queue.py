@@ -12,7 +12,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--repo", required=True, metavar="OWNER/NAME")
     parser.add_argument("--state", required=True, type=Path, help="Local SQLite database")
-    parser.add_argument("--config", type=Path, help="JSON file with coder and reviewer argv arrays and optional timeout")
+    parser.add_argument("--config", type=Path, help="JSON coder and reviewer settings and optional timeout")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--status", action="store_true", help="Print local status without polling")
     parser.add_argument("--details", action="store_true", help="Include private feedback with --status")
@@ -43,7 +43,7 @@ def main(argv=None):
         try:
             provider = Provider(**settings)
         except ValueError:
-            parser.error("Use distinct coder and reviewer argument lists and a positive integer timeout")
+            parser.error("Use distinct coder and reviewer commands or isolated Codex paths and a positive timeout")
         try:
             github = GitHub(args.repo)
         except ValueError:

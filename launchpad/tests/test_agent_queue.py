@@ -1,4 +1,5 @@
 """Exercise the agent queue entry point offline. Never use a real provider or GitHub account."""
+import hashlib
 import io
 import json
 import subprocess
@@ -100,7 +101,8 @@ class TestAgentQueue(unittest.TestCase):
         api.approved.return_value = dict(number=4, title="Task", body="private", approval="42")
         api.ci.return_value = "passed"
         revision = "a" * 64
-        replies = [dict(status="ready", revision=revision, pr=8), dict(status="approved", revision=revision)]
+        replies = [dict(status="ready", revision=revision, pr=8, session_id="code"),
+                   dict(status="approved", revision=revision, session_id="review")]
         self.config.write_text(json.dumps(dict(self.settings, timeout=31)), encoding="utf-8")
         with patch("subprocess.run") as run:
             run.side_effect = [subprocess.CompletedProcess([], 0, json.dumps(r).encode()) for r in replies]
@@ -112,6 +114,72 @@ class TestAgentQueue(unittest.TestCase):
         self.assertNotIn("private", self.out.getvalue())
         stages = [json.loads(line)[0]["stage"] for line in self.out.getvalue().splitlines()]
         self.assertEqual(stages, ["ci", "review", "handoff", "handoff"])
+
+    def test_recovered_handoff(self):
+        # A tiny test index stands in for a patch. Separate child processes check
+        # inclusion and duplicates. Fake GitHub checks the ordering of each head.
+        del self.modules["agent_worker"], self.modules["agent_provider"]
+        api = self.github.return_value
+        api.numbers.return_value = [4]
+        api.approved.return_value = dict(number=4, title="Index tests", body="", approval="42")
+        api.failure_steps = [["linux", "sort-index"]]
+        script = """
+import hashlib, json, sys
+from pathlib import Path
+role, fault, filename = sys.argv[1:]
+job = json.load(sys.stdin)
+assert job["role"] == role
+index = Path(filename)
+target = "test_orient.py"
+correct = [target, "test_wiki.py"]
+if role == "code":
+    if job["attempt"] == 1:
+        rows = {"test": correct[1:], "review": [target] + correct, "ci": correct[::-1]}[fault]
+    else:
+        assert {"test": "missing", "review": "duplicate", "ci": "sort-index"}[fault] in job["feedback"]
+        assert job["pr"] == (None if fault == "test" else 8)
+        rows = correct
+    index.write_text(json.dumps(rows), encoding="utf-8")
+    try:
+        assert target in rows, "missing test_orient.py"
+    except AssertionError as error:
+        result = dict(status="failed", feedback=str(error))
+    else:
+        result = dict(status="ready", revision=hashlib.sha256(index.read_bytes()).hexdigest(), pr=8)
+else:
+    assert job["revision"] == hashlib.sha256(index.read_bytes()).hexdigest()
+    rows = json.loads(index.read_text(encoding="utf-8"))
+    result = dict(status="approved", revision=job["revision"])
+    if len(set(rows)) != len(rows):
+        result.update(status="changes", feedback="duplicate entry")
+print(json.dumps(result))
+"""
+
+        def check_ci(pr, head):
+            self.assertEqual(pr, 8)
+            self.assertEqual(head, hashlib.sha256(index.read_bytes()).hexdigest())
+            rows = json.loads(index.read_text(encoding="utf-8"))
+            return "passed" if rows == sorted(rows) else "failed"
+
+        api.ci.side_effect = check_ci
+        for fault, prefix in (("test", []), ("review", ["ci", "review"]), ("ci", ["ci"])):
+            with self.subTest(fault=fault):
+                index = self.state.with_name(fault + ".json")
+                command = [sys.executable, "-I", "-c", script]
+                config = {name: {"simulation": command + [role, fault, str(index)]}
+                          for name, role in (("coder", "code"), ("reviewer", "review"))}
+                self.config.write_text(json.dumps(config), encoding="utf-8")
+                args = ["--repo", "owner/project", "--state", str(index.with_suffix(".sqlite")),
+                        "--config", str(self.config)]
+                for stage in [*prefix, "code", "ci", "review", "handoff"]:
+                    self.assertEqual(self.main(args), 0, self.err.getvalue())
+                    record = json.loads(self.out.getvalue().splitlines()[-1])[0]
+                    self.assertEqual(record["stage"], stage, record)
+                self.assertEqual((record["attempts"], record["failures"], record["pr"]), (2, 1, 8))
+                self.assertEqual((record["ci"], record["review"]), ("passed", "approved"))
+                self.assertEqual(record["reviews"], 2 if fault == "review" else 1)
+                self.assertEqual({call["mode"] for call in record["calls"]}, {"simulation"})
+                self.assertEqual(json.loads(index.read_text(encoding="utf-8")), ["test_orient.py", "test_wiki.py"])
 
     def test_real_child_processes_on_retry(self):
         del self.modules["agent_worker"], self.modules["agent_provider"]
@@ -133,7 +201,7 @@ elif job["attempt"] == 1:
 else:
     assert job["feedback"] == "test failed"
     result = dict(status="ready", revision="a" * 64, pr=8)
-print(json.dumps(dict(result, tokens=10)))
+print(json.dumps(dict(result, tokens=10, session_id=job["operation_id"])))
 """
         command = [sys.executable, "-I", "-c", script]
         self.config.write_text(json.dumps({"coder": command + ["code"], "reviewer": command + ["review"]}),

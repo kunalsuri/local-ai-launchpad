@@ -49,7 +49,7 @@ def section(text: str, heading: str) -> list:
 
 
 def specs(root: Path) -> list:
-    lines = []
+    active, completed = [], []
     for spec in sorted((root / "docs/dev/specs").glob("*.md")):
         if spec.name == "README.md":
             continue
@@ -57,6 +57,7 @@ def specs(root: Path) -> list:
         rows = wiki.criteria(text)
         todo = next((c for c in rows if not c["checked"]), None)
         done = sum(c["checked"] for c in rows)
+        lines = completed if rows and todo is None else active
         lines.append(f"Spec {spec.relative_to(root).as_posix()}: {done}/{len(rows)} criteria checked")
         if todo:
             what = re.sub(r"^\s*- \[ \] |\s*\(test: [\w.]+\)\s*$", "", text.splitlines()[todo["line"]])
@@ -64,7 +65,7 @@ def specs(root: Path) -> list:
         progress = section(text, "Progress")
         if progress:
             lines.append(f"  last progress: {progress[-1][2:][:150]}")
-    return lines or ["No active spec in docs/dev/specs/."]
+    return active + completed or ["No active spec in docs/dev/specs/."]
 
 
 def changed(root: Path, git, base) -> list:
