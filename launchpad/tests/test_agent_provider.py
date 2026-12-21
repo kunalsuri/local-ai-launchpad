@@ -2,6 +2,7 @@
 import json
 import subprocess
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from test_wiki import load
@@ -11,6 +12,61 @@ READY = dict(status="ready", revision="a" * 64, pr=1)
 
 
 class TestAgentProvider(unittest.TestCase):
+    def test_execution_modes(self):
+        trial = provider.Provider({"simulation": ["fake"]}, ["review"])
+        self.assertEqual(trial.mode("code"), "simulation")
+        self.assertEqual(trial.mode("review"), "command")
+        for error, reason in [(FileNotFoundError("secret"), "unavailable"),
+                              (subprocess.TimeoutExpired(["secret"], 1), "timed out")]:
+            self.command.side_effect = error
+            with self.assertRaises(RuntimeError) as caught:
+                trial("code", {})
+            self.assertIn(reason, caught.exception.diagnostic)
+            self.assertNotIn("secret", caught.exception.diagnostic)
+        self.command.side_effect = None
+        self.command.return_value.stdout = b"secret"
+        with self.assertRaisesRegex(RuntimeError, "Invalid agent response"):
+            trial("code", {})
+
+    def test_codex(self):
+        root = Path(__file__).resolve().parent
+        coder = dict(codex=str(root / "codex"), workspace=str(root / "coder"))
+        reviewer = dict(coder, workspace=str(root / "reviewer"))
+        with self.assertRaises(ValueError):
+            provider.Provider(coder, dict(coder, workspace=str(root / "coder" / "nested")))
+        call = provider.Provider(coder, reviewer)
+        self.assertEqual(call.mode("review"), "codex")
+        revision = READY["revision"]
+        approval = dict(status="approved", revision=revision)
+        events = [dict(type="thread.started", thread_id="uuid-1"),
+                  dict(type="item.completed", item=dict(type="agent_message", text=json.dumps(approval))),
+                  dict(type="turn.completed", usage=dict(input_tokens=10, output_tokens=7))]
+        def result(data):
+            return subprocess.CompletedProcess([], 0, data)
+        clean = [result(revision.encode()), result(b"")]
+        cli = result(b"\n".join(json.dumps(e).encode() for e in events))
+        request = dict(revision=revision, issue={"title": "Task"}, pr=3, repo="a/b")
+        self.command.side_effect = [*clean, cli, *clean]
+        response = call("review", request)
+        self.assertEqual(response, dict(approval, session_id="uuid-1", provider="codex",
+                                        tokens=17, input_tokens=10, output_tokens=7))
+        command = self.command.call_args_list[2]
+        self.assertIn("read-only", command.args[0])
+        self.assertIn("--ephemeral", command.args[0])
+        self.assertEqual(Path(command.kwargs["cwd"]), root / "reviewer")
+        self.assertIn(revision.encode(), command.kwargs["input"])
+        for outputs in [[result(b"wrong")], [clean[0], result(b" M file")],
+                        [*clean, cli, result(b"changed")], [*clean, result(b"{}"), *clean]]:
+            self.command.side_effect = outputs
+            with self.assertRaises(RuntimeError):
+                call("review", request)
+        events[1]["item"]["text"] = json.dumps(dict(status="blocked", feedback="publish required"))
+        events[2].pop("usage")
+        self.command.side_effect = [result(b"\n".join(json.dumps(e).encode() for e in events))]
+        self.assertEqual(call("code", request), dict(status="blocked", feedback="publish required",
+                                                    provider="codex", session_id="uuid-1"))
+        self.assertIn("workspace-write", self.command.call_args.args[0])
+
     def setUp(self):
         self.command = self.enterContext(patch.object(provider.subprocess, "run"))
         self.command.return_value.returncode = 0
@@ -53,6 +109,9 @@ class TestAgentProvider(unittest.TestCase):
             dict(READY, revision="a" * 41), dict(READY, revision="A" * 64),
             dict(READY, pr=True), dict(READY, pr=0), dict(READY, log="secret"),
             dict(READY, tokens=True), dict(READY, tokens=-1), dict(READY, cost_usd=False),
+            dict(READY, input_tokens=True), dict(READY, output_tokens=-1),
+            dict(READY, session_id=""), dict(READY, provider="secret\n"),
+            dict(READY, input_tokens=1, output_tokens=2, tokens=4),
             dict(READY, cost_usd=float("nan")), dict(READY, cost_usd=-1),
             dict(status="failed", feedback=" "), dict(status="blocked", feedback=3),
         ]:
