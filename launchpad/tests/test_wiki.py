@@ -263,6 +263,13 @@ class TestSpec(RepoCase):
             rows = wiki.criteria(spec.read_text(encoding="utf-8"))
             self.assertEqual([r["checked"] for r in rows], [first == passing, second == passing, False] * 2)
 
+    def test_changed_spec(self):
+        spec = self.root / "docs/dev/specs/a.md"
+        self.write("docs/dev/specs/a.md", self.SPEC)
+        with self.assertRaisesRegex(RuntimeError, "changed"):
+            wiki.check_spec(spec, lambda _: spec.write_text("changed", encoding="utf-8"), write=True)
+        self.assertEqual(spec.read_text(encoding="utf-8"), "changed")
+
     def test_without_write_the_file_is_not_changed(self):
         self.write("docs/dev/specs/a.md", self.SPEC)
         wiki.check_spec(self.root / "docs/dev/specs/a.md", lambda t: True, write=False)

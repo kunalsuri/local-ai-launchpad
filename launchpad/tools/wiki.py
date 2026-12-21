@@ -299,7 +299,8 @@ def run_test(test_id: str) -> bool:
 def check_spec(spec: Path, run=run_test, write: bool = False) -> list:
     """Run each distinct test once per call and return [(test, passed)] in first appearance order.
     With write, update every box that names the test. The owner checks boxes with no test."""
-    lines = Path(spec).read_text(encoding="utf-8").splitlines(keepends=True)
+    original = Path(spec).read_text(encoding="utf-8")
+    lines = original.splitlines(keepends=True)
     results = {}
     for c in criteria("".join(lines)):
         test = c["test"]
@@ -312,6 +313,8 @@ def check_spec(spec: Path, run=run_test, write: bool = False) -> list:
         box = len(CRITERION.match(line.rstrip("\r\n")).group(1))      # the position of the mark inside "- [ ]"
         lines[c["line"]] = line[:box] + ("x" if ok else " ") + line[box + 1:]
     if write:
+        if Path(spec).read_text(encoding="utf-8") != original:
+            raise RuntimeError("Spec changed during verification. Read it again before retrying.")
         Path(spec).write_text("".join(lines), encoding="utf-8")
     return list(results.items())
 
