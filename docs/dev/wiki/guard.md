@@ -2,7 +2,7 @@
 sources: [launchpad/utils/guard.py, launchpad/utils/guard_run.py, launchpad/utils/guard_rules.json, launchpad/ui/guard/index.html]
 tests: [launchpad/tests/test_guard.py, launchpad/tests/test_guard_run.py, launchpad/tests/test_guard_traces.py]
 decisions: [D-03, D-07, D-09]
-checked_at: 69a02b1
+checked_at: ea1e9e6
 ---
 # The Guard
 
@@ -31,6 +31,9 @@ Watches what the local AI does and reports it on the Guard page (`/guard`). Full
 - Write in 64 KB chunks (`CHUNK`, rule 9); read a request body before you refuse it (rule 8).
 - Whoever can read the log key can write a log that passes: the log is not proof against the user's own account.
 - `serve` prints Guard alerts through `Announcer` in `launchpad/utils/guard_run.py`.
+
+- `scan` searches in windows of `LINE_MAX` plus `LINE_OVERLAP`, so the time of a whole scan always grows with the text.
+  A pattern without a bound shows only inside one window (`test_guard.TestRules.growth`).
 
 ## Open work
 `python launchpad/tools/wiki.py about launchpad/utils/guard.py` lists the open backlog rows.

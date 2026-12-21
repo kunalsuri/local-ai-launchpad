@@ -25,17 +25,19 @@ applies it), a merge, new wiki pages, a code graph.
 6. `docs/reports/agent-workflow.md`: two conditions, cost as the main result, and what 48 runs can and cannot show.
 
 ## Acceptance criteria
-- [ ] The failed test names of a job are read from its log, and a log that cannot be read keeps the job and step (test: test_agent_github.TestAgentGitHub.test_failed_test_names)
-- [ ] Two different failed tests in one CI step allow a correction, and the same test twice stops the task (test: test_agent_worker.TestWorker.test_different_tests_in_one_step)
-- [ ] Each Guard rule takes time in proportion to the text, and a pattern without a bound is caught (test: test_guard.TestRules.test_each_rule_takes_time_in_proportion_to_the_text)
-- [ ] A completed spec that is on main is reported as finished, and one that is not on main still waits for the owner (test: test_orient.TestOrient.test_a_finished_spec_on_main_is_to_be_removed)
-- [ ] A review without a hidden check is refused (test: test_agent_provider.TestAgentProvider.test_review_needs_a_hidden_check)
-- [ ] The hidden check reaches the owner and never the coder (test: test_agent_worker.TestWorker.test_hidden_check_stays_hidden)
-- [ ] The ruleset file requires a pull request and every CI job by its real name (test: test_harness.TestMainRuleset.test_the_ruleset_requires_a_pull_request_and_every_ci_job)
+- [x] The failed test names of a job are read from its log, and a log that cannot be read keeps the job and step (test: test_agent_github.TestAgentGitHub.test_failed_test_names)
+- [x] Two different failed tests in one CI step allow a correction, and the same test twice stops the task (test: test_agent_worker.TestWorker.test_different_tests_in_one_step)
+- [x] Each Guard rule takes time in proportion to the text, and a pattern without a bound is caught (test: test_guard.TestRules.test_each_rule_takes_time_in_proportion_to_the_text)
+- [x] A completed spec that is on main is reported as finished, and one that is not on main still waits for the owner (test: test_orient.TestOrient.test_a_finished_spec_on_main_is_to_be_removed)
+- [x] A review without a hidden check is refused (test: test_agent_provider.TestAgentProvider.test_review_needs_a_hidden_check)
+- [x] The hidden check reaches the owner and never the coder (test: test_agent_worker.TestWorker.test_hidden_check_stays_hidden)
+- [x] The ruleset file requires a pull request and every CI job by its real name (test: test_harness.TestMainRuleset.test_the_ruleset_requires_a_pull_request_and_every_ci_job)
 - [ ] The owner imported the ruleset, and `gh api repos/kunalsuri/local-ai-launchpad/rulesets` lists it
 
 ## Progress
 - [2026-12-21] Measured the Guard rules and reproduced the queue stop. Next: failed test names.
+- [2026-12-21] All seven criteria with a test pass. An independent review found five small problems, all fixed. Next: the
+  owner imports `.github/rulesets/main.json`, checks the last box and removes this spec.
 
 ## Tried and failed
 - A looser limit for the old timing check (4 times harmless text) would miss a rule with an unbounded `.*`: measured at
