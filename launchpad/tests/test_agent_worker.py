@@ -152,6 +152,19 @@ class TestWorker(unittest.TestCase):
         self.assertIsNone(result["tokens"])
         self.assertIsNone(result["cost_usd"])
 
+    def test_ci_rerun_avoids_correction(self):
+        self.step()
+        self.github.ci.return_value = "failed"
+        self.step()
+        self.github.ci.return_value = "passed"
+        self.assertEqual(self.step()["stage"], "review")
+        self.provider.assert_called_once()
+
+    def test_private_gate_feedback(self):
+        self.provider.return_value = dict(status="blocked", feedback="private question")
+        self.assertNotIn("private", str(self.step()))
+        self.assertEqual(self.worker.status(details=True)[0]["feedback"], "private question")
+
     def test_two_workers_and_ambiguous_dispatch(self):
         other = self.start()
 

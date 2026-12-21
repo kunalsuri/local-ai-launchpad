@@ -67,6 +67,8 @@ class GitHub:
         cursor = []
         while True:
             repo = _read(*args, *cursor)["data"]["repository"]
+            if not cursor:
+                newest = repo
             issue = repo["issue"]
             if repo["nameWithOwner"].lower() != self.repo or not issue or issue.get("number") != number:
                 return None
@@ -86,7 +88,11 @@ class GitHub:
                     return None
                 if not event["id"]:
                     return None
-                return dict(number=number, title=issue["title"], body=issue["body"], approval=event["id"])
+                # Do not combine a new title with an old approval across page boundaries.
+                if cursor and _read(*args)["data"]["repository"] != newest:
+                    return None
+                original = newest["issue"]
+                return dict(number=number, title=original["title"], body=original["body"], approval=event["id"])
             info = timeline["pageInfo"]
             if not info["hasPreviousPage"]:
                 return None

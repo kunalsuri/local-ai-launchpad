@@ -61,6 +61,13 @@ class TestAgentQueue(unittest.TestCase):
         self.assertEqual(len(self.out.getvalue().splitlines()), 2)
         self.queue.close.assert_called_once_with()
 
+    def test_explicit_local_details(self):
+        self.assertEqual(self.main([*self.base, "--status", "--details"]), 0)
+        self.queue.status.assert_called_once_with(details=True)
+        self.queue.poll.assert_not_called()
+        with self.assertRaises(SystemExit):
+            self.main([*self.run_once, "--details"])
+
     def test_reject_bad_inputs_before_poll(self):
         for args in (self.base, [*self.base, "--status", "--watch"],
                      [*self.run_once, "--state", ":memory:"],

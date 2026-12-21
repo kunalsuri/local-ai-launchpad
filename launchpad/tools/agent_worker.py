@@ -58,11 +58,13 @@ class Worker:
     def records(self):
         return self.db.execute("SELECT data FROM jobs WHERE repo=? ORDER BY rowid", (self.repo,)).fetchall()
 
-    def status(self):
+    def status(self, details=False):
         results = []
         for raw, in self.records():
             job = json.loads(raw)
-            for key in ("errors", "feedback", "fingerprint"):
+            if not details:
+                del job["feedback"]
+            for key in ("errors", "fingerprint"):
                 del job[key]
             job["elapsed_seconds"] = max(0, job.get("ended", time.time()) - job["started"])
             results.append(job)
@@ -121,7 +123,9 @@ class Worker:
                 stop(job, "PR or CI changed before review")
             elif stage == "code" and job["ci"] == "stale":
                 stop(job, "PR changed before correction")
-            if job["stage"] == "blocked":
+            elif job["reason"] == "ci" and job["ci"] != "failed":
+                job.update(stage="review" if job["ci"] == "passed" else "ci", reason="CI rerun", feedback="")
+            if job["stage"] != stage:
                 self.save(job, raw)
                 return
         request = dict(repo=self.repo, issue=issue, revision=job["revision"], pr=job["pr"])
@@ -149,6 +153,7 @@ class Worker:
     def consume(self, job, role, response):
         status = response["status"]
         if status == "blocked":
+            job["feedback"] = response["feedback"]
             stop(job, "agent requests owner intervention")
         elif role == "code":
             if status == "failed":

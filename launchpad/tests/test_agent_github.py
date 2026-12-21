@@ -52,10 +52,16 @@ class TestAgentGitHub(unittest.TestCase):
             self.assertIn(flag, command)
 
     def test_approval(self):
-        self.responses.extend([self.page(dict(self.event, label={"name": "other"}), cursor="next"),
-                               self.page(self.event)])
+        newest = self.page(dict(self.event, label={"name": "other"}), cursor="next")
+        self.responses.extend([newest, self.page(self.event), newest])
         self.assertEqual(self.api.approved(7), {"number": 7, "title": "Title", "body": "$(echo data)", "approval": "E1"})
-        self.assertIn("before=next", self.commands[-1])
+        self.assertIn("before=next", self.commands[1])
+        self.assertFalse(self.responses)
+
+    def test_changed_approval_between_pages(self):
+        newest = self.page(dict(self.event, label={"name": "other"}), cursor="next")
+        self.responses.extend([newest, self.page(self.event), self.page(dict(self.event, id="E2"))])
+        self.assertIsNone(self.api.approved(7))
 
     def test_reject(self):
         pull = self.page(self.event)

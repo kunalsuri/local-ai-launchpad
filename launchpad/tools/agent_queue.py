@@ -15,9 +15,12 @@ def main(argv=None):
     parser.add_argument("--config", type=Path, help="JSON file with coder and reviewer argv arrays and optional timeout")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--status", action="store_true", help="Print local status without polling")
+    parser.add_argument("--details", action="store_true", help="Include private feedback with --status")
     mode.add_argument("--watch", action="store_true", help="Poll repeatedly until interrupted")
     parser.add_argument("--interval", type=int, help="Seconds between polls in watch mode (default 60)")
     args = parser.parse_args(argv)
+    if args.details and not args.status:
+        parser.error("--details requires --status")
     if str(args.state) == ":memory:" or str(args.state).startswith("file:"):
         parser.error("--state must name a persistent SQLite file")
     if args.interval is not None and (not args.watch or args.interval < 1):
@@ -56,7 +59,8 @@ def main(argv=None):
                     action = "poll GitHub and run worker"
                     worker.poll()
                 action = "print status"
-                print(json.dumps(worker.status(), allow_nan=False), flush=True)
+                records = worker.status(details=True) if args.details else worker.status()
+                print(json.dumps(records, allow_nan=False), flush=True)
                 if not args.watch:
                     return 0
                 action = "wait for next poll"
