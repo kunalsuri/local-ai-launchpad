@@ -1446,7 +1446,9 @@ class TestChatApi(UiBase):
         self.download()
         offer = self.app.offered[self.top["id"]]
         model, _ = downloads.local_path(offer["repo"], *offer["files"][0])
-        p = self.chat("/api/chat?id=" + urllib.parse.quote(self.top["id"]))["preview"]
+        # Rule 2: the port was free when it was chosen, but a test that runs in parallel can take it before this line.
+        with unittest.mock.patch("chat_server.port_in_use", return_value=False):
+            p = self.chat("/api/chat?id=" + urllib.parse.quote(self.top["id"]))["preview"]
         self.assertTrue(p["cmd"].endswith(f"--port {self.chat_port} -c 4096"), p["cmd"])
         self.assertIn(str(model), p["cmd"])
         self.assertIsNone(p["busy"])

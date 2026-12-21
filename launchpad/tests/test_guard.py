@@ -280,16 +280,17 @@ class TestRules(unittest.TestCase):
 
     @staticmethod
     def growth(rule, token):
-        """How much longer one rule takes per character on a full scan window than on an eighth of it: about 1 when the
-        time follows the text, about 8 when each start reads to the end of the window. Both texts are timed in turn on
+        """How much longer one rule takes per character on a full scan window than on 1/16 of it: about 1 when the
+        time follows the text, up to 16 when each start reads to the end of the window. With an eighth, a bad pattern
+        came out just under the limit on some CI machines (3.87 and 3.91). Both texts are timed in turn on
         the same machine, so its speed cancels out. The best of at least 5 samples counts. More samples are taken only
         while the result is high, so a burst of load does not fail a good rule and a bad rule stays high."""
         window = guard.LINE_MAX + guard.LINE_OVERLAP
-        short, full = ((token * (window // len(token) + 1))[:n] for n in (window // 8, window))
+        short, full = ((token * (window // len(token) + 1))[:n] for n in (window // 16, window))
         t_short = t_full = float("inf")
         for sample in range(40):
             start = time.perf_counter()
-            for _ in range(8):
+            for _ in range(16):
                 guard.scan(short, rule["where"][0], [rule])
             middle = time.perf_counter()
             guard.scan(full, rule["where"][0], [rule])
