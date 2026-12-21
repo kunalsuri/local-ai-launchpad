@@ -151,7 +151,9 @@ def lint(root: Path) -> list:
 
 
 def run_git(root: Path, *args) -> str:
-    return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, check=True).stdout
+    """git's output as UTF-8 whatever the locale (Windows' code page cannot decode every commit subject)."""
+    return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", check=True, timeout=60).stdout
 
 
 def stale(root: Path, git=run_git) -> list:
@@ -166,7 +168,7 @@ def stale(root: Path, git=run_git) -> list:
             continue
         try:
             commits = git(root, "log", "--format=%h %s", f"{sha}..HEAD", "--", *files).splitlines()
-        except (OSError, subprocess.CalledProcessError):
+        except (OSError, ValueError, subprocess.SubprocessError):
             out.append({"path": page["path"], "commits": None})
             continue
         if commits:
@@ -191,24 +193,34 @@ def _is_path(target: str) -> bool:
 
 
 def _covers(target: str, rel: str) -> bool:
-    """The same file, or one is a folder holding the other."""
-    target, rel = target.rstrip("/"), rel.rstrip("/")
-    return rel == target or rel.startswith(target + "/") or target.startswith(rel + "/")
+    """The same file, one is a folder holding the other, or one is a bare file name (`guard.py`) and the other a path
+    ending in it. Whole path parts only: `launchpad/utils/gua` is not a folder of `launchpad/utils/guard.py`."""
+    target, rel = target.strip("/"), rel.strip("/")
+    if not target or not rel:
+        return False
+    if rel == target or rel.startswith(target + "/") or target.startswith(rel + "/"):
+        return True
+    return ("/" not in target and rel.endswith("/" + target)) or ("/" not in rel and target.endswith("/" + rel))
+
+
+PATH_TOKEN = re.compile(r"[\w.-]+(?:/[\w.-]+)*")
 
 
 def about(root: Path, target: str) -> dict:
     """What the wiki knows about a path or a word: pages, decisions, open backlog rows, specs, tests."""
     root = Path(root)
     target = target.strip().replace("\\", "/")
+    found = {"target": target, "pages": [], "decisions": [], "backlog": [], "specs": [], "tests": []}
+    if not re.search(r"\w", target):                # `.` or `/` is part of every path: it would list everything
+        return found
     path_mode = _is_path(target)
     word = re.compile(rf"(?i)\b{re.escape(target)}\b")
 
     def mentions(text: str) -> bool:
         if not path_mode:
             return bool(word.search(text))
-        return any(_covers(target, p) for p in re.findall(r"[\w./-]+/[\w./-]+", text)) or target in text
+        return any(_covers(target, t) for t in PATH_TOKEN.findall(text) if "/" in t or "." in t)
 
-    found = {"target": target, "pages": [], "decisions": [], "backlog": [], "specs": [], "tests": []}
     for page in pages(root):
         files = as_list(page["meta"].get("sources")) + as_list(page["meta"].get("tests"))
         if path_mode:

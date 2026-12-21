@@ -2,12 +2,11 @@
 test record, the active spec's next criterion, the last log lines and the wiki pages for the changed files. A Claude
 Code session runs it at start (a SessionStart hook), so it must never fail: a part it cannot read says so."""
 import shutil
-import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
-from test_wiki import FILES, PAGE, load
+from test_wiki import FILES, PAGE, git_in, load
 
 orient = load("orient")
 
@@ -50,8 +49,7 @@ class TestOrient(unittest.TestCase):
             self.skipTest("git is not installed, so no branch can be read")
 
         def git(*args):
-            return subprocess.run(["git", "-C", str(self.root), "-c", "user.email=t@t", "-c", "user.name=t", *args],
-                                  capture_output=True, text=True, check=True).stdout
+            return git_in(self.root, *args)
 
         git("init", "-q", "-b", "main")
         git("add", "-A")
@@ -60,7 +58,7 @@ class TestOrient(unittest.TestCase):
         (self.root / "launchpad/utils/guard.py").write_text("x = 2\n", encoding="utf-8")
         git("commit", "-qam", "change the guard")
         text = "\n".join(orient.orient(self.root, base="main"))
-        self.assertIn("work", text)
+        self.assertIn("Branch work,", text)
         self.assertIn("launchpad/utils/guard.py", text)
         self.assertIn("docs/dev/wiki/guard.md", text)
         self.assertIn("B-1", text, "the open backlog row for the changed file")

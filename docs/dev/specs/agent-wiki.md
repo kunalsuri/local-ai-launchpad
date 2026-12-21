@@ -24,14 +24,14 @@ the backlog. It builds the graph in memory and never saves it. A stale page is a
 remove `docs/dev/wiki/`, the two tools and the hook entry.
 
 ## Acceptance criteria
-- [ ] `wiki.py about` lists the pages, decisions, backlog rows and tests for a path (test: test_wiki.TestAbout.test_a_path_finds_its_page_decision_backlog_row_and_tests)
-- [ ] `wiki.py lint` reports a missing source, an unknown decision and a page not in the index (test: test_wiki.TestLint.test_each_kind_of_problem_is_reported)
-- [ ] `wiki.py stale` names a page whose source changed after `checked_at` (test: test_wiki.TestStale.test_a_page_is_stale_after_its_source_changes)
-- [ ] `wiki.py spec` ticks a box only when its test passes (test: test_wiki.TestSpec.test_a_box_is_ticked_only_when_its_test_passes)
-- [ ] `orient.py` prints the next criterion and never fails without git (test: test_orient.TestOrient.test_it_names_the_next_criterion_and_survives_without_git)
-- [ ] The real wiki has no lint problem (test: test_docs.TestDevWiki.test_the_wiki_has_no_lint_problem)
-- [ ] The decisions index matches the decisions (test: test_docs.TestDevWiki.test_the_decisions_index_matches_the_decisions)
-- [ ] A Claude Code session runs orient.py at start (test: test_harness.TestSessionStartHook.test_a_session_starts_with_orient)
+- [x] `wiki.py about` lists the pages, decisions, backlog rows and tests for a path (test: test_wiki.TestAbout.test_a_path_finds_its_page_decision_backlog_row_and_tests)
+- [x] `wiki.py lint` reports a missing source, an unknown decision and a page not in the index (test: test_wiki.TestLint.test_each_kind_of_problem_is_reported)
+- [x] `wiki.py stale` names a page whose source changed after `checked_at` (test: test_wiki.TestStale.test_a_page_is_stale_after_its_source_changes)
+- [x] `wiki.py spec` ticks a box only when its test passes (test: test_wiki.TestSpec.test_a_box_is_ticked_only_when_its_test_passes)
+- [x] `orient.py` prints the next criterion and never fails without git (test: test_orient.TestOrient.test_it_names_the_next_criterion_and_survives_without_git)
+- [x] The real wiki has no lint problem (test: test_docs.TestDevWiki.test_the_wiki_has_no_lint_problem)
+- [x] The decisions index matches the decisions (test: test_docs.TestDevWiki.test_the_decisions_index_matches_the_decisions)
+- [x] A Claude Code session runs orient.py at start (test: test_harness.TestSessionStartHook.test_a_session_starts_with_orient)
 
 ## Progress
 - [2026-12-21] Spec written. Next: tests first.

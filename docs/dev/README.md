@@ -22,10 +22,11 @@ ledger, not an audit: keep it short. Start at [index.md](index.md), the catalogu
 2. **Write nothing in `docs/dev/` while you work**, except your spec in `specs/`. A finding you do not fix, or a choice
    someone might undo, goes under a "Findings" heading in your final report or the pull request body.
 3. **Final pass, once, at the end** (the [ledger-pass skill](../../.agents/skills/ledger-pass/SKILL.md)):
-   - **Wiki and log, without asking:** update each wiki page whose sources you changed, set its `checked_at`, and add
-     one line to `log.md`. They describe the code, and `wiki.py lint` checks them.
-   - **Backlog and decisions, with the owner:** list new rows, new decisions and rows to close. The owner answers
-     **write**, **edit** or **skip**. Only on write do they go in. On skip, nothing is written and the report says so.
+   - **Wiki and log, without asking, before the full test run:** update each wiki page whose sources you changed, set
+     its `checked_at` in a commit of its own, and add one line to `log.md`. They describe the code; the tests check them.
+   - **Backlog and decisions, with the owner, after CI is green:** list new rows, new decisions and rows to close. The
+     owner answers **write**, **edit** or **skip**. Only on write do they go in (then push and read CI again). On skip,
+     nothing is written and the report says so.
 4. **IDs are assigned in that pass**: the backlog counter or the next decision number (`B-01`, `D-01`), never reused. If
    a merge gives two rows one ID, renumber in `docs/dev/` only.
 5. **Nothing outside `docs/dev/` cites an ID.** Code, docs and tests give the reason in words. The link runs one way,

@@ -2,6 +2,7 @@
 pages that are broken (lint) or older than their code (stale). Each test builds a small repository in a temporary
 folder, so the real docs/dev/ can change without breaking these tests; test_docs.TestDevWiki checks the real one."""
 import importlib.util
+import os
 import shutil
 import subprocess
 import tempfile
@@ -21,6 +22,14 @@ def load(name):
 
 
 wiki = load("wiki")
+
+# Rule 2: a test's git must not depend on this machine's git configuration (commit signing, a hooks path, a template).
+GIT_ENV = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+
+
+def git_in(root, *args):
+    return subprocess.run(["git", "-C", str(root), "-c", "user.email=t@t", "-c", "user.name=t", *args],
+                          capture_output=True, text=True, check=True, env=GIT_ENV, timeout=60).stdout
 
 PAGE = """\
 ---
@@ -118,6 +127,19 @@ class TestAbout(RepoCase):
         self.assertEqual([p["path"] for p in found["pages"]], ["docs/dev/wiki/guard.md"])
         self.assertEqual(sorted(r[0] for r in found["backlog"]), ["B-1", "B-2"])
 
+    def test_a_bare_file_name_finds_its_page_and_a_prefix_is_not_a_folder(self):
+        self.assertEqual([p["path"] for p in wiki.about(self.root, "guard.py")["pages"]], ["docs/dev/wiki/guard.md"])
+        found = wiki.about(self.root, "launchpad/utils/gua")
+        self.assertEqual((found["pages"], found["decisions"], found["backlog"]), ([], [], []),
+                         "part of a name is not the folder that holds the file")
+
+    def test_a_target_with_no_word_matches_nothing(self):
+        """`.` or `/` is a substring of every path: it would list the whole ledger."""
+        for target in (".", "/", "", "  "):
+            found = wiki.about(self.root, target)
+            self.assertEqual((found["pages"], found["decisions"], found["backlog"], found["specs"]), ([], [], [], []),
+                             repr(target))
+
     def test_a_miss_says_so(self):
         """Rule 5: a search that finds nothing says where it looked."""
         text = wiki.format_about(wiki.about(self.root, "launchpad/utils/nothing.py"))
@@ -150,28 +172,28 @@ class TestLint(RepoCase):
 
 class TestStale(RepoCase):
     def git(self, *args):
-        return subprocess.run(["git", "-C", str(self.root), *args], capture_output=True, text=True, check=True).stdout
+        return git_in(self.root, *args)
 
     def setUp(self):
         super().setUp()
         if not shutil.which("git"):
             self.skipTest("git is not installed, so no history can be read")
         self.git("init", "-q")
-        self.git("-c", "user.email=t@t", "-c", "user.name=t", "add", "-A")
-        self.git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "one")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "one")
         sha = self.git("rev-parse", "--short", "HEAD").strip()
         self.write("docs/dev/wiki/guard.md", PAGE.format(sha=sha))
-        self.git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qam", "page checked")
+        self.git("commit", "-qam", "page checked")
 
     def test_a_page_is_fresh_until_its_source_changes_then_stale(self):
         self.assertEqual(wiki.stale(self.root), [])
         self.write("launchpad/utils/serve.py", "y = 2\n")
-        self.git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qam", "other file")
+        self.git("commit", "-qam", "other file")
         self.assertEqual(wiki.stale(self.root), [], "a change to a file the page does not list leaves it fresh")
 
     def test_a_page_is_stale_after_its_source_changes(self):
         self.write("launchpad/utils/guard.py", "x = 2\n")
-        self.git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qam", "guard changed")
+        self.git("commit", "-qam", "guard changed")
         stale = wiki.stale(self.root)
         self.assertEqual([s["path"] for s in stale], ["docs/dev/wiki/guard.md"])
         self.assertEqual(len(stale[0]["commits"]), 1)

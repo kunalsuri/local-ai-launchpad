@@ -38,8 +38,7 @@ wiki = _load("lp_wiki", HERE / "wiki.py")
 
 def run_git(root: Path):
     def git(*args) -> str:
-        return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, check=True,
-                              timeout=30).stdout
+        return wiki.run_git(root, *args)
     return git
 
 
@@ -115,8 +114,8 @@ def orient(root: Path, git=None, base: str | None = None) -> list:
         dirty = len([l for l in git("status", "--porcelain").splitlines() if l.strip()])
         out.append(f"Branch {branch}, {dirty} uncommitted file(s).")
         out += changed(root, git, base)
-    except (OSError, subprocess.SubprocessError) as e:
-        out.append(f"Git: could not read the branch or the changes ({e}).")
+    except Exception as e:                          # never stop a session from starting
+        out.append(f"Git: could not read the branch or the changes ({type(e).__name__}: {e}).")
     parts = (tested, specs,
              lambda r: [f"Log: {l[2:]}" for l in wiki.read(r, "docs/dev/log.md").splitlines()
                         if l.startswith("- [")][-3:] or ["Log: docs/dev/log.md has no entry."],

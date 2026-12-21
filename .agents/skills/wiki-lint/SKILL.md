@@ -16,4 +16,5 @@ Entry point: [AGENTS.md](../../../AGENTS.md). The wiki's rules: [docs/dev/README
    that hides the warning and keeps the error.
    "unknown" means the commit is not in this clone (a shallow checkout): run `git fetch --unshallow` or skip the page.
 3. Run `python launchpad/tests/run.py -k TestDevWiki`.
-4. Add one line to `docs/dev/log.md`: `- [YYYY-MM-DD] lint | <what you fixed>`.
+4. In the final pass only (rule 16: nothing in `docs/dev/` while you work), add one line to `docs/dev/log.md`:
+   `- [YYYY-MM-DD] lint | <what you fixed>`. If you lint in the middle of other work, note the fixes for that pass.
