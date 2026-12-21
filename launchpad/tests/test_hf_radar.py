@@ -498,8 +498,8 @@ class TestDownloadCliResolvesTheRequestedFile(unittest.TestCase):
 
 
 class TestDownloadCliSaysWhyThereWasNoAnswer(unittest.TestCase):
-    """`radar --download` on a computer that cannot reach the Hub used to say "check if the repository is private or
-    gated", which sends the user to the wrong place. The real hub.http_json runs here; only the GET is faked."""
+    """`radar --download` on a computer that cannot reach the Hub says why, not "check if the repository is private or
+    gated", which would send the user to the wrong place. The real hub.http_json runs here; only the GET is faked."""
 
     def http_error(self, code):
         """An answer of the site itself. Closed after the test: an HTTPError holds a temporary file."""

@@ -229,8 +229,8 @@ class TestRows(Base):
         self.assertEqual(row["name"], base)
 
     def test_excluded_names_are_not_sources_or_rows_unless_include_all(self):
-        """The owner's decision of 2026-12-19: the barometer applies EXCLUDE_RE (abliterated, uncensored, nsfw) as the
-        new-model check and discover do. Its sources used to list "Uncensored" repos."""
+        """The owner's decision: the barometer applies EXCLUDE_RE (abliterated, uncensored, nsfw) as the new-model
+        check and discover do, so its sources list no "Uncensored" repos."""
         base = "mistralai/M-8B"
         lists = {"source:unsloth": [copy_of("unsloth/M-GGUF", base), copy_of("someone/M-8B-Uncensored-GGUF", base),
                                     copy_of("other/M-8B-abliterated-GGUF", base)],

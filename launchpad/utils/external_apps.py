@@ -61,8 +61,8 @@ OURS = ("DATA_DIR", "WEBUI_SECRET_KEY", "OPENAI_API_BASE_URLS", "OPENAI_API_KEYS
 ADMIN_EMAIL = "you@launchpad.local"              # the sign-in name of the one account (not a real address)
 # Every app gets only these from the user's environment (names compared in upper case), then its recipe's env, then
 # a home of its own (OWN_HOME): no API key, token (HF_TOKEN, cloud keys) or setting meant for something else reaches a
-# third-party app, and a proxy and its certificates still work. LC_* (the locale) passes too. (Open WebUI used to
-# inherit everything minus a deny-list; the owner chose the allow-list, 2026-12-16.)
+# third-party app, and a proxy and its certificates still work. LC_* (the locale) passes too. An allow-list,
+# not a deny-list: the owner's decision.
 KEEP_NAMES = ("PATH", "PATHEXT", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "TEMP", "TMP", "TMPDIR", "LANG",
               "LANGUAGE", "TZ", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY", "SSL_CERT_FILE", "SSL_CERT_DIR",
               "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE")

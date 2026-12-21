@@ -310,7 +310,7 @@ class TestInstall(InstallBase):
         self.assertEqual(s["kind"], "cuda")
 
     def test_the_stable_release_leads_to_its_binaries(self):
-        """Regression (review on #3): /releases/latest is the stable vX.Y release with only nightly-tag.txt; the
+        """/releases/latest is the stable vX.Y release with only nightly-tag.txt; the
         binaries are in the bNNNN prerelease it names. The installer must follow it, not report "no build"."""
         self.stable_points_to("b7777")
         self.serve("llama-b7777-bin-ubuntu-x64.tar.gz", tar_bytes("llama-b7777", {"llama-server": b"FAKE-OK"}))
@@ -340,7 +340,7 @@ class TestInstall(InstallBase):
                 self.assertNotIn(li.RELEASE_BY_TAG.format(tag="../../evil"), self.asked)
 
     def test_a_prerelease_build_is_never_installed_only_the_stable_ones(self):
-        """The owner's rule (2026-12-16): llama.cpp is always the latest stable release, the one packagers such as
+        """The owner's rule: llama.cpp is always the latest stable release, the one packagers such as
         Homebrew ship, never a daily build. When the stable release's nightly-tag.txt does not lead to a build, a
         newer prerelease in the list is not taken: nothing is installed, and the page says so."""
         stable = dict(self.STABLE, assets=[])
@@ -352,8 +352,8 @@ class TestInstall(InstallBase):
         self.assertIn("stable", s["error"])
 
     def test_a_download_is_stopped_as_soon_as_it_passes_the_listed_size(self):
-        """Seen in an audit: a server that kept sending filled the disk before the size check after the download.
-        The download now stops at the first byte past the size the release listing gives."""
+        """A server that keeps sending could fill the disk before the size check after the download. The download
+        stops at the first byte past the size the release listing gives."""
         self.stable_points_to("b7777")
         a = self.serve("llama-b7777-bin-ubuntu-x64.tar.gz", os.urandom(50_000))
         a["size"] = 2_000
@@ -400,8 +400,8 @@ class TestInstall(InstallBase):
         self.assertFalse((self.bin / li.STAGING).exists())
 
     def test_the_staging_folder_is_gone_before_the_result_is_reported(self):
-        """Regression (seen once in 3 runs): "failed" was reported before the staging folder was removed, so a page
-        polling at that moment saw the result while bin/.launchpad-install still existed. Cleanup comes first."""
+        """Cleanup comes before "failed" is reported: otherwise a page polling at that moment could see the result
+        while bin/.launchpad-install still exists."""
         real = li.shutil.rmtree
 
         def slow(path, *a, **kw):
@@ -468,8 +468,8 @@ class TestInstall(InstallBase):
         self.assertIn("unsafe", self.wait("done", "failed")["error"])
 
     def test_a_drive_or_stream_name_in_any_part_of_a_path_is_refused(self):
-        """Regression (review on #3): `wrapper/D:/escape.txt` passed the check (only the start was tested); after the
-        top folder is stripped, Windows joins `D:/escape.txt` as an absolute path outside bin/. A ':' in a part is
+        """`wrapper/D:/escape.txt` is refused, not only a path that starts with a drive: after the top folder is
+        stripped, Windows joins `D:/escape.txt` as an absolute path outside bin/. A ':' in a part is
         also an NTFS stream name. Refused on every OS, whatever the host would do with it."""
         for name in ("wrapper/D:/escape.txt", "wrapper/sub/C:escape.txt", "wrapper\\E:\\x.dll", "wrapper/file.txt:stream",
                      "D:/x", "wrapper/../x", "/abs"):
@@ -774,7 +774,7 @@ class TestLatestBuild(LatestBase):
         self.assertTrue(any("nightly-tag.txt" in line and "does not name" in line for line in r["looked"]), r["looked"])
 
     def test_a_newer_prerelease_is_not_called_the_latest(self):
-        """The owner's rule (2026-12-16): the update check compares with the latest stable release only."""
+        """The owner's rule: the update check compares with the latest stable release only."""
         self.texts[self.NIGHTLY_URL] = "not a tag"
         self.api[li.RELEASES_LIST] = [{"tag_name": "b7009", "prerelease": True}, {"tag_name": "b7002"}]
         self.assertEqual(self.make().get()["number"], 7002)

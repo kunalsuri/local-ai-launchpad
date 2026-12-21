@@ -125,8 +125,8 @@ QUANT_NOTES = {
 }
 
 # Tensor types without a fast CPU kernel: on the processor they generate slower than their size says. Factor = a
-# cautious share of the bandwidth estimate, from the owner's measurements on 4 CPU cores with llama.cpp b13368
-# (2026-12-19): PTQ1_0 3.5 of 37 tokens/s estimated, Q2_0 26 of 29, Q1_0 39 to 45 of 64. Each factor is rounded down
+# cautious share of the bandwidth estimate, from the owner's measurements on 4 CPU cores with llama.cpp b13368:
+# PTQ1_0 3.5 of 37 tokens/s estimated, Q2_0 26 of 29, Q1_0 39 to 45 of 64. Each factor is rounded down
 # below the slowest real figure. Only measured types are here, and only the CPU part is corrected: nothing was
 # measured on a graphics card.
 CPU_SLOW_TYPES = {"PTQ1_0": 0.09, "Q2_0": 0.85, "Q1_0": 0.6}

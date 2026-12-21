@@ -176,9 +176,9 @@ class TestUnsafeExtraArgs(Base):
                 self.assertTrue(shown.endswith("--host 127.0.0.1 --port 8080"), shown)
 
     def test_the_windows_command_is_quoted_for_powershell(self):
-        """Seen in an audit: on Windows the command was quoted for cmd (subprocess.list2cmdline), which quotes only
-        spaces, so a file name such as $(calc).gguf, pasted into PowerShell, would run calc. Each word that is not
-        plain is now single-quoted for PowerShell (' doubled), and a quoted program is started with &."""
+        """On Windows the command is quoted for PowerShell, not for cmd (subprocess.list2cmdline quotes only spaces,
+        so a file name such as $(calc).gguf, pasted into PowerShell, would run calc). Each word that is not
+        plain is single-quoted for PowerShell (' doubled), and a quoted program is started with &."""
         cs = chat_server.ChatServer(find_server=lambda: [r"C:\Program Files\llama\llama-server.exe"],
                                     environ={"PORT": "8080"}, system="Windows", which=lambda n: "",
                                     run=lambda a, timeout=20: "")
@@ -664,9 +664,9 @@ class TestLifecycle(Base):
         self.assertEqual(server.job["state"], "stopped")
 
     def test_llama_servers_own_environment_settings_are_not_passed_on_and_it_says_so(self):
-        """Seen in an audit: llama-server reads LLAMA_ARG_<FLAG> from its environment as if it were the flag, so an
-        inherited LLAMA_ARG_TOOLS (its built-in shell tool), LLAMA_ARG_HF_REPO (a download with no SHA-256 check) or
-        LLAMA_ARG_CHAT_TEMPLATE_FILE got past every EXTRA_ARGS refusal. They are left out, and named in the log."""
+        """llama-server reads LLAMA_ARG_<FLAG> from its environment as if it were the flag, so an inherited
+        LLAMA_ARG_TOOLS (its built-in shell tool), LLAMA_ARG_HF_REPO (a download with no SHA-256 check) or
+        LLAMA_ARG_CHAT_TEMPLATE_FILE would get past every EXTRA_ARGS refusal. They are left out, and named in the log."""
         outside = {"LLAMA_ARG_TOOLS": "all", "LLAMA_ARG_HF_REPO": "evil/repo", "LLAMA_API_KEY": "mine",
                    "LLAMA_ARG_N_GPU_LAYERS": "99", "KEEP_ME": "1"}
         seen = {}
@@ -1085,8 +1085,8 @@ class TestEchoFailure(Base):
 
 
 class TestStartIsAtomic(Base):
-    """Regression (review on #3): the idle check and Popen were not one step, so two Start clicks (two tabs) could
-    both start a server; the first was then out of reach of Stop and of the page's shutdown."""
+    """The idle check and Popen are one step: otherwise two Start clicks (two tabs) could both start a server, and
+    the first would be out of reach of Stop and of the page's shutdown."""
 
     def test_two_starts_at_once_start_one_server(self):
         real = chat_server.port_in_use
@@ -1321,7 +1321,7 @@ class TestBusyPort(Base):
 
 
 class TestPortChecksDoNoNameLookups(unittest.TestCase):
-    """Regression (macOS CI): http.server's HTTPServer.server_bind() calls socket.getfqdn(), a host-name lookup that
+    """http.server's HTTPServer.server_bind() calls socket.getfqdn(), a host-name lookup that
     can take seconds on macOS. The port check binds up to 100 ports to find a free one, so it must not look names up."""
 
     def test_port_checks_never_resolve_host_names(self):

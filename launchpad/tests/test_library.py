@@ -89,7 +89,7 @@ class TestLibrary(UiBase):
                 self.assertIn("type 142", by[name]["unknown_why"])
         self.assertEqual(by["Model 4B-Q4_K_M.gguf"]["availability"], "Ready to run")
         self.assertEqual(by["Model 4B-Q4_K_M.gguf"]["unknown_why"], "")
-        # The owner's decision of 2026-12-19: the server refuses the start too, with the reason the page shows.
+        # The owner's decision: the server refuses the start too, with the reason the page shows.
         with patch.object(self.app.chat, "start", return_value=(202, {})) as start:
             for name, mid in (("Fork-PQ2_0.gguf", "local:Fork-PQ2_0.gguf"), ("fork-on-drive.gguf", by["fork-on-drive.gguf"]["id"])):
                 with self.subTest(start=name):
@@ -98,8 +98,8 @@ class TestLibrary(UiBase):
             start.assert_not_called()
 
     def test_a_link_in_the_models_folder_is_a_shortcut_not_missing_components(self):
-        """The owner's decision of 2026-12-19: keep the rule (a link does not start), fix the label. It said
-        "Missing model components" and "Clean up" offered it as junk."""
+        """The owner's decision: a link does not start, and it is labelled as a shortcut, not as "Missing model
+        components", and "Clean up" does not offer it as junk."""
         models = self.app.ms.models_dir()
         models.mkdir(parents=True, exist_ok=True)
         try:

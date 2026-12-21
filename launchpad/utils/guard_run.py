@@ -82,8 +82,8 @@ def event_text(event: dict) -> str:
 
 
 class Announcer:
-    """Prints the guard's new warn and alert events (guard.Guard.events) to the terminal, once per distinct text:
-    `serve` used to say nothing while the Guard page and the log held an alert. It only reports: whether the model
+    """Prints the guard's new warn and alert events (guard.Guard.events) to the terminal, once per distinct text,
+    so `serve` never says nothing while the Guard page and the log hold an alert. It only reports: whether the model
     starts or a call is blocked is the guard's mode, not this. `out` is a function taking one line (never raises)."""
 
     def __init__(self, g, out=say):

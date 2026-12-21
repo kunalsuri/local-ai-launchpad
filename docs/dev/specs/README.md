@@ -1,7 +1,12 @@
-# Feature template
+# Spec template
 
-Copy the six headings into one file named after the feature. Get owner approval for scope and checks.
-Resume from the first unchecked item after verifying the last result. Follow the [feature workflow](../../../AGENTS.md#feature-workflow).
+One spec for each piece of work that spans more than one session: every significant feature, and any smaller fix that
+stops unfinished. Copy the headings below into one file named after the work. Get owner approval for scope and checks.
+Follow the [feature workflow](../../../AGENTS.md#feature-workflow).
+
+A new session resumes from the first unchecked criterion after it verifies the last Progress line. A criterion that
+ends with `(test: module.Class.method)` is ticked only by `python launchpad/tools/wiki.py spec <this file> --write`,
+which runs that test: never tick it by hand. A criterion with no test is checked by the owner.
 
 ## Objective
 Who needs this and what problem does it solve?
@@ -15,9 +20,12 @@ List what is included and excluded. Record the approval and any constraints.
 ## Technical approach
 Name the components, existing patterns, privacy risks and rollback path.
 
-## Implementation checklist
-- [ ] Pick one small change. Record the last check, result and next step here.
-
 ## Acceptance criteria
-- [ ] Given a starting state, when the user acts, describe the observable result and how to verify it.
-- [ ] Cover a failure case and confirm existing behaviour still works.
+- [ ] Given a starting state, when the user acts, the observable result (test: test_module.TestClass.test_name)
+- [ ] A failure case, and existing behaviour still works (test: test_module.TestClass.test_name)
+
+## Progress
+- [YYYY-MM-DD] One line per session: the last check, its result and the next step.
+
+## Tried and failed
+- What did not work and why, so the next session does not try it again.

@@ -138,8 +138,7 @@ class TestDelete(Base):
 
 
 class TestShortcuts(Base):
-    """The owner's decision of 2026-12-19: a symbolic link in the models folder still cannot start (the rule stays), but
-    it is a shortcut, not an incomplete model. It must not say "incomplete", and "Clean up" must not offer it as junk."""
+    """The owner's decision: a symbolic link in the models folder cannot start, but it is a shortcut, not an incomplete model. It must not say "incomplete", and "Clean up" must not offer it as junk."""
 
     def link(self, name="linked.gguf"):
         target = self.tmp / "elsewhere.gguf"

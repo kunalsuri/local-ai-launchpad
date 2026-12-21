@@ -502,7 +502,7 @@ class TestSourceAudit(unittest.TestCase):
         (never --convert, which runs ffmpeg through system(), and never /load). It talks to that program only: over
         http.client to 127.0.0.1, or over the one AF_UNIX socket it made in a folder of its own (tempfile.mkdtemp,
         mode 0700). The only files it removes are that socket and its folder (os.remove, os.rmdir). It fetches a model
-        only through downloads.run (the published-SHA-256 gate). The socket is the owner's decision (2026-12-18):
+        only through downloads.run (the published-SHA-256 gate). The socket is the owner's decision:
         whisper-server has no password and answers every web origin, so on a port any web page could reach it."""
         text = (UTILS / "whisper_server.py").read_text(encoding="utf-8")
         self.assertEqual(text.count("subprocess.Popen("), 1, "one place starts a process: whisper-server")

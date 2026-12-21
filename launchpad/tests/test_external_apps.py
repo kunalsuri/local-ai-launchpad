@@ -430,9 +430,8 @@ class TestMlflowRecipe(Base):
         r.stop()
 
     def test_open_webui_gets_the_same_allow_list_and_a_home_of_its_own(self):
-        """The owner's call (2026-12-16) on an audit finding: Open WebUI inherited the whole environment minus a
-        deny-list, so HF_TOKEN and cloud keys reached a third-party app. It now gets what MLflow gets (KEEP_NAMES,
-        LC_*), and its data folder as its home, so the model it downloads (~/.cache/huggingface) stays in its folder."""
+        """The owner's decision: Open WebUI does not inherit the whole environment minus a deny-list, which would let
+        HF_TOKEN and cloud keys reach a third-party app. It gets what MLflow gets (KEEP_NAMES, LC_*), and its data folder as its home, so the model it downloads (~/.cache/huggingface) stays in its folder."""
         base = {"PATH": "/bin", "HOME": "/home/me", "HF_TOKEN": "hf", "AWS_SECRET_ACCESS_KEY": "a", "XDG_CONFIG_HOME": "/c",
                 "LANG": "C", "HTTPS_PROXY": "http://proxy:3128", "LC_ALL": "C.UTF-8"}
         data = json.loads((OPEN_WEBUI / "app.json").read_text(encoding="utf-8"))
@@ -1121,8 +1120,8 @@ class TestInstaller(Base):
             self.assertEqual((self.apps / "traces" / "data").stat().st_mode & 0o777, 0o700)
 
     def test_an_app_that_uses_the_model_has_a_private_data_folder_too(self):
-        """Seen in an audit: only the MLflow branch made data/ private; Open WebUI's (chats, uploads, webui.db) was
-        left 0755, so any other account on the computer could read them."""
+        """Every app's data/ is private, Open WebUI's (chats, uploads, webui.db) as well as MLflow's: at 0755 any other
+        account on the computer could read them."""
         done = self.run_installer("demo", "--apps-dir", str(self.apps))
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         if os.name != "nt":

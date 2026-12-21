@@ -21,7 +21,7 @@ local-ai-launchpad/
 │   ├── reference.md           # Commands, every setting (Configuration), fixes
 │   ├── guides/                # One task each
 │   │   ├── serve.md           # Run a model from the terminal
-│   │   ├── decisions.md       # The Decisions page
+│   │   ├── decision-models.md # The Decisions page: ask a decision model typed questions
 │   │   ├── tasks.md           # The Tasks interface
 │   │   ├── translation.md     # The Translation interface
 │   │   ├── ocr.md             # The OCR page: set up the engine, read a scan or a photo
@@ -30,15 +30,20 @@ local-ai-launchpad/
 │   │   ├── other-programs.md  # Use the model from OpenAI-API programs, Open WebUI, Continue, aider, OpenCode
 │   │   ├── external-apps.md   # Install, start, open and remove Open WebUI and MLflow; sending a trace; what each may connect to
 │   │   └── security.md        # The Guard page, how to check it yourself, what it cannot do
-│   ├── dev/                       # The ledger that survives sessions (rule 16)
-│   │   ├── README.md              # The procedure and the row format
-│   │   ├── backlog.md             # Outstanding issues
+│   ├── dev/                       # The wiki and ledger that survive sessions (rule 16); tools/wiki.py reads and checks it
+│   │   ├── README.md              # The procedure and the formats
+│   │   ├── index.md               # The catalogue an agent reads first: how the parts fit, one line per page
+│   │   ├── log.md                 # One line per event, newest last
+│   │   ├── wiki/                  # One page per part of the program, with front matter (sources, tests, decisions, checked_at)
+│   │   │   ├── guard.md           # The Guard
+│   │   │   ├── chat-server.md     # "Start the Model": one llama-server
+│   │   │   └── test-harness.md    # run.py, the tested record, the push hook, CI
+│   │   ├── backlog.md             # Outstanding issues, by area
 │   │   ├── features.md            # What ships: one row per feature, with its code, its documentation and the PR that added it
-│   │   ├── architecture.md        # Component boundaries
 │   │   ├── layout.md              # This map
 │   │   ├── roadmap.md             # Future ideas
-│   │   ├── decisions.md           # Owner decisions, binding
-│   │   └── specs/README.md       # Active feature template
+│   │   ├── decisions.md           # Owner decisions, binding: an index table, then the entries
+│   │   └── specs/README.md       # The template for work that spans sessions
 │   └── media/                 # The documentation's pictures and videos
 │       └── manifest.json      # What each was made from (date, machine, llama-server, model)
 ├── LICENSE, NOTICE            # Apache License 2.0 and its copyright notice
@@ -52,9 +57,11 @@ local-ai-launchpad/
 ├── .agents/                   # Everything an agent needs, for any tool (Claude Code, Codex, Antigravity): the full text behind AGENTS.md
 │   ├── README.md              # What is here and when to read it
 │   ├── skills/pre-push/SKILL.md # The one "before you say done" checklist, as an Agent Skill
+│   ├── skills/ledger-pass/SKILL.md # The final pass: wiki pages and the log without asking, backlog and decisions with the owner
+│   ├── skills/wiki-lint/SKILL.md # Check the wiki: broken pages, pages older than their code
 │   ├── rules/                 # Rules per area, read before editing it: utils.md, ui-and-tests.md, launchers.md
-│   └── reference/             # The full text: golden-rules.md, project.md, testing.md, ci.md
-├── .claude/                   # Claude Code's own settings only: settings.json (permissions, the push hook) and hooks/pre_push_gate.py
+│   └── reference/             # The full text: golden-rules.md, project.md, testing.md, ci.md, ai-native-method.md
+├── .claude/                   # Claude Code's own settings only: settings.json (permissions, the push hook, orient.py at session start) and hooks/pre_push_gate.py
 ├── .python-version            # 3.14, for uv and pyenv
 ├── .python/                   # Managed Python runtimes installed by uv; its contents are git-ignored
 │   └── README.md              # What goes here
@@ -162,6 +169,8 @@ local-ai-launchpad/
     │   └── dev-setup.ps1          # Windows developer setup: runs the bootstrap, then checks llama.cpp, Ollama and LM Studio
     ├── tools/                     # Developer tools, not part of the app
     │   ├── ui_sync.py             # Copies ui/_shared/ into the seven pages between LP-SHARED markers (--check fails on drift)
+    │   ├── wiki.py                # The docs/dev wiki: about <file>, lint, stale, graph, spec (ticks criteria whose tests pass)
+    │   ├── orient.py              # The first command of a session: branch, test record, next criterion, wiki pages for changed files
     │   └── docs-media/            # Real-program screenshot/GIF/video capture & manifest validation (capture.py); README.md: how the pictures are made
     └── tests/                     # Offline test suite, AST source audit, harness checks, fakes, and JS harnesses
         ├── README.md              # Test runner flags, doubles, harnesses, what each test file guards
@@ -202,5 +211,7 @@ local-ai-launchpad/
         ├── test_source_audit.py   # Static AST security and sandbox audit over utils/*.py; its rules are its docstrings
         ├── test_harness.py        # Mechanical enforcement of repo/TDD/launcher/CI invariants
         ├── test_docs.py           # The docs: links, named files, claims, and this layout tree
+        ├── test_wiki.py           # tools/wiki.py: about, lint, stale, graph, spec, on a small repository in a temporary folder
+        ├── test_orient.py         # tools/orient.py: the session summary, and that it never fails
         └── test_*.py              # Module and browser test suites (one test_<name>.py per utils/<name>.py)
 ```

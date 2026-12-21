@@ -7,6 +7,7 @@ show what did not happen). The checks on one entry live in tools/docs-media/capt
 manifest and this test agree on what a complete entry is.
 """
 import ast
+import importlib.util
 import json
 import os
 import re
@@ -603,8 +604,8 @@ class TestClaims(unittest.TestCase):
 
 
 class TestPullRequestTemplate(unittest.TestCase):
-    """GitHub fills every new pull request's description from .github/pull_request_template.md. A pull request once grew
-    from one commit to eleven while its title and description still described only the first (2026-12-18): the template
+    """GitHub fills every new pull request's description from .github/pull_request_template.md. A pull request can grow
+    to many commits while its title and description still describe only the first, so the template
     asks for the whole change, what was checked and what was not run, and the pre-push skill says to rewrite the title
     and description after each push to an open pull request."""
     TEMPLATE = ROOT / ".github" / "pull_request_template.md"
@@ -653,21 +654,26 @@ class TestDevLedger(unittest.TestCase):
         for name in ("README.md", "backlog.md", "decisions.md"):
             self.assertTrue((self.DEV / name).is_file(), f"docs/dev/{name} is missing")
 
-    def test_backlog_rows_have_the_six_columns_a_valid_status_and_a_unique_id(self):
+    # The Area column lets an agent find the rows for the part it works on (wiki.py about, orient.py) without reading
+    # the whole file. One word from this list, so a grep for it finds every row.
+    AREAS = {"guard", "speech", "ui", "models", "launchers", "tests", "security", "docs", "apps", "ci", "chat"}
+
+    def test_backlog_rows_have_the_seven_columns_a_valid_status_an_area_and_a_unique_id(self):
         rows = self.rows()
         ids = [r[0] for r in rows]
         self.assertEqual(len(ids), len(set(ids)), "duplicate backlog IDs")
         for r in rows:
-            self.assertEqual(len(r), 6, f"{r[0]}: needs ID | Status | What | Where | Found by | Ref")
+            self.assertEqual(len(r), 7, f"{r[0]}: needs ID | Status | Area | What | Where | Found by | Ref")
             self.assertIn(r[1], self.STATUSES, f"{r[0]}: status must be one of {sorted(self.STATUSES)}")
-            self.assertTrue(r[2] and r[3] and r[4], f"{r[0]}: What, Where and Found by may not be empty")
+            self.assertIn(r[2], self.AREAS, f"{r[0]}: area must be one of {sorted(self.AREAS)}")
+            self.assertTrue(r[3] and r[4] and r[5], f"{r[0]}: What, Where and Found by may not be empty")
             if r[1] in ("done", "wontfix"):
-                self.assertTrue(r[5], f"{r[0]}: a {r[1]} row names the commit, PR or decision (Ref)")
+                self.assertTrue(r[6], f"{r[0]}: a {r[1]} row names the commit, PR or decision (Ref)")
 
     def test_where_names_real_paths_and_no_line_numbers(self):
         for r in self.rows():
-            self.assertNotRegex(r[3], r"\.\w+:\d+|:\d+(-\d+)?\b", f"{r[0]}: name a function or heading, not a line number")
-            for token in re.findall(r"`([^`]+)`", r[3]):
+            self.assertNotRegex(r[4], r"\.\w+:\d+|:\d+(-\d+)?\b", f"{r[0]}: name a function or heading, not a line number")
+            for token in re.findall(r"`([^`]+)`", r[4]):
                 if self.PATH_LIKE.search(token) and " " not in token and "*" not in token:
                     self.assertTrue((ROOT / token).exists(), f"{r[0]}: `{token}` is not a path in this repository")
 
@@ -681,7 +687,7 @@ class TestDevLedger(unittest.TestCase):
             self.assertRegex(block, r"(?m)^Decided: \d{4}-\d{2}-\d{2}\b", f"{name}: Decided: YYYY-MM-DD")
             self.assertRegex(block, r"(?m)^Why: \S", f"{name}: Why: the reason, so nobody re-opens it unknowingly")
         for r in self.rows():
-            for ref in re.findall(r"\bD-\d+\b", r[5]):
+            for ref in re.findall(r"\bD-\d+\b", r[6]):
                 self.assertIn(ref, heads, f"{r[0]} cites {ref}, which decisions.md does not define")
 
     def test_agents_md_makes_the_ledger_a_rule_and_the_readme_says_how(self):
@@ -717,7 +723,7 @@ class TestDevLedger(unittest.TestCase):
 
     def test_nothing_outside_dev_cites_a_ledger_id(self):
         """A D-nn or B-nn in code, a doc or a test ties it to a row that a later session renumbers or deletes (a merge
-        once renumbered rows across a hundred places). The reason goes in words; the ledger points at the code by path,
+        can renumber rows). The reason goes in words; the ledger points at the code by path,
         never the other way."""
         files, _ = repo_tree()
         problems = []
@@ -733,6 +739,52 @@ class TestDevLedger(unittest.TestCase):
         self.assertEqual(problems, [], "a ledger ID outside docs/dev/: say the reason in words")
 
 
+class TestDevWiki(unittest.TestCase):
+    """docs/dev/ is also a wiki for agents (the "LLM Wiki" pattern, Karpathy, 2026-04-04): index.md is the catalogue an
+    agent reads first, log.md the diary, wiki/ one page per part of the program. A page that names a missing file or
+    decision, or that nothing links to, misleads the next agent, so tools/wiki.py lint must find nothing. A page older
+    than its code (wiki.py stale) is only a warning, so a code change does not fail CI
+    because a page was not re-read, and so an agent is not pushed to bump checked_at without reading."""
+    STARTER_PAGES = ("guard", "chat-server", "test-harness")
+
+    @staticmethod
+    def wiki():
+        spec = importlib.util.spec_from_file_location("lp_wiki_docs", APP / "tools" / "wiki.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def test_the_wiki_has_no_lint_problem(self):
+        self.assertEqual(self.wiki().lint(ROOT), [], "run python launchpad/tools/wiki.py lint")
+
+    def test_no_two_pages_share_a_file_name(self):
+        """Two pages with one file name make "read decisions.md" point at two files, and a search finds both. README.md
+        and SKILL.md are the only names meant to repeat (one per folder)."""
+        seen = {}
+        for page in sorted(DOCS.rglob("*.md")) + sorted((ROOT / ".agents").rglob("*.md")):
+            if page.name not in ("README.md", "SKILL.md"):
+                seen.setdefault(page.name, []).append(page.relative_to(ROOT).as_posix())
+        self.assertEqual({n: p for n, p in seen.items() if len(p) > 1}, {}, "give each page its own name")
+
+    def test_the_starter_pages_exist_and_the_index_is_short(self):
+        for name in self.STARTER_PAGES:
+            self.assertTrue((DEV_DOCS / "wiki" / f"{name}.md").is_file(), f"docs/dev/wiki/{name}.md")
+        self.assertLess(len((DEV_DOCS / "index.md").read_text(encoding="utf-8").splitlines()), 60,
+                        "index.md is read first by every agent: one line per page")
+
+    def test_the_decisions_index_matches_the_decisions(self):
+        """decisions.md opens with a table, one row per decision, so an agent reads the table and opens only the entry
+        it needs. The table and the entries must agree, or the table sends it to the wrong one."""
+        text = (DEV_DOCS / "decisions.md").read_text(encoding="utf-8")
+        heads = {m.group(1): (m.group(3), m.group(2).strip()) for m in re.finditer(
+            r"(?ms)^## (D-\d+): ([^\n]+)\n.*?^Status: (accepted|superseded)\b", text)}
+        rows = {m.group(1): (m.group(2), m.group(3).strip())
+                for m in re.finditer(r"(?m)^\| (D-\d+) \| (\w+) \| (.+?) \|\s*$", text)}
+        self.assertTrue(heads, "decisions.md has no entry")
+        self.assertEqual(rows, heads, "the index table at the top of decisions.md must list every decision, "
+                                      "with the same status and title")
+
+
 class TestAgentGuide(unittest.TestCase):
     """AGENTS.md is the one entry point for an agent in a new session: a map that must stay true. Without a check the
     layout tree and the "if you change X, update Y" table drift from the files, and the agent that trusts them loops."""
@@ -741,10 +793,10 @@ class TestAgentGuide(unittest.TestCase):
     FOLDED_DOCS = set()
 
     def test_the_map_names_the_tests_and_functions_a_cold_agent_needs_and_they_exist(self):
-        """Two cold-start agents lost time because section 0 said no test catches a changed label (one does, and the
-        label also lives in the Node harnesses, the docs-media scenes and program messages), and because nothing named
-        the function that decides where llama-server is looked for or where serve prints Guard alerts. Every name the
-        map gives must be real, so the map cannot drift into a new wrong answer."""
+        """A cold-start agent needs section 0 to name the test that catches a changed label (and that the label also
+        lives in the Node harnesses, the docs-media scenes and program messages), the function that decides where
+        llama-server is looked for, and where serve prints Guard alerts. Every name the map gives must be real, so the
+        map cannot drift into a wrong answer."""
         start = self.AGENTS.read_text(encoding="utf-8").split("## 1.")[0]
         label_row = next(l for l in start.splitlines() if l.startswith("| A button or a screen label"))
         self.assertNotRegex(label_row, r"\|\s*none\s*\|\s*$", "a test does check the quoted labels")
@@ -849,7 +901,7 @@ class TestAgentGuide(unittest.TestCase):
         self.assertNotRegex(text, r"(?m)^- `LP_[A-Z_]+`", "docs/reference.md is the one list of settings")
         self.assertNotIn("Where the rest lives", text, "section 0 is the map now")
 
-    # The owner's rule (2026-12-18): the owner works on this repository with Claude Code, Antigravity and ChatGPT, so
+    # The owner's rule: the owner works on this repository with Claude Code, Antigravity and ChatGPT, so
     # every instruction for an agent is in AGENTS.md or the .agents/ folder, which any tool can read. CLAUDE.md is the
     # one page for Claude Code only (it imports AGENTS.md); .claude/ keeps Claude Code's own configuration (its
     # settings and the push hook they start), never instructions. AGENTS.md is the short map; detail is in .agents/.
@@ -927,11 +979,11 @@ class TestAgentGuide(unittest.TestCase):
         for step in ("python launchpad/tests/run.py --quiet", "mac-intel", "linux-arm", "--cov --min 85", "git status",
                      "docs/dev/README.md", "CI"):
             self.assertIn(step, skill)
-        # The owner's rule (2026-12-12, AGENTS.md "Spend test time once"): one full run on the host OS; the personas and
+        # The owner's rule (AGENTS.md "Spend test time once"): one full run on the host OS; the personas and
         # coverage are each another full run and are left to CI unless the owner asks, so none is a command to type.
-        self.assertIn("#spend-test-time-once-the-owners-rule-2026-12-12", skill)
+        self.assertIn("#spend-test-time-once-the-owners-rule)", skill)
         self.assertNotRegex(skill, r"(?m)^python launchpad/tests/run\.py (--as|--cov)", "personas and coverage are CI's")
-        self.assertIn("Spend test time once (the owner's rule, 2026-12-12)", (ROOT / "AGENTS.md").read_text(encoding="utf-8"))
+        self.assertIn("### Spend test time once (the owner's rule)\n", (ROOT / "AGENTS.md").read_text(encoding="utf-8"))
 
 
 

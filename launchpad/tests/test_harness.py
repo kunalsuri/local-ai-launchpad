@@ -163,8 +163,8 @@ class TestLaunchers(unittest.TestCase):
         self.assertIn("launchpad.sh", source(REPO / "launchpad.command"), "the mac launcher passes every word on to the unix one")
 
     def test_mac_launcher_that_pauses_returns_the_tools_exit_status(self):
-        """Regression: `read` after the tool made the launcher return read's status, so a failed --strict
-        check looked like success. The mac launcher now only execs the unix one (no prompt, so nothing can replace the
+        """A `read` after the tool would make the launcher return read's status, so a failed --strict check would
+        look like success. The mac launcher only execs the unix one (no prompt, so nothing can replace the
         status) and passes every argument on."""
         text = source(REPO / "launchpad.command")
         self.assertNotIn("read ", text)
@@ -172,11 +172,10 @@ class TestLaunchers(unittest.TestCase):
 
     @unittest.skipUnless((REPO / ".git").exists() and shutil.which("git"), "not a git checkout: modes live in the index")
     def test_unix_and_mac_launchers_are_executable_in_git(self):
-        """Regression: a launcher committed as 100644 said "Permission denied" from the shell and refused to run
-        when double-clicked on macOS. The mode is read from git's
-        index, not the file system, so this holds on Windows checkouts too (core.fileMode=false).
-        Regression 2: the skip looked for .git in launchpad/ (ROOT), not the repository root (REPO), so after the move
-        this test skipped everywhere and a Windows commit dropped both modes unseen until CI's macOS and Linux jobs."""
+        """A launcher committed as 100644 says "Permission denied" from the shell and does not run when
+        double-clicked on macOS. The mode is read from git's index, not the file system, so this holds on Windows
+        checkouts too (core.fileMode=false). The skip looks for .git at the repository root (REPO), not in launchpad/
+        (ROOT), or this test would skip everywhere and a Windows commit could drop both modes unseen."""
         listing = subprocess.run(["git", "ls-files", "-s", "--", "launchpad.sh", "launchpad.command"], cwd=str(REPO),
                                  capture_output=True, text=True, timeout=30)
         self.assertEqual(listing.returncode, 0, listing.stderr)
@@ -735,8 +734,8 @@ class TestBootstrapSh(OwnPythonCase):
                                 text=True, env=env)
 
     def test_sh_two_starts_at_once_set_up_the_project_python_once(self):
-        """Seen in CI: two starts in one folder, both found no .venv, the second ran `uv pip install` while the first's
-        `uv venv --clear` had deleted .venv, and uv refused the managed interpreter. The second must wait."""
+        """Two starts in one folder that both find no .venv: the second could run `uv pip install` while the first's
+        `uv venv --clear` deletes .venv, and uv would refuse the managed interpreter. The second must wait."""
         env = dict(self.posix_env(), LP_TEST_VENV_SLEEP="2")
         first = self.start_bootstrap_sh(env)
         for _ in range(100):                      # the first one is inside `uv venv` once the log says so
@@ -779,9 +778,9 @@ class TestBootstrapSh(OwnPythonCase):
         return env
 
     def test_sh_sourced_by_a_shell_that_is_not_bash_refuses_and_runs_nothing(self):
-        """Seen in an audit: `sh launchpad.sh` on Debian or Ubuntu (sh is dash) has no BASH_SOURCE, so the project
-        folder came out as /, and the bootstrap ran `uv venv --clear //.venv`: outside the project, and as root it
-        deletes whatever /.venv held. It must refuse before it works out any folder. dash is used where there is one
+        """`sh launchpad.sh` on Debian or Ubuntu (sh is dash) has no BASH_SOURCE, so the project folder would come out
+        as /, and the bootstrap would run `uv venv --clear //.venv`: outside the project, and as root it would delete
+        whatever /.venv held. It must refuse before it works out any folder. dash is used where there is one
         (Debian, Ubuntu, and /bin/dash on macOS, whose own sh is bash); a plain sh that is bash must simply work."""
         sh = self.non_bash_sh()
         script = f'. "{self.root / "launchpad" / "scripts" / "lib" / "bootstrap.sh"}" || exit 1\necho "PY=$PY"\n'
@@ -938,7 +937,7 @@ class TestRequirementsAreHashLocked(unittest.TestCase):
 
 class TestLauncherExitStatus(unittest.TestCase):
     """Rule 7: a launcher returns the tool's exit status. Anything that runs after the tool (a pause, cleanup,
-    `if errorlevel`) must not replace it. Seen in PR #1: the mac launcher returned `read`'s status."""
+    `if errorlevel`) must not replace it: a `read` before the exit returns `read`'s status, not the tool's."""
 
     def test_every_launcher_ends_by_returning_a_status(self):
         for path in sorted(list(REPO.glob("*.sh")) + list(REPO.glob("*.command"))):
@@ -988,8 +987,8 @@ class TestLauncherArguments(unittest.TestCase):
         self.assertIn("tools", json.loads(done.stdout))
 
     def test_the_words_after_the_first_reach_the_tool_exactly_as_typed(self):
-        """Seen in an audit (rule 6): launchpad.bat passed %2 to %9, which cmd splits again at "=", "," and ";", and it
-        dropped the tenth word and later. The tool must get every argument as typed, on every OS."""
+        """Rule 6: launchpad.bat does not pass %2 to %9, which cmd splits again at "=", "," and ";", and which drop
+        the tenth word and later. The tool must get every argument as typed, on every OS."""
         args = ["--definitely=not", "a,b", "c;d"] + [f"x{i}" for i in range(1, 10)]
         if sys.platform == "win32":
             cmd = [str(REPO / "launchpad.bat"), "detect"]
@@ -1000,8 +999,8 @@ class TestLauncherArguments(unittest.TestCase):
         self.assertIn("unrecognized arguments: " + " ".join(args), done.stderr)
 
     def test_a_launcher_started_through_a_symlink_finds_its_project(self):
-        """Seen in an audit: a link to launchpad.sh (in ~/bin, say) failed with "bootstrap.sh: No such file", because
-        the launcher looked for the project beside the link. It follows the link first. macOS and Linux only: on
+        """A link to launchpad.sh (in ~/bin, say) works: the launcher follows the link first, or it would look for
+        the project beside the link and fail with "bootstrap.sh: No such file". macOS and Linux only: on
         Windows the check runs nothing (a .bat is not started through a link)."""
         if sys.platform == "win32":
             return
@@ -1172,8 +1171,8 @@ class TestSourcesCompileCleanly(unittest.TestCase):
 
 
 class TestSuiteLeavesTheProjectAlone(unittest.TestCase):
-    """Regression: constructing ui_server.App saves the detected hardware, and New models writes snapshots. A test
-    that forgot to pin STATE_FILE / LP_RADAR_DIR wrote .launchpad-state and data/hf_history into the checkout,
+    """Constructing ui_server.App saves the detected hardware, and New models writes snapshots. A test that does
+    not pin STATE_FILE / LP_RADAR_DIR would write .launchpad-state and data/hf_history into the checkout,
     overwriting the developer's own setup. The runner (and conftest.py for pytest) points them at a temp dir."""
 
     def test_state_models_and_radar_dirs_point_outside_the_project(self):
@@ -1215,8 +1214,8 @@ class TestRunnerAndWorkflow(unittest.TestCase):
         self.assertIn("test_harness", done.stdout)
 
     def test_coverage_child_arguments_do_not_depend_on_how_options_were_spelled(self):
-        """Regression: `--cov --min=85` raised ValueError because the child command was rebuilt by
-        looking for the two-token spelling `--min 85` in the original arguments."""
+        """Rule 6: `--cov --min=85` and `--min 85` both work, because the child command is built from the parsed
+        values, not by looking for one spelling in the original arguments."""
         spec = importlib.util.spec_from_file_location("lp_run", HERE / "run.py")
         run = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(run)
@@ -1283,9 +1282,9 @@ class TestRunnerAndWorkflow(unittest.TestCase):
 
 
 class TestRepoCanBeCheckedOutByCi(unittest.TestCase):
-    """Regression: the repo uses `git init --object-format=sha256`. The pinned actions/checkout v4 cannot fetch
-    such a commit ("couldn't find remote ref <64 hex>"), so every CI job died at checkout and no test ever ran,
-    while the whole suite passed locally."""
+    """Rule 13: the repo uses `git init --object-format=sha256`. actions/checkout v4 cannot fetch such a commit
+    ("couldn't find remote ref <64 hex>"), so every CI job would stop at checkout and no test would run, while the
+    whole suite passes locally."""
 
     def git(self, *args):
         return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, timeout=60)
@@ -1320,8 +1319,8 @@ class TestRepoCanBeCheckedOutByCi(unittest.TestCase):
                           "the repo with sha1.")
 
     def test_ci_installs_only_pinned_tools_and_scans_the_locks(self):
-        """Seen in an audit: CI ran an unpinned, unhashed `pip install coverage`, took whatever uv was newest, and
-        nothing checked the pinned packages for published vulnerabilities. Every pip install in CI reads a hashed
+        """CI installs nothing unpinned or unhashed, takes no "newest" uv, and checks the pinned packages for published
+        vulnerabilities. Every pip install in CI reads a hashed
         file, every setup-uv names its uv version, and a job runs pip-audit over the locks: it fails on the launchpad's
         own and the engines', and reports the external apps' (Open WebUI and MLflow pin those themselves)."""
         ci = source(REPO / ".github" / "workflows" / "ci.yml")
@@ -1805,6 +1804,24 @@ class TestPushGate(unittest.TestCase):
         with unittest.mock.patch.object(hook.subprocess, "run") as ran:
             self.assertEqual(self.call(hook, "git status")[0], 0)
         ran.assert_not_called()
+
+
+class TestSessionStartHook(unittest.TestCase):
+    """A Claude Code session starts with tools/orient.py: where the work stands, in a few lines (the "get your
+    bearings" step of Anthropic's long-running agent harness, done once by a program instead of by many reads).
+    Other agents run it by hand (AGENTS.md section 0). It only reads and prints, so it must never block or slow a
+    session: no onFailure "block", a short timeout, and orient.py itself always exits 0."""
+
+    def test_a_session_starts_with_orient(self):
+        settings = json.loads(source(REPO / ".claude" / "settings.json"))
+        hooks = [h for group in settings["hooks"].get("SessionStart", []) for h in group["hooks"]
+                 if "launchpad/tools/orient.py" in h.get("command", "")]
+        self.assertEqual(len(hooks), 1, "one SessionStart hook runs launchpad/tools/orient.py")
+        hook = hooks[0]
+        self.assertEqual(hook["type"], "command")
+        self.assertNotEqual(hook.get("onFailure"), "block", "orientation is help, never a gate")
+        self.assertLessEqual(hook.get("timeout", 600), 60, "a slow orient.py must not hold up the session")
+        self.assertTrue((REPO / "launchpad" / "tools" / "orient.py").is_file())
 
 
 class TestCiSpendsNoTimeOnStaleRuns(unittest.TestCase):
