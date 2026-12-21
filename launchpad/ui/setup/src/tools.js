@@ -280,6 +280,38 @@ function openTools() {
   if (pendingAdd) { chooseLocation(pendingAdd); pendingAdd = ""; }
 }
 
+function exportSystem() {
+  const note = $("#sync-note");
+  let link, url;
+  try {
+    // S contains credentials and local paths. Never copy free text into the file.
+    const capacity = n => Number.isFinite(n) && n > 0 ? n : null;
+    const detected = name => typeof name === "string" ? !!name.trim() : null;
+    const profile = {
+      os: ["windows", "mac", "linux"].includes(S.os) ? S.os : null,
+      cpu_threads: Number.isSafeInteger(S.cores) && S.cores > 0 ? S.cores : null,
+      ram_gb: capacity(S.ram_gb),
+      vram_gb: capacity(S.vram_gb),
+      mode: ["cpu", "gpu"].includes(S.mode) ? S.mode : null,
+      gpu_detected: detected(S.gpu),
+      other_gpu_detected: detected(S.other_gpu),
+    };
+    const blob = new Blob([JSON.stringify(profile, null, 2)], { type: "application/json" });
+    url = URL.createObjectURL(blob);
+    link = document.createElement("a");
+    link.href = url;
+    link.download = "launchpad-system.json";
+    document.body.append(link);
+    link.click();
+    note.textContent = "Download requested. Check your browser’s downloads.";
+  } catch {
+    note.textContent = "Could not start the download. Try again.";
+  } finally {
+    if (link) link.remove();
+    if (url) setTimeout(() => URL.revokeObjectURL(url), 10000);
+  }
+}
+
 async function syncMachine() {
   const button = $("#sync-machine"), note = $("#sync-note");
   button.disabled = true;

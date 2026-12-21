@@ -4,6 +4,7 @@
 // {"name": ..., "ok": true|false, "detail": ...}. Driven by tests/test_ui_server.py (TestPageScript).
 // Usage: node tests/page_harness.js ui/setup/index.html
 const fs = require("fs");
+const assert = require("assert").strict;
 const path = require("path");
 const fake = require(path.join(__dirname, "fake_dom.js"));
 const { settle } = fake;
@@ -12,7 +13,7 @@ const html = fs.readFileSync(process.argv[2], "utf8");
 
 // A browser's URL history: setting location.hash adds an entry and fires "hashchange" (asynchronously, as browsers
 // do); history.pushState adds one silently; history.back() goes to the previous entry and fires "hashchange".
-function makePage({ hash = "", routes, clipboard = "ok" }) {
+function makePage({ hash = "", routes, clipboard = "ok", downloads }) {
   const doc = fake.makeDocument(html);
   doc.execCommand = () => clipboard === "fallback";
   const timers = fake.fakeTimers();
@@ -52,6 +53,23 @@ function makePage({ hash = "", routes, clipboard = "ok" }) {
     setTimeout: timers.setTimeout,
     clearTimeout: timers.clearTimeout,
   };
+  if (downloads) {
+    ctx.Blob = require("buffer").Blob;
+    ctx.URL = {
+      createObjectURL(blob) {
+        if (downloads.fail) throw new Error("private browser detail");
+        downloads.blob = blob;
+        return "blob:system";
+      },
+      revokeObjectURL(url) { downloads.revoked = url; },
+    };
+    const create = doc.createElement;
+    doc.createElement = (tag) => {
+      const el = create(tag);
+      if (el.tagName === "A") el.onclick = () => downloads.links.push(el);
+      return el;
+    };
+  }
   // The n-th button (0-based) with this label, found anywhere under element `id` (buttons that have a click listener).
   const buttonIn = (id, label, n) => {
     const found = [];
@@ -165,7 +183,67 @@ function chatRoutes({ state = STATE, progress, chats, preview = PREVIEW, posts =
 // My models: the row whose name button reads exactly `name` (choosing it fills the panel, #model-detail).
 const chooseRow = (p, name) => p.el("models-list").querySelectorAll(".model-name").find((b) => b.text() === name);
 
+async function exportPage(state, fresh) {
+  const downloads = { links: [] };
+  const base = routes({ current: { state: "idle" } });
+  const p = makePage({ hash: "#settings", downloads, routes: (path) =>
+    path === "/api/state" ? state : path === "/api/hardware/sync" ? fresh : base(path) });
+  await p.start();
+  const button = p.el("export-system");
+  assert.ok(button && button.tagName === "BUTTON" && button.text().includes("Export system JSON"), "missing labelled export button");
+  assert.ok(!button.hidden && !button.disabled && button.getAttribute("tabindex") !== "-1");
+  async function save() {
+    const calls = p.state.calls.length;
+    await p.click("export-system");
+    assert.equal(p.state.calls.length, calls, "export made a request");
+    assert.equal(downloads.links.length, 1);
+    const [link] = downloads.links;
+    assert.equal(link.download, "launchpad-system.json");
+    assert.equal(link.href, "blob:system");
+    assert.match(downloads.blob.type, /^application\/json(?:;|$)/);
+    assert.equal(downloads.revoked, undefined, "URL revoked too soon");
+    await p.advance(60000);
+    assert.equal(link.parent, null);
+    assert.equal(downloads.revoked, link.href);
+    return JSON.parse(await downloads.blob.text());
+  }
+  return { p, downloads, save };
+}
+
 const scenarios = {
+  async "Settings exports only compatibility readings, with unknowns as null"() {
+    const unknown = { os: null, cpu_threads: null, ram_gb: null, vram_gb: null, mode: null, gpu_detected: null, other_gpu_detected: null };
+    const privateState = { token: "secret", installed: "/private/path", serve_cmd: "private command", env: { USER: "private" }, id: "private" };
+    for (const [state, expected] of [
+      [{ ...STATE, os: "windows", cores: 12, mode: "gpu", gpu: "private card", other_gpu: "private adapter", vram_gb: 7.5 },
+        { os: "windows", cpu_threads: 12, ram_gb: 16, vram_gb: 7.5, mode: "gpu", gpu_detected: true, other_gpu_detected: true }],
+      [{ ...STATE, os: "mac", gpu: "private chip" }, { ...unknown, os: "mac", mode: "cpu", ram_gb: 16, gpu_detected: true }],
+      [{ ...STATE, other_gpu: "" }, { ...unknown, os: "linux", mode: "cpu", ram_gb: 16, gpu_detected: false, other_gpu_detected: false }],
+      [{}, unknown],
+      [{ os: "private", mode: "private", cores: "8", ram_gb: -1, vram_gb: [8], gpu: true, other_gpu: {} }, unknown],
+    ]) {
+      const { save } = await exportPage({ ...state, ...privateState });
+      assert.deepEqual(await save(), expected);
+    }
+  },
+
+  async "Settings reports an export failure and retries with the synced readings"() {
+    const { p, downloads, save } = await exportPage(STATE, { ...STATE, ram_gb: 64 });
+    await p.click("sync-machine");
+    downloads.fail = true;
+    const calls = p.state.calls.length;
+    await p.click("export-system");
+    assert.equal(p.state.calls.length, calls);
+    assert.equal(downloads.links.length, 0);
+    assert.equal(p.el("sync-note").getAttribute("role"), "status");
+    const error = p.text("sync-note");
+    assert.match(error, /export|download/i);
+    assert.doesNotMatch(error, /private/);
+    downloads.fail = false;
+    assert.equal((await save()).ram_gb, 64);
+    assert.notEqual(p.text("sync-note"), error);
+  },
+
   async "Library: disconnected storage stays visible without a destructive or launch action"() {
     const models = [{ id: "lib:42", name: "Travel", library: true, path: "/ssd/a.gguf", kind: "model",
       availability: "Storage offline", offline: true, size: 100 }];

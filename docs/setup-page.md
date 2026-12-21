@@ -325,6 +325,14 @@ Older `/#tools` links still work. Launchpad checks the hardware when the setup s
 the check and updates the saved profile used for new recommendations. It leaves a running model alone. Refresh Discover
 to update saved ratings after a hardware change. **Check again** repeats the local software checks.
 
+Under *This computer*, select **Export system JSON** to download `launchpad-system.json`.
+Use **Sync hardware** first if you want a fresh reading. The file uses the last loaded profile.
+It lists the operating system, CPU threads, memory and video memory in GB, and CPU or GPU mode.
+The two GPU flags tell you whether the main and alternate graphics entries have names.
+They do not count graphics cards. A `null` value means the page has no usable reading.
+The page leaves out names, paths and credentials. It sends nothing when you export.
+If the file does not appear, check your browser's download settings and try again.
+
 The installed-tools list shows the version when available,
 location and start or install instructions for Ollama, llama.cpp, LM Studio, Lemonade and Unsloth. The
 llama.cpp card leads to its own view: **Install llama.cpp** when it is missing, **Check for an update** when it is
