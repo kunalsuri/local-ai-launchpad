@@ -101,7 +101,8 @@ class TestAgentQueue(unittest.TestCase):
         api.approved.return_value = dict(number=4, title="Task", body="private", approval="42")
         api.ci.return_value = "passed"
         revision = "a" * 64
-        replies = [dict(status="ready", revision=revision, pr=8), dict(status="approved", revision=revision)]
+        replies = [dict(status="ready", revision=revision, pr=8, session_id="code"),
+                   dict(status="approved", revision=revision, session_id="review")]
         self.config.write_text(json.dumps(dict(self.settings, timeout=31)), encoding="utf-8")
         with patch("subprocess.run") as run:
             run.side_effect = [subprocess.CompletedProcess([], 0, json.dumps(r).encode()) for r in replies]
@@ -200,7 +201,7 @@ elif job["attempt"] == 1:
 else:
     assert job["feedback"] == "test failed"
     result = dict(status="ready", revision="a" * 64, pr=8)
-print(json.dumps(dict(result, tokens=10)))
+print(json.dumps(dict(result, tokens=10, session_id=job["operation_id"])))
 """
         command = [sys.executable, "-I", "-c", script]
         self.config.write_text(json.dumps({"coder": command + ["code"], "reviewer": command + ["review"]}),

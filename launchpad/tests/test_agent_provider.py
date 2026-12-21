@@ -51,6 +51,10 @@ class TestAgentProvider(unittest.TestCase):
         self.assertEqual(response, dict(approval, session_id="uuid-1", provider="codex",
                                         tokens=17, input_tokens=10, output_tokens=7))
         command = self.command.call_args_list[2]
+        for call_args in self.command.call_args_list:
+            self.assertIn("env", call_args.kwargs)
+            self.assertNotIn("GH_TOKEN", call_args.kwargs["env"])
+            self.assertNotIn("GIT_DIR", call_args.kwargs["env"])
         self.assertIn("read-only", command.args[0])
         self.assertIn("--ephemeral", command.args[0])
         self.assertEqual(Path(command.kwargs["cwd"]), root / "reviewer")

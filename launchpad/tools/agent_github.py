@@ -106,7 +106,8 @@ class GitHub:
             raise ValueError("Expected a full commit ID")
         pull = _read(f"repos/{self.repo}/pulls/{_number(pr)}")
         base, head = pull["base"], pull["head"]
-        if (pull["number"] != pr or pull["state"] != "open" or base["ref"] != "main" or head["sha"] != revision
+        if (pull["number"] != pr or pull["state"] != "open" or pull.get("draft") is not True
+                or base["ref"] != "main" or head["sha"] != revision
                 or any(not ref["repo"] or ref["repo"]["full_name"].lower() != self.repo for ref in (base, head))):
             return "stale"
         pages = _read(f"repos/{self.repo}/actions/workflows/ci.yml/runs"

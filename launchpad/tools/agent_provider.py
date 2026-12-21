@@ -13,6 +13,7 @@ can stop when the outcome is unknown.
 """
 import json
 import math
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -67,9 +68,15 @@ def _valid(role, reply):
 class ProviderError(RuntimeError):
     """Only fixed messages may be shown in local status."""
 
-    def __init__(self, diagnostic):
+    def __init__(self, diagnostic, not_started=False):
         super().__init__(diagnostic)
         self.diagnostic = diagnostic
+        self.not_started = not_started
+
+
+def _environment():
+    keys = ("PATH", "HOME", "USERPROFILE", "SYSTEMROOT", "TEMP", "TMP", "LANG")
+    return {key: os.environ[key] for key in keys if key in os.environ}
 
 
 def _codex_reply(output):
@@ -144,7 +151,7 @@ class Provider:
 
     def _verify(self, cwd, revision):
         def git(*args):
-            result = subprocess.run(["git", *args], cwd=cwd, stdout=subprocess.PIPE,
+            result = subprocess.run(["git", *args], cwd=cwd, env=_environment(), stdout=subprocess.PIPE,
                                     stderr=subprocess.DEVNULL, timeout=self.timeout, check=True)
             return result.stdout.strip()
         if git("rev-parse", "HEAD") != revision.encode() or git("status", "--porcelain"):
@@ -154,11 +161,13 @@ class Provider:
         if role not in ("code", "review") or not isinstance(request, dict):
             raise ValueError("Invalid agent request")
         payload = json.dumps(dict(request, role=role), allow_nan=False).encode()
+        returned = False
         try:
             options = {}
             cwd = self.workspaces.get(role)
             if cwd:
                 options["cwd"] = cwd
+                options["env"] = _environment()
                 if role == "review":
                     if not isinstance(request.get("revision"), str):
                         raise ValueError
@@ -166,10 +175,11 @@ class Provider:
                 payload = _prompt(role, payload)
             result = subprocess.run(self.commands[role], input=payload, stdout=subprocess.PIPE,
                                     stderr=subprocess.DEVNULL, timeout=self.timeout, **options)
+            returned = True
             if cwd and role == "review":
                 self._verify(cwd, request["revision"])
         except FileNotFoundError:
-            raise ProviderError("Agent command or workspace unavailable") from None
+            raise ProviderError("Agent command or workspace unavailable", not_started=not returned) from None
         except subprocess.TimeoutExpired:
             raise ProviderError("Agent command timed out") from None
         except (OSError, ValueError, OverflowError, subprocess.SubprocessError):

@@ -10,8 +10,8 @@ from test_wiki import TOOLS, load
 with patch.object(sys, "path", [str(TOOLS), *sys.path]):
     worker = load("agent_worker")
 SHA = "a" * 64
-READY = dict(status="ready", revision=SHA, pr=8)
-APPROVED = dict(status="approved", revision=SHA)
+READY = dict(status="ready", revision=SHA, pr=8, session_id="coder")
+APPROVED = dict(status="approved", revision=SHA, session_id="reviewer")
 
 
 class TestWorker(unittest.TestCase):
@@ -48,8 +48,9 @@ class TestWorker(unittest.TestCase):
         self.github.approved.return_value = dict(self.issue, title="edited")
         self.assertEqual(self.step()["stage"], "blocked")
         self.provider.assert_called_once()
-        self.github.approved.return_value = dict(self.issue, approval="next")
-        self.step()
+        self.github.numbers.return_value = [5]
+        self.github.approved.return_value = dict(self.issue, number=5, approval="next")
+        self.assertEqual(self.step()["stage"], "ci")
         self.github.approved.return_value = None
         self.assertEqual(self.step()["stage"], "blocked")
 
@@ -94,6 +95,39 @@ class TestWorker(unittest.TestCase):
         self.step()
         self.provider.assert_called_once()
         self.assertEqual(self.worker.status()[0]["pr"], 8)
+
+    def test_missing_identity(self):
+        self.step()
+        self.step()
+        self.provider.return_value = dict(status="approved", revision=SHA)
+        self.assertEqual(self.step()["stage"], "blocked")
+
+    def test_mixed_execution(self):
+        self.step()
+        self.step()
+        with patch.object(type(self.provider), "mode", return_value="simulation", create=True):
+            self.assertEqual(self.step()["stage"], "blocked")
+        self.provider.assert_called_once()
+
+    def test_legacy_uncertainty(self):
+        import json
+        job = worker.task(self.issue)
+        worker.stop(job, "uncertain dispatch result")
+        with self.worker.db:
+            self.worker.db.execute("INSERT INTO jobs VALUES (?,?,?,?)", ("owner/repo", 4, "42", json.dumps(job)))
+        self.github.approved.return_value = dict(self.issue, approval="new")
+        self.step()
+        self.provider.assert_not_called()
+
+    def test_recovered_revocation(self):
+        self.step()
+        self.step()
+        self.provider.return_value = APPROVED
+        with patch.object(self.worker, "consume", side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                self.step()
+        self.github.approved.side_effect = [self.issue, None]
+        self.assertEqual(self.step()["stage"], "blocked")
 
     def test_assignment(self):
         self.github.approved.return_value = None
@@ -244,7 +278,7 @@ class TestWorker(unittest.TestCase):
         self.assertEqual(self.provider.call_args.args[1]["pr"], 8)
         self.github.ci.return_value = "passed"
         self.step()
-        self.provider.return_value = dict(status="changes", revision="b" * 64, feedback="missing test")
+        self.provider.return_value = dict(status="changes", revision="b" * 64, feedback="missing test", session_id="r")
         result = self.step()
         self.assertEqual(result["stage"], "code")
         self.assertEqual(result["failures"], 2)

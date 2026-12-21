@@ -102,7 +102,8 @@ class Worker:
                                             (self.repo, number)).fetchall()
                     # Do not start a second approval over live, uncertain or published work.
                     conflict = any(j["approval"] != issue["approval"] and
-                                   (j["stage"] != "blocked" or j.get("uncertain") or j["pr"])
+                                   (j["stage"] != "blocked" or j.get("uncertain") or j["pr"]
+                                    or j["reason"] == "uncertain dispatch result")
                                    for j in (json.loads(row[0]) for row in prior))
                     if not conflict:
                         self.db.execute("INSERT OR IGNORE INTO jobs VALUES (?,?,?,?)",
@@ -113,7 +114,7 @@ class Worker:
                 job = json.loads(raw)
                 if job["stage"] == "received":
                     job["recovered_receipts"] = job.get("recovered_receipts", 0) + 1
-                    self.finish(job, raw, issue)
+                    self.finish(job, raw, self.github.approved(number))
                     continue
                 if job["stage"] not in ("ci", "code", "review"):
                     continue
@@ -155,6 +156,12 @@ class Worker:
 
     def dispatch(self, job, raw, issue):
         stage = job["stage"]
+        mode = self.provider.mode(stage) if hasattr(type(self.provider), "mode") else "command"
+        simulated = mode == "simulation"
+        if simulated != job.setdefault("simulation", simulated if not job["attempts"] else False):
+            stop(job, "cannot mix simulated and real commands")
+            self.save(job, raw)
+            return
         operation = digest([self.repo, job["fingerprint"], stage, job["attempts"], job["reviews"]])
         request = dict(repo=self.repo, issue=issue, revision=job["revision"], pr=job["pr"], operation_id=operation)
         if stage == "code":
@@ -163,8 +170,7 @@ class Worker:
         else:
             job["reviews"] += 1
         agent_metrics.dispatched(job, stage)
-        mode = getattr(type(self.provider), "mode", None)
-        job["calls"][-1]["mode"] = self.provider.mode(stage) if mode else "command"
+        job["calls"][-1]["mode"] = mode
         job.update(stage="dispatching", reason=stage, operation_id=operation)
         claimed = self.save(job, raw)
         if not claimed:
@@ -173,7 +179,7 @@ class Worker:
         try:
             response = self.provider(stage, request)
         except (RuntimeError, ValueError, OSError) as exc:
-            job["uncertain"] = True
+            job["uncertain"] = not getattr(exc, "not_started", False)
             stop(job, getattr(exc, "diagnostic", "uncertain dispatch result"))
             self.save(job, claimed)
             return
@@ -192,6 +198,10 @@ class Worker:
             if role == "code" and response["status"] == "ready" and not job["pr"]:
                 job.update(pr=response["pr"], revision=response["revision"])
             stop(job, "approval changed during dispatch")
+        elif role == "review" and not job.get("simulation") and (
+                not session or len(job["calls"]) != job["attempts"] + job["reviews"]
+                or any(not c.get("session") for c in job["calls"] if c.get("status") == "ready")):
+            stop(job, "missing independent session evidence")
         elif role == "review" and session and any(c.get("session") == session for c in job["calls"][:-1]):
             stop(job, "review requires a fresh session")
         else:

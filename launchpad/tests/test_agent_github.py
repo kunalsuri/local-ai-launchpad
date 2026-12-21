@@ -81,10 +81,11 @@ class TestAgentGitHub(unittest.TestCase):
 
     def test_ci(self):
         repo = {"full_name": REPO}
-        pr = {"number": 9, "state": "open", "base": {"repo": repo, "ref": "main"}, "head": {"repo": repo, "sha": SHA}}
+        pr = {"number": 9, "state": "open", "draft": True, "base": {"repo": repo, "ref": "main"},
+              "head": {"repo": repo, "sha": SHA}}
         run = {"run_number": 2, "status": "completed", "conclusion": "success", "head_sha": SHA,
                "event": "pull_request", "pull_requests": [{"number": 9}]}
-        for change in ({"state": "closed"}, {"base": {"repo": repo, "ref": "dev"}},
+        for change in ({"draft": False}, {"state": "closed"}, {"base": {"repo": repo, "ref": "dev"}},
                        {"head": {"repo": {"full_name": "fork/project"}, "sha": SHA}},
                        {"head": {"repo": repo, "sha": "b" * 64}}):
             self.responses.append(dict(pr, **change))
