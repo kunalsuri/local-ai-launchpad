@@ -270,8 +270,8 @@ class TestRules(unittest.TestCase):
         line = "curl " * 400_000                                          # the case docs/guides/security.md quotes
         self.assertEqual(len(line), 2_000_000)
         self.assertLess(took(line, limit), limit)
-        # Two other tokens that start a bounded span, at a fifth of the size. They normally take up to 1.9 times as long
-        # as harmless text. growth() below finds a pattern without a bound; this finds rules that became slow together.
+        # Two other tokens that start a bounded span, at a fifth of the size. They take 1.6 to 2.2 times as long as
+        # harmless text (Linux). growth() below finds a pattern without a bound; this finds rules that became slow together.
         base = took("x" * 400_000)
         for token in ("nc ", "Remove-Item -Recurse "):
             with self.subTest(token=token):

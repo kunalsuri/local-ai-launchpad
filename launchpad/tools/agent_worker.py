@@ -6,7 +6,7 @@ import time
 
 import agent_metrics
 
-MAX_NAMES = 20      # failed checks named in the feedback; the comparison uses all of them
+MAX_NAMES = 20      # failed tests named in the feedback; the comparison uses all of them
 
 
 def digest(value):
@@ -36,6 +36,22 @@ def retry(job, source, feedback, signature=None):
     else:
         job.update(stage="code", reason=source, feedback=feedback)
     job["errors"].append(key)
+
+
+def failed_checks(steps):
+    """Every failed job, then each failed test once with its jobs: the jobs run one suite, so a list by job repeats a
+    test up to eight times and hides one that fails on a single system."""
+    jobs, tests = {}, {}
+    for name, step, *test in steps:
+        jobs[f"{name} / {step}"] = True
+        if any(test):
+            tests.setdefault(test[0], []).append(name)
+    text = json.dumps(list(jobs))
+    if tests:
+        text += f". Failed tests and their jobs: {json.dumps(dict(list(tests.items())[:MAX_NAMES]))}"
+    if len(tests) > MAX_NAMES:
+        text += f" and {len(tests) - MAX_NAMES} more"
+    return text
 
 
 def usage(job, response):
@@ -136,9 +152,7 @@ class Worker:
             elif job["ci"] == "failed":
                 steps = getattr(self.github, "failure_steps", None)
                 if isinstance(steps, list) and steps:
-                    more = f" and {len(steps) - MAX_NAMES} more" if len(steps) > MAX_NAMES else ""
-                    retry(job, "ci", f"Reproduce failed checks at {job['revision']}: "
-                          f"{json.dumps(steps[:MAX_NAMES])}{more}", steps)
+                    retry(job, "ci", f"Reproduce failed checks at {job['revision']}: {failed_checks(steps)}", steps)
                 else:
                     retry(job, "ci", "Inspect failed CI steps on this PR and fix the cause.")
             elif job["ci"] != "pending":

@@ -306,6 +306,18 @@ class TestWorker(unittest.TestCase):
         self.assertNotIn("test_020", feedback)
         self.assertIn("280 more", feedback)
 
+    def test_a_failure_in_one_job_is_not_cut_from_the_feedback(self):
+        """Jobs run the same suite, so one broken test appears in each. That must not push out a Windows-only one."""
+        self.github.ci.return_value = "failed"
+        self.step()
+        jobs = [f"job {n}" for n in range(7)] + ["windows"]
+        self.github.failure_steps = [[job, "Run the tests", f"test_a.TestA.test_{n}"] for job in jobs for n in range(3)]
+        self.github.failure_steps.append(["windows", "Run the tests", "test_b.TestB.test_only_here"])
+        self.step()
+        feedback = self.worker.status(details=True)[0]["feedback"]
+        self.assertIn('"windows / Run the tests"', feedback)
+        self.assertIn('"test_b.TestB.test_only_here": ["windows"]', feedback)
+
     def test_hidden_check_stays_hidden(self):
         """The coder writes its own tests, so they agree with its mistakes. The reviewer's check must not leak to it."""
         secret = "area(-1) must raise: failed"

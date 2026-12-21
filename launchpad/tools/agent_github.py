@@ -6,8 +6,10 @@ from datetime import datetime
 
 LABEL = "ai-approved"
 # unittest's own line for a failed test or class, after the time that GitHub adds: "FAIL: test_x (mod.Class.test_x)".
-# A log is untrusted text, so only a dotted Python name leaves it.
-FAILED_TEST = re.compile(r"(?m)^(?:\S+Z )?(?:FAIL|ERROR): \w+ \((\w+(?:\.\w+)+)\)")
+# A log is untrusted text, so only a name shaped like a test ID leaves it: a test_ module, or unittest's own class for
+# a module that cannot be imported.
+FAILED_TEST = re.compile(r"(?m)^(?:\S+Z )?(?:FAIL|ERROR): \w+ \(((?:test_\w+|unittest\.loader)(?:\.\w+)+)\)")
+MAX_ID = 200
 ISSUE = """
 query($owner:String!, $name:String!, $number:Int!, $before:String) {
   repository(owner:$owner, name:$name) {
@@ -53,7 +55,7 @@ def _failed_tests(repo, job_id):
                              capture_output=True, encoding="utf-8", errors="replace", timeout=60, check=True).stdout
     except (OSError, subprocess.SubprocessError):
         return set()
-    return set(FAILED_TEST.findall(log))
+    return {test for test in FAILED_TEST.findall(log) if len(test) <= MAX_ID}
 
 
 def _number(value):

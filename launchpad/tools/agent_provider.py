@@ -53,6 +53,8 @@ def _valid(role, reply):
         if not isinstance(reply[key], str) or not reply[key].strip():
             return False
         reply[key].encode("utf-8")  # Reject unpaired surrogates.
+    if "hidden_check" in fields and reply["hidden_check"].strip().lower() in reply.get("feedback", "").lower():
+        return False                            # the feedback goes to the coder
     pr = reply.get("pr", 1)
     for key in ("provider", "session_id"):
         if key in reply and (not isinstance(reply[key], str) or not re.fullmatch(r"[a-zA-Z0-9._:-]{1,128}", reply[key])):

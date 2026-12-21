@@ -1289,7 +1289,7 @@ class TestMainRuleset(unittest.TestCase):
     def check_names():
         jobs = source(REPO / ".github" / "workflows" / "ci.yml").split("\njobs:\n")[1]
         names = set()
-        for key, body in re.findall(r"(?ms)^  (\w+):\n(.*?)(?=^  \w+:\n|\Z)", jobs):
+        for key, body in re.findall(r"(?ms)^  ([\w-]+):\n(.*?)(?=^  [\w-]+:\n|\Z)", jobs):
             given = re.search(r"(?m)^    name: (.+)$", body)
             name = given.group(1).strip() if given else key
             matrix = re.search(r"\$\{\{ matrix\.(\w+) \}\}", name)

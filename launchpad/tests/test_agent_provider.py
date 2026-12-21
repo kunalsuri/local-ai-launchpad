@@ -150,6 +150,11 @@ class TestAgentProvider(unittest.TestCase):
                 with self.subTest(reply=reply, check=check), self.assertRaises(RuntimeError):
                     self.command.return_value.stdout = json.dumps(dict(reply, **check)).encode()
                     self.call("review", {})
+        leak = dict(status="changes", revision="a" * 40, hidden_check="add(2, 3) gives 6",
+                    feedback="My check says: Add(2, 3) gives 6")
+        with self.assertRaises(RuntimeError, msg="feedback goes to the coder"):
+            self.command.return_value.stdout = json.dumps(leak).encode()
+            self.call("review", {})
         self.assertIn(b"hidden_check", provider._prompt("review", b"{}"))
         self.assertNotIn(b"hidden_check", provider._prompt("code", b"{}"))
 

@@ -45,7 +45,8 @@ to simulate a failed attempt, a correction and a review. No agent account is nee
 
 4. Use one private local directory for the SQLite file. Keep the same path across
    restarts. Different databases cannot detect duplicate work. The database can
-   contain feedback. Keep secrets out of agent responses.
+   contain feedback and the reviewer's hidden checks, so the coder must not be able to
+   read it. Keep secrets out of agent responses.
 5. Review the issue title and body. As the repository owner, apply the
    `ai-approved` label after the last edit. Create the label first if necessary.
    An edit in the same second as approval can invalidate the approval. Wait and
@@ -114,8 +115,8 @@ for a fresh assignment. Never delete state to retry. Before rollback, stop worke
 and reconcile all in-flight work. Older versions do not understand receipts.
 
 Failed CI feedback names the job, the step and each failed test from the linked run
-attempt. The test names come from the job log. The worker keeps only the test IDs,
-because a log is untrusted text. Reproduce the failure with a focused check before
+attempt. The test names come from the job log. The worker keeps only names shaped like
+a test ID, because a log is untrusted text. Reproduce the failure with a focused check before
 changing code. The worker compares the set of names across commits. A second identical
 set stops correction. Two defects in one test can look identical, such as two problems
 in the browser check. A log that names no test leaves the job and step names. Three
@@ -161,7 +162,8 @@ The coder writes its own tests, so those tests can agree with its mistakes. For
 runs it on the revision and reports the check and its result as text. It approves only
 if the check passes. The worker refuses a review without this field and never sends it
 to the coder. Use `--status --details` to read it. In `feedback` the reviewer describes
-the wrong behaviour, not the check. The worker cannot prove that the check ran.
+the wrong behaviour, not the check. The worker refuses feedback that quotes the check,
+but it cannot find a paraphrase or prove that the check ran.
 
 A timeout, nonzero exit or invalid response stops the task because the outcome
 is uncertain. Inspect provider records before any new approval. The worker hides
