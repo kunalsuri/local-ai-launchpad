@@ -113,11 +113,13 @@ If you prove no work started, close the old issue and use a new owner-approved i
 for a fresh assignment. Never delete state to retry. Before rollback, stop workers
 and reconcile all in-flight work. Older versions do not understand receipts.
 
-Failed CI feedback includes failed job and step names from the linked run attempt
-when available. Reproduce the failure with a focused check before changing code.
-The worker compares the set of names across commits. A second identical set stops
-correction. Different defects in one step can look identical. Missing details use
-the old generic message. Three coding attempts remain the limit.
+Failed CI feedback names the job, the step and each failed test from the linked run
+attempt. The test names come from the job log. The worker keeps only the test IDs,
+because a log is untrusted text. Reproduce the failure with a focused check before
+changing code. The worker compares the set of names across commits. A second identical
+set stops correction. Two defects in one test can look identical, such as two problems
+in the browser check. A log that names no test leaves the job and step names. Three
+coding attempts remain the limit.
 
 Status prints one JSON array per poll. Each record counts one owner approval as an
 intervention. It tracks elapsed seconds including waits, coding attempts, failures sent

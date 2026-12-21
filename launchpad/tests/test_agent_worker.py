@@ -283,6 +283,29 @@ class TestWorker(unittest.TestCase):
             self.assertNotIn("feedback", result)
             self.assertIn(steps[-1], self.worker.status(details=True)[-1]["feedback"])
 
+    def test_different_tests_in_one_step(self):
+        """Every test job of ci.yml has one test step, so only the test's name tells two failures apart."""
+        self.github.ci.return_value = "failed"
+        for name, stage in (("test_a.TestA.test_one", "code"), ("test_b.TestB.test_two", "code"),
+                            ("test_b.TestB.test_two", "blocked")):
+            self.provider.return_value = dict(READY, revision=str(self.provider.call_count) * 64)
+            self.step()
+            self.github.failure_steps = [["macOS", "Run the tests", name]]
+            result = self.step()
+            self.assertEqual(result["stage"], stage)
+            self.assertIn(name, self.worker.status(details=True)[0]["feedback"])
+        self.assertEqual(result["reason"], "repeated failure")
+
+    def test_many_failed_tests_give_short_feedback(self):
+        self.github.ci.return_value = "failed"
+        self.step()
+        self.github.failure_steps = [["macOS", "Run the tests", f"test_a.TestA.test_{n:03}"] for n in range(300)]
+        self.step()
+        feedback = self.worker.status(details=True)[0]["feedback"]
+        self.assertIn("test_019", feedback)
+        self.assertNotIn("test_020", feedback)
+        self.assertIn("280 more", feedback)
+
     def test_ci_failure_and_review_changes(self):
         self.step()
         self.github.ci.return_value = "failed"

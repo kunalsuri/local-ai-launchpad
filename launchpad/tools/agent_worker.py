@@ -6,6 +6,8 @@ import time
 
 import agent_metrics
 
+MAX_NAMES = 20      # failed checks named in the feedback; the comparison uses all of them
+
 
 def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
@@ -133,7 +135,9 @@ class Worker:
             elif job["ci"] == "failed":
                 steps = getattr(self.github, "failure_steps", None)
                 if isinstance(steps, list) and steps:
-                    retry(job, "ci", f"Reproduce failed checks at {job['revision']}: {json.dumps(steps)}", steps)
+                    more = f" and {len(steps) - MAX_NAMES} more" if len(steps) > MAX_NAMES else ""
+                    retry(job, "ci", f"Reproduce failed checks at {job['revision']}: "
+                          f"{json.dumps(steps[:MAX_NAMES])}{more}", steps)
                 else:
                     retry(job, "ci", "Inspect failed CI steps on this PR and fix the cause.")
             elif job["ci"] != "pending":

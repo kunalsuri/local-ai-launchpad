@@ -5,6 +5,9 @@ import subprocess
 from datetime import datetime
 
 LABEL = "ai-approved"
+# unittest's own line for a failed test or class, after the time that GitHub adds: "FAIL: test_x (mod.Class.test_x)".
+# A log is untrusted text, so only a dotted Python name leaves it.
+FAILED_TEST = re.compile(r"(?m)^(?:\S+Z )?(?:FAIL|ERROR): \w+ \((\w+(?:\.\w+)+)\)")
 ISSUE = """
 query($owner:String!, $name:String!, $number:Int!, $before:String) {
   repository(owner:$owner, name:$name) {
@@ -41,6 +44,16 @@ def _read(*args, pages=False):
     if result.get("errors"):
         raise RuntimeError("GitHub returned GraphQL errors")
     return result
+
+
+def _failed_tests(repo, job_id):
+    """The IDs of the failed tests in one job's log. Empty when the log is gone or names no test."""
+    try:
+        log = subprocess.run(["gh", "api", "--hostname", "github.com", f"repos/{repo}/actions/jobs/{job_id}/logs"],
+                             capture_output=True, encoding="utf-8", errors="replace", timeout=60, check=True).stdout
+    except (OSError, subprocess.SubprocessError):
+        return set()
+    return set(FAILED_TEST.findall(log))
 
 
 def _number(value):
@@ -128,7 +141,8 @@ class GitHub:
         return "passed" if latest["conclusion"] == "success" else "stale"
 
     def _failed_steps(self, run):
-        """Use stable names across commits, with an empty step for a job-level failure."""
+        """Use stable names across commits: [job, step, test]. The step is empty for a job-level failure, the test
+        when the log names none. ci.yml runs a whole suite in one step, so only the test tells two failures apart."""
         run_id, attempt = _number(run["id"]), _number(run["run_attempt"])
         pages = _read(f"repos/{self.repo}/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100", pages=True)
         failures = set()
@@ -140,5 +154,6 @@ class GitHub:
                 for step in steps or [""]:
                     if not isinstance(job["name"], str) or not isinstance(step, str):
                         raise ValueError("Invalid job or step name")
-                    failures.add((job["name"], step))
-        return [list(pair) for pair in sorted(failures)]
+                tests = _failed_tests(self.repo, _number(job["id"]))
+                failures.update((job["name"], step, test) for step in steps or [""] for test in tests or [""])
+        return [list(names) for names in sorted(failures)]

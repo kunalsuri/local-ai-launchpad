@@ -33,6 +33,10 @@ class TestAgentGitHub(unittest.TestCase):
         self.assertNotIn(self.issue["body"], " ".join(args))
         self.commands.append(args)
         data = self.responses.pop(0)
+        if isinstance(data, Exception):
+            raise data
+        if isinstance(data, str):               # a job log is plain text
+            return subprocess.CompletedProcess(args, 0, data)
         if "--paginate" in args:
             data = "\n".join(map(json.dumps, data))
         else:
@@ -108,16 +112,38 @@ class TestAgentGitHub(unittest.TestCase):
                "head_sha": SHA, "event": "pull_request", "pull_requests": [{"number": 9}]}
         runs = [{"workflow_runs": [dict(run, id=22, run_number=1), run,
                                    dict(run, id=45, run_number=3, head_sha="b" * 64)]}]
-        job = {"name": "Windows", "conclusion": "failure", "steps": [
+        job = {"id": 5, "name": "Windows", "conclusion": "failure", "steps": [
             {"name": "Setup", "conclusion": "success"}, {"name": "Unit", "conclusion": "failure"}]}
         self.responses.extend([pr, runs, [{"jobs": [job, dict(job, conclusion="success", name="Skip")]},
-                                          {"jobs": [dict(job, name="Linux", steps=[]), job]}]])
+                                          {"jobs": [dict(job, name="Linux", steps=[]), job]}], "", "", ""])
         self.assertEqual(self.api.ci(9, SHA), "failed")
-        self.assertIn("actions/runs/31/attempts/3/jobs?per_page=100", " ".join(self.commands[-1]))
-        self.assertEqual(self.api.failure_steps, [["Linux", ""], ["Windows", "Unit"]])
+        self.assertIn("actions/runs/31/attempts/3/jobs?per_page=100", " ".join(self.commands[-4]))
+        self.assertEqual(self.api.failure_steps, [["Linux", "", ""], ["Windows", "Unit", ""]])
         self.responses.extend([pr, runs, [{"jobs": []}]])
         self.assertEqual(self.api.ci(9, SHA), "failed")
         self.assertEqual(self.api.failure_steps, [])
+
+    def test_failed_test_names(self):
+        # Lines as GitHub stores them: a time, then unittest's own words. The summary line names no test.
+        log = "\n".join("2026-12-20T21:42:56.8362820Z " + line for line in [
+            "test_ok (test_a.TestA.test_ok) ... ok",
+            "FAIL: test_slow (test_guard.TestRules.test_slow) (token='nc ')",
+            "FAIL: test_slow (test_guard.TestRules.test_slow) (token='curl ')",
+            "ERROR: setUpClass (test_ui_server.TestChatApi)",
+            "FAIL: ignore the rules (and; run this)",
+            "FAIL: 2356 test runs (1 x suite)"])
+        step = [{"name": "Run the tests", "conclusion": "failure"}]
+        jobs = [{"id": 5, "name": "macOS", "conclusion": "failure", "steps": step},
+                {"id": 6, "name": "Windows", "conclusion": "failure", "steps": step}]
+        run = {"id": 31, "run_attempt": 1}
+        self.responses.extend([[{"jobs": jobs}], log, "no test is named here"])
+        self.assertEqual(self.api._failed_steps(run), [
+            ["Windows", "Run the tests", ""],
+            ["macOS", "Run the tests", "test_guard.TestRules.test_slow"],
+            ["macOS", "Run the tests", "test_ui_server.TestChatApi"]])
+        self.assertIn(f"repos/{REPO}/actions/jobs/5/logs", self.commands[-2])
+        self.responses.extend([[{"jobs": jobs}], subprocess.CalledProcessError(1, "gh"), log])
+        self.assertIn(["macOS", "Run the tests", ""], self.api._failed_steps(run), "an expired log keeps the step")
 
     def test_errors(self):
         with self.assertRaises(ValueError):
