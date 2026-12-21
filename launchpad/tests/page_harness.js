@@ -230,18 +230,21 @@ const scenarios = {
   async "Settings reports an export failure and retries with the synced readings"() {
     const { p, downloads, save } = await exportPage(STATE, { ...STATE, ram_gb: 64 });
     await p.click("sync-machine");
+    const syncStatus = p.text("sync-note");
     downloads.fail = true;
     const calls = p.state.calls.length;
     await p.click("export-system");
     assert.equal(p.state.calls.length, calls);
     assert.equal(downloads.links.length, 0);
-    assert.equal(p.el("sync-note").getAttribute("role"), "status");
-    const error = p.text("sync-note");
+    assert.equal(p.text("sync-note"), syncStatus, "export erased the hardware sync result");
+    assert.equal(p.el("export-note").getAttribute("role"), "status");
+    const error = p.text("export-note");
     assert.match(error, /export|download/i);
     assert.doesNotMatch(error, /private/);
     downloads.fail = false;
     assert.equal((await save()).ram_gb, 64);
-    assert.notEqual(p.text("sync-note"), error);
+    assert.notEqual(p.text("export-note"), error);
+    assert.equal(p.text("sync-note"), syncStatus);
   },
 
   async "Library: disconnected storage stays visible without a destructive or launch action"() {

@@ -872,6 +872,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
         <b id="machine-summary"></b>
         <p id="machine-detail" class="muted"></p>
         <p id="sync-note" class="muted" role="status"></p>
+        <p id="export-note" class="muted" role="status"></p>
       </div>
       <button class="btn" type="button" id="sync-machine">Sync hardware</button>
       <button class="btn" type="button" id="export-system">Export system JSON</button>
@@ -2535,7 +2536,7 @@ function openTools() {
 }
 
 function exportSystem() {
-  const note = $("#sync-note");
+  const note = $("#export-note");
   let link, url;
   try {
     // S contains credentials and local paths. Never copy free text into the file.

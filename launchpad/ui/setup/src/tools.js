@@ -281,7 +281,7 @@ function openTools() {
 }
 
 function exportSystem() {
-  const note = $("#sync-note");
+  const note = $("#export-note");
   let link, url;
   try {
     // S contains credentials and local paths. Never copy free text into the file.
