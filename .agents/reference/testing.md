@@ -2,7 +2,7 @@
 
 Entry point: [AGENTS.md](../../AGENTS.md). This page is the full text; AGENTS.md has the short form.
 
-## Spend test time once (the owner's rule, 2026-12-12)
+## Spend test time once (the owner's rule)
 
 A full run is about 1,600 tests. On one process it took 12 to 13 minutes on the owner's machine and about 6 on a 4-core
 Linux container; `--jobs auto` ran it in about 100 seconds on that container (measured three times in a row, all

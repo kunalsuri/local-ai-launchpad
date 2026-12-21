@@ -226,7 +226,7 @@ as a second, independent view.
 The project is **not accepting contributions at the moment** ([CONTRIBUTING.md](CONTRIBUTING.md)); the guides are for
 working on your own fork. Security problems: [SECURITY.md](SECURITY.md).
 
-[AGENTS.md](AGENTS.md) is the entry for AI agents and fork authors: the rules (each from a real bug) and the map of the
+[AGENTS.md](AGENTS.md) is the entry for AI agents and fork authors: the rules and the map of the
 code. [launchpad/tests/README.md](launchpad/tests/README.md) is the test workflow (test first: red, green, refactor), and
 [docs/dev/backlog.md](docs/dev/backlog.md) lists what is open and [docs/dev/decisions.md](docs/dev/decisions.md) what the owner decided.
 

@@ -325,7 +325,7 @@ UNIX_HOST = hasattr(socket, "AF_UNIX") and os.name != "nt"     # the real socket
 
 
 class TestPrivateSocket(Base):
-    """Seen in an audit: whisper-server has no key, no Host check and answers every web origin
+    """whisper-server has no key, no Host check and answers every web origin
     (Access-Control-Allow-Origin: *), and its POST /load takes a file path and exits when the file is not a model. On
     127.0.0.1:8093 any web page open in the browser could stop it, use it, and learn which files exist on the computer.
     A build that offers a Unix socket (whisper.cpp v1.9.6) is started on one, in a folder only this user can open,

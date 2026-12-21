@@ -91,9 +91,9 @@ class TestWrite(Base):
         self.assertEqual(self.file.read_text(encoding="utf-8").count("multi="), 1)
 
     def test_no_character_that_splits_a_line_can_add_a_key(self):
-        """Seen in an audit: the file is read back with str.splitlines(), which also splits on \\x0b, \\x0c, \\x1c-\\x1e,
-        \\x85, U+2028 and U+2029, while update() removed only \\n and \\r. A value (a file name from Hugging Face, say)
-        could then write guard_mode=log, which wins over LP_GUARD_MODE=block. Keys get the same treatment, and a key
+        """The file is read back with str.splitlines(), which also splits on \\x0b, \\x0c, \\x1c-\\x1e,
+        \\x85, U+2028 and U+2029, so update() removes all of them, not only \\n and \\r. Otherwise a value (a file
+        name from Hugging Face, say) could write guard_mode=log, which wins over LP_GUARD_MODE=block. Keys get the same treatment, and a key
         may not hold "="."""
         for sep in ("\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\x85", " ", " "):
             with self.subTest(sep=repr(sep)):

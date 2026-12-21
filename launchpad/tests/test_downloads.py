@@ -473,7 +473,7 @@ class TestTheHashIsTakenWhileTheBytesArrive(Base):
         self.assertEqual(res.paths[0].read_bytes(), data)
 
     def test_a_part_with_no_listed_size_is_fetched_with_the_free_space_of_models(self):
-        """Seen in an audit: a part listed with size 0 was fetched with no bound. downloads gives hub.fetch_file the
+        """A part listed with size 0 has no size to stop at. downloads gives hub.fetch_file the
         free space of models/, so the fetch can stop before the disk fills (hub.DISK_RESERVE)."""
         data = bytes(range(256)) * 5000
         self.add("m.gguf", data)

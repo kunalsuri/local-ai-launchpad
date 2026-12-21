@@ -11,7 +11,7 @@ ledger, not an audit: keep it short. Start at [index.md](index.md), the catalogu
 | [log.md](log.md) | One line per event, newest last. |
 | [backlog.md](backlog.md) | One row per thing found and not fixed: area, what, where, who found it, status. |
 | [decisions.md](decisions.md) | What the owner decided and why. An index table, then append-only entries. Binding. |
-| [features.md](features.md) | What ships: one row per feature, with its code, its documentation and the PR that added it. |
+| [features.md](features.md) | What ships: one row per feature, with its code and its documentation. |
 | [specs/README.md](specs/README.md) | Plans of work that spans sessions. Only this subfolder changes while you work. |
 | [layout.md](layout.md), [roadmap.md](roadmap.md) | The file-by-file map (a test keeps it true); future ideas. |
 
@@ -41,15 +41,15 @@ ledger, not an audit: keep it short. Start at [index.md](index.md), the catalogu
 
 - **A backlog row:** a finding you are not fixing in this change.
 - **A decision:** a choice, with its reason, that a later session might otherwise undo because it looks wrong.
-- **A wiki page:** a part of the program that agents work on often. Add one only when it saves reading; the owner's
-  choice (2026-12-21) is to start with three and measure.
+- **A wiki page:** a part of the program that agents work on often. Add one only when it saves reading: start with
+  three and measure.
 
 ## Formats
 
 Backlog row: `| ID | Status | Area | What | Where | Found by | Ref |`. Status is `open`, `doing`, `done` or `wontfix`.
 Area is one of `guard`, `speech`, `ui`, `models`, `launchers`, `tests`, `security`, `docs`, `apps`, `ci`, `chat`. Where
-is a path plus a function or heading, never a line number. Found by is the source and its date. A `done` or `wontfix`
-row needs a Ref. Decision: `## D-nn: title` with `Status:` (`accepted` or `superseded`), `Decided:` (YYYY-MM-DD) and
+is a path plus a function or heading, never a line number. Found by is the source: `owner`, or `agent` plus how it was
+found. A `done` or `wontfix` row needs a Ref. Decision: `## D-nn: title` with `Status:` (`accepted` or `superseded`), `Decided:` (YYYY-MM-DD) and
 `Why:` lines, plus a row in the index table. Wiki page: front matter `sources`, `tests`, `decisions`, `checked_at`
 (see the docstring of `launchpad/tools/wiki.py`). Log line: `- [YYYY-MM-DD] kind | what happened`. Pick a backlog row
 in ID order unless the owner names one; set it `doing` while you work and back to `open` if you stop.

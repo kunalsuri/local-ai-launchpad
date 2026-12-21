@@ -263,8 +263,8 @@ class TestMemory(unittest.TestCase):
 
 
 class TestOverhead(unittest.TestCase):
-    """The memory added to weights and cache for compute buffers and the runtime. 600 MB over-counted small models
-    (the owner's decision of 2026-12-19), so models under 1 GB of weights get a smaller figure, still on the safe side.
+    """The memory added to weights and cache for compute buffers and the runtime. 600 MB over-counts small models
+    (the owner's decision), so models under 1 GB of weights get a smaller figure, still on the safe side.
     Real peak memory, measured by the owner on CPU with llama.cpp b13368, against the estimate with 600 MB:
     Q2_0 2B at 4096 tokens 777 MB (estimate 1,313), Q1_0 1.7B at 8192 tokens 1,226 MB (1,732), Q2_0 2B at 262144
     tokens 3,808 MB (4,193). All three files have under 1 GB of weights."""

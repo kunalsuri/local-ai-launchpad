@@ -426,8 +426,8 @@ class TestRealFetch(unittest.TestCase):
         self.assertEqual(part.read_bytes(), data, "server ignored Range: restarted cleanly, no corruption")
 
     def test_a_server_that_sends_more_than_the_size_is_stopped_there(self):
-        """Seen in an audit: bytes past the size Hugging Face lists were written until the stream ended, so a server
-        that kept sending could fill the disk before the size check. It stops at the size, and the .part never passes it."""
+        """Bytes past the size Hugging Face lists are not written: a server that kept sending could otherwise fill
+        the disk before the size check. It stops at the size, and the .part never passes it."""
         data = bytes(range(256)) * 5000                    # 1.28 MB
         part = self.tmp / "f.part"
         with self.assertRaises(OSError) as cm:
@@ -436,8 +436,8 @@ class TestRealFetch(unittest.TestCase):
         self.assertLessEqual(part.stat().st_size, 1_000_000)
 
     def test_a_file_with_no_listed_size_stops_before_the_disk_is_full_and_keeps_nothing(self):
-        """Seen in an audit: with no listed size (0, as hf_discover gives for a projector the listing has no size for),
-        nothing capped the bytes, so a server that kept sending could fill the disk. It stops while DISK_RESERVE is
+        """With no listed size (0, as hf_discover gives for a projector the listing has no size for), the free space
+        caps the bytes, so a server that keeps sending cannot fill the disk. It stops while DISK_RESERVE is
         still free, and the .part is emptied: its bytes cannot be the file, and they would hold the space."""
         data = bytes(range(256)) * 5000                    # 1.28 MB: the first 1 MiB chunk would cross the reserve
         part = self.tmp / "f.part"

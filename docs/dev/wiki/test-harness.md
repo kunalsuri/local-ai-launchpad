@@ -26,4 +26,4 @@ docstring of `launchpad/tests/run.py`. Rules: [testing reference](../../../.agen
 
 ## Traps
 - A run on uncommitted work records nothing, so the hook runs `--fast` itself.
-- Timing-sensitive tests have failed once on CI runners: see the backlog row for `launchpad/tests/test_guard.py`.
+- Timing-sensitive tests can fail on slow CI runners: see the backlog row for `launchpad/tests/test_guard.py`.

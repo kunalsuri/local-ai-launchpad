@@ -604,8 +604,8 @@ class TestClaims(unittest.TestCase):
 
 
 class TestPullRequestTemplate(unittest.TestCase):
-    """GitHub fills every new pull request's description from .github/pull_request_template.md. A pull request once grew
-    from one commit to eleven while its title and description still described only the first (2026-12-18): the template
+    """GitHub fills every new pull request's description from .github/pull_request_template.md. A pull request can grow
+    to many commits while its title and description still describe only the first, so the template
     asks for the whole change, what was checked and what was not run, and the pre-push skill says to rewrite the title
     and description after each push to an open pull request."""
     TEMPLATE = ROOT / ".github" / "pull_request_template.md"
@@ -723,7 +723,7 @@ class TestDevLedger(unittest.TestCase):
 
     def test_nothing_outside_dev_cites_a_ledger_id(self):
         """A D-nn or B-nn in code, a doc or a test ties it to a row that a later session renumbers or deletes (a merge
-        once renumbered rows across a hundred places). The reason goes in words; the ledger points at the code by path,
+        can renumber rows). The reason goes in words; the ledger points at the code by path,
         never the other way."""
         files, _ = repo_tree()
         problems = []
@@ -743,7 +743,7 @@ class TestDevWiki(unittest.TestCase):
     """docs/dev/ is also a wiki for agents (the "LLM Wiki" pattern, Karpathy, 2026-04-04): index.md is the catalogue an
     agent reads first, log.md the diary, wiki/ one page per part of the program. A page that names a missing file or
     decision, or that nothing links to, misleads the next agent, so tools/wiki.py lint must find nothing. A page older
-    than its code (wiki.py stale) is only a warning: the owner's choice (2026-12-21), so a code change does not fail CI
+    than its code (wiki.py stale) is only a warning, so a code change does not fail CI
     because a page was not re-read, and so an agent is not pushed to bump checked_at without reading."""
     STARTER_PAGES = ("guard", "chat-server", "test-harness")
 
@@ -758,9 +758,8 @@ class TestDevWiki(unittest.TestCase):
         self.assertEqual(self.wiki().lint(ROOT), [], "run python launchpad/tools/wiki.py lint")
 
     def test_no_two_pages_share_a_file_name(self):
-        """docs/dev/decisions.md (the owner's decisions) and docs/guides/decisions.md (the Decisions page guide) once had
-        the same name: "read decisions.md" pointed at two files, and a search found both. README.md and SKILL.md are
-        the only names meant to repeat (one per folder)."""
+        """Two pages with one file name make "read decisions.md" point at two files, and a search finds both. README.md
+        and SKILL.md are the only names meant to repeat (one per folder)."""
         seen = {}
         for page in sorted(DOCS.rglob("*.md")) + sorted((ROOT / ".agents").rglob("*.md")):
             if page.name not in ("README.md", "SKILL.md"):
@@ -794,10 +793,10 @@ class TestAgentGuide(unittest.TestCase):
     FOLDED_DOCS = set()
 
     def test_the_map_names_the_tests_and_functions_a_cold_agent_needs_and_they_exist(self):
-        """Two cold-start agents lost time because section 0 said no test catches a changed label (one does, and the
-        label also lives in the Node harnesses, the docs-media scenes and program messages), and because nothing named
-        the function that decides where llama-server is looked for or where serve prints Guard alerts. Every name the
-        map gives must be real, so the map cannot drift into a new wrong answer."""
+        """A cold-start agent needs section 0 to name the test that catches a changed label (and that the label also
+        lives in the Node harnesses, the docs-media scenes and program messages), the function that decides where
+        llama-server is looked for, and where serve prints Guard alerts. Every name the map gives must be real, so the
+        map cannot drift into a wrong answer."""
         start = self.AGENTS.read_text(encoding="utf-8").split("## 1.")[0]
         label_row = next(l for l in start.splitlines() if l.startswith("| A button or a screen label"))
         self.assertNotRegex(label_row, r"\|\s*none\s*\|\s*$", "a test does check the quoted labels")
@@ -902,7 +901,7 @@ class TestAgentGuide(unittest.TestCase):
         self.assertNotRegex(text, r"(?m)^- `LP_[A-Z_]+`", "docs/reference.md is the one list of settings")
         self.assertNotIn("Where the rest lives", text, "section 0 is the map now")
 
-    # The owner's rule (2026-12-18): the owner works on this repository with Claude Code, Antigravity and ChatGPT, so
+    # The owner's rule: the owner works on this repository with Claude Code, Antigravity and ChatGPT, so
     # every instruction for an agent is in AGENTS.md or the .agents/ folder, which any tool can read. CLAUDE.md is the
     # one page for Claude Code only (it imports AGENTS.md); .claude/ keeps Claude Code's own configuration (its
     # settings and the push hook they start), never instructions. AGENTS.md is the short map; detail is in .agents/.
@@ -980,11 +979,11 @@ class TestAgentGuide(unittest.TestCase):
         for step in ("python launchpad/tests/run.py --quiet", "mac-intel", "linux-arm", "--cov --min 85", "git status",
                      "docs/dev/README.md", "CI"):
             self.assertIn(step, skill)
-        # The owner's rule (2026-12-12, AGENTS.md "Spend test time once"): one full run on the host OS; the personas and
+        # The owner's rule (AGENTS.md "Spend test time once"): one full run on the host OS; the personas and
         # coverage are each another full run and are left to CI unless the owner asks, so none is a command to type.
-        self.assertIn("#spend-test-time-once-the-owners-rule-2026-12-12", skill)
+        self.assertIn("#spend-test-time-once-the-owners-rule)", skill)
         self.assertNotRegex(skill, r"(?m)^python launchpad/tests/run\.py (--as|--cov)", "personas and coverage are CI's")
-        self.assertIn("Spend test time once (the owner's rule, 2026-12-12)", (ROOT / "AGENTS.md").read_text(encoding="utf-8"))
+        self.assertIn("### Spend test time once (the owner's rule)\n", (ROOT / "AGENTS.md").read_text(encoding="utf-8"))
 
 
 

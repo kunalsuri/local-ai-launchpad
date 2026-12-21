@@ -309,7 +309,7 @@ class TestRecommend(Base):
 
 class TestShippedCatalog(Base):
     """The shipped catalog is the models the owner chose, each with its licence: two small ones for every computer, and
-    one larger one for computers with a lot of memory (the owner's decision of 2026-12-19)."""
+    one larger one for computers with a lot of memory (the owner's decision)."""
 
     def test_pinned_cache_sizes_and_changed_pin_fallback(self):
         hw = self.hw(32768, 24576, "nvidia", True, 8)
@@ -389,7 +389,7 @@ class TestLicence(Base):
 
     def test_the_shipped_catalog_pins_its_files(self):
         got = {m["repo"]: (m["revision"], m["sha256"]) for m in ms.load_catalog()}
-        # Read from huggingface.co/api/models/ggml-org/Qwen3-14B-GGUF?blobs=true on 2026-12-19, and the same size and
+        # Read from huggingface.co/api/models/ggml-org/Qwen3-14B-GGUF?blobs=true, and the same size and
         # hash from the X-Linked-Size and X-Linked-ETag of the file's resolve address at that revision.
         self.assertEqual(got["ggml-org/Qwen3-14B-GGUF"], ("af3732ec4e23a1dfff21a0479cd3545ace763e38",
                          "5ff1fe7a07aebc8d090682d01b17cf268a1b4680c6477050ce75a600aecb9efb"))
@@ -426,7 +426,7 @@ class TestLicence(Base):
 
 class TestHardware(Base):
     def test_linux_detection_and_gpu(self):
-        # Pretend to be Linux so this runs (and means the same thing) on every host: it used to be skipped elsewhere.
+        # Pretend to be Linux so this runs (and means the same thing) on every host.
         with mock.patch.object(hwmod.platform, "system", return_value="Linux"), \
                 mock.patch.dict(os.environ, {"MEMINFO_FILE": str(FIX / "meminfo_16g")}):
             with mock.patch.object(hwmod, "run_cmd", return_value=""):
@@ -720,7 +720,7 @@ class TestWeeklyCheckUsesTheSharedEngine(Base):
         self.assertEqual([f for f, _ in rows[0]["files"]], [p["rfilename"] for p in parts])
 
     def test_weekly_check_offers_an_unsloth_dynamic_file_when_it_is_the_only_4bit(self):
-        """F16: a repo with only UD files used to be skipped, because the quantization list did not know the names."""
+        """F16: a repo with only UD files is not skipped: the quantization list knows the names."""
         rows = self.offered("unsloth/M-3B-GGUF", [{"rfilename": "M-3B-UD-Q4_K_XL.gguf", "size": 2_000_000_000}],
                             self.hw(16384), arch="llama")
         self.assertEqual([r["file"] for r in rows], ["M-3B-UD-Q4_K_XL.gguf"])
@@ -1402,7 +1402,7 @@ class TestCli(Base):
 
 
 class TestSharedPolicies(Base):
-    """One home for each rule that used to be copied around: speed table, resolve URL, repo/account names."""
+    """One home for each shared rule: speed table, resolve URL, repo/account names."""
 
     def test_tps_fn_is_the_one_speed_table(self):
         hw = hwmod.Hw(ram_mb=16384, cores=8, gpu_kind="none", gpu_name="", vram_mb=0, gpu_usable=False)

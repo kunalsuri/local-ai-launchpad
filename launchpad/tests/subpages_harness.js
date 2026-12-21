@@ -198,7 +198,7 @@ const { check } = fake;
     if (saved.length !== 1 || saved[0].output !== "Salut !" || saved[0].tone !== "casual") return "saved: " + JSON.stringify(saved);
   });
 
-  // The form of address used to be a French-only switch; it is now part of the tone, so German gets Sie as well.
+  // The form of address is part of the tone, not a French-only switch, so German gets Sie as well.
   await check("translation: Formal into German asks for the polite form (Sie)", async () => {
     const p = loadSubpage(transPath, { replyPieces: ["Guten Morgen"] });
     await p.settle();

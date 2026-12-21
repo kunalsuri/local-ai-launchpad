@@ -772,7 +772,7 @@ const scenarios = {
   },
 
   async "with no install text from the server the page names where llama.cpp builds come from, not a README step"() {
-    // The README has no install steps; the page used to say "See the README for install steps." when the server sent none.
+    // The README has no install steps, so the page never says "See the README for install steps." when the server sends none.
     const noText = (llama_install) => makePage({ routes: (path) => (path === "/api/state" ? { ...STATE, llama_server: false, llama_install } : { state: "idle" }) });
     for (const li of [{}, { install: "" }]) {
       const p = noText(li);
@@ -1960,7 +1960,7 @@ const scenarios = {
   },
 
   async "a chat started on the done screen is offered on the first screen after Get another model"() {
-    // Regression (review on #3): the done screen did not update S.chat, so the first screen showed no Open/Stop.
+    // The done screen updates S.chat, or the first screen would show no Open/Stop.
     const p = makePage({ routes: chatRoutes({ chats: [IDLE_CHAT, STARTING, RUNNING], start: STARTING }) });
     await p.start();
     await p.advance(1000);
@@ -1975,8 +1975,8 @@ const scenarios = {
   },
 
   async "polling a running chat keeps its controls, an opened output panel, and does not repeat the announcement"() {
-    // Regression (review on #3): every poll rebuilt the panel, dropping keyboard focus on Open/Stop and closing the
-    // output the user had opened, and re-announced "running" to screen readers every 3 seconds.
+    // A poll must not rebuild the panel: that would drop keyboard focus on Open/Stop, close the output the user
+    // opened, and re-announce "running" to screen readers every 3 seconds.
     const running = { ...RUNNING, log: ["line 1"] };
     const later = { ...RUNNING, log: ["line 1", "line 2"] };
     const p = makePage({ routes: chatRoutes({ chats: [IDLE_CHAT, STARTING, running, later, later, later], start: STARTING }) });

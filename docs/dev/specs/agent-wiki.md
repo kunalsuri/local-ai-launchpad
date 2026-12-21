@@ -34,11 +34,9 @@ remove `docs/dev/wiki/`, the two tools and the hook entry.
 - [x] A Claude Code session runs orient.py at start (test: test_harness.TestSessionStartHook.test_a_session_starts_with_orient)
 
 ## Progress
-- [2026-12-21] Spec written. Next: tests first.
-- [2026-12-21] Tools, tests, pages, skills and hook done; a fresh reviewer's findings fixed; `wiki.py spec --write`
-  ticked 8/8. Next: one full run, push, PR, read CI. Remove this spec when the owner approves the merge.
+- [2026-12-21] All 8 criteria pass (`wiki.py spec --write`). Next: the owner approves the merge; then remove this spec.
 
 ## Tried and failed
-- Links in the decisions index table: the anchor of the 2026-12-16 audit decision contains the file name of a deleted
-  audit, which `test_docs.TestClaims` forbids in every page. The table uses plain IDs instead.
+- Links in the decisions index table: a heading's anchor can contain a word that `test_docs.TestClaims` forbids in
+  every page. The table uses plain IDs instead.
 - Committing a page with the code it describes: the page is stale at once. `checked_at` goes in a commit of its own.

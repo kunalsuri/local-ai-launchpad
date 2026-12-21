@@ -388,8 +388,8 @@ class TestWriteAtomic(unittest.TestCase):
         self.assertEqual((path.read_text(encoding="utf-8"), len(calls)), ("ok", 3))
 
     def test_a_target_locked_longer_than_ten_quick_tries_is_still_written(self):
-        """Regression (Windows CI flake): ten back-to-back retries lasted microseconds, so a target held by another
-        program for a millisecond failed the write. Retries now wait, growing from 1 ms to 50 ms."""
+        """Ten back-to-back retries last microseconds, so a target held by another program for a millisecond would fail
+        the write. Retries wait, growing from 1 ms to 50 ms."""
         path = self.tmp / "x.json"
         real, calls, sleeps = os.replace, [], []
 

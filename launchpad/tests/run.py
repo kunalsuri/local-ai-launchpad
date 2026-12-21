@@ -13,7 +13,7 @@
   python tests/run.py --jobs auto      run the test classes in parallel processes (or --jobs N)
 
 Exit code: 0 all passed, 1 a test failed, 2 nothing ran or bad usage (zero tests is never a pass).
-Syntax warnings, invalid escape sequences and FutureWarnings are errors here: they have hidden real bugs.
+Syntax warnings, invalid escape sequences and FutureWarnings are errors here: they can hide real bugs.
 It refuses a Python older than utils/term.py MIN_PYTHON before running anything.
 
 A passing run of the whole suite (or of --fast) on this machine, started and ended on a checkout with nothing

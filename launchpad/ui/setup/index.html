@@ -2016,7 +2016,7 @@ function renderChatStart(next, pv) {
   } else if (pv.missing || pv.refused) {
     kids.push(h("p", { class: "note" }, pv.missing || pv.refused));
   } else {
-    // The way to start comes first, then the settings: on a laptop screen the button used to sit below all of them.
+    // The way to start comes first, then the settings: on a laptop screen the button must not sit below all of them.
     const picked = presetPicked(pv);
     if (pv.busy) {
       kids.push(h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" },

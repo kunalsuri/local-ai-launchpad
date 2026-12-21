@@ -1,7 +1,7 @@
 ---
 sources: [launchpad/utils/guard.py, launchpad/utils/guard_run.py, launchpad/utils/guard_rules.json, launchpad/ui/guard/index.html]
 tests: [launchpad/tests/test_guard.py, launchpad/tests/test_guard_run.py, launchpad/tests/test_guard_traces.py]
-decisions: [D-04, D-09, D-11]
+decisions: [D-03, D-07, D-09]
 checked_at: 090557d
 ---
 # The Guard
@@ -18,13 +18,13 @@ Watches what the local AI does and reports it on the Guard page (`/guard`). Full
   characters.
 - **Log:** each line has an HMAC over the line and the line before it (`verify_log`). The log rotates; the chain runs
   across the files (`verify_chain`).
-- **Traces:** each exchange can go to a local MLflow (`TraceExporter`); on by default, with a switch (D-09).
+- **Traces:** each exchange can go to a local MLflow (`TraceExporter`); on by default, with a switch (D-07).
 
 ## What must stay true
 - Standard library only. It runs no program itself: the caller gives it `which()` and `run()`.
 - It talks only to 127.0.0.1.
 - A check that could not run is a warning that says where it looked (rule 5).
-- Speech programs are watched for network only, not audio or text (D-04).
+- Speech programs are watched for network only, not audio or text (D-03).
 - Programs that talk to llama-server's own port, not the guarded address, are not checked. The page says so.
 
 ## Traps

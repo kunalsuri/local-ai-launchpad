@@ -164,9 +164,9 @@ class TestFit(unittest.TestCase):
         self.assertTrue(f(size, "cpu") < part < f(size, "gpu"))
 
     def test_partial_speed_is_not_cut_by_rounding_each_half_first(self):
-        """Qwen3-14B Q4_K_M (9.0 GB) on an 8 GB card: three quarters on the GPU. Each half's speed used to be rounded
-        down to a whole number before the two were added, so the CPU half (1.78 t/s) counted as 1 and the estimate
-        fell from 6 to 3 t/s: 'slow' instead of 'usable'."""
+        """Qwen3-14B Q4_K_M (9.0 GB) on an 8 GB card: three quarters on the GPU. Each half's speed is not rounded
+        down to a whole number before the two are added: then the CPU half (1.78 t/s) would count as 1 and the estimate
+        would fall from 6 to 3 t/s: 'slow' instead of 'usable'."""
         hw = self.hw(32768, 8192, "nvidia", True)
         size = 9_001_753_984
         mb = size // MB
@@ -186,9 +186,9 @@ class TestFit(unittest.TestCase):
         self.assertEqual(hd.speed(size, "partial", 0.2, tps_for(hw)), 0)
 
     def test_types_without_a_fast_cpu_kernel_get_a_lower_cpu_estimate(self):
-        """The owner's measurements on 4 CPU cores, llama.cpp b13368 (2026-12-19): the bandwidth estimate said
-        PTQ1_0 37, Q2_0 29 and Q1_0 64 tokens/s; the real speeds were 3.5, 26 and 39 to 45. The corrected estimate
-        must not be above any real figure. Types that were not measured keep the plain estimate."""
+        """The owner's measurements on 4 CPU cores, llama.cpp b13368: the bandwidth estimate says
+        PTQ1_0 37, Q2_0 29 and Q1_0 64 tokens/s; the real speeds are 3.5, 26 and 39 to 45. The corrected estimate
+        must not be above any real figure. Types that are not measured keep the plain estimate."""
         cpu = self.hw(16384)
         f = tps_for(cpu)
         for quant, plain, real in (("PTQ1_0", 37, 3.5), ("Q2_0", 29, 26), ("Q1_0", 64, 39)):

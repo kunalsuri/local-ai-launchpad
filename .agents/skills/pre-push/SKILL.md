@@ -7,7 +7,7 @@ description: The one "before you say done" checklist for this repo - one full ru
 
 Entry point for agents: [AGENTS.md](../../../AGENTS.md) (section 0 is the map). This file is the only "done" checklist;
 a passing local run is not enough (rule 11). Test time is spent once (the owner's rule,
-[Spend test time once](../../../AGENTS.md#spend-test-time-once-the-owners-rule-2026-12-12)): targeted `-k` runs while
+[Spend test time once](../../../AGENTS.md#spend-test-time-once-the-owners-rule)): targeted `-k` runs while
 you work, then part 1 of the [ledger-pass skill](../ledger-pass/SKILL.md) (the wiki pages and the log line, so the
 tests cover them), then commit, then this one full run on the host OS, from the repo root, in the background, and read its output:
 

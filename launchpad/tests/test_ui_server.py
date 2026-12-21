@@ -324,8 +324,8 @@ class TestPage(UiBase):
         # Opening /#tools by link is a behaviour: tests/page_harness.js checks it ("the /#tools link opens ...").
 
     def test_page_draws_its_symbols_instead_of_relying_on_emoji_fonts(self):
-        """Regression: tabs and badges used emoji (🔥 ⚡ 💻 ...). Linux machines without a colour-emoji font show
-        empty boxes, and Windows/macOS draw them in different styles. The page uses its own SVG icons instead."""
+        """Tabs and badges use no emoji (🔥 ⚡ 💻 ...): Linux machines without a colour-emoji font show empty boxes,
+        and Windows/macOS draw them in different styles. The page uses its own SVG icons."""
         text = ui_server.PAGE.read_text(encoding="utf-8")
         emoji = re.compile("[\U0001F000-\U0001FAFF☀-➿⬀-⯿️]")
         found = sorted({(text[:m.start()].count("\n") + 1, m.group()) for m in emoji.finditer(text)})
@@ -579,8 +579,8 @@ class TestPageScript(unittest.TestCase):
 
 class TestGuards(UiBase):
     def test_a_connection_that_stops_sending_is_closed_not_kept_forever(self):
-        """Seen in an audit: a request whose headers or body never finish held a server thread for good (300 idle
-        connections held 301 threads). Each connection now has a timeout (ui_server.IDLE_TIMEOUT)."""
+        """A request whose headers or body never finish must not hold a server thread for good (300 idle connections
+        could hold 301 threads). Each connection has a timeout (ui_server.IDLE_TIMEOUT)."""
         self.assertGreater(ui_server.IDLE_TIMEOUT, 30, "long enough for a slow upload, short enough to free threads")
         with unittest.mock.patch.object(ui_server, "IDLE_TIMEOUT", 1):
             server = ThreadingHTTPServer(("127.0.0.1", 0), ui_server.make_handler(self.app))
@@ -695,14 +695,14 @@ class TestGuards(UiBase):
         self.assertEqual(self.post("/api/install", {"id": "x"}, headers={"X-LP-Token": "wrong"})[0], 403)
 
     def test_a_non_ascii_token_header_is_refused_with_403_not_a_dropped_connection(self):
-        """Regression: secrets.compare_digest raised TypeError on a str holding non-ASCII text, so the request
-        thread died and the client got no answer. http.client sends the str as latin-1 (0xE9 for 'é')."""
+        """secrets.compare_digest raises TypeError on a str holding non-ASCII text; the token check must not let that
+        kill the request thread and leave the client with no answer. http.client sends the str as latin-1 (0xE9 for 'é')."""
         status, _, raw = self.call("POST", "/api/install", {"id": "x"}, {"X-LP-Token": "café"})
         self.assertEqual(status, 403, raw)
 
     def test_refused_post_with_a_body_is_answered_cleanly(self):
-        """Regression: the server used to answer 403 without reading the body, so the client got a
-        connection reset (WinError 10054) instead of the 403. Seen as a random failure of the suite."""
+        """The server reads the body before it answers 403. If it did not, the client would get a connection reset
+        (WinError 10054) instead of the 403, which shows as a random failure of the suite (rule 8)."""
         body = {"id": "x" * 3000}
         for i in range(40):
             self.assertEqual(self.post("/api/install", body, token=False)[0], 403, i)
@@ -818,8 +818,8 @@ class TestToolsApi(UiBase):
         return data["tools"][0]["status"], data["tools"][0]["hint"]
 
     def test_start_hint_needs_the_program_that_the_command_runs(self):
-        """Regression: 'installed' via a Python package, an app bundle, or llama-cli alone used to show a start
-        command that could not work (the serve script needs llama-server; `lms` may not be on PATH)."""
+        """'Installed' via a Python package, an app bundle, or llama-cli alone shows no start command, because it
+        could not work (the serve script needs llama-server; `lms` may not be on PATH)."""
         cases = [
             # (tool, fake machine, expect a start command?)
             ("llama-cpp", FakeProbe("Linux", pkgs={"llama-cpp-python": "0.3.1"}), False),
@@ -1254,8 +1254,8 @@ WIN_CURL = {"curl": r"C:\Windows\System32\curl.exe"}
 
 class TestOsAwareHelp(UiBase):
     """Every command the page shows is built here, for the OS the server runs on, and only from programs that were
-    found (rule 3). Regressions: Linux was told `brew install llama.cpp`; Windows got `python3 ...` (usually the
-    Microsoft Store stub) and `curl` (an Invoke-WebRequest alias in Windows PowerShell 5, which rejects -L -C)."""
+    found (rule 3). Linux is never told `brew install llama.cpp`; Windows never gets `python3 ...` (usually the
+    Microsoft Store stub) or `curl` (an Invoke-WebRequest alias in Windows PowerShell 5, which rejects -L -C)."""
 
     def use(self, system, path=None):
         self.app.probe = FakeProbe(system, path=path or {})
@@ -2164,7 +2164,7 @@ class TestModelsApi(UiBase):
         self.assertEqual(self.app.chat_start({"id": "local:" + first}), (409, {"error": by[first]["draft"]}))
 
     def test_a_file_with_an_unknown_tensor_type_cannot_be_compared_and_says_why(self):
-        """The owner's decision of 2026-12-19: the official llama-server stops on a tensor type it does not know, so
+        """The owner's decision: the official llama-server stops on a tensor type it does not know, so
         the comparison is refused before it starts, with the reason My models shows."""
         (self.dir / "Fork-PQ2_0.gguf").write_bytes(gguf_with_tensors([("x", [64], 142, 0)], 32, layers=True))
         shutil.copy(HERE / "fixtures" / "llama-shape.gguf", self.dir / "shape2.gguf")
@@ -2656,8 +2656,8 @@ class TestLlamaApi(UiBase):
         self.assertEqual(s["mode"], "cpu")
 
     def test_chat_and_install_exclude_each_other(self):
-        """Regression (review on #3): a chat could start (from another tab) while an install replaced the files it
-        runs, and an install could start while a chat was still stopping. One lock covers both, every busy state counts."""
+        """A chat must not start (from another tab) while an install replaces the files it runs, nor an install while
+        a chat is still stopping. One lock covers both, every busy state counts."""
         self.found_server = ""
         for state in ("checking", "downloading", "verifying", "installing"):
             with self.subTest(install=state):
@@ -2786,9 +2786,8 @@ class TestLlamaVersionCache(UiBase):
         self.assertEqual(self.calls, 3)
 
     def test_a_cache_cleared_by_an_install_between_the_two_reads_is_not_a_crash(self):
-        """Regression: _server_version read self._version_cache[0] and then self._version_cache[1]. An install on
-        another thread can set the cache to None between the two reads, so [1] raised TypeError. The cache is read
-        once now. Simulated deterministically: the entry clears the cache the moment its key is read."""
+        """_server_version reads self._version_cache once. An install on another thread can set the cache to None
+        at any moment, so two reads ([0], then [1]) could raise TypeError. Simulated deterministically: the entry clears the cache the moment its key is read."""
         app = self.app
         key = (app.llama_version, self.found_server) + tuple(
             getattr(os.stat(self.found_server), name) for name in ("st_dev", "st_ino", "st_size", "st_mtime_ns"))
@@ -3569,9 +3568,9 @@ class TestServerBind(unittest.TestCase):
 class TestServe(unittest.TestCase):
     """serve() takes the first free port from `port` upward.
 
-    Regression (rule 2): this used to hold a real OS-assigned port P and assume one of P+1..P+19 was free. On the
-    Windows CI runner that whole range was unavailable (Windows reserves blocks of ports around 49xxx, and other
-    test servers use ephemeral ports), so the test failed by machine, not by code. The ports are now simulated."""
+    Rule 2: the ports are simulated. A real OS-assigned port P with one of P+1..P+19 assumed free fails by machine,
+    not by code: on Windows that whole range can be unavailable (Windows reserves blocks of ports around 49xxx, and
+    other test servers use ephemeral ports)."""
 
     def setUp(self):
         home = self.enterContext(tempfile.TemporaryDirectory())
@@ -3989,9 +3988,9 @@ class TestOcrApi(UiBase):
         self.assertEqual(self.raw_post("/api/ocr/read", big, token=False)[0], 403, "refused, still not a reset")
 
     def test_a_refused_file_is_read_and_dropped_not_kept_in_memory(self):
-        """Seen in an audit: any web page can send `fetch(..., {mode: "no-cors", body: big})` to this port, and the
-        Host header is right. The body (up to 32 MB here, 64 MB for whisper) was kept in memory before the Origin and
-        token check refused it: ten such requests at once held over 600 MB. It is still read (rule 8), but dropped."""
+        """Any web page can send `fetch(..., {mode: "no-cors", body: big})` to this port, and the
+        Host header is right. The body (up to 32 MB here, 64 MB for whisper) must not be kept in memory before the Origin
+        and token check refuses it: ten such requests at once could hold over 600 MB. It is read (rule 8), then dropped."""
         import tracemalloc
         body = b"\0" * (30 * 1024 * 1024)                  # under the cap, so only the refusal can drop it
         tracemalloc.start()

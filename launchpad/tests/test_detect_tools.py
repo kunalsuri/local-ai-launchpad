@@ -174,8 +174,8 @@ class TestUnsloth(unittest.TestCase):
         self.assertEqual(p.ran, [], "importing unsloth loads PyTorch; we must not run it")
 
     def test_failed_environment_searches_are_recorded_too(self):
-        """Regression: only successful conda/virtualenv searches were logged, so --verbose and the dashboard
-        could not show where Unsloth had been looked for."""
+        """Failed conda/virtualenv searches are logged too (rule 5), so --verbose and the dashboard can show where
+        Unsloth was looked for."""
         t = tool(dt.detect(FakeProbe("Linux")), "unsloth")
         env_checks = [s for s in t["searched"] if s["check"] == "python-package" and "site-packages" in s["target"]]
         self.assertGreaterEqual(len(env_checks), 10)

@@ -60,7 +60,7 @@ local-ai-launchpad/
 │   ├── skills/ledger-pass/SKILL.md # The final pass: wiki pages and the log without asking, backlog and decisions with the owner
 │   ├── skills/wiki-lint/SKILL.md # Check the wiki: broken pages, pages older than their code
 │   ├── rules/                 # Rules per area, read before editing it: utils.md, ui-and-tests.md, launchers.md
-│   └── reference/             # The full text: golden-rules.md, project.md, testing.md, ci.md
+│   └── reference/             # The full text: golden-rules.md, project.md, testing.md, ci.md, ai-native-method.md
 ├── .claude/                   # Claude Code's own settings only: settings.json (permissions, the push hook, orient.py at session start) and hooks/pre_push_gate.py
 ├── .python-version            # 3.14, for uv and pyenv
 ├── .python/                   # Managed Python runtimes installed by uv; its contents are git-ignored

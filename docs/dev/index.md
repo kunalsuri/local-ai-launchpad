@@ -25,7 +25,7 @@ The catalogue of the project's memory between sessions. One line per page. The r
 ## Ledger
 - [Decisions](decisions.md): what the owner decided, binding. Read the index table at the top
 - [Backlog](backlog.md): what was found and not fixed, by area
-- [Features](features.md): what ships, with its code, docs and PR
+- [Features](features.md): what ships, with its code and docs
 - [Log](log.md): one line per event, newest last
 - [Specs](specs/README.md): the plan of work that spans sessions, and the template
 
