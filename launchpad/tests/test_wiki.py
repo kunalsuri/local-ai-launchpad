@@ -246,6 +246,23 @@ class TestSpec(RepoCase):
         self.assertIn("- [ ] It still fails", text, "a box whose test fails is unticked")
         self.assertIn("- [ ] Checked by hand", text, "a box with no test is left as it was")
 
+    def test_unique_selectors(self):
+        spec = self.root / "docs/dev/specs/a.md"
+        self.write("docs/dev/specs/a.md", self.SPEC * 2)
+        first, second = "test_a.TestA.test_works", "test_a.TestA.test_breaks"
+        for passing in (first, second):
+            ran = []
+
+            def run_test(test_id):
+                ran.append(test_id)
+                return test_id == passing
+
+            results = wiki.check_spec(spec, run_test, write=True)
+            self.assertEqual(ran, [first, second])
+            self.assertEqual(results, [(first, first == passing), (second, second == passing)])
+            rows = wiki.criteria(spec.read_text(encoding="utf-8"))
+            self.assertEqual([r["checked"] for r in rows], [first == passing, second == passing, False] * 2)
+
     def test_without_write_the_file_is_not_changed(self):
         self.write("docs/dev/specs/a.md", self.SPEC)
         wiki.check_spec(self.root / "docs/dev/specs/a.md", lambda t: True, write=False)

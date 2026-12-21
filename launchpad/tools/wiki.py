@@ -297,21 +297,23 @@ def run_test(test_id: str) -> bool:
 
 
 def check_spec(spec: Path, run=run_test, write: bool = False) -> list:
-    """Run the test of each criterion that names one; [(test, passed)]. With write, tick the box of a passing test and
-    untick the box of a failing one. A box with no test is left as it is: the owner checks it."""
+    """Run each distinct test once per call and return [(test, passed)] in first appearance order.
+    With write, update every box that names the test. The owner checks boxes with no test."""
     lines = Path(spec).read_text(encoding="utf-8").splitlines(keepends=True)
-    results = []
+    results = {}
     for c in criteria("".join(lines)):
-        if not c["test"]:
+        test = c["test"]
+        if not test:
             continue
-        ok = bool(run(c["test"]))
-        results.append((c["test"], ok))
+        if test not in results:
+            results[test] = bool(run(test))
+        ok = results[test]
         line = lines[c["line"]]
         box = len(CRITERION.match(line.rstrip("\r\n")).group(1))      # the position of the mark inside "- [ ]"
         lines[c["line"]] = line[:box] + ("x" if ok else " ") + line[box + 1:]
     if write:
         Path(spec).write_text("".join(lines), encoding="utf-8")
-    return results
+    return list(results.items())
 
 
 def main(argv=None) -> int:
