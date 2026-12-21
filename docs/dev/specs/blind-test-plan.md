@@ -26,20 +26,21 @@ Kept small: only models from the models folder, as Compare does. The answers are
 - Rollback: remove the page, the module and the routes. The vote file is separate, so nothing else reads it.
 
 ## Acceptance criteria
-- [ ] 1. Two different models and 1 to 5 prompts of up to 500 characters, in any language; anything else is refused with the reason (test: test_blind_test.TestApi.test_start_takes_two_models_and_one_to_five_prompts_in_any_language)
-- [ ] 2. One model in memory at a time, with progress, and Stop ends the run (test: test_blind_test.TestApi.test_one_model_at_a_time_with_progress_and_stop)
-- [ ] 3. Each prompt has answers A and B, in an order drawn again for each prompt (test: test_blind_test.TestBlindTest.test_the_order_is_drawn_again_for_each_prompt)
-- [ ] 4. No answer of the server links a model to an answer before the vote on that prompt (test: test_blind_test.TestApi.test_no_response_links_a_model_to_an_answer_before_the_vote)
-- [ ] 5. Four votes; the vote shows names and speeds for that prompt only; a second vote is refused (test: test_blind_test.TestApi.test_a_vote_reveals_that_prompt_only_and_counts_once)
-- [ ] 6. The scoreboard counts, survives a restart and can be cleared (test: test_blind_test.TestApi.test_the_scoreboard_survives_a_restart_and_can_be_cleared)
-- [ ] 7. No prompt and no answer is written to disk (test: test_blind_test.TestApi.test_prompts_and_answers_are_never_written_to_disk)
-- [ ] 8. The page says personal opinion, not a benchmark, and says when the votes are too few; it asks before it clears (test: test_blind_test.TestPage.test_page_scenarios)
-- [ ] 9a. A failed model: the reason, and no vote (test: test_blind_test.TestApi.test_a_failed_model_gives_the_reason_and_no_vote)
-- [ ] 9b. No start while another job needs the memory (test: test_blind_test.TestApi.test_no_start_while_another_job_needs_the_memory)
-- [ ] 10. The full user flow in a real browser on the real server (test: test_browser.TestBlindTestEndToEnd.test_the_whole_blind_test_in_a_real_browser)
+- [x] 1. Two different models and 1 to 5 prompts of up to 500 characters, in any language; anything else is refused with the reason (test: test_blind_test.TestApi.test_start_takes_two_models_and_one_to_five_prompts_in_any_language)
+- [x] 2. One model in memory at a time, with progress, and Stop ends the run (test: test_blind_test.TestApi.test_one_model_at_a_time_with_progress_and_stop)
+- [x] 3. Each prompt has answers A and B, in an order drawn again for each prompt (test: test_blind_test.TestBlindTest.test_the_order_is_drawn_again_for_each_prompt)
+- [x] 4. No answer of the server links a model to an answer before the vote on that prompt (test: test_blind_test.TestApi.test_no_response_links_a_model_to_an_answer_before_the_vote)
+- [x] 5. Four votes; the vote shows names and speeds for that prompt only; a second vote is refused (test: test_blind_test.TestApi.test_a_vote_reveals_that_prompt_only_and_counts_once)
+- [x] 6. The scoreboard counts, survives a restart and can be cleared (test: test_blind_test.TestApi.test_the_scoreboard_survives_a_restart_and_can_be_cleared)
+- [x] 7. No prompt and no answer is written to disk (test: test_blind_test.TestApi.test_prompts_and_answers_are_never_written_to_disk)
+- [x] 8. The page says personal opinion, not a benchmark, and says when the votes are too few; it asks before it clears (test: test_blind_test.TestPage.test_page_scenarios)
+- [x] 9a. A failed model: the reason, and no vote (test: test_blind_test.TestApi.test_a_failed_model_gives_the_reason_and_no_vote)
+- [x] 9b. No start while another job needs the memory (test: test_blind_test.TestApi.test_no_start_while_another_job_needs_the_memory)
+- [x] 10. The full user flow in a real browser on the real server (test: test_browser.TestBlindTestEndToEnd.test_the_whole_blind_test_in_a_real_browser)
 
 ## Progress
 - [2026-12-21] Spec written. Next: the server module, test first.
+- [2026-12-21] Server, page, tests and guide written. All criteria have a passing test. Next: the independent review.
 
 ## Tried and failed
 - Nothing yet.

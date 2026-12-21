@@ -1,6 +1,6 @@
 # Design: how the pages look
 
-The written spec of the look of the eight pages (setup, barometer, guard, ocr, speech, tasks, translation, decisions). It is short on purpose:
+The written spec of the look of the nine pages (setup, barometer, guard, ocr, speech, blind-test, tasks, translation, decisions). It is short on purpose:
 every rule here is something a person or an agent has to keep true. **`_shared/design.css` is the source of the values and
 wins where this file differs**; `test_harness.TestDesignSpec` fails when the token block below drifts from it, and when a
 page's own CSS uses a raw colour, font size or radius instead of a token.
@@ -45,7 +45,7 @@ The installed app still serves one self-contained HTML file per page.
 13. **One navigation bar.** Home, My models, Discover, Labs, Settings and Guard appear in that order. On narrow
     screens the six links wrap into two rows. The guarded pages return to the setup server when it launched them.
     Standalone CLI sessions have no setup server. Home keeps every model visible while one runs. My models manages
-    files, comparisons and routing. Labs groups OCR, Speech and Decisions. Settings groups hardware and local software.
+    files, comparisons and routing. Labs groups Speech, OCR, Blind Test and Decisions. Settings groups hardware and local software.
 
 ## Tokens (light theme)
 

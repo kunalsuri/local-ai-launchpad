@@ -23,6 +23,7 @@ Each guide does one thing, from start to finish.
 | [Translate text](guides/translation.md) | The **Translation** interface |
 | [Ask a decision model typed questions](guides/decision-models.md) | The **Decisions** page: choice, score and true-or-false questions about a text, answered with probabilities |
 | [Read the text of a scan or a photo](guides/ocr.md) | **OCR** under **Labs** reads a PDF or picture and returns Markdown and plain text |
+| [Find out which model you like more](guides/blind-test.md) | **Blind Test** under **Labs** lets two models answer your prompts, hides their names until you vote, and keeps a scoreboard |
 | [Compare speech-to-text engines](guides/speech-lab.md) | **Speech lab** under **Labs** runs whisper.cpp and the transcribe engine on one recording and compares their text, time to first word and speed |
 | [Dictate with your voice on your own computer](guides/dictation.md) | Windows voice typing and Voice access, VS Code dictation, dictation in web pages: which keep your voice on the computer and the setting that makes sure of it |
 | [Use the model from other programs](guides/other-programs.md) | The values to paste into any OpenAI-API program, Open WebUI, Continue, aider and OpenCode |

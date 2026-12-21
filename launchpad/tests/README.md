@@ -72,21 +72,23 @@ scripts need Playwright with Chromium (`npm ci && npx playwright install chromiu
 | `guard_harness.js` | The Guard page's script: idle, clean, alerts (model text shown as text, never markup), the event filter, a check that could not run, the setup page gone, Check now with the page token, the one-line verdict, activity grouped by client, the log/block switch and the log export link | `test_ui_server.py`, `TestPageScript.test_guard_page_scenarios` | Node |
 | `barometer_harness.js` | The New models page's script on a snapshot made by the real barometer (`barometer_fixture.py`), and its filters and sorts against `barometer.select` case by case | `test_ui_server.py`, `TestPageScript.test_barometer_page_scenarios` | Node |
 | `ocr_harness.js` | The OCR page's script against a stand-in for `/api/state` and `/api/ocr*`: every engine state (not set up, idle, starting, running, stopping, stopped, failed with its log as text), Start and Stop with the token, model not installed, the setup page not answering, every read error in the server's words, pre-checks that send nothing, Stop waiting, views, Copy, Save, and no runaway polling | `test_ui_server.py`, `TestPageScript.test_ocr_page_scenarios` | Node |
+| `blind_test_harness.js` | The Blind Test page's script against a stand-in for `/api/blind*`: the choice of models, the prompt limits, progress, stop, failures, no name before the vote, the four votes, the scoreboard and its clear question | `test_blind_test.py`, `TestPage.test_page_scenarios` | Node |
 | `speech_harness.js` | The Speech lab page's script against a stand-in for `/api/whisper`, `/api/transcribe` and `/api/speech/*` and the fake microphone: each engine's card in every state, Start and Stop with the token, Record with both engines (parts of 16000 bytes in order, one in flight, device rates 48000 and 44100, worklet, script-processor fallback), the three microphone refusals, results as text, busy and failed engines, Stop sending the rest then finish, the queue warning, Copy, polling that stops | `test_ui_server.py`, `TestPageScript.test_speech_page_scenarios` | Node |
 | `browser_check.js` | The real setup page and real server in Chromium at 360 / 768 / 1280 px, light and dark: no sideways scrolling, no script errors, no "null"/"undefined" on screen, no unnamed buttons, tap targets of at least 32 px on phones; choose, download, copy, browser history; Start the Model against the fake llama-server | `test_browser.py`, `TestBrowser.test_layout_rendering_and_flows_in_a_real_browser` and `test_start_chatting_in_a_real_browser` | Playwright |
 | `tasks_check.js` | The Tasks page (Summarize, Explain code, Rewrite, History, Open file) in Chromium, against a stand-in for llama-server's `/v1` API | `test_browser.py`, `TestBrowser.test_tasks_page_in_a_real_browser` and `TestPageHistoryAndFiles` (history, open file) | Playwright |
 | `translation_check.js` | The Translation page's History list in Chromium, against the same kind of stand-in | `test_browser.py`, `TestPageHistoryAndFiles.test_translation_history_in_a_real_browser` | Playwright |
 | `ocr_check.js` | The OCR page in Chromium against a stand-in for the setup server: start, read, views, Save download, stop; no script errors, no "null"/"undefined", named buttons, the OCR tab current, no sideways scrolling at 390, 768 and 1280 px in light and dark | `test_browser.py`, `TestOcrPage` | Playwright |
 | `ocr_e2e_check.js` | Nothing stood in for the page: the setup page's OCR tab, `/ocr` under the real server's policy, Start (a real process, `fake_ocr_engine.py`), a read through `/api/ocr/read`, the engine's refusal, Stop | `test_browser.py`, `TestOcrEndToEnd` | Playwright |
+| `blind_test_check.js` | Nothing stood in for the page: Labs, Blind Test, three prompts to two real processes (`fake_llama_server.py`), blind answers on the page and in every server answer, votes, reveal, reload, stop, clear | `test_browser.py`, `TestBlindTestEndToEnd` | Playwright |
 | `speech_check.js` | The Speech lab in Chromium with a fake microphone (`--use-fake-device-for-media-stream`) on the real setup server with `fake_whisper_server.py` and `fake_transcribe_engine.py` as real processes: whether `/speech` is a secure context and `getUserMedia` works (the rows named FACT), which audio path the server's policy allows, Start, a 2 s recording with text from both engines, Stop, the Speech tab current, no sideways scrolling at 390, 768 and 1280 px in light and dark | `test_browser.py`, `TestSpeechPage` | Playwright |
-| `shared_check.js` | The eight pages share one look: computed `--accent`, body font, the height of a `.btn.primary` (42 px) and the header markup, in light and dark | `test_browser.py`, `TestSharedLook` | Playwright |
+| `shared_check.js` | The nine pages share one look: computed `--accent`, body font, the height of a `.btn.primary` (42 px) and the header markup, in light and dark | `test_browser.py`, `TestSharedLook` | Playwright |
 
 The Node harnesses are skipped, with a reason, when Node is not installed. The Playwright checks are skipped when
 Playwright or Chromium is absent, so a green run without them does not prove the browser checks. CI runs them on all
 three OSes with `LP_REQUIRE_BROWSER=1`, where a missing browser fails instead of skipping
 (`test_browser.TestBrowserRequired`).
 
-`test_harness.TestSharedUiIsInSync`: the eight pages carry copies of `launchpad/ui/_shared/` (design.css, core.js, history.js, the
+`test_harness.TestSharedUiIsInSync`: the nine pages carry copies of `launchpad/ui/_shared/` (design.css, core.js, history.js, the
 two headers) between `LP-SHARED` markers; `launchpad/tools/ui_sync.py` writes them (`--check` only reports). The test fails with
 "run python launchpad/tools/ui_sync.py" when a page or a master was edited alone.
 
@@ -98,6 +100,7 @@ two headers) between `LP-SHARED` markers; `launchpad/tools/ui_sync.py` writes th
 - `fake_llama_server.py`: a stand-in llama-server, run as a real process: `--version`, `--list-devices`, and
   `-m FILE --port N` with a `/health` that answers 503 while "loading", then 200. Start the Model is tested against it
   on every OS (real ports, real start and stop). Failure knobs: `FAKE_LLAMA_EXIT`, `FAKE_LLAMA_VERSION_FAIL`.
+  `FAKE_LLAMA_MODELS` (JSON) gives each model file its own answer, speed or failure.
 - `fake_ocr_engine.py`: a stand-in OCR engine, run as a real process with `--port N`: `/health` (503 while loading,
   then 200), `POST /v1/ocr` with a fixed reply, the real engine's Host and Origin refusals. Failure knobs: `--exit`,
   `--die-on-read`, `--not-json`, `--no-model`. The setup page's OCR start, stop and read are tested against it.

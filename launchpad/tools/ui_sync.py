@@ -2,8 +2,8 @@
 """Copy the shared UI source into each page. A developer tool: standard library only, no build step at runtime.
 
 Every page in ui/ is one self-contained file (AGENTS.md: no build, no CDN, and no static-file route: the setup, barometer,
-guard, OCR and Speech pages are served by utils/ui_server.py, the tasks, translation and decisions pages by llama-server from their own
-folder). So the CSS, the helper JavaScript and the page header that all eight pages
+guard, OCR, Speech and Blind Test pages are served by utils/ui_server.py, the tasks, translation and decisions pages by llama-server from their own
+folder). So the CSS, the helper JavaScript and the page header that all nine pages
 share cannot be a served file. Instead they live once, in ui/_shared/ (never served), and this tool copies them into every page between markers:
 
     /* LP-SHARED:design BEGIN */ ... /* LP-SHARED:design END */      ui/_shared/design.css      inside <style>
@@ -41,7 +41,7 @@ SETUP = UI / "setup" / "src"
 SETUP_FEATURES = ("home", "recommendations", "operations", "tools", "library")
 MARKERS.update({name: (f"// LP-SETUP:{name} BEGIN", f"// LP-SETUP:{name} END") for name in SETUP_FEATURES})
 
-# page folder -> the shared blocks it carries. "header" is header-app.html (the five pages the setup server serves,
+# page folder -> the shared blocks it carries. "header" is header-app.html (the six pages the setup server serves,
 # with links to each other) or header-solo.html (the pages the guarded address serves: navigation enabled by the proxy only when setup is running).
 PAGES = {
     "setup": ("design", "core", "header:app", *SETUP_FEATURES),
@@ -52,6 +52,7 @@ PAGES = {
     "decisions": ("design", "core", "header:solo"),     # served on the guarded address like tasks and translation; no history: nothing is kept
     "ocr": ("design", "core", "header:app"),             # served by the setup server; it starts and stops the OCR engine and relays files to it
     "speech": ("design", "core", "header:app"),          # served by the setup server; it starts and stops the speech engines and relays the microphone audio to them
+    "blind-test": ("design", "core", "header:app"),      # served by the setup server; two models answer, the user votes blind
 }
 
 
@@ -66,7 +67,7 @@ def master_text(page: str, block: str) -> str:
             app = (SHARED / "header-app.html").read_text(encoding="utf-8")
             nav = app[app.index("<nav "):app.index("</nav>") + len("</nav>")]
             text = text.replace("<!--LP-NAV-->", f"<!--LP-NAV {nav} LP-NAV-->")
-        current_page = "labs" if page in {"ocr", "speech"} else page
+        current_page = "labs" if page in {"ocr", "speech", "blind-test"} else page
         lines = []
         for line in text.rstrip("\n").split("\n"):
             if f'data-page="{current_page}"' in line:               # the page's own link says where you are

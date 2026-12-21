@@ -1,0 +1,1081 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<meta name="color-scheme" content="light dark">
+<title>Blind Test · local-ai-launchpad</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2318181b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13 2 3 14h9l-1 8 10-12h-9l1-8z'/%3E%3C/svg%3E">
+<style>
+/* LP-SHARED:design BEGIN */
+/* ---------------------------------------------------------------------------------------------------------
+   Shared design: tokens and components used by all nine pages (setup, barometer, guard, tasks, translation, decisions, ocr, speech, blind-test).
+   MASTER COPY. Never served. `python tools/ui_sync.py` copies it into every page, between the LP-SHARED:design
+   markers; edit it here, never inside a page. Page-specific CSS goes outside the markers.
+   Light is the default; dark follows the system unless the theme button pins one.
+   Fonts are each OS's own UI font (Segoe UI, SF Pro, Cantarell/Ubuntu...), so the page feels native everywhere
+   and nothing is downloaded. Symbols are inline SVG, never emoji: emoji fonts are missing on many Linux setups.
+   --------------------------------------------------------------------------------------------------------- */
+:root {
+  color-scheme: light;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Cantarell, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", "Segoe UI Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+  /* One corner scale (modelled on llama.cpp's Llama UI): controls 4, menus 6, cards 6, big surfaces 8-12; full only for pills. */
+  --r-3xl: 12px; --r-2xl: 8px; --r-lg: 6px; --r: 6px; --r-sm: 4px; --r-full: 999px;
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px;
+  /* Control heights: 36 (small) and 40 (default). Never smaller: tap targets. */
+  --h-sm: 36px; --h-md: 40px;
+  /* Type roles: use these, never a raw px size. */
+  --fs-caption: 12px; --fs-sm: 14px; --fs-body: 16px; --fs-title: 18px; --fs-heading: 24px; --fs-display: 30px;
+
+  /* Greys build the UI. One accent (lime or olive) marks the primary action, the current page and focus; status (good, warn, bad)
+     is the only other colour. Guard keeps its own labelled states. Every pair clears WCAG AA. */
+  --bg: #f4f6f1;
+  --surface: #ffffff;
+  --surface-2: #eef1e9;
+  --surface-3: #e3e8db;
+  --border: #d8dfd1;
+  --border-strong: #b0b9a6;
+  --text: #161914;
+  --text-2: #42483d;
+  --text-3: #545c4e;
+
+  --accent: #496700;
+  --accent-hover: #395200;
+  --accent-soft: #e8f2d3;
+  --accent-text: #496700;
+  --on-accent: #ffffff;
+
+  --good: #166534; --good-soft: #eaf7ef;
+  --warn: #854d0e; --warn-soft: #fbf5e4;
+  --bad: #b91c1c;  --bad-soft: #fbeeee;
+
+  --shadow-1: 0 1px 2px rgb(0 0 0 / .05);
+  --shadow-2: 0 1px 2px rgb(0 0 0 / .06), 0 8px 20px -8px rgb(0 0 0 / .12);
+  --ring: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0b0d0a; --surface: #131610; --surface-2: #1b2017; --surface-3: #252b20;
+    --border: #303528; --border-strong: #58604c;
+    --text: #f2f6ec; --text-2: #c1c9b5; --text-3: #acb39f;
+    --accent: #cbff49; --accent-hover: #dcff86; --accent-soft: #283517; --accent-text: #dcff86; --on-accent: #111609;
+    --good: #4ade80; --good-soft: #10261a; --warn: #fbbf24; --warn-soft: #2a2110; --bad: #f87171; --bad-soft: #2c1414;
+    --shadow-1: 0 1px 2px rgb(0 0 0 / .4); --shadow-2: 0 1px 3px rgb(0 0 0 / .5), 0 8px 20px -8px rgb(0 0 0 / .6);
+    --ring: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0b0d0a; --surface: #131610; --surface-2: #1b2017; --surface-3: #252b20;
+  --border: #303528; --border-strong: #58604c;
+  --text: #f2f6ec; --text-2: #c1c9b5; --text-3: #acb39f;
+  --accent: #cbff49; --accent-hover: #dcff86; --accent-soft: #283517; --accent-text: #dcff86; --on-accent: #111609;
+  --good: #4ade80; --good-soft: #10261a; --warn: #fbbf24; --warn-soft: #2a2110; --bad: #f87171; --bad-soft: #2c1414;
+  --shadow-1: 0 1px 2px rgb(0 0 0 / .4); --shadow-2: 0 1px 3px rgb(0 0 0 / .5), 0 8px 20px -8px rgb(0 0 0 / .6);
+  --ring: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+/* --- Base --- */
+* { box-sizing: border-box; }
+html { scroll-padding-top: 84px; scrollbar-gutter: stable; -webkit-text-size-adjust: 100%; }   /* no layout jump when Windows scrollbars appear */
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 var(--font); -webkit-font-smoothing: antialiased; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; }
+button:disabled { cursor: default; opacity: .6; }
+h1, h2, h3 { margin: 0; line-height: 1.25; letter-spacing: -.015em; }
+h1:focus { outline: none; }
+p { margin: 6px 0; }
+/* The keyboard focus ring is an outline: component box-shadows (.btn.primary, .card, selected .tab) cannot override it, and it adds no layout. */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.site-nav a:focus-visible { outline-offset: -2px; }   /* .site-nav scrolls, so it clips anything outside the link; a .tab's 2px + 2px fits the 4px padding of .tabs */
+svg { width: 1.1em; height: 1.1em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+code, kbd, pre { font-family: var(--mono); font-size: .92em; }
+kbd { border: 1px solid var(--border-strong); border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; font-size: 11px; color: var(--text-3); background: var(--surface); }
+pre { margin: 6px 0 0; padding: 8px 10px; background: var(--surface-2); border-radius: var(--r-sm); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+[hidden] { display: none !important; }
+.muted { color: var(--text-3); font-size: var(--fs-sm); }
+/* Headings and labels are weight 600 (DESIGN.md rule 5), never the browser's 700 bold; a page may set 500 on its own. */
+h1, h2, h3, h4, b, strong { font-weight: 600; }
+a.btn, a.nav { text-decoration: none; }
+
+/* --- Header: brand, page links, theme. The same markup on every page. Wraps to two rows on phones. --- */
+.site-header {
+  position: sticky; top: 0; z-index: 20;
+  display: flex; align-items: center; gap: var(--s-3) 20px; flex-wrap: wrap;
+  padding: 10px max(16px, calc((100vw - 1120px) / 2));
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: saturate(1.4) blur(12px); -webkit-backdrop-filter: saturate(1.4) blur(12px);
+  border-bottom: 1px solid var(--border);
+}
+/* Brand and header-end share the space either side equally, so the page tabs sit in the middle (Lemonade's top bar). */
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: var(--fs-sm); white-space: nowrap; flex: 1 1 0; }
+.brand-mark { width: 30px; height: 30px; border-radius: var(--r-sm); display: grid; place-items: center; color: var(--on-accent);
+  background: var(--accent); }
+.brand-mark svg { width: 17px; height: 17px; }
+/* The page tabs: one rounded bar (DESIGN.md rule 3 allows --r-full here), the current page tinted with the accent. */
+.site-nav { display: flex; gap: 2px; padding: 4px; border-radius: var(--r-full); background: var(--surface-2); border: 1px solid var(--border);
+  overflow-x: auto; scrollbar-width: none; }
+.site-nav::-webkit-scrollbar { display: none; }
+.nav { display: inline-flex; align-items: center; gap: 7px; min-height: var(--h-sm); padding: 0 14px; border-radius: var(--r-full);
+  color: var(--text-2); font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; transition: background .12s, color .12s; }
+.nav:hover { background: var(--surface-3); color: var(--text); }
+.nav[aria-current="page"] { background: var(--accent-soft); color: var(--accent-text); }   /* the current page: the one tinted state (DESIGN.md rule 2) */
+.nav svg { width: 16px; height: 16px; }
+.header-end { display: flex; align-items: center; justify-content: flex-end; gap: var(--s-2); flex: 1 1 0; }
+/* The Guard's verdict on every page the setup server serves (core.js initGuardPill): a .pill, tall enough to tap. */
+.guard-pill { min-height: var(--h-sm); padding: 0 12px; font-size: var(--fs-sm); white-space: nowrap; text-decoration: none; border-color: var(--border); }
+.guard-pill:hover { border-color: var(--border-strong); }
+.guard-pill svg { width: 15px; height: 15px; }
+.theme-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--h-sm); min-width: var(--h-sm); padding: 0 12px;
+  border-radius: var(--r-sm); border: 1px solid var(--border); color: var(--text-2); font-size: var(--fs-sm); }
+.theme-btn:hover { background: var(--surface-2); color: var(--text); }
+@media (max-width: 1140px) {
+  html { scroll-padding-top: 120px; }
+  .site-header { padding: 8px 12px; gap: var(--s-2); }
+  .site-nav { order: 3; width: 100%; justify-content: space-between; }
+  .nav { padding: 0 9px; gap: 5px; }
+  .theme-btn .label { display: none; }
+}
+@media (max-width: 480px) {
+  .nav { padding: 0 6px; }
+  .brand { gap: var(--s-2); }
+  .header-end { gap: var(--s-1); }
+  .theme-btn { padding: 0 8px; }
+  .guard-pill { padding: 0 8px; }
+}
+@media (max-width: 640px) {
+  .nav svg { display: none; }
+  .nav { padding: 0 5px; }
+}
+@media (max-width: 460px) {
+  html { scroll-padding-top: 160px; }
+  .site-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-radius: var(--r-lg); }
+  .nav { justify-content: center; }
+}
+
+@media (max-width: 380px) {
+  .nav { padding: 0 5px; font-size: var(--fs-caption); }
+}
+@media (max-width: 350px) {
+  .nav { padding: 0 3px; }
+  .site-header .brand-mark { display: none; }
+}
+
+/* --- Buttons: .btn (outline), .btn.primary, .btn.danger, .btn.small. 40px tall, 36px small: never smaller (tap targets). --- */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2); min-height: var(--h-md); padding: 0 16px;
+  border-radius: var(--r-sm); border: 1px solid var(--border-strong); background: var(--surface); color: var(--text);
+  font-weight: 500; font-size: var(--fs-sm); white-space: nowrap; transition: background .12s, transform .08s; }
+.btn:hover:not(:disabled) { background: var(--surface-2); }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); box-shadow: var(--shadow-1); }
+.btn.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+.btn.danger { background: var(--bad); border-color: var(--bad); color: var(--on-accent); }
+.btn.danger:hover:not(:disabled) { background: var(--bad); filter: brightness(1.1); }
+.btn.small { min-height: var(--h-sm); padding: 0 12px; font-size: var(--fs-sm); }
+.btn.wrap { white-space: normal; max-width: 100%; height: auto; padding-top: 6px; padding-bottom: 6px; text-align: left; justify-content: flex-start; overflow-wrap: anywhere; }
+.btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); border-color: var(--accent); }
+.link { color: var(--accent-text); font-size: var(--fs-sm); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.link:hover { color: var(--accent); }
+.link svg { margin-right: var(--s-1); vertical-align: -.15em; }   /* an icon before the words ("↗ Licence") keeps a gap */
+
+/* --- Card --- */
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 20px; box-shadow: var(--shadow-1); min-width: 0; }
+.card > h2:first-child { font-size: var(--fs-title); font-weight: 600; margin-bottom: 10px; }
+
+/* --- Tabs: one style for tabs and for segmented choices (aria-selected, aria-pressed or aria-current marks the chosen one) --- */
+.tabs { display: flex; gap: 4px; padding: 4px; width: fit-content; max-width: 100%; border-radius: var(--r); background: var(--surface-2);
+  border: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab { display: inline-flex; align-items: center; gap: 6px; min-height: var(--h-sm); padding: 0 14px; border-radius: var(--r-sm);
+  font-size: var(--fs-sm); font-weight: 500; color: var(--text-2); white-space: nowrap; }
+.tab svg { width: 14px; height: 14px; }
+.tab:hover { color: var(--text); }
+.tab[aria-selected="true"], .tab[aria-pressed="true"], .tab[aria-current="page"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-1); }
+.count { font-size: 11px; padding: 0 7px; border-radius: var(--r-full); background: var(--surface-3); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.tab[aria-selected="true"] .count { background: var(--surface-2); color: var(--text); }
+
+/* --- Workspace: a side panel (views, filters, labels) beside the content, as in Lemonade's rail. The panel holds
+   .rail-label overlines and .rail-list groups of .rail-item (a vertical tablist, or links); the chosen one is a grey
+   fill (DESIGN.md rule 2), with an optional .count. Below 820px the panel goes above the content and scrolls sideways. --- */
+.workspace { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: var(--s-5); align-items: start; }
+/* minmax(0, 1fr) and min-width 0: the panel never grows to its contents' width, so the sideways-scrolling row it
+   becomes on a phone scrolls inside it instead of widening the page. */
+.rail { position: sticky; top: 84px; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); min-width: 0; }
+.rail > * { min-width: 0; }
+.rail-label { margin: 0 0 var(--s-1); padding: 0 12px; font-size: var(--fs-caption); font-weight: 600; letter-spacing: .06em;
+  text-transform: uppercase; color: var(--text-3); }
+.rail-list { display: grid; gap: 2px; }
+.rail-item { display: flex; align-items: center; gap: var(--s-2); width: 100%; min-height: var(--h-md); padding: 6px 12px; border-radius: var(--r-sm);
+  color: var(--text-2); font-size: var(--fs-sm); font-weight: 500; line-height: 1.3; text-align: left; transition: background .12s, color .12s; }
+.rail-item:hover { background: var(--surface-2); color: var(--text); }
+.rail-item[aria-selected="true"], .rail-item[aria-current="page"], .rail-item[aria-pressed="true"] { background: var(--surface-3); color: var(--text); }
+.rail-item svg { width: 16px; height: 16px; flex: none; }
+.rail-item .count { margin-left: auto; flex: none; }
+.rail-item[aria-selected="true"] .count { background: var(--surface); color: var(--text); }
+.workspace-main { display: grid; gap: var(--s-5); min-width: 0; }
+@media (max-width: 820px) {
+  .workspace { grid-template-columns: minmax(0, 1fr); }
+  .rail { position: static; }
+  .rail-list { display: flex; overflow-x: auto; scrollbar-width: none; }
+  .rail-list::-webkit-scrollbar { display: none; }
+  .rail-item { width: auto; white-space: nowrap; }
+}
+
+/* --- Pill: every small label (status, verdict, badge, chip, tag). Variants: good, warn, bad, accent, outline; .dot adds a dot. --- */
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: var(--r-full); border: 1px solid transparent;
+  background: var(--surface-2); color: var(--text-2); font-size: var(--fs-caption); font-weight: 500; line-height: 1.4; }
+.pill svg { width: 13px; height: 13px; }
+.pill.good { background: var(--good-soft); color: var(--good); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+.pill.bad { background: var(--bad-soft); color: var(--bad); }
+.pill.accent { background: var(--surface-3); color: var(--text); }
+.pill.outline { background: transparent; border-color: var(--border-strong); font-weight: 500; }
+.pill.dot::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+button.pill { cursor: pointer; }
+button.pill:hover { background: var(--surface-3); color: var(--text); }
+.pill.toggle { min-height: 34px; padding: 0 12px; background: var(--surface); border-color: var(--border); font-size: 13px; font-weight: 550; }
+.pill.toggle:hover { background: var(--surface); border-color: var(--border-strong); }
+.pill.toggle[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--bg); }
+
+/* --- Notice: info, warn, bad. An icon on the left and the words next to it, never colour alone. --- */
+.notice { display: flex; gap: var(--s-3); align-items: flex-start; padding: 14px 16px; margin: 0 0 20px; border-radius: var(--r);
+  border: 1px solid var(--border); background: var(--surface); font-size: 14px; color: var(--text-2); }
+.notice > svg { margin-top: 2px; width: 18px; height: 18px; }
+.notice.warn { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 30%, transparent); }
+.notice.warn > svg { color: var(--warn); }
+.notice.bad { background: var(--bad-soft); border-color: color-mix(in srgb, var(--bad) 30%, transparent); }
+.notice.bad > svg { color: var(--bad); }
+.notice.info > svg { color: var(--accent); }
+.notice b { color: var(--text); }
+.notice-body { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+
+/* --- Form controls --- */
+input:not([type]), input[type=text], input[type=search], input[type=number], select, textarea {
+  min-height: var(--h-md); padding: 8px 12px; border: 1px solid var(--border-strong); border-radius: var(--r-sm); background: var(--surface); color: var(--text); max-width: 100%; }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; border-color: var(--accent); box-shadow: var(--ring); }   /* fields keep the soft ring: nothing overrides their box-shadow */
+textarea { resize: vertical; }
+input::placeholder, textarea::placeholder { color: var(--text-3); }
+select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b94a7' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center; background-size: 14px; }
+
+/* --- A command the user can run: monospace, selectable in one click, with a Copy button. --- */
+.cmd { display: flex; align-items: center; gap: var(--s-2); padding: 6px 6px 6px 14px; border-radius: var(--r-sm);
+  background: var(--surface-2); border: 1px solid var(--border); }
+.cmd code { flex: 1; min-width: 0; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; font-size: 13px; color: var(--text); }
+.cmd + .cmd { margin-top: 6px; }
+.copy-btn { display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 36px; padding: 0 12px; border-radius: var(--r-sm);
+  background: var(--surface); border: 1px solid var(--border); font-size: 13px; font-weight: 600; color: var(--text-2); }
+.copy-btn:hover { color: var(--text); border-color: var(--border-strong); }
+.copy-btn.ok { color: var(--good); border-color: color-mix(in srgb, var(--good) 40%, transparent); }
+.copy-btn.no { color: var(--warn); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition: none !important; scroll-behavior: auto !important; }
+}
+/* Windows High Contrast / forced colours: keep boundaries and the focus ring visible where backgrounds carry the meaning. */
+@media (forced-colors: active) {
+  .btn, .tab, .pill, .copy-btn, .theme-btn, .card, .notice, .nav[aria-current="page"], .tab[aria-selected="true"], .tab[aria-pressed="true"], .rail-item[aria-selected="true"] { border: 1px solid CanvasText; }
+  :focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
+  input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid Highlight; outline-offset: 0; }   /* box-shadow is dropped here, and the field rule above sets outline: none */
+}
+
+/* Technical console. Keep descriptions in the native UI font. */
+.site-nav, .site-header .nav { border-radius: var(--r-sm); }
+.site-header .brand, .pill, .section-title {
+  font-family: var(--mono);
+  letter-spacing: .015em;
+}
+/* The Guard pill keeps the UI font: in monospace its longer states ("all clear", "take a look") wrapped the header to two lines at 1280-1440px. */
+.site-header .guard-pill { font-family: var(--font); letter-spacing: normal; }
+.site-header .brand { overflow-wrap: anywhere; }
+.card { box-shadow: none; }
+
+/* Classes the pages put on their own elements (the shared file never names a page's ids):
+   .figure     monospace small text for a status, a reading or a model name that must wrap;
+   .page-title the tight heading of a tool page;
+   .status-line the status card that a screen reader announces, with a thicker start edge;
+   .task-input the text box a task or translation page types into, which keeps a visible focus outline. */
+.figure {
+  font: var(--fs-sm)/1.5 var(--mono);
+  overflow-wrap: anywhere;
+}
+.pill.figure { font-weight: 400; }   /* a figure in a pill (the tool pages' model badge) stays regular weight, as before */
+.page-title { letter-spacing: -.03em; }
+.card.status-line { border-inline-start-width: var(--s-1); }
+.composer:focus-within, .task-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: var(--s-1);
+}
+/* LP-SHARED:design END */
+  /* Blind Test only. Everything shared (tokens, header, buttons, pills, notices, focus ring) is in the block above. */
+  main { max-width: 1152px; margin: 0 auto; padding: var(--s-6) var(--s-4) 96px; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-5); }
+  .top h1 { font-size: var(--fs-heading); font-weight: 600; }
+  .opinion { display: flex; gap: var(--s-2); align-items: center; margin: var(--s-3) 0 0; font-size: var(--fs-sm); color: var(--text-2); }
+  .card h2 { font-size: var(--fs-title); }
+  .head { display: flex; align-items: center; gap: var(--s-3); flex-wrap: wrap; margin-bottom: var(--s-4); }
+  .head h2 { margin: 0; }
+  .head h2:focus { outline: none; }
+  .head .end { margin-left: auto; display: flex; gap: var(--s-2); flex-wrap: wrap; }
+  .card .notice { margin: 0 0 var(--s-4); }
+  .notice p { margin: 0; }
+  .notice summary { cursor: pointer; margin-top: var(--s-2); min-height: 28px; font-weight: 600; }
+
+  /* The two sides of the arena, with "VS" between them: the model choice, the run and the final score. */
+  .arena { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: var(--s-3); align-items: center; }
+  .versus { width: 48px; height: 48px; display: grid; place-items: center; border: 1px solid var(--border-strong); border-radius: var(--r-full);
+    font: 600 var(--fs-sm)/1 var(--mono); color: var(--text-2); background: var(--surface); }
+  .corner { display: grid; gap: var(--s-1); padding: var(--s-4); border: 1px solid var(--border); border-radius: var(--r-2xl); background: var(--surface-2); min-width: 0; }
+  .corner label, .corner .side { font-size: var(--fs-caption); font-weight: 600; color: var(--text-3); }
+  .corner select { width: 100%; text-overflow: ellipsis; }
+  .corner .who { font: 600 var(--fs-body)/1.35 var(--mono); overflow-wrap: anywhere; }
+  .corner .doing { font-size: var(--fs-sm); color: var(--text-2); }
+  .corner.on { background: var(--surface); border-color: var(--text); }
+  .corner.on .doing { color: var(--text); }
+  .steps { display: flex; gap: var(--s-1); margin-top: var(--s-2); }
+  .steps span { flex: 1; height: 8px; border-radius: var(--r-sm); background: var(--surface-3); }
+  .steps .full { background: var(--text); }
+  .steps .now { background: var(--border-strong); animation: work 1.2s ease-in-out infinite alternate; }
+  @keyframes work { from { opacity: .35; } to { opacity: 1; } }
+
+  .composer { margin-top: var(--s-4); border: 1px solid var(--border-strong); border-radius: var(--r-2xl); background: var(--surface); }
+  .composer label { display: block; padding: var(--s-3) var(--s-4) 0; font-size: var(--fs-sm); font-weight: 600; }
+  .composer textarea { display: block; width: 100%; min-height: 148px; border: 0; background: transparent; padding: var(--s-2) var(--s-4) var(--s-3); resize: vertical; }
+  .composer textarea:focus-visible { box-shadow: none; }
+  .composer-foot { display: flex; align-items: center; gap: var(--s-2) var(--s-3); flex-wrap: wrap; padding: var(--s-3) var(--s-3) var(--s-3) var(--s-4); border-top: 1px solid var(--border); }
+  .composer-foot .tally { flex: 1 1 200px; font-size: var(--fs-sm); color: var(--text-3); }
+  .tally.over { color: var(--bad); }
+  .hint { margin: var(--s-3) 0 0; font-size: var(--fs-caption); color: var(--text-3); }
+
+  /* The rounds: one button per prompt. */
+  .rounds { display: flex; gap: var(--s-1); }
+  .rounds button { display: inline-flex; align-items: center; justify-content: center; gap: var(--s-1); min-width: var(--h-sm); min-height: var(--h-sm); padding: 0 var(--s-2);
+    border: 1px solid var(--border); border-radius: var(--r-sm); font: 500 var(--fs-sm)/1 var(--mono); color: var(--text-2); }
+  .rounds button:hover { background: var(--surface-2); }
+  .rounds button[aria-current="true"] { border-color: var(--text); color: var(--text); background: var(--surface-2); }
+  .rounds svg { width: 13px; height: 13px; }
+  .prompt { margin: 0 0 var(--s-4); padding-inline-start: var(--s-4); border-inline-start: 3px solid var(--border-strong); font-size: var(--fs-title); line-height: 1.45; overflow-wrap: anywhere; }
+  .answers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-4); }
+  .answer { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--r-3xl); background: var(--surface); min-width: 0; overflow: hidden; }
+  .answer-head { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3) var(--s-4) var(--s-3) var(--s-3); background: var(--surface-2); border-bottom: 1px solid var(--border); min-height: 78px; }
+  .letter { flex: none; width: 52px; height: 52px; display: grid; place-items: center; border-radius: var(--r-2xl); border: 1px solid var(--border-strong); background: var(--surface);
+    font: 600 var(--fs-display)/1 var(--mono); }
+  .identity { min-width: 0; flex: 1; display: grid; gap: 2px; }
+  .identity .hidden-name { display: inline-flex; align-items: center; gap: var(--s-2); color: var(--text-3); font-size: var(--fs-sm); }
+  .identity .name { font: 600 var(--fs-body)/1.3 var(--mono); overflow-wrap: anywhere; }
+  .identity .speed { font: var(--fs-caption)/1.4 var(--mono); color: var(--text-2); }
+  .answer pre { flex: 1; margin: 0; padding: var(--s-4); background: transparent; border-radius: 0; font: var(--fs-body)/1.6 var(--font); max-height: 52vh; }
+  .answer .cut { margin: 0; padding: 0 var(--s-4) var(--s-3); font-size: var(--fs-caption); color: var(--text-3); }
+  .answer.won { border-color: var(--text); box-shadow: 0 0 0 1px var(--text); }
+  .answer.won .letter { background: var(--text); border-color: var(--text); color: var(--bg); }
+  /* The reveal: the name is uncovered from its start edge. Reduced motion turns this off (shared design). */
+  .fresh .identity .name, .fresh .identity .speed { animation: uncover .5s cubic-bezier(.2, .7, .2, 1) both; }
+  .fresh .answer:nth-child(2) .identity .name, .fresh .answer:nth-child(2) .identity .speed { animation-delay: .18s; }
+  .fresh .letter { animation: turn .5s ease-out both; }
+  @keyframes uncover { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+  @keyframes turn { from { transform: rotateY(90deg); } to { transform: none; } }
+
+  .ballot { margin-top: var(--s-4); display: grid; gap: var(--s-2); }
+  .ballot p { margin: 0; font-size: var(--fs-sm); color: var(--text-2); }
+  .votes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-2); }
+  .votes .btn { min-height: 48px; padding: 0 var(--s-2); }
+  .verdict { margin-top: var(--s-4); display: flex; align-items: center; gap: var(--s-3); flex-wrap: wrap; }
+  .verdict p { margin: 0; flex: 1 1 260px; overflow-wrap: anywhere; }
+
+  .final .corner { justify-items: center; text-align: center; background: var(--surface); }
+  .final .arena { align-items: stretch; }
+  .final .versus { align-self: center; }
+  .final .corner { align-content: center; }
+  .final .corner.on { box-shadow: 0 0 0 1px var(--text); }
+  .points { font: 600 var(--fs-display)/1.2 var(--mono); }
+  .final-line { margin: var(--s-4) 0 0; text-align: center; color: var(--text-2); }
+
+  .board { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+  .board th, .board td { padding: var(--s-3) var(--s-2); text-align: right; border-top: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+  .board thead th { border-top: 0; padding-top: 0; color: var(--text-3); font-size: var(--fs-caption); font-weight: 600; }
+  .board tbody th, .board thead th:first-child { text-align: left; padding-left: 0; }
+  .board tbody th { font: 600 var(--fs-sm)/1.4 var(--mono); overflow-wrap: anywhere; }
+  .board td:last-child, .board th:last-child { padding-right: 0; }
+  .board .wins { font-weight: 600; }
+  .board .label { display: flex; align-items: center; gap: var(--s-1) var(--s-2); flex-wrap: wrap; }
+  .share { white-space: nowrap; display: flex; align-items: center; gap: var(--s-2); margin-top: var(--s-2); font: var(--fs-caption)/1.4 var(--font); color: var(--text-3); }
+  .share .track { flex: 0 1 260px; min-width: 40px; height: 8px; border-radius: var(--r-sm); background: var(--surface-3); overflow: hidden; }
+  .share .fill { display: block; height: 100%; background: var(--text); }
+  .empty { margin: 0; color: var(--text-2); }
+  .confirm { display: flex; align-items: center; gap: var(--s-2) var(--s-3); flex-wrap: wrap; padding: var(--s-3) var(--s-4); margin-bottom: var(--s-4); border: 1px solid var(--border-strong); border-radius: var(--r); background: var(--surface-2); }
+  .confirm p { margin: 0; flex: 1 1 260px; font-size: var(--fs-sm); }
+
+  @media (max-width: 760px) {
+    .answers { grid-template-columns: minmax(0, 1fr); }
+    .answer pre { max-height: 44vh; }
+    .votes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .answer-head { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: var(--s-1) var(--s-3); }
+    .answer-head .letter { grid-row: span 2; }
+    .answer-head .identity:last-child { grid-row: span 2; }
+    .answer-head .pill { justify-self: start; }
+    .arena { grid-template-columns: minmax(0, 1fr); justify-items: stretch; }
+    .versus { justify-self: center; width: 40px; height: 40px; }
+    .composer-foot .btn, .verdict .btn { flex: 1 1 auto; }
+    /* The name gets a line of its own; the roles in the markup keep this a table for a screen reader. */
+    .board tr { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: var(--s-2) 0; border-top: 1px solid var(--border); }
+    .board thead tr { border-top: 0; padding: 0; }
+    .board th, .board td { border-top: 0; padding: var(--s-1); text-align: center; }
+    .board thead th:first-child { display: none; }
+    .board tbody th { grid-column: 1 / -1; }
+  }
+</style>
+</head>
+<body>
+<!-- LP-SHARED:header BEGIN -->
+<a class="sr-only" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="brand"><span class="brand-mark"><svg viewBox="0 0 24 24"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg></span>local-ai-launchpad</div>
+  <nav id="page-links" class="site-nav" aria-label="Pages">
+    <a class="nav" id="home-btn" href="/" data-page="setup"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Home</a>
+    <a class="nav" id="models-btn" href="/#models" data-page="models"><svg viewBox="0 0 24 24"><path d="M21 8v13H3V8 M1 3h22v5H1z M10 12h4"/></svg>My models</a>
+    <a class="nav" href="/barometer" data-page="barometer"><svg viewBox="0 0 24 24"><path d="M12 20a8 8 0 1 0-8-8m8 4a4 4 0 1 0-4-4m4 0V4m0 8 5.5-5.5"/></svg>Discover</a>
+    <a class="nav" aria-current="page" id="labs-btn" href="/#labs" data-page="labs"><svg viewBox="0 0 24 24"><path d="M9 3h6 M10 3v7L4 19a1.4 1.4 0 0 0 1.2 2h13.6A1.4 1.4 0 0 0 20 19l-6-9V3 M8 14h8"/></svg>Labs</a>
+    <a class="nav" id="tools-btn" href="/#settings" data-page="settings"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>Settings</a>
+    <a class="nav" href="/guard" data-page="guard"><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Guard</a>
+  </nav>
+  <div class="header-end"><a class="pill guard-pill" id="guard-pill" href="/guard" data-level="checking" title="Waiting for the guard's first answer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Guard: checking</a><button class="theme-btn" id="theme-btn" type="button"><svg viewBox="0 0 24 24" id="theme-icon"><path id="theme-path" d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6zm4 15h8m-4-4v4"/></svg><span class="label" id="theme-label">Auto</span></button></div>
+</header>
+<!-- LP-SHARED:header END -->
+<main id="main">
+  <section class="card top" aria-labelledby="blind-h">
+    <h1 id="blind-h" class="page-title">Blind Test</h1>
+    <p class="muted">Two of your models answer the same prompts. You pick the better answer, and only then you see who wrote it.</p>
+    <p class="opinion"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16v-4m0-4h.01M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z"/></svg><span>The result is your personal opinion, not a benchmark.</span></p>
+  </section>
+  <p class="sr-only" id="say" role="status"></p>
+  <div id="lost" role="alert" hidden></div>
+
+  <section class="card" id="setup" aria-labelledby="setup-h" hidden>
+    <div class="head">
+      <h2 id="setup-h" tabindex="-1">Choose two models</h2>
+      <div class="end"><button type="button" class="btn small" id="back" hidden>Back to the answers</button></div>
+    </div>
+    <div id="last" hidden></div>
+    <div id="too-few" hidden></div>
+    <div id="chooser">
+      <div class="arena">
+        <div class="corner"><label for="model-1">First model</label><select id="model-1" autocomplete="off"></select></div>
+        <div class="versus" aria-hidden="true">VS</div>
+        <div class="corner"><label for="model-2">Second model</label><select id="model-2" autocomplete="off"></select></div>
+      </div>
+      <div class="composer">
+        <label for="prompts">Your prompts, one per line</label>
+        <textarea id="prompts" rows="5" dir="auto" autocomplete="off" spellcheck="false" aria-describedby="tally keep" placeholder="Ask what you really use a model for, in any language."></textarea>
+        <div class="composer-foot">
+          <span class="tally" id="tally" role="status"></span>
+          <button type="button" class="btn" id="examples">Use example prompts</button>
+          <button type="button" class="btn primary" id="start"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l14 8-14 8z"/></svg>Start the blind test</button>
+        </div>
+      </div>
+      <div id="start-msg" role="alert" hidden></div>
+      <p class="hint" id="keep">1 to 5 prompts, up to 500 characters each. Prompts and answers stay in memory and are never written to disk. Only votes and model names are saved, on this computer.</p>
+    </div>
+  </section>
+
+  <section class="card" id="run" aria-labelledby="run-h" hidden>
+    <div class="head">
+      <h2 id="run-h" tabindex="-1">The models are writing</h2>
+      <div class="end"><button type="button" class="btn" id="stop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h12v12H6z"/></svg>Stop the test</button></div>
+    </div>
+    <div id="run-msg" role="alert" hidden></div>
+    <div class="arena" id="corners"></div>
+    <p class="hint">Only one model is in memory at a time. The answers appear when both models have finished, so you cannot tell who wrote what.</p>
+  </section>
+
+  <section class="card" id="match" aria-labelledby="round-h" hidden>
+    <div class="head">
+      <h2 id="round-h" tabindex="-1"></h2>
+      <div class="rounds" id="rounds" role="group" aria-label="Rounds"></div>
+      <div class="end"><button type="button" class="btn small" id="again">New test</button></div>
+    </div>
+    <p class="prompt" id="prompt" dir="auto"></p>
+    <div id="broken" hidden></div>
+    <div class="answers" id="answers"></div>
+    <div class="ballot" id="ballot">
+      <p id="ask">Which answer do you like more? You vote once for each prompt.</p>
+      <div class="votes" role="group" aria-labelledby="ask">
+        <button type="button" class="btn" id="vote-a"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5 M12 19l-7-7 7-7"/></svg>A is better</button>
+        <button type="button" class="btn" id="vote-b"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14 M12 5l7 7-7 7"/></svg>B is better</button>
+        <button type="button" class="btn" id="vote-tie"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h14 M5 15h14"/></svg>Tie</button>
+        <button type="button" class="btn" id="vote-bad"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18 M6 6l12 12"/></svg>Both are bad</button>
+      </div>
+    </div>
+    <div id="vote-msg" role="alert" hidden></div>
+    <div class="verdict" id="verdict" hidden>
+      <p id="verdict-text"></p>
+      <button type="button" class="btn primary" id="next">Next round</button>
+    </div>
+  </section>
+
+  <section class="card final" id="final" aria-labelledby="final-h" hidden>
+    <div class="head"><h2 id="final-h" tabindex="-1">Final score of this test</h2></div>
+    <div class="arena" id="score"></div>
+    <p class="final-line" id="final-line"></p>
+    <p class="final-line"><button type="button" class="btn primary" id="more">Play another test</button></p>
+  </section>
+
+  <section class="card" aria-labelledby="board-h">
+    <div class="head">
+      <h2 id="board-h" tabindex="-1">Scoreboard</h2>
+      <div class="end"><button type="button" class="btn small" id="clear" hidden>Clear the scoreboard</button></div>
+    </div>
+    <div class="confirm" id="confirm" role="group" aria-labelledby="confirm-text" hidden>
+      <p id="confirm-text">Delete all votes on this computer? You cannot undo this.</p>
+      <button type="button" class="btn small danger" id="clear-yes">Delete all votes</button>
+      <button type="button" class="btn small" id="clear-no">Keep the votes</button>
+    </div>
+    <div id="board-msg" role="alert" hidden></div>
+    <div id="board"></div>
+  </section>
+</main>
+<script>
+"use strict";
+// LP-SHARED:core BEGIN
+// Shared helpers for all nine pages. MASTER COPY: never served. `python tools/ui_sync.py` copies it into every
+// page between the LP-SHARED:core markers; edit it here, never inside a page. Text from a server or a model is only
+// ever inserted as text (createTextNode / textContent), never as HTML.
+const LP = { token: "" };                           // the page token from /api/state; api() sends it on every request
+
+// A selector, or just "#id" (the fast path). All pages use "#id" so one helper serves them all.
+const $ = (s) => {
+  const m = /^#([\w-]+)$/.exec(s);
+  return m && document.getElementById ? document.getElementById(m[1]) : document.querySelector(s);
+};
+
+// --- Icons: inline SVG, never emoji. Pages add their own with Object.assign(ICONS, {...}). ---
+const ICONS = {
+  sun: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm0-6v2m0 16v2m8.485-14.485-1.414 1.414m-14.142 14.142-1.414 1.414m17.556-8.485h-2m-16 0h-2m14.485 6.485 1.414 1.414m-14.142-14.142 1.414 1.414",
+  moon: "M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z",
+  monitor: "M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6zm4 15h8m-4-4v4",
+  copy: "M8 4v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7.242a2 2 0 0 0-.602-1.43L16.083 2.57A2 2 0 0 0 14.685 2H10a2 2 0 0 0-2 2z M16 18v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h2",
+  check: "M20 6 9 17l-5-5",
+  info: "M12 16v-4m0-4h.01M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z",
+  alert: "M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z",
+  download: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3",
+  refresh: "M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8 M3 3v5h5 M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16 M16 16h5v5",
+  checkCircle: "M22 11.08V12a10 10 0 1 1-5.93-9.14 M22 4 12 14.01l-3-3",
+  xCircle: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z M15 9l-6 6 M9 9l6 6",
+  hourglass: "M5 22h14 M5 2h14 M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22 M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2",
+  key: "m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4",
+  help: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3 M12 17h.01",
+  lock: "M19 11H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2z M7 11V7a5 5 0 0 1 10 0v4",
+  shield: "M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z",
+};
+
+const add = (parent, kid) => (parent.append ? parent.append(kid) : parent.appendChild(kid));
+const toNodes = (kids) => kids.flat().filter((k) => k != null && k !== false)
+  .map((k) => (typeof k === "object" ? k : document.createTextNode(String(k))));
+
+function icon(name, cls) {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  s.setAttribute("viewBox", "0 0 24 24");
+  s.setAttribute("aria-hidden", "true");
+  if (cls) s.setAttribute("class", cls);
+  const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  p.setAttribute("d", ICONS[name] || ICONS.info);
+  add(s, p);
+  return s;
+}
+
+// h("div", { class: "x", onclick: fn, hidden: true }, "text", childNode, [more, kids], null) builds an element.
+// null, undefined and false are skipped (so `cond && node` works); `true` makes an empty attribute (open, readonly).
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) { if (el.addEventListener) el.addEventListener(k.slice(2), v); else el[k] = v; }
+    else el.setAttribute(k, v === true ? "" : String(v));
+  }
+  for (const kid of toNodes(kids)) add(el, kid);
+  return el;
+}
+
+// Replace everything inside an element. fill("#id", ...) takes a selector or an element.
+function setKids(el, ...kids) {
+  const nodes = toNodes(kids);
+  if (el.replaceChildren) { el.replaceChildren(...nodes); return el; }
+  el.textContent = "";
+  for (const n of nodes) add(el, n);
+  return el;
+}
+const fill = (target, ...kids) => setKids(typeof target === "string" ? $(target) : target, ...kids);
+
+const plural = (n, word, many) => n + " " + (n === 1 ? word : many || word + "s");
+
+// Sizes: binary units shown as MB / GB, the way the setup page always has (1 GB here is 1024 MB).
+const fmtSize = (n) => (n >= 1073741824 ? (n / 1073741824).toFixed(1) + " GB" : Math.round(n / 1048576) + " MB");
+
+// "today", "3 days ago", "2 weeks ago", "5 months ago" from a date string; "" when it is not a date.
+function timeAgo(day) {
+  const t = Date.parse(typeof day === "string" ? day : "");
+  if (!isFinite(t)) return "";
+  const d = Math.floor((Date.now() - t) / 86400000);
+  if (d <= 0) return "today";
+  if (d < 14) return plural(d, "day") + " ago";
+  if (d < 60) return plural(Math.floor(d / 7), "week") + " ago";
+  return plural(Math.floor(d / 30), "month") + " ago";
+}
+
+// Talk to the page's own server. The token goes on every request (GETs that ask the network need it too).
+// Answers with the JSON. Throws an Error (.status, .body) on a network failure, an answer that is not JSON, or
+// an HTTP error. With soft = true an HTTP error whose body is JSON is returned instead, so the caller reads its .error.
+async function api(path, body, soft) {
+  const opts = { headers: { "X-LP-Token": LP.token || "" } };
+  if (body) { opts.method = "POST"; opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
+  const r = await fetch(path, opts);
+  let out = null;
+  try { out = await r.json(); } catch (e) { /* not JSON: reported below */ }
+  const isObj = out !== null && typeof out === "object";
+  if (r.ok === false && !(soft && isObj)) {
+    const err = new Error((isObj && typeof out.error === "string" && out.error) || "HTTP " + r.status);
+    err.status = r.status; err.body = out;
+    throw err;
+  }
+  if (!isObj) throw new Error("The server's answer was not JSON");
+  return out;
+}
+const apiSoft = (path, body) => api(path, body, true);
+
+// --- Copying: the Clipboard API, then the old execCommand path, and an honest message when both are blocked. ---
+function legacyCopy(text) {
+  try {
+    const ta = h("textarea", { readonly: true, style: "position:fixed;top:-1000px;opacity:0" });
+    ta.value = text;
+    add(document.body, ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    ta.remove();
+    return !!ok;
+  } catch (e) { return false; }
+}
+
+// Copies `text`; when given a button, shows "Copied" or how to copy by hand for two seconds. opts: { os, say }.
+async function copyText(text, btn, opts) {
+  opts = opts || {};
+  let ok = false;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(text); ok = true; }
+  } catch (e) { /* blocked: the fallback below */ }
+  if (!ok) ok = legacyCopy(text);
+  if (!btn) return ok;
+  const orig = Array.from(btn.childNodes || btn.children || []), cls = btn.className;
+  const mac = opts.os ? opts.os === "mac" : /Mac/.test(navigator.platform || "");
+  const msg = ok ? "Copied" : "Select it and press " + (mac ? "⌘C" : "Ctrl+C");
+  btn.className = cls + " " + (ok ? "ok" : "no");
+  setKids(btn, icon(ok ? "check" : "info"), msg);
+  if (opts.say) opts.say(ok ? "Copied to the clipboard" : "Copying was blocked. Select the command and press " + (mac ? "⌘C" : "Ctrl+C"));
+  setTimeout(() => { btn.className = cls; setKids(btn, ...orig); }, 2200);
+  return ok;
+}
+function copyButton(text, label = "Copy", opts) {
+  return h("button", { class: "copy-btn", type: "button", "aria-label": label + ": " + text, onclick: (e) => copyText(text, e.currentTarget, opts) }, icon("copy"), label);
+}
+
+// --- Theme: Auto (follow the system) -> Dark -> Light. The choice is kept in localStorage under lp_theme. ---
+function initTheme() {
+  const btn = $("#theme-btn");
+  if (!btn) return;
+  const names = { system: "Auto", dark: "Dark", light: "Light" }, glyph = { system: "monitor", dark: "moon", light: "sun" };
+  let cur = "system";
+  try { cur = localStorage.getItem("lp_theme") || "system"; } catch (e) { /* storage blocked: stay on Auto */ }
+  const apply = (theme) => {
+    cur = names[theme] ? theme : "system";
+    try { localStorage.setItem("lp_theme", cur); } catch (e) { /* not kept; still applied */ }
+    const root = document.documentElement;
+    if (root) { if (cur === "system") root.removeAttribute("data-theme"); else root.setAttribute("data-theme", cur); }
+    const p = $("#theme-path"), l = $("#theme-label");
+    if (p) p.setAttribute("d", ICONS[glyph[cur]]);
+    if (l) l.textContent = names[cur];
+    btn.setAttribute("aria-label", "Theme: " + names[cur] + (cur === "system" ? " (follows your system)" : "") + ". Change theme");
+  };
+  btn.onclick = () => apply({ system: "dark", dark: "light", light: "system" }[cur]);
+  apply(cur);
+}
+
+// --- The Guard's verdict: worked out here once, for the Guard page and for the pill in the top bar of every page the
+// setup server serves. "safe" (All clear) needs all three: the guard answered, a model is running, nothing was found.
+function guardVerdict(g) {
+  const c = (g && g.chat) || {}, gd = (g && g.guard) || {}, counts = gd.counts || {};
+  const running = c.state === "running" || c.state === "starting";
+  const alerts = counts.alert || 0, warns = counts.warn || 0;
+  const netBad = ((gd.network || {}).connections || []).some((x) => x.verdict !== "ok");
+  const level = alerts || netBad ? "stop" : warns ? "look" : running ? "safe" : "idle";
+  return { level, running, alerts, warns, netBad };
+}
+function guardDetail(v) {
+  return {
+    stop: [v.alerts ? plural(v.alerts, "alert") : "", v.netBad ? "a connection beyond this computer" : ""].filter(Boolean).join(" and "),
+    look: plural(v.warns, "warning") + ", no alerts",
+    safe: "A model is running and the guard has found nothing",
+    idle: "No model is running",
+  }[v.level];
+}
+
+// The pill: "checking" until the first answer, "lost" when an answer fails or is still awaited at the next poll.
+// Neither is ever green. Icon plus words in every state (never colour alone); the detail is in the tooltip.
+const GUARD_PILL = {
+  checking: ["", "shield", "Guard: checking"], idle: ["", "shield", "Guard: idle"], safe: ["good", "checkCircle", "Guard: all clear"],
+  look: ["warn", "alert", "Guard: take a look"], stop: ["bad", "xCircle", "Guard: stop"], lost: ["warn", "alert", "Guard: no answer"],
+};
+function showGuardPill(level, detail) {
+  const pill = $("#guard-pill");
+  if (!pill || !GUARD_PILL[level]) return;
+  const [tone, glyph, words] = GUARD_PILL[level];
+  pill.className = "pill guard-pill" + (tone ? " " + tone : "");
+  pill.setAttribute("data-level", level);
+  pill.setAttribute("title", detail);
+  pill.setAttribute("aria-label", words + ". " + detail + ". Open the Guard page");
+  setKids(pill, icon(glyph), words);
+}
+// Every page with the pill but the Guard page calls this; the Guard page polls on its own and calls showGuardPill.
+// Every 5 s while the tab is visible: /api/guard asks nothing of the network and its incremental log check is cheap.
+function initGuardPill() {
+  if (!$("#guard-pill")) return;
+  let waiting = false;
+  const hidden = () => typeof document.visibilityState === "string" && document.visibilityState === "hidden";
+  const check = async () => {
+    waiting = true;
+    try { const v = guardVerdict(await api("/api/guard")); showGuardPill(v.level, guardDetail(v)); }
+    catch (e) { showGuardPill("lost", "The setup page did not answer (" + e.message + "): what the guard sees is unknown"); }
+    waiting = false;
+  };
+  const guardPillTick = () => {               // named: the test harnesses keep this timer apart from the page's own
+    if (!hidden() && waiting) showGuardPill("lost", "The last check has not been answered yet: the guard may be busy or stopped");
+    else if (!hidden()) check();
+    setTimeout(guardPillTick, 5000);
+  };
+  // Back on the tab: check at once, so a verdict from before the tab was hidden is not shown as current.
+  if (document.addEventListener) document.addEventListener("visibilitychange", () => { if (!hidden() && !waiting) check(); });
+  guardPillTick();
+}
+// LP-SHARED:core END
+
+(function () {
+  Object.assign(ICONS, {
+    trophy: "M6 9H4.5a2.5 2.5 0 0 1 0-5H6 M18 9h1.5a2.5 2.5 0 0 0 0-5H18 M4 22h16 M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22 M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22 M18 2H6v7a6 6 0 0 0 12 0V2z",
+  });
+  const MAX_PROMPTS = 5, MAX_CHARS = 500;                    // blind_test.py checks them again
+  const POLL = 1000, RETRY = 3000;
+  const NOT_ANSWERING = "The setup page is not answering. Is the launchpad still running?";
+  const EXAMPLES = ["Explain in three sentences why the sky is blue.",
+    "Write a short, polite email that declines a meeting on Friday.",
+    "A train leaves at 14:10 and arrives at 16:45. How long is the journey?"];
+  const VOTES = ["a", "b", "tie", "bad"];
+  let test = null, models = [], round = 0, editing = false, sending = false, confirming = false, fresh = false;
+  let timer = null, gen = 0, seen = "";                      // gen: an answer to an older question is dropped
+
+  const nice = (name) => String(name).replace(/(-00001-of-(\d+))?\.gguf$/i, "");
+  const say = (text) => { $("#say").textContent = text; };
+  const why = (e) => (e.status ? e.message : NOT_ANSWERING);
+
+  // The page token comes with /api/state. After a restart of the launchpad the old one is refused: ask for it once more.
+  async function ask(path, body) {
+    if (!LP.token) LP.token = (await api("/api/state")).token || "";
+    try { return await api(path, body); }
+    catch (e) {
+      if (e.status !== 403) throw e;
+      LP.token = (await api("/api/state")).token || "";
+      return api(path, body);
+    }
+  }
+
+  function note(id, kind, text, ...more) {
+    const box = $(id);
+    box.hidden = !text;
+    fill(box, text && h("div", { class: "notice " + kind }, icon(kind === "info" ? "info" : "alert"),
+      h("div", { class: "notice-body" }, h("p", null, text), more)));
+  }
+
+  // --- Asking the server. One timer: it runs only while the models do, or while the server does not answer. ---
+  async function refresh() {
+    clearTimeout(timer);
+    const mine = ++gen;
+    try {
+      const s = await ask("/api/blind");
+      if (mine === gen) { note("#lost", "bad", ""); show(s); }
+    } catch (e) {
+      if (mine !== gen) return;
+      note("#lost", "bad", why(e));
+      timer = setTimeout(refresh, RETRY);
+    }
+  }
+
+  // A button that changes something. The buttons wait for the answer, and a poll that was on its way is ignored.
+  async function act(path, body, done, failed) {
+    if (sending) return;
+    sending = true; gen++; clearTimeout(timer); buttons();
+    try {
+      const s = await ask(path, body);
+      sending = false;
+      note("#lost", "bad", "");
+      if (done) done(s);
+      show(s);
+    } catch (e) {
+      sending = false;
+      buttons();
+      failed(why(e));
+      if (test && test.state === "running" || e.status === 409) refresh();
+    }
+  }
+
+  function show(s) {
+    clearTimeout(timer);
+    const before = test;
+    test = s;
+    if (s.id !== seen) {                                     // another test than the one on the screen
+      seen = s.id;
+      editing = false; fresh = false;
+      note("#start-msg", "bad", ""); note("#vote-msg", "bad", ""); note("#run-msg", "bad", "");
+      round = Math.max(0, s.prompts.findIndex((p) => p.state === "open"));
+      if (!$("#prompts").value) $("#prompts").value = s.prompts.map((p) => p.text).join("\n");
+    }
+    if (s.state === "running") timer = setTimeout(refresh, POLL);
+    if (before && before.state === "running" && s.state !== "running") {
+      round = Math.max(0, s.prompts.findIndex((p) => p.state === "open"));
+      say(s.state === "done" ? "Both models have finished. The answers are ready." : s.state === "failed" ? "The test failed." : "The test has stopped.");
+    }
+    render(before);
+  }
+
+  // --- Drawing ---
+  function render(before) {
+    const running = test.state === "running", match = test.state === "done" && !editing;
+    const lostFocus = before && (before.state === "running") !== running;
+    $("#run").hidden = !running;
+    $("#match").hidden = !match;
+    $("#setup").hidden = running || match;
+    document.title = (running ? "Writing… · " : test.state === "done" && test.prompts.some((p) => p.state === "open") ? "Vote · " : "") + "Blind Test · local-ai-launchpad";
+    if (running) drawRun();
+    else if (match) drawMatch();
+    else drawSetup();
+    drawFinal(match);
+    drawBoard();
+    buttons();
+    if (lostFocus) $(running ? "#run-h" : match ? "#round-h" : "#setup-h").focus();
+  }
+
+  function buttons() {
+    const bad = problem();
+    $("#start").disabled = sending || !!bad;
+    for (const id of ["#stop", "#clear-yes", ...VOTES.map((v) => "#vote-" + v)]) $(id).disabled = sending;
+    const n = lines().length;
+    $("#tally").textContent = bad || plural(n, "prompt") + " of " + MAX_PROMPTS;
+    $("#tally").className = "tally" + (bad && n ? " over" : "");
+  }
+
+  const lines = () => $("#prompts").value.split(/\r\n|\r|\n/).map((l) => l.trim()).filter(Boolean);
+  // Why Start cannot run yet, or "". Characters are counted as the server does: one emoji is one character.
+  function problem() {
+    const all = lines();
+    if (!all.length) return "Type 1 to " + MAX_PROMPTS + " prompts.";
+    if (all.length > MAX_PROMPTS) return "You typed " + all.length + " prompts. The limit is " + MAX_PROMPTS + ".";
+    for (let i = 0; i < all.length; i++) {
+      const n = Array.from(all[i]).length;
+      if (n > MAX_CHARS) return "Prompt " + (i + 1) + " has " + n + " characters. The limit is " + MAX_CHARS + ".";
+    }
+    return "";
+  }
+
+  function drawSetup() {
+    const open = test.state === "done" ? test.prompts.filter((p) => p.state === "open").length : 0;
+    $("#back").hidden = test.state !== "done";
+    if (test.state === "failed") {
+      note("#last", "bad", "The test failed, and no vote was counted. " + test.error,
+        test.log && test.log.length ? h("details", null, h("summary", null, "What llama-server printed"), h("pre", null, test.log.join("\n"))) : null);
+    } else if (test.state === "stopped") note("#last", "info", "You stopped the test. No vote was counted.");
+    else if (open) note("#last", "info", plural(open, "prompt still waits", "prompts still wait") + " for your vote. A new test removes these answers.");
+    else note("#last", "info", "");
+  }
+
+  async function loadModels() {
+    let found = [];
+    try {
+      found = (await ask("/api/models")).models || [];
+    } catch (e) {
+      $("#chooser").hidden = true;
+      note("#too-few", "bad", "Your models could not be read. " + why(e), retryButton());
+      return;
+    }
+    models = found.filter((m) => m.kind === "model" && !m.draft && !m.unknown_why && !m.header_error).map((m) => m.id);
+    $("#chooser").hidden = models.length < 2;
+    if (models.length < 2) {
+      note("#too-few", "info", "A blind test needs two models that can run. You have " + models.length + ". ",
+        h("p", null, h("a", { class: "link", href: "/" }, "Download a model on Home"), " first."), retryButton());
+      return;
+    }
+    note("#too-few", "info", "");
+    const last = (test && test.models) || [];
+    const pick = [0, 1].map((i) => (last.length === 2 && last.every((m) => models.includes(m)) ? last[i] : models[i]));
+    [0, 1].forEach((i) => {
+      fill("#model-" + (i + 1), models.map((m) => { const o = h("option", null, nice(m)); o.value = m; return o; }));
+      $("#model-" + (i + 1)).value = pick[i];
+    });
+    chosen = pick;
+  }
+  const retryButton = () => h("button", { type: "button", class: "btn small", onclick: loadModels }, icon("refresh"), "Check again");
+
+  // Choosing the model of the other side swaps the two: the two sides are always different.
+  let chosen = [];
+  function choose(i) {
+    const now = $("#model-" + (i + 1)).value;
+    if (now === chosen[1 - i]) { chosen[1 - i] = chosen[i]; $("#model-" + (2 - i)).value = chosen[i]; }
+    chosen[i] = now;
+  }
+
+  const arena = (left, right) => [left, h("div", { class: "versus", "aria-hidden": "true" }, "VS"), right];
+
+  function drawRun() {
+    const pr = test.progress;
+    fill("#corners", arena(...test.models.map((name, i) => {
+      const turn = i + 1 === pr.model, past = i + 1 < pr.model, n = past ? pr.total : turn ? pr.answered : 0;
+      const doing = past ? "Finished" : !turn ? "Waits for its turn" : pr.step === "loading" ? "Loads into memory"
+        : n < pr.total ? "Answers prompt " + (n + 1) + " of " + pr.total : "Finishes";
+      return h("div", { class: "corner" + (turn ? " on" : "") }, h("span", { class: "side" }, "Model " + (i + 1) + " of 2"),
+        h("span", { class: "who" }, nice(name)), h("span", { class: "doing" }, doing),
+        h("div", { class: "steps", "aria-hidden": "true" }, Array.from({ length: pr.total }, (_, k) =>
+          h("span", { class: k < n ? "full" : turn && k === n ? "now" : "" }))));
+    })));
+  }
+
+  function drawMatch() {
+    const p = test.prompts[round], total = test.prompts.length, voted = p.state === "voted";
+    $("#round-h").textContent = "Round " + (round + 1) + " of " + total;
+    fill("#rounds", total > 1 && test.prompts.map((q, i) => {
+      const state = { open: "not voted", voted: "voted", failed: "no answer" }[q.state];
+      return h("button", { type: "button", "aria-label": "Round " + (i + 1) + ", " + state, "aria-current": i === round ? "true" : null, onclick: () => go(i) },
+        String(i + 1), q.state === "voted" ? icon("check") : q.state === "failed" ? icon("alert") : null);
+    }));
+    $("#prompt").textContent = p.text;
+    note("#broken", "warn", p.state === "failed" ? "There is no vote on this prompt, because a model did not answer. " + p.reason : "");
+    $("#answers").hidden = p.state === "failed";
+    $("#answers").className = "answers" + (fresh ? " fresh" : "");
+    fill("#answers", p.state !== "failed" && ["a", "b"].map((side) => drawAnswer(p, side)));
+    $("#ballot").hidden = p.state !== "open";
+    const next = test.prompts.findIndex((q, i) => q.state === "open" && i !== round);
+    $("#verdict").hidden = p.state === "open" || (next < 0 && !voted);
+    $("#next").hidden = next < 0;
+    $("#verdict-text").textContent = voted ? verdict(p) : "";
+  }
+
+  function drawAnswer(p, side) {
+    const other = side === "a" ? "b" : "a", won = p.vote === side, name = p.names && p.names[side];
+    return h("article", { class: "answer" + (won ? " won" : ""), "aria-label": "Answer " + side.toUpperCase() + (name ? ", " + nice(name) : "") },
+      h("div", { class: "answer-head" }, h("span", { class: "letter", "aria-hidden": "true" }, side.toUpperCase()),
+        h("div", { class: "identity" }, name
+          ? [h("span", { class: "name" }, nice(name)), h("span", { class: "speed" }, p.speeds[side] ? p.speeds[side].toFixed(1) + " tokens/s" : "speed not reported")]
+          : h("span", { class: "hidden-name" }, icon("lock"), "Who wrote this?")),
+        won && h("span", { class: "pill accent" }, icon("trophy"), "Your pick"),
+        p.vote === other && h("span", { class: "pill outline" }, "Not this time")),
+      h("pre", { dir: "auto", tabindex: "0", "aria-label": "Text of answer " + side.toUpperCase() }, p[side].text),
+      p[side].cut && h("p", { class: "cut" }, "Cut off here: an answer has at most " + test.max_tokens + " tokens."));
+  }
+
+  function verdict(p) {
+    if (p.vote === "tie") return "A tie. Both models get one.";
+    if (p.vote === "bad") return "Both answers were bad. Nobody gets a win.";
+    const other = p.vote === "a" ? "b" : "a", mine = p.speeds[p.vote], theirs = p.speeds[other];
+    const ratio = mine && theirs ? Math.max(mine, theirs) / Math.min(mine, theirs) : 0;
+    return "You picked " + nice(p.names[p.vote]) + "." + (ratio < 1.1 ? "" : mine > theirs
+      ? " It was also " + ratio.toFixed(1) + " times as fast." : " The other model was " + ratio.toFixed(1) + " times as fast.");
+  }
+
+  function go(i) {
+    round = i; fresh = false;
+    note("#vote-msg", "bad", "");
+    render(test);
+    $("#round-h").focus();
+  }
+
+  // The result of this one test, when no prompt waits for a vote any more.
+  function drawFinal(match) {
+    const voted = match ? test.prompts.filter((p) => p.state === "voted") : [];
+    const over = voted.length > 0 && test.prompts.every((p) => p.state !== "open");
+    $("#final").hidden = !over;
+    if (!over) return;
+    const wins = test.models.map((m) => voted.filter((p) => p.names[p.vote] === m).length);
+    const ties = voted.filter((p) => p.vote === "tie").length, bad = voted.filter((p) => p.vote === "bad").length;
+    fill("#score", arena(...test.models.map((m, i) => h("div", { class: "corner" + (wins[i] > wins[1 - i] ? " on" : "") },
+      h("span", { class: "points" }, String(wins[i])), h("span", { class: "who" }, nice(m)),
+      wins[i] > wins[1 - i] ? h("span", { class: "pill accent" }, icon("trophy"), "Winner of this test") : null))));
+    const best = wins[0] === wins[1] ? "Nobody wins this one." : "You like " + nice(test.models[wins[0] > wins[1] ? 0 : 1]) + " more, on " + plural(voted.length, "prompt") + ".";
+    $("#final-line").textContent = [best, ties && plural(ties, "tie") + ".", bad && "Both were bad " + plural(bad, "time") + "."].filter(Boolean).join(" ");
+  }
+
+  function drawBoard() {
+    const b = test.board, rows = b.models, few = rows.some((m) => m.few);
+    if (!rows.length && !b.error) confirming = false;
+    $("#clear").hidden = confirming || (!rows.length && !b.error);
+    $("#confirm").hidden = !confirming;
+    if (b.error) note("#board-msg", "bad", b.error);
+    const cell = (value, cls) => h("td", { role: "cell", class: cls }, String(value));
+    fill("#board", rows.length ? [
+      few && h("div", { class: "notice warn" }, icon("alert"), h("div", { class: "notice-body" },
+        h("p", null, h("b", null, "Not reliable yet."), " A model with fewer than " + b.few_votes + " votes can lead by luck."))),
+      h("table", { class: "board", role: "table", "aria-labelledby": "board-h" },
+        h("thead", { role: "rowgroup" }, h("tr", { role: "row" }, ["Model", "Wins", "Losses", "Ties", "Both bad", "Votes"].map((t) => h("th", { scope: "col", role: "columnheader" }, t)))),
+        h("tbody", { role: "rowgroup" }, rows.map((m) => h("tr", { role: "row" },
+          h("th", { scope: "row", role: "rowheader" },
+            h("span", { class: "label" }, nice(m.name), m.few && h("span", { class: "pill warn" }, "Few votes")),
+            h("span", { class: "share" }, h("span", { class: "track", "aria-hidden": "true" }, h("span", { class: "fill", style: "width:" + 100 * m.wins / m.votes + "%" })),
+              "won " + m.wins + " of " + m.votes)),
+          cell(m.wins, "wins"), cell(m.losses), cell(m.ties), cell(m.bad), cell(m.votes))))),
+      h("p", { class: "hint" }, "Your personal opinion, not a benchmark. All your blind tests count here, whoever the other model was."),
+    ] : !b.error && h("p", { class: "empty" }, "No votes yet. Your first vote puts two models on the board."));
+  }
+
+  // --- The user ---
+  $("#prompts").addEventListener("input", buttons);
+  $("#examples").onclick = () => { $("#prompts").value = EXAMPLES.join("\n"); buttons(); $("#prompts").focus(); };
+  $("#model-1").onchange = () => choose(0);
+  $("#model-2").onchange = () => choose(1);
+  $("#start").onclick = () => {
+    if (problem()) return;
+    note("#start-msg", "bad", "");
+    act("/api/blind/start", { ids: [$("#model-1").value, $("#model-2").value], prompts: lines() }, null,
+      (text) => note("#start-msg", "bad", text));
+  };
+  $("#stop").onclick = () => act("/api/blind/stop", {}, null, (text) => note("#run-msg", "bad", text));
+  for (const v of VOTES) {
+    $("#vote-" + v).onclick = () => {
+      note("#vote-msg", "bad", "");
+      act("/api/blind/vote", { id: test.id, prompt: round, vote: v }, (s) => {
+        fresh = true;
+        const p = s.prompts[round];
+        say("A was " + nice(p.names.a) + ". B was " + nice(p.names.b) + ".");
+      }, (text) => note("#vote-msg", "bad", text)).then(() => {
+        if (test.prompts[round].state !== "voted") return;
+        if (!$("#next").hidden) $("#next").focus();
+        else if (!$("#final").hidden) $("#final-h").focus();
+      });
+    };
+  }
+  $("#next").onclick = () => {
+    const after = test.prompts.findIndex((p, i) => i > round && p.state === "open");
+    go(after >= 0 ? after : test.prompts.findIndex((p) => p.state === "open"));
+  };
+  $("#again").onclick = $("#more").onclick = () => { editing = true; render(test); loadModels(); $("#setup-h").focus(); };
+  $("#back").onclick = () => { editing = false; fresh = false; render(test); $("#round-h").focus(); };
+  $("#clear").onclick = () => { confirming = true; drawBoard(); $("#clear-no").focus(); };
+  $("#clear-no").onclick = () => { confirming = false; drawBoard(); $("#clear").focus(); };
+  $("#clear-yes").onclick = () => act("/api/blind/clear", {}, () => {
+    confirming = false;
+    note("#board-msg", "bad", "");
+    say("The scoreboard is empty.");
+  }, (text) => note("#board-msg", "bad", text)).then(() => { if (!confirming) $("#board-h").focus(); });
+
+  initTheme();
+  initGuardPill();
+  refresh().then(loadModels);
+})();
+</script>
+</body>
+</html>

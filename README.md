@@ -135,7 +135,8 @@ every option.
   prints the full lists in a terminal. The page starts with **Featured 10**. Choose **All makers** to widen the lists.
 - **My models** (`/#models`) shows models on disk and lets you choose which one to run. Below the model list you can
   compare models on the same prompts or serve several at one address.
-- **Labs** (`/#labs`) opens **OCR** and **Speech lab**, manages Whisper downloads and links to **Decisions** when supported.
+- **Labs** (`/#labs`) opens **Speech lab**, **OCR** and **Blind Test** (two models answer, you vote without the
+  names), manages Whisper downloads and links to **Decisions** when supported.
 - **Settings** (`/#settings`) shows your hardware, checks local AI programs and lets you install Open WebUI and MLflow.
   Use **Sync hardware** to check memory, CPU and graphics again. See [local files and upgrades](docs/reference.md#local-files-and-upgrades).
 - **Guard** (`/guard`): the verdict, connections, agent activity and the log. See below.

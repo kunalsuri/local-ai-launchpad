@@ -342,7 +342,7 @@ trace server, which starts without a chat) can be installed, started, opened in 
 
 ## Labs (`/#labs`)
 
-Open **OCR** or **Speech lab** here. **Open Decisions** appears when the running model offers the native
+Open **Speech lab**, **OCR** or **Blind Test** here. **Open Decisions** appears when the running model offers the native
 [System-1 interface](guides/decision-models.md).
 
 The **whisper.cpp** card is optional: it is the program the Speech lab uses to turn speech into text, on this computer.
@@ -364,6 +364,11 @@ Open **Labs** → **OCR** to extract text from a PDF or picture. See [OCR setup 
 ## Speech lab (`/speech`)
 
 Open **Labs** → **Speech lab** to compare the same recording across running engines. See [engine setup, recording and results](guides/speech-lab.md).
+
+## Blind Test (`/blind-test`)
+
+Open **Labs** → **Blind Test** to let two of your models answer the same prompts and vote without their names. See
+[how it works, the scoreboard and what is saved](guides/blind-test.md).
 
 ## Behaviour that applies everywhere
 
