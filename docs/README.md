@@ -36,6 +36,8 @@ Pictures here are made by a script from the real program, never mocked up:
 
 ## For contributors
 
+- [Run an agent queue](guides/agent-queue.md) covers assignment, correction, review and recovery.
+
 - [Agent workflow review](reports/agent-workflow.md) covers the evidence and experiment design.
 - [Session summary experiment](reports/2026-12-21-orient.md) tests a change to the first command an agent runs.
 
