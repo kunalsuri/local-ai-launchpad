@@ -1,0 +1,339 @@
+#!/usr/bin/env python3
+"""The agent wiki in docs/dev/: ask it, check it, draw it. Standard library only; a developer tool, not the app.
+
+  python launchpad/tools/wiki.py about launchpad/utils/guard.py   pages, decisions, backlog rows, specs, tests for a path
+  python launchpad/tools/wiki.py about guard                      the same for a word
+  python launchpad/tools/wiki.py lint                             broken pages: exit 1 if any (a test runs this too)
+  python launchpad/tools/wiki.py stale                            pages whose sources changed after checked_at (never fails)
+  python launchpad/tools/wiki.py graph                            the graph as JSON (pages, sources, tests, decisions)
+  python launchpad/tools/wiki.py spec docs/dev/specs/x.md --write tick each criterion whose test passes, untick the rest
+
+A wiki page is docs/dev/wiki/<name>.md with front matter:
+
+  ---
+  sources: [launchpad/utils/guard.py]       the files the page describes (at least one)
+  tests: [launchpad/tests/test_guard.py]     the tests that hold those files to what the page says
+  decisions: [D-11]                          decisions in docs/dev/decisions.md the page depends on ([] for none)
+  checked_at: 090557d                        the commit the page was last checked against
+  ---
+
+The page is a map: what the part does, what must stay true, the traps, where the code is. It points at the code and
+never copies a number from it, because a copy drifts. The graph is built from the front matter and the links each time;
+it is never saved, so it cannot drift either. This is the "LLM Wiki" pattern (Karpathy, gist 442a6bf, 2026-04-04):
+raw sources (the code, never changed by the wiki), the wiki (these pages), the schema (AGENTS.md, docs/dev/README.md),
+with three operations: ingest (the ledger-pass skill), query (about), lint (lint and stale).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+DEV = Path("docs/dev")
+FIELDS = ("sources", "tests", "decisions", "checked_at")
+SHA = re.compile(r"^[0-9a-f]{7,64}$")
+DECISION = re.compile(r"(?m)^## (D-\d+): (.+)$")
+LINK = re.compile(r"\]\(([^)\s#]+)(?:#[^)]*)?\)")
+LOG_LINE = re.compile(r"^- \[\d{4}-\d{2}-\d{2}\] [a-z-]+ \| \S")
+CRITERION = re.compile(r"^(\s*- \[)([ xX])(\] .*?)(?:\s*\(test: ([\w.]+)\))?\s*$")
+
+
+def front_matter(text: str) -> tuple:
+    """({field: str or [str]}, body). Only `key: value` and `key: [a, b]` lines: a page needs nothing more."""
+    m = re.match(r"---\n(.*?)\n---\n?", text, re.S)
+    if not m:
+        return {}, text
+    meta = {}
+    for line in m.group(1).splitlines():
+        key, sep, value = line.partition(":")
+        if not sep:
+            continue
+        value = value.strip()
+        if value.startswith("[") and value.endswith("]"):
+            meta[key.strip()] = [v.strip() for v in value[1:-1].split(",") if v.strip()]
+        else:
+            meta[key.strip()] = value
+    return meta, text[m.end():]
+
+
+def read(root: Path, rel) -> str:
+    path = Path(root) / rel
+    return path.read_text(encoding="utf-8") if path.is_file() else ""
+
+
+def pages(root: Path) -> list:
+    out = []
+    for path in sorted((Path(root) / DEV / "wiki").glob("*.md")):
+        meta, body = front_matter(path.read_text(encoding="utf-8"))
+        title = next((l[2:].strip() for l in body.splitlines() if l.startswith("# ")), path.stem)
+        out.append({"path": path.relative_to(root).as_posix(), "name": path.stem, "title": title, "meta": meta,
+                    "body": body})
+    return out
+
+
+def as_list(value) -> list:
+    return value if isinstance(value, list) else []
+
+
+def decisions(root: Path) -> list:
+    text = read(root, DEV / "decisions.md")
+    heads = list(DECISION.finditer(text))
+    out = []
+    for i, m in enumerate(heads):
+        end = heads[i + 1].start() if i + 1 < len(heads) else len(text)
+        block = text[m.start():end]
+        status = re.search(r"(?m)^Status: (\w+)", block)
+        out.append({"id": m.group(1), "title": m.group(2).strip(), "status": status.group(1) if status else "",
+                    "text": block})
+    return out
+
+
+def backlog(root: Path) -> list:
+    """The rows as lists of cells: ID, Status, Area, What, Where, Found by, Ref."""
+    return [[c.strip() for c in line.strip().strip("|").split("|")]
+            for line in read(root, DEV / "backlog.md").splitlines() if re.match(r"\|\s*B-\d+\s*\|", line)]
+
+
+def links(root: Path, page_rel: str, text: str) -> list:
+    """Relative links in a page, as paths from the repository root."""
+    base = (Path(root) / page_rel).parent
+    out = []
+    for target in LINK.findall(text):
+        if "://" in target or target.startswith("mailto:"):
+            continue
+        try:
+            out.append((base / target).resolve().relative_to(Path(root).resolve()).as_posix())
+        except ValueError:
+            continue
+    return out
+
+
+def lint(root: Path) -> list:
+    """Every problem in the wiki, as one line each; [] when it is sound."""
+    root = Path(root)
+    problems = []
+    known = {d["id"] for d in decisions(root)}
+    index = set(links(root, (DEV / "index.md").as_posix(), read(root, DEV / "index.md")))
+    if not (root / DEV / "index.md").is_file():
+        problems.append("docs/dev/index.md is missing: it is the catalogue an agent reads first")
+    for page in pages(root):
+        meta, where = page["meta"], page["path"]
+        for field in FIELDS:
+            if field not in meta:
+                problems.append(f"{where}: no `{field}` in the front matter")
+        if "sources" in meta and not as_list(meta["sources"]):
+            problems.append(f"{where}: `sources` names no file")
+        for field in ("sources", "tests"):
+            for rel in as_list(meta.get(field)):
+                if not (root / rel).exists():
+                    problems.append(f"{where}: {field} names {rel}, which is not in the repository")
+        for ref in as_list(meta.get("decisions")):
+            if ref not in known:
+                problems.append(f"{where}: decision {ref} is not in docs/dev/decisions.md")
+        if "checked_at" in meta and not SHA.match(str(meta["checked_at"])):
+            problems.append(f"{where}: checked_at is not a commit id")
+        if where not in index:
+            problems.append(f"{where} is not linked from docs/dev/index.md")
+    for path in sorted((root / DEV).rglob("*.md")):
+        rel = path.relative_to(root).as_posix()
+        is_spec = rel.startswith("docs/dev/specs/") and path.name != "README.md"
+        if rel != "docs/dev/index.md" and not is_spec and rel not in index:
+            if not rel.startswith("docs/dev/wiki/"):          # wiki pages were reported above
+                problems.append(f"{rel} is not linked from docs/dev/index.md")
+    for n, line in enumerate(read(root, DEV / "log.md").splitlines(), 1):
+        if line.startswith("- ") and not LOG_LINE.match(line):
+            problems.append(f"docs/dev/log.md line {n}: write `- [YYYY-MM-DD] kind | what happened`")
+    return problems
+
+
+def run_git(root: Path, *args) -> str:
+    return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, check=True).stdout
+
+
+def stale(root: Path, git=run_git) -> list:
+    """Pages whose sources or tests changed after checked_at: [{path, commits}], commits None when the commit is not
+    in this clone (a shallow CI checkout) or git cannot run. A fresh page is not listed."""
+    out = []
+    for page in pages(root):
+        meta = page["meta"]
+        files = as_list(meta.get("sources")) + as_list(meta.get("tests"))
+        sha = str(meta.get("checked_at", ""))
+        if not files or not SHA.match(sha):
+            continue
+        try:
+            commits = git(root, "log", "--format=%h %s", f"{sha}..HEAD", "--", *files).splitlines()
+        except (OSError, subprocess.CalledProcessError):
+            out.append({"path": page["path"], "commits": None})
+            continue
+        if commits:
+            out.append({"path": page["path"], "commits": commits})
+    return out
+
+
+def format_stale(found: list) -> str:
+    if not found:
+        return "No wiki page is older than its sources."
+    lines = []
+    for s in found:
+        if s["commits"] is None:
+            lines.append(f"{s['path']}: unknown (checked_at is not in this clone, or git could not run)")
+        else:
+            lines.append(f"{s['path']}: {len(s['commits'])} commit(s) since checked_at, newest: {s['commits'][0]}")
+    return "Warning, check these pages against the code, then set checked_at:\n" + "\n".join(lines)
+
+
+def _is_path(target: str) -> bool:
+    return "/" in target or "." in target
+
+
+def _covers(target: str, rel: str) -> bool:
+    """The same file, or one is a folder holding the other."""
+    target, rel = target.rstrip("/"), rel.rstrip("/")
+    return rel == target or rel.startswith(target + "/") or target.startswith(rel + "/")
+
+
+def about(root: Path, target: str) -> dict:
+    """What the wiki knows about a path or a word: pages, decisions, open backlog rows, specs, tests."""
+    root = Path(root)
+    target = target.strip().replace("\\", "/")
+    path_mode = _is_path(target)
+    word = re.compile(rf"(?i)\b{re.escape(target)}\b")
+
+    def mentions(text: str) -> bool:
+        if not path_mode:
+            return bool(word.search(text))
+        return any(_covers(target, p) for p in re.findall(r"[\w./-]+/[\w./-]+", text)) or target in text
+
+    found = {"target": target, "pages": [], "decisions": [], "backlog": [], "specs": [], "tests": []}
+    for page in pages(root):
+        files = as_list(page["meta"].get("sources")) + as_list(page["meta"].get("tests"))
+        if path_mode:
+            hit = any(_covers(target, f) for f in files)
+        else:
+            hit = bool(word.search(page["name"]) or word.search(page["title"]) or any(word.search(f) for f in files))
+        if hit:
+            found["pages"].append(page)
+            found["tests"] += as_list(page["meta"].get("tests"))
+    cited = {d for p in found["pages"] for d in as_list(p["meta"].get("decisions"))}
+    found["decisions"] = [d for d in decisions(root) if d["id"] in cited or mentions(d["text"])]
+    found["backlog"] = [r for r in backlog(root) if len(r) > 1 and r[1] in ("open", "doing")
+                        and mentions(" ".join(r))]
+    for spec in sorted((root / DEV / "specs").glob("*.md")):
+        if spec.name != "README.md" and mentions(spec.read_text(encoding="utf-8")):
+            found["specs"].append(spec.relative_to(root).as_posix())
+    if path_mode and target.endswith(".py"):
+        own = f"launchpad/tests/test_{Path(target).stem}.py"
+        if (root / own).is_file():
+            found["tests"].append(own)
+    found["tests"] = sorted(set(found["tests"]))
+    return found
+
+
+def format_about(found: dict) -> str:
+    lines = [f"About {found['target']}:"]
+    for p in found["pages"]:
+        lines.append(f"  page      {p['path']} ({p['title']})")
+    for d in found["decisions"]:
+        lines.append(f"  decision  {d['id']} [{d['status']}] {d['title']}")
+    for r in found["backlog"]:
+        lines.append(f"  backlog   {r[0]} [{r[1]}] {r[3] if len(r) > 3 else ''}"[:160])
+    for s in found["specs"]:
+        lines.append(f"  spec      {s}")
+    for t in found["tests"]:
+        lines.append(f"  test      {t}")
+    if len(lines) == 1:
+        lines.append("  nothing found in docs/dev/wiki, decisions.md, backlog.md (open rows) or specs/. "
+                     "Read the code and its module docstring.")
+    return "\n".join(lines)
+
+
+def graph(root: Path) -> dict:
+    root = Path(root)
+    nodes, edges = set(), []
+    for page in pages(root):
+        p = page["path"]
+        nodes.add(p)
+        for kind, field in (("source", "sources"), ("test", "tests"), ("decision", "decisions")):
+            for target in as_list(page["meta"].get(field)):
+                nodes.add(target)
+                edges.append([p, target, kind])
+        for target in links(root, p, page["body"]):
+            nodes.add(target)
+            edges.append([p, target, "link"])
+    return {"nodes": sorted(nodes), "edges": edges}
+
+
+def criteria(text: str) -> list:
+    """The checkbox lines of a spec: [{line, checked, test}]; test is None for a criterion checked by hand."""
+    out = []
+    for n, line in enumerate(text.splitlines()):
+        m = CRITERION.match(line)
+        if m:
+            out.append({"line": n, "checked": m.group(2) != " ", "test": m.group(4)})
+    return out
+
+
+def run_test(test_id: str) -> bool:
+    """One test through the project's runner (exit 0 is a pass; 2, nothing ran, is not)."""
+    runner = ROOT / "launchpad" / "tests" / "run.py"
+    return subprocess.run([sys.executable, str(runner), "--quiet", "-k", test_id], cwd=ROOT,
+                          capture_output=True).returncode == 0
+
+
+def check_spec(spec: Path, run=run_test, write: bool = False) -> list:
+    """Run the test of each criterion that names one; [(test, passed)]. With write, tick the box of a passing test and
+    untick the box of a failing one. A box with no test is left as it is: the owner checks it."""
+    lines = Path(spec).read_text(encoding="utf-8").splitlines(keepends=True)
+    results = []
+    for c in criteria("".join(lines)):
+        if not c["test"]:
+            continue
+        ok = bool(run(c["test"]))
+        results.append((c["test"], ok))
+        line = lines[c["line"]]
+        box = len(CRITERION.match(line.rstrip("\r\n")).group(1))      # the position of the mark inside "- [ ]"
+        lines[c["line"]] = line[:box] + ("x" if ok else " ") + line[box + 1:]
+    if write:
+        Path(spec).write_text("".join(lines), encoding="utf-8")
+    return results
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--root", default=str(ROOT), help=argparse.SUPPRESS)
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("about").add_argument("target")
+    sub.add_parser("lint")
+    sub.add_parser("stale")
+    sub.add_parser("graph")
+    spec = sub.add_parser("spec")
+    spec.add_argument("path")
+    spec.add_argument("--write", action="store_true")
+    args = parser.parse_args(argv)
+    root = Path(args.root)
+    if args.command == "about":
+        print(format_about(about(root, args.target)))
+    elif args.command == "lint":
+        problems = lint(root)
+        print("\n".join(problems) if problems else "The wiki has no problem.")
+        return 1 if problems else 0
+    elif args.command == "stale":
+        print(format_stale(stale(root)))
+    elif args.command == "graph":
+        print(json.dumps(graph(root), indent=1))
+    elif args.command == "spec":
+        results = check_spec(Path(args.path), write=args.write)
+        for test, ok in results:
+            print(f"{'pass' if ok else 'FAIL'}  {test}")
+        if not results:
+            print("No criterion names a test: write `(test: test_module.TestClass.test_name)` at the end of a line.")
+        return 0 if results and all(ok for _, ok in results) else 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
