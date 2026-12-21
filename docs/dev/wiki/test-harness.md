@@ -2,7 +2,7 @@
 sources: [launchpad/tests/run.py, launchpad/tests/fakes.py, .claude/hooks/pre_push_gate.py, .github/workflows/ci.yml]
 tests: [launchpad/tests/test_harness.py]
 decisions: []
-checked_at: 69a02b1
+checked_at: ea1e9e6
 ---
 # The test harness
 
@@ -17,7 +17,8 @@ docstring of `launchpad/tests/run.py`. Rules: [testing reference](../../../.agen
   (`.claude/hooks/pre_push_gate.py`) then pushes that exact tree without a second run.
 - `--as mac` (and `mac-intel`, `linux`, `linux-arm`) pretends to be another machine. `fakes.py` pins the platform, PATH
   and programs (rule 2).
-- CI runs every OS, the personas and coverage (`.github/workflows/ci.yml`).
+- CI runs every OS, the personas and coverage (`.github/workflows/ci.yml`). `.github/rulesets/main.json` makes them
+  required for `main` once the owner imports it ([CI rules](../../../.agents/reference/ci.md)).
 
 ## What must stay true
 - While you work: only `-k` runs. At the end: commit, then one full run with `--quiet --jobs auto` (the owner's rule).
@@ -26,4 +27,6 @@ docstring of `launchpad/tests/run.py`. Rules: [testing reference](../../../.agen
 
 ## Traps
 - A run on uncommitted work records nothing, so the hook runs `--fast` itself.
-- Timing-sensitive tests can fail on slow CI runners: see the backlog row for `launchpad/tests/test_guard.py`.
+- Timing-sensitive tests can fail on slow CI runners: see the backlog row that names `launchpad/tests/browser_check.js`.
+  Compare two timings from the same run, never a time with a fixed limit.
+- The push hook reads only the text of the command. `bash -c "git push"` passes it.

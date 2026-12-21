@@ -46,7 +46,7 @@ class TestAgentProvider(unittest.TestCase):
         call = provider.Provider(coder, reviewer)
         self.assertEqual(call.mode("review"), "codex")
         revision = READY["revision"]
-        approval = dict(status="approved", revision=revision)
+        approval = dict(status="approved", revision=revision, hidden_check="passed")
         events = [dict(type="thread.started", thread_id="uuid-1"),
                   dict(type="item.completed", item=dict(type="agent_message", text=json.dumps(approval))),
                   dict(type="turn.completed", usage=dict(input_tokens=10, output_tokens=7))]
@@ -101,8 +101,8 @@ class TestAgentProvider(unittest.TestCase):
             ("code", dict(READY, tokens=0, cost_usd=0.25)),
             ("code", dict(status="failed", feedback="tests failed")),
             ("code", dict(status="blocked", feedback="need scope")),
-            ("review", dict(status="approved", revision="0" * 40)),
-            ("review", dict(status="changes", revision="b" * 64, feedback="add tests")),
+            ("review", dict(status="approved", revision="0" * 40, hidden_check="passed")),
+            ("review", dict(status="changes", revision="b" * 64, feedback="add tests", hidden_check="failed")),
             ("review", dict(status="blocked", feedback="no access")),
         ]:
             with self.subTest(result=result):
@@ -142,6 +142,21 @@ class TestAgentProvider(unittest.TestCase):
             with self.subTest(output=output), self.assertRaises(RuntimeError):
                 self.command.return_value.stdout = output
                 self.call("review", {})
+
+    def test_review_needs_a_hidden_check(self):
+        for reply in (dict(status="approved", revision="a" * 40),
+                      dict(status="changes", revision="a" * 40, feedback="wrong total")):
+            for check in ({}, dict(hidden_check=" "), dict(hidden_check=3)):
+                with self.subTest(reply=reply, check=check), self.assertRaises(RuntimeError):
+                    self.command.return_value.stdout = json.dumps(dict(reply, **check)).encode()
+                    self.call("review", {})
+        leak = dict(status="changes", revision="a" * 40, hidden_check="add(2, 3) gives 6",
+                    feedback="My check says: Add(2, 3) gives 6")
+        with self.assertRaises(RuntimeError, msg="feedback goes to the coder"):
+            self.command.return_value.stdout = json.dumps(leak).encode()
+            self.call("review", {})
+        self.assertIn(b"hidden_check", provider._prompt("review", b"{}"))
+        self.assertNotIn(b"hidden_check", provider._prompt("code", b"{}"))
 
     def test_command_failure(self):
         self.command.return_value.returncode = 1

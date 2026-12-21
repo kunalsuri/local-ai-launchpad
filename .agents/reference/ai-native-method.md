@@ -161,6 +161,7 @@ the last log lines, and the lint and stale counts. It never fails: a session sta
 | `test_docs.TestDevWiki` | A lint problem, a decisions table that differs from the entries, two pages with one name |
 | The pre-push hook | A push of a tree that no full test run passed |
 | CI on every platform | "It passed on my machine" |
+| The GitHub ruleset for `main` ([ci.md](ci.md)) | A direct push or a merge with a failed check. It runs on GitHub, outside the agent's shell. An agent with admin access could still change it |
 | Golden rule 17 | Passing a gate by weakening it: fix the code, or stop and tell the owner |
 
 ## How to adopt it in another project

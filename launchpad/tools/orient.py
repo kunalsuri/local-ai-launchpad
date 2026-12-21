@@ -48,7 +48,18 @@ def section(text: str, heading: str) -> list:
     return [l.strip() for l in m.group(1).splitlines() if l.strip().startswith("- ")] if m else []
 
 
-def specs(root: Path) -> list:
+def finished_on_main(git, base, rel: str) -> bool:
+    """True when main holds this spec with every criterion checked: the work is merged, so nothing waits for the owner."""
+    for b in [base] if base else ["origin/main", "main"]:
+        try:
+            rows = wiki.criteria(git("show", f"{b}:{rel}"))
+        except (OSError, subprocess.SubprocessError):
+            continue
+        return bool(rows) and all(c["checked"] for c in rows)
+    return False
+
+
+def specs(root: Path, git=None, base=None) -> list:
     active, completed = [], []
     for spec in sorted((root / "docs/dev/specs").glob("*.md")):
         if spec.name == "README.md":
@@ -57,8 +68,12 @@ def specs(root: Path) -> list:
         rows = wiki.criteria(text)
         todo = next((c for c in rows if not c["checked"]), None)
         done = sum(c["checked"] for c in rows)
+        rel = spec.relative_to(root).as_posix()
         lines = completed if rows and todo is None else active
-        lines.append(f"Spec {spec.relative_to(root).as_posix()}: {done}/{len(rows)} criteria checked")
+        if lines is completed and git and finished_on_main(git, base, rel):
+            lines.append(f"Spec {rel}: finished and on main. Remove this file (Git keeps it).")
+            continue
+        lines.append(f"Spec {rel}: {done}/{len(rows)} criteria checked")
         if todo:
             what = re.sub(r"^\s*- \[ \] |\s*\(test: [\w.]+\)\s*$", "", text.splitlines()[todo["line"]])
             lines.append(f"  next: {what[:120]}" + (f" (test: {todo['test']})" if todo["test"] else ""))
@@ -118,7 +133,7 @@ def orient(root: Path, git=None, base: str | None = None) -> list:
         out += changed(root, git, base)
     except Exception as e:                          # never stop a session from starting
         out.append(f"Git: could not read the branch or the changes ({type(e).__name__}: {e}).")
-    parts = (tested, specs,
+    parts = (tested, lambda r: specs(r, git, base),
              lambda r: [f"Log: {l[2:]}" for l in wiki.read(r, "docs/dev/log.md").splitlines()
                         if l.startswith("- [")][-3:] or ["Log: docs/dev/log.md has no entry."],
              lambda r: [f"Wiki: {len(wiki.lint(r))} lint problem(s), "

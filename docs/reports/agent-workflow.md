@@ -68,9 +68,23 @@ This tests the commands an agent follows. It does not show how often an agent ch
 
 ## Controlled coding experiment
 
+**Revised later on 2026-12-21.** The first plan had four conditions with 12 runs each. That is too few to compare
+success rates. A two-sided Fisher exact test at 5% finds a real change from 50% to 75% in 14% of such trials. With two
+conditions and 24 runs each it finds it in 34%, and a change from 50% to 95% in 95%. A published trial with 288 runs
+found no measurable effect of context files on correctness
+([Khatri, 2026](https://arxiv.org/abs/2607.27250), abstract only read). So:
+
+- Compare only A and D below, with 24 runs each: four tasks, six repeats. B and C explain a difference. Run them only
+  if A and D differ.
+- The main results are cost, time and human corrections per task. Report the success rate with its confidence
+  interval and draw no conclusion from a small difference.
+- Write the acceptance tests before the runs and keep them out of the working copies.
+- First take one small issue through the live queue. It needs the owner's `ai-approved` label, a coding command that can
+  publish a draft PR, and a spending limit. Fix what fails there before you pay for 48 runs.
+
 Use temporary copies of the same revision. Keep the model, tools, time limit and task prompts fixed.
 Give every run the same safety limits and test runner. Disable automatic instruction imports from outside the copy.
-Prepare four conditions and verify what each agent actually reads.
+The four conditions are below. Verify what each agent actually reads.
 
 | Condition | Information available |
 | --- | --- |
@@ -81,8 +95,8 @@ Prepare four conditions and verify what each agent actually reads.
 
 Use a bug fix, a UI change, a refactor and a feature with a session break. Prepare independent acceptance tests
 before the trials. Use the same break point for the feature and preserve the working tree across the break.
-Start each trial in a clean copy with a fresh session. Randomize condition order and repeat each task three times
-per condition for a pilot of 48 runs. Keep failed attempts and timeouts in the results.
+Start each trial in a clean copy with a fresh session. Randomize condition order and repeat each task six times
+in each of the two conditions, 48 runs in total. Keep failed attempts and timeouts in the results.
 
 Score each trial in a separate, complete checkout of the same revision. Apply only the agent's edits.
 Exclude changes made to set up the condition. Otherwise missing instructions could cause documentation

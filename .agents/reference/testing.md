@@ -4,7 +4,7 @@ Entry point: [AGENTS.md](../../AGENTS.md). This page is the full text; AGENTS.md
 
 ## Spend test time once (the owner's rule)
 
-A full run is about 1,600 tests. On one process it took 12 to 13 minutes on the owner's machine and about 6 on a 4-core
+A full run had about 1,600 tests when these times were measured (about 2,400 on 2026-12-21). On one process it took 12 to 13 minutes on the owner's machine and about 6 on a 4-core
 Linux container; `--jobs auto` ran it in about 100 seconds on that container (measured three times in a row, all
 passing). The `--as` personas and `--cov` are each another full run. One session that ran them all, several times,
 spent about two hours on tests. So:

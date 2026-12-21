@@ -11,7 +11,7 @@ with patch.object(sys, "path", [str(TOOLS), *sys.path]):
     worker = load("agent_worker")
 SHA = "a" * 64
 READY = dict(status="ready", revision=SHA, pr=8, session_id="coder")
-APPROVED = dict(status="approved", revision=SHA, session_id="reviewer")
+APPROVED = dict(status="approved", revision=SHA, session_id="reviewer", hidden_check="add(2, 3) gives 5: passed")
 
 
 class TestWorker(unittest.TestCase):
@@ -99,7 +99,7 @@ class TestWorker(unittest.TestCase):
     def test_missing_identity(self):
         self.step()
         self.step()
-        self.provider.return_value = dict(status="approved", revision=SHA)
+        self.provider.return_value = dict(status="approved", revision=SHA, hidden_check="passed")
         self.assertEqual(self.step()["stage"], "blocked")
 
     def test_mixed_execution(self):
@@ -283,6 +283,57 @@ class TestWorker(unittest.TestCase):
             self.assertNotIn("feedback", result)
             self.assertIn(steps[-1], self.worker.status(details=True)[-1]["feedback"])
 
+    def test_different_tests_in_one_step(self):
+        """Every test job of ci.yml has one test step, so only the test's name tells two failures apart."""
+        self.github.ci.return_value = "failed"
+        for name, stage in (("test_a.TestA.test_one", "code"), ("test_b.TestB.test_two", "code"),
+                            ("test_b.TestB.test_two", "blocked")):
+            self.provider.return_value = dict(READY, revision=str(self.provider.call_count) * 64)
+            self.step()
+            self.github.failure_steps = [["macOS", "Run the tests", name]]
+            result = self.step()
+            self.assertEqual(result["stage"], stage)
+            self.assertIn(name, self.worker.status(details=True)[0]["feedback"])
+        self.assertEqual(result["reason"], "repeated failure")
+
+    def test_many_failed_tests_give_short_feedback(self):
+        self.github.ci.return_value = "failed"
+        self.step()
+        self.github.failure_steps = [["macOS", "Run the tests", f"test_a.TestA.test_{n:03}"] for n in range(300)]
+        self.step()
+        feedback = self.worker.status(details=True)[0]["feedback"]
+        self.assertIn("test_019", feedback)
+        self.assertNotIn("test_020", feedback)
+        self.assertIn("280 more", feedback)
+
+    def test_a_failure_in_one_job_is_not_cut_from_the_feedback(self):
+        """Jobs run the same suite, so one broken test appears in each. That must not push out a Windows-only one."""
+        self.github.ci.return_value = "failed"
+        self.step()
+        jobs = [f"job {n}" for n in range(7)] + ["windows"]
+        self.github.failure_steps = [[job, "Run the tests", f"test_a.TestA.test_{n}"] for job in jobs for n in range(3)]
+        self.github.failure_steps.append(["windows", "Run the tests", "test_b.TestB.test_only_here"])
+        self.step()
+        feedback = self.worker.status(details=True)[0]["feedback"]
+        self.assertIn('"windows / Run the tests"', feedback)
+        self.assertIn('"test_b.TestB.test_only_here": ["windows"]', feedback)
+
+    def test_hidden_check_stays_hidden(self):
+        """The coder writes its own tests, so they agree with its mistakes. The reviewer's check must not leak to it."""
+        secret = "area(-1) must raise: failed"
+        self.provider.side_effect = [READY, dict(status="changes", revision=SHA, session_id="r", hidden_check=secret,
+                                                 feedback="A negative size is accepted")]
+        for _ in range(3):
+            result = self.step()
+        self.assertEqual(result["stage"], "code")
+        self.assertNotIn(secret, str(result), "the plain status does not show it")
+        self.assertEqual(self.worker.status(details=True)[0]["hidden_checks"], [secret])
+        self.provider.side_effect = [dict(READY, revision="b" * 64)]
+        self.step()
+        role, request = self.provider.call_args.args
+        self.assertEqual((role, request["feedback"]), ("code", "A negative size is accepted"))
+        self.assertNotIn("area(-1)", str(request))
+
     def test_ci_failure_and_review_changes(self):
         self.step()
         self.github.ci.return_value = "failed"
@@ -292,7 +343,8 @@ class TestWorker(unittest.TestCase):
         self.assertEqual(self.provider.call_args.args[1]["pr"], 8)
         self.github.ci.return_value = "passed"
         self.step()
-        self.provider.return_value = dict(status="changes", revision="b" * 64, feedback="missing test", session_id="r")
+        self.provider.return_value = dict(status="changes", revision="b" * 64, feedback="missing test", session_id="r",
+                                          hidden_check="failed")
         result = self.step()
         self.assertEqual(result["stage"], "code")
         self.assertEqual(result["failures"], 2)
