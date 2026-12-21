@@ -53,6 +53,19 @@ The index had three pages covering the Guard, chat server and test harness. The 
 without a wiki page. An empty result does not prove that no constraints apply. Read the source and tests.
 Add pages where repeated errors show that a rule is hard to discover. Track the cost of keeping pages current.
 
+## File discovery experiment
+
+I compared the old and revised ledger instructions in a temporary Git worktree. The branch changed ten files.
+I then staged a change to the development index, edited the development README without staging it and added
+one untracked file. Each path was distinct. I checked the output against the 13 known paths.
+
+| Procedure | Paths found | Local changes missed |
+| --- | ---: | ---: |
+| Compare the branch commits with main | 10 of 13 | 3 |
+| Also check the working tree against HEAD and list untracked files | 13 of 13 | 0 |
+
+This tests the commands an agent follows. It does not show how often an agent chooses the right commands.
+
 ## Controlled coding experiment
 
 Use temporary copies of the same revision. Keep the model, tools, time limit and task prompts fixed.
@@ -70,6 +83,10 @@ Use a bug fix, a UI change, a refactor and a feature with a session break. Prepa
 before the trials. Use the same break point for the feature and preserve the working tree across the break.
 Start each trial in a clean copy with a fresh session. Randomize condition order and repeat each task three times
 per condition for a pilot of 48 runs. Keep failed attempts and timeouts in the results.
+
+Score each trial in a separate, complete checkout of the same revision. Apply only the agent's edits.
+Exclude changes made to set up the condition. Otherwise missing instructions could cause documentation
+tests to fail before the agent makes any edits. Check the unmodified scoring checkout first.
 
 Use one row per trial. Record unavailable measurements as unknown. Keep trial data outside the working copy.
 
