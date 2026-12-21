@@ -109,10 +109,24 @@ class TestWorker(unittest.TestCase):
             self.assertEqual(self.step()["stage"], "blocked")
         self.provider.assert_called_once()
 
+    def test_missing_failed_session(self):
+        self.provider.side_effect = [dict(status="failed", feedback="private"), READY, APPROVED]
+        for _ in range(3):
+            self.step()
+        result = self.step()
+        self.assertIsNone(result["sessions"])
+        self.assertEqual(result["stage"], "blocked")
+
+    def test_legacy_relabel(self):
+        self.legacy_stop("approval changed during dispatch")
+
     def test_legacy_uncertainty(self):
+        self.legacy_stop("uncertain dispatch result")
+
+    def legacy_stop(self, reason):
         import json
         job = worker.task(self.issue)
-        worker.stop(job, "uncertain dispatch result")
+        worker.stop(job, reason)
         with self.worker.db:
             self.worker.db.execute("INSERT INTO jobs VALUES (?,?,?,?)", ("owner/repo", 4, "42", json.dumps(job)))
         self.github.approved.return_value = dict(self.issue, approval="new")
@@ -205,14 +219,14 @@ class TestWorker(unittest.TestCase):
         self.assertIsNone(review["input_tokens"])
 
     def test_correction_measurements(self):
-        self.provider.side_effect = [dict(status="failed", feedback="private"), READY, APPROVED]
+        self.provider.side_effect = [dict(status="failed", feedback="private", session_id="first"), READY, APPROVED]
         self.step()
         self.step()
         self.step()
         result = self.step()
         self.assertEqual(result["corrections_to_handoff"], 1)
         self.assertEqual(result["assignments"], 3)
-        self.assertIsNone(result["sessions"])
+        self.assertEqual(result["sessions"], 3)
         self.assertIsNone(result["total_tokens"])
         self.assertNotIn("private", str(result))
 

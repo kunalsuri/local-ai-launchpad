@@ -101,6 +101,9 @@ class TestAgentProvider(unittest.TestCase):
                 self.assertEqual(self.call(role, request), result)
                 args, options = self.command.call_args
                 self.assertEqual(args, (["agent", role],))
+                if role == "review":
+                    self.assertNotIn("GH_TOKEN", options["env"])
+                    self.assertNotIn("HOME", options["env"])
                 self.assertFalse(options.get("shell"))
                 self.assertEqual(json.loads(options["input"]), dict(request, role=role))
                 self.assertEqual(options["timeout"], 1800)

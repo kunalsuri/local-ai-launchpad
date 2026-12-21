@@ -74,8 +74,10 @@ class ProviderError(RuntimeError):
         self.not_started = not_started
 
 
-def _environment():
-    keys = ("PATH", "HOME", "USERPROFILE", "SYSTEMROOT", "TEMP", "TMP", "LANG")
+def _environment(review=True):
+    keys = ("PATH", "SYSTEMROOT", "TEMP", "TMP", "LANG")
+    if not review:
+        keys += ("HOME", "USERPROFILE")
     return {key: os.environ[key] for key in keys if key in os.environ}
 
 
@@ -163,11 +165,14 @@ class Provider:
         payload = json.dumps(dict(request, role=role), allow_nan=False).encode()
         returned = False
         try:
-            options = {}
+            options = {"env": _environment()} if role == "review" else {}
             cwd = self.workspaces.get(role)
             if cwd:
                 options["cwd"] = cwd
-                options["env"] = _environment()
+                options["env"] = _environment(role == "review")
+                if role == "review":
+                    home = str(cwd.with_name(cwd.name + "-home"))
+                    options["env"].update(HOME=home, USERPROFILE=home)
                 if role == "review":
                     if not isinstance(request.get("revision"), str):
                         raise ValueError

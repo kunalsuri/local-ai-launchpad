@@ -103,7 +103,7 @@ class Worker:
                     # Do not start a second approval over live, uncertain or published work.
                     conflict = any(j["approval"] != issue["approval"] and
                                    (j["stage"] != "blocked" or j.get("uncertain") or j["pr"]
-                                    or j["reason"] == "uncertain dispatch result")
+                                    or j["reason"] in ("uncertain dispatch result", "approval changed during dispatch"))
                                    for j in (json.loads(row[0]) for row in prior))
                     if not conflict:
                         self.db.execute("INSERT OR IGNORE INTO jobs VALUES (?,?,?,?)",
@@ -200,7 +200,7 @@ class Worker:
             stop(job, "approval changed during dispatch")
         elif role == "review" and not job.get("simulation") and (
                 not session or len(job["calls"]) != job["attempts"] + job["reviews"]
-                or any(not c.get("session") for c in job["calls"] if c.get("status") == "ready")):
+                or any(not c.get("session") for c in job["calls"])):
             stop(job, "missing independent session evidence")
         elif role == "review" and session and any(c.get("session") == session for c in job["calls"][:-1]):
             stop(job, "review requires a fresh session")
