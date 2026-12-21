@@ -3083,9 +3083,9 @@ class TestRouteTable(UiBase):
     def test_only_designated_get_routes_require_a_token(self):
         """Include the extended inventory, which reads model names from other local tools."""
         gated = {p for (m, p), r in ui_server.ROUTES.items() if m == "GET" and r.token}
-        self.assertEqual(gated, {"/api/more", "/api/llama", "/api/vision", "/api/guard", "/api/models"})
+        self.assertEqual(gated, {"/api/more", "/api/llama", "/api/vision", "/api/guard", "/api/models", "/api/blind"})
         always = {p for (m, p), r in ui_server.ROUTES.items() if m == "GET" and r.token is True}
-        self.assertEqual(always, {"/api/more", "/api/llama", "/api/vision"})
+        self.assertEqual(always, {"/api/more", "/api/llama", "/api/vision", "/api/blind"})
         for path, query in (("/api/guard", "full=1"), ("/api/models", "inventory=1")):
             rule = ui_server.ROUTES[("GET", path)].token
             self.assertTrue(rule(urllib.parse.parse_qs(query)), query)
