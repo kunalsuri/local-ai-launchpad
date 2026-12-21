@@ -236,12 +236,13 @@ class Job:
 
 # ONE table of what may not start while something else is busy. action -> {busy job: the 409 message}; the first busy
 # job in the action's list is the one the page is told about, so the order matters. Actions: chat (start the chat),
-# router (serve all models), compare, blind (the blind test), llama_install, vision (image support download), download
-# (a model download), delete (delete or clean up files), whisper_install (whisper.cpp's release into bin/whisper),
-# whisper_download (a whisper model). Busy jobs: chat (any), router (a chat serving all models), install (llama.cpp
-# being installed), compare, blind, download (a model download, also while its speed is tested), vision, terminal (a
-# download started in a terminal), ocr and speech (an engine that holds a model in memory), whisper_dl (a whisper model
-# download), whisper_run (whisper-server running from the folder an install replaces). App.why_busy(action) looks them up; tests/test_ui_server.py TestConflictMatrix enumerates it.
+# router (serve all models), compare, blind (the blind test), engine (start the OCR or a speech engine),
+# llama_install, vision (image support download), download (a model download), delete (delete or clean up files),
+# whisper_install (whisper.cpp's release into bin/whisper), whisper_download (a whisper model). Busy jobs: chat (any),
+# router (a chat serving all models), install (llama.cpp being installed), compare, blind, download (a model download,
+# also while its speed is tested), vision, terminal (a download started in a terminal), ocr and speech (an engine that
+# holds a model in memory), whisper_dl (a whisper model download), whisper_run (whisper-server running from the folder
+# an install replaces). App.why_busy(action) looks them up; tests/test_ui_server.py TestConflictMatrix enumerates it.
 CONFLICTS = {
     "chat": {"install": "llama.cpp is being installed. Start the chat when the install has finished.",
              "compare": "A model comparison is running (My models). Start the chat when it has finished.",
@@ -257,13 +258,14 @@ CONFLICTS = {
     "blind": {"chat": "Stop the chat first: a blind test loads each model in turn and needs the memory.",
               "install": "llama.cpp is being installed. Start the blind test when the install has finished.",
               "compare": "A model comparison is running (My models). Start the blind test when it has finished.",
-              "blind": "A blind test is already running.",
+              "blind": "A blind test is already running, or is still stopping.",
               "download": "A model download is running, and its speed test needs the memory. Start the blind test when it "
                           "has finished.",
               "terminal": "A model download is running in a terminal, and its speed test needs the memory. Start the blind "
                           "test when it has finished.",
               "ocr": "Stop the OCR engine first (Labs, OCR): it holds a model in memory.",
-              "speech": "Stop the speech engine first (Labs, Speech): it holds a model in memory."},
+              "speech": "Stop the speech engine first (Labs, Speech lab): it holds a model in memory."},
+    "engine": {"blind": "A blind test is running (Labs) and needs the memory. Start when it has finished."},
     "llama_install": {"chat": "Stop the chat first, and wait until it has stopped: llama-server cannot be replaced "
                               "while it is running.",
                       "compare": "A model comparison is running llama-server. Install when it has finished.",
@@ -580,8 +582,14 @@ class App:
     def ocr_status(self) -> tuple:
         return 200, self.ocr.status()
 
+    def _engine_start(self, start) -> tuple:
+        """Start the OCR or a speech engine, unless a blind test needs the memory. The lock is the one the test starts under."""
+        with self.run_lock:
+            why = self.why_busy("engine")
+            return (409, {"error": why}) if why else start()
+
     def ocr_start(self) -> tuple:
-        return self.ocr.start()
+        return self._engine_start(self.ocr.start)
 
     def ocr_stop(self) -> tuple:
         return 200, self.ocr.stop()
@@ -663,7 +671,7 @@ class App:
             return 400, {"error": f"{name} is not downloaded yet (or is not a whisper.cpp model file). Download it first."}
         if self.whisper_installer.status().get("state") in INSTALL_BUSY:
             return 409, {"error": "whisper.cpp is being installed. Start whisper-server when the install has finished."}
-        return self.whisper.start(path)
+        return self._engine_start(lambda: self.whisper.start(path))
 
     # --- the Speech lab's comparison (speech_lab.py): the same audio to every running engine ---------------------
     def speech_start(self, body: dict) -> tuple:
@@ -680,7 +688,7 @@ class App:
         return 200, self.transcribe.status()
 
     def transcribe_start(self) -> tuple:
-        return self.transcribe.start()
+        return self._engine_start(self.transcribe.start)
 
     def transcribe_stop(self) -> tuple:
         return 200, self.speech.stop_engine(speech_lab.TRANSCRIBE)
@@ -1330,7 +1338,7 @@ class App:
 
     # --- Compare models (compare.py): the same prompts on 2-3 models, one in memory at a time ------------------
     def _comparing(self) -> bool:
-        return self.compare is not None and self.compare.status()["state"] == "running"
+        return self.compare is not None and self.compare.busy()
 
     def compare_status(self) -> dict:
         return self.compare.status() if self.compare is not None else {"state": "idle", "models": [], "prompts": []}
@@ -1390,10 +1398,11 @@ class App:
                 settings = settings + chat_server.THINK_ARGS["off"]
             test = blind_test.BlindTest([(d / i, i) for i in ids], prompts, find_server=self.chat.find_server,
                                         board=self.scoreboard, settings=settings, system=lambda: self.probe.system)
+            before, self.blind = self.blind, test     # first, so that close() stops this one
             out = test.start()
             if out.get("error") and "state" not in out:
+                self.blind = before
                 return 409, out
-            self.blind = test
         return 202, self.blind_status()
 
     def blind_stop(self) -> dict:
@@ -1740,7 +1749,7 @@ Route.__doc__ = """One URL the setup server answers.
 fn(app, q, body) returns (status, object) for JSON, or a Raw for a page or a download. q is the parsed query,
 body the parsed JSON object (empty for a GET), or, for a POST marked raw=True, the request's bytes as they came
 (a file, up to RAW_MAX_BODY: see Handler.post_raw); q is then still the query (?stream=ID).
-limit, for a raw route, is (largest body in bytes, the 413 message in words); None means the file cap and its wording.
+limit is (largest body in bytes, the 413 message in words); None means the file cap for a raw route, else MAX_BODY.
 token is required, on purpose, with no default: True = X-LP-Token must match, False = open, or a function of the
 query that says so, for a route that is open until a query asks for the expensive form (/api/guard?full=1).
 effects marks a GET that asks the network or writes a cache: it must not be open, because a web page can fire a GET

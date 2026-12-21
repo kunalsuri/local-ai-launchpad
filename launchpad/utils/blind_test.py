@@ -124,7 +124,8 @@ class BlindTest:
         return self.status()
 
     def running(self) -> bool:
-        return self.comparison.status()["state"] == "running"
+        """Does this test still need the memory? Also while a stopped llama-server is ending."""
+        return self.comparison.busy()
 
     def status(self) -> dict:
         with self.lock:
@@ -154,7 +155,7 @@ class BlindTest:
 
     def _round(self, k: int, models: list) -> dict:
         """One prompt as the page may see it. Names and speeds only after the vote."""
-        rows = [m["results"][k] for m in models]
+        rows = [m["results"][k] if k < len(m["results"]) else {"error": "it did not answer."} for m in models]
         failed = [f"{name}: {why}" for name, row in zip(self.names, rows) if (why := self._why_failed(row))]
         if failed:                                  # no answer is shown, so naming the model gives nothing away
             return {"text": self.prompts[k], "state": "failed", "reason": " ".join(failed)}

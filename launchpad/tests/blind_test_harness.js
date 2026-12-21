@@ -169,6 +169,7 @@ const hasNot = (text, ...words) => { for (const w of words) expect(!text.include
       const answers = p.el("answers").text();
       has(answers, "beta", "20.0 tokens/s", "alpha", "50.0 tokens/s"); hasNot(answers, "Who wrote this?");
       has(p.visible(), words);
+      has(p.el("verdict-text").text(), "A was beta, 20.0 tokens/s.", "B was alpha, 50.0 tokens/s.");
       expect(!p.shown("vote-a") && p.shown("next") && p.doc.activeElement === p.el("next"), "Next round has the focus");
       expect(!p.shown("final"), "one prompt still waits");
       await p.click("next");
@@ -196,7 +197,7 @@ const hasNot = (text, ...words) => { for (const w of words) expect(!text.include
     const p = await load({ test: done(open("p1")) });
     await p.click("vote-a");
     has(p.visible(), "Final score of this test", "Winner of this test", "You like beta more, on 1 prompt.");
-    expect(!p.shown("next") && p.doc.activeElement === p.el("final-h"), "the focus goes to the score");
+    expect(!p.shown("next") && p.doc.activeElement === p.el("verdict-text"), "the focus goes to the names, which stand above the score");
     await p.click("more");
     expect(p.shown("setup") && !p.shown("match") && !p.shown("final"), "the setup card");
     expect(p.el("prompts").value === "p1", "prompts");
@@ -207,6 +208,11 @@ const hasNot = (text, ...words) => { for (const w of words) expect(!text.include
     const p = await load({ test: done(open("p1"), open("p2")) });
     await p.click("again");
     has(p.visible(), "2 prompts still wait for your vote. A new test removes these answers.");
+  });
+  await check("when no prompt has two answers, the page does not say that answers are ready", async () => {
+    const p = await load({ test: running({ model: 2 }) });
+    p.srv.test = done({ text: "p1", state: "failed", reason: "beta.gguf: it gave an empty answer." }); await p.tick();
+    hasNot(p.el("say").textContent, "are ready"); has(p.el("say").textContent, "no prompt has two answers");
   });
   await check("a prompt without an answer: the reason, no vote, and the way to the next one", async () => {
     const p = await load({ test: done({ text: "p1", state: "failed", reason: "beta.gguf: it gave an empty answer." }, open("p2")) });

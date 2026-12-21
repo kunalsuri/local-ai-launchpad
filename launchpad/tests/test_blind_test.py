@@ -46,6 +46,9 @@ class FakeComparison:
     def stop(self):
         return self.status()
 
+    def busy(self):
+        return self.state == "running"
+
     def status(self):
         return {"state": self.state, "models": self.models}
 
@@ -363,6 +366,47 @@ class TestApi(BlindBase):
             self.assertEqual(status, 409)
             self.assertIn("blind test", out["error"])
             self.app.blind_stop()
+
+    def test_no_engine_and_no_second_test_starts_until_the_memory_is_free(self):
+        """Review findings: the OCR and speech engines could start during a test, and a second test could start while
+        the first one's llama-server was still ending."""
+        starts = {"ocr": self.app.ocr, "transcribe": self.app.transcribe, "whisper": self.app.whisper}
+        for engine in starts.values():
+            p = unittest.mock.patch.object(engine, "start", side_effect=lambda *a: (202, {"state": "starting"}))
+            p.start()
+            self.addCleanup(p.stop)
+        p = unittest.mock.patch.object(self.app, "whisper_local", lambda: ({"ggml-tiny.bin": "/x"}, {}))
+        p.start()
+        self.addCleanup(p.stop)
+
+        def tries():
+            return [self.post(f"/api/{name}/start", {"model": "ggml-tiny.bin"}) for name in starts]
+        self.assertEqual([code for code, _ in tries()], [202] * 3)
+        with unittest.mock.patch.dict(os.environ, {"FAKE_LLAMA_REPLY_S": "5"}):
+            self.begin()
+            self.until(lambda s: s["progress"]["step"] == "asking")
+        server, go = self.app.blind.comparison.server, threading.Event()
+        real = server.stop
+        server.stop = lambda: (go.wait(20), real())
+        stopping = threading.Thread(target=self.app.blind_stop)
+        for step in ("running", "stopping"):
+            with self.subTest(step=step):
+                for code, body in tries():
+                    self.assertEqual(code, 409)
+                    self.assertIn("blind test", body["error"])
+                code, body = self.post("/api/blind/start", {"ids": IDS, "prompts": ["again"]})
+                self.assertEqual(code, 409, body)
+            if step == "running":
+                stopping.start()
+                self.until(lambda s: s["state"] == "stopped")
+        go.set()
+        stopping.join(20)
+        self.assertEqual([code for code, _ in tries()], [202] * 3)
+
+    def test_a_missing_answer_is_a_failed_prompt_not_a_broken_page(self):
+        test = blind_test.BlindTest([(Path("/m") / i, i) for i in IDS], ["p1", "p2"], find_server=lambda: ["x"], board=None)
+        test.comparison = FakeComparison([["one", "one"], ["two"]])
+        self.assertEqual([p["state"] for p in test.status()["prompts"]], ["open", "failed"])
 
     def test_closing_the_setup_page_stops_the_test(self):
         with unittest.mock.patch.dict(os.environ, {"FAKE_LLAMA_REPLY_S": "5"}):

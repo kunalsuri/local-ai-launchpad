@@ -383,7 +383,10 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
   .votes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-2); }
   .votes .btn { min-height: 48px; padding: 0 var(--s-2); }
   .verdict { margin-top: var(--s-4); display: flex; align-items: center; gap: var(--s-3); flex-wrap: wrap; }
-  .verdict p { margin: 0; flex: 1 1 260px; overflow-wrap: anywhere; }
+  #verdict-text { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
+  #verdict-text p { margin: 0; }
+  #verdict-text .who-was { font-size: var(--fs-sm); color: var(--text-2); margin-top: var(--s-1); }
+  #verdict-text:focus { outline: none; }
 
   .final .corner { justify-items: center; text-align: center; background: var(--surface); }
   .final .arena { align-items: stretch; }
@@ -510,7 +513,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
     </div>
     <div id="vote-msg" role="alert" hidden></div>
     <div class="verdict" id="verdict" hidden>
-      <p id="verdict-text"></p>
+      <div id="verdict-text" tabindex="-1"></div>
       <button type="button" class="btn primary" id="next">Next round</button>
     </div>
   </section>
@@ -841,7 +844,7 @@ function initGuardPill() {
     if (s.state === "running") timer = setTimeout(refresh, POLL);
     if (before && before.state === "running" && s.state !== "running") {
       round = Math.max(0, s.prompts.findIndex((p) => p.state === "open"));
-      say(s.state === "done" ? "Both models have finished. The answers are ready." : s.state === "failed" ? "The test failed." : "The test has stopped.");
+      say(s.state === "done" ? "Both models have finished. " + (s.prompts.some((p) => p.state === "open") ? "The answers are ready." : "But no prompt has two answers.") : s.state === "failed" ? "The test failed." : "The test has stopped.");
     }
     render(before);
   }
@@ -963,7 +966,9 @@ function initGuardPill() {
     const next = test.prompts.findIndex((q, i) => q.state === "open" && i !== round);
     $("#verdict").hidden = p.state === "open" || (next < 0 && !voted);
     $("#next").hidden = next < 0;
-    $("#verdict-text").textContent = voted ? verdict(p) : "";
+    // The vote buttons stand below long answers, so the names are said here too, not only at the top of the answers.
+    fill("#verdict-text", voted && [h("p", null, verdict(p)), ...["a", "b"].map((side) => h("p", { class: "who-was" },
+      side.toUpperCase() + " was " + nice(p.names[side]) + ", " + speed(p, side) + "."))]);
   }
 
   function drawAnswer(p, side) {
@@ -971,13 +976,15 @@ function initGuardPill() {
     return h("article", { class: "answer" + (won ? " won" : ""), "aria-label": "Answer " + side.toUpperCase() + (name ? ", " + nice(name) : "") },
       h("div", { class: "answer-head" }, h("span", { class: "letter", "aria-hidden": "true" }, side.toUpperCase()),
         h("div", { class: "identity" }, name
-          ? [h("span", { class: "name" }, nice(name)), h("span", { class: "speed" }, p.speeds[side] ? p.speeds[side].toFixed(1) + " tokens/s" : "speed not reported")]
+          ? [h("span", { class: "name" }, nice(name)), h("span", { class: "speed" }, speed(p, side))]
           : h("span", { class: "hidden-name" }, icon("lock"), "Who wrote this?")),
         won && h("span", { class: "pill accent" }, icon("trophy"), "Your pick"),
         p.vote === other && h("span", { class: "pill outline" }, "Not this time")),
       h("pre", { dir: "auto", tabindex: "0", "aria-label": "Text of answer " + side.toUpperCase() }, p[side].text),
       p[side].cut && h("p", { class: "cut" }, "Cut off here: an answer has at most " + test.max_tokens + " tokens."));
   }
+
+  const speed = (p, side) => (p.speeds[side] ? p.speeds[side].toFixed(1) + " tokens/s" : "speed not reported");
 
   function verdict(p) {
     if (p.vote === "tie") return "A tie. Both models get one.";
@@ -1054,7 +1061,7 @@ function initGuardPill() {
       }, (text) => note("#vote-msg", "bad", text)).then(() => {
         if (test.prompts[round].state !== "voted") return;
         if (!$("#next").hidden) $("#next").focus();
-        else if (!$("#final").hidden) $("#final-h").focus();
+        else $("#verdict-text").focus();
       });
     };
   }

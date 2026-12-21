@@ -54,6 +54,7 @@ class Comparison:
         self.launch = threading.Lock()
         self.halt = threading.Event()
         self.server = None
+        self.stopping = 0                       # stop() calls that still wait for the server to end
         self.state = {"state": "idle", "prompts": [p[0] for p in self.prompts],
                       "models": [{"title": t, "file": p.name, "state": "waiting", "results": []} for p, t in self.models]}
 
@@ -72,6 +73,13 @@ class Comparison:
         """The llama-server this run started that is still running, or None."""
         cs = self.server
         return cs if cs is not None and cs.proc is not None and cs.proc.poll() is None else None
+
+    def busy(self) -> bool:
+        """Does this run still need the memory? "stopped" is said before llama-server has ended, which can take seconds."""
+        with self.lock:
+            if self.state["state"] == "running" or self.stopping:
+                return True
+        return self.servers_running() is not None
 
     def start(self) -> dict:
         if not self.find_server():
@@ -101,14 +109,19 @@ class Comparison:
         which ends as soon as its server goes away, must not report "done" in between."""
         with self.lock:
             self.halt.set()
+            self.stopping += 1
             if self.state["state"] == "running":
                 self.state["state"] = "stopped"
                 for model in self.state["models"]:
                     if model["state"] in ("waiting", "loading", "asking"):
                         model.update(state="stopped", finished=time.time())
-        with self.launch:
-            if self.server is not None:
-                self.server.stop()
+        try:
+            with self.launch:
+                if self.server is not None:
+                    self.server.stop()
+        finally:
+            with self.lock:
+                self.stopping -= 1
         return self.status()
 
     def _run(self) -> None:
@@ -127,9 +140,10 @@ class Comparison:
                         self._model(i, state="failed", error=str(exc), finished=time.time())
                         self._fail(exc)
             with self.lock:
-                failed = self.state["models"][i]["state"] == "failed" and self.state["models"][i].get("error")
+                failed = self.state["models"][i]["state"] == "failed"
+                why = self.state["models"][i].get("error") or "llama-server stopped"
             if self.strict and failed:
-                self._fail(failed)
+                self._fail(why)
         with self.lock:
             if self.state["state"] == "running" and not self.halt.is_set():
                 self.state["state"] = "done"
@@ -202,8 +216,10 @@ class Comparison:
             with self.lock:
                 if not self.halt.is_set():
                     self.state["models"][i]["results"].append(row)
-            if self.strict and cs.status()["state"] == "failed":
-                self._model(i, state="failed", error=row["error"], log=cs.status()["log"][-20:], finished=time.time())
+            s = cs.status()
+            if self.strict and s["state"] == "failed":     # it can also end right after a good answer
+                self._model(i, state="failed", error=row["error"] or s.get("error") or "llama-server stopped",
+                            log=s["log"][-20:], finished=time.time())
                 return
         self._model(i, state="stopped" if self.halt.is_set() else "done",
                     tps=round(statistics.mean(speeds), 1) if speeds else 0.0, finished=time.time())

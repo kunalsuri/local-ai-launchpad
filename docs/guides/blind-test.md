@@ -11,7 +11,8 @@ The result is your personal opinion, not a benchmark.
 - Two models in your models folder that llama.cpp can run. The page does not list models from other folders.
 - Free memory for the larger of the two. Only one model is in memory at a time.
 - No other job that needs the memory: stop the chat, the OCR model and the speech engines first, and let a download, a
-  model comparison or a llama.cpp install finish. The page says which one is in the way.
+  model comparison or a llama.cpp install finish. The page says which one is in the way. During a test the
+  chat, model downloads and these engines cannot start.
 
 ## Run a test
 

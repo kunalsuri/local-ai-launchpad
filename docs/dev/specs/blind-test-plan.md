@@ -41,6 +41,7 @@ Kept small: only models from the models folder, as Compare does. The answers are
 ## Progress
 - [2026-12-21] Spec written. Next: the server module, test first.
 - [2026-12-21] Server, page, tests and guide written. All criteria have a passing test. Next: the independent review.
+- [2026-12-21] Independent review: eight findings, no name leak. All fixed, each behaviour bug with a test first. Next: the pull request.
 
 ## Tried and failed
 - Nothing yet.

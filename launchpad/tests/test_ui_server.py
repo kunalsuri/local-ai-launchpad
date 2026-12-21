@@ -3765,11 +3765,14 @@ class TestConflictMatrix(UiBase):
         "blind": [("chat", "Stop the chat first: a blind test loads each model in turn and needs the memory."),
                   ("install", "llama.cpp is being installed. Start the blind test when the install has finished."),
                   ("compare", "A model comparison is running (My models). Start the blind test when it has finished."),
-                  ("blind", "A blind test is already running."),
+                  ("blind", "A blind test is already running, or is still stopping."),
                   ("download", "A model download is running, and its speed test needs the memory. Start the blind test "
                                "when it has finished."),
                   ("terminal", "A model download is running in a terminal, and its speed test needs the memory. Start "
-                               "the blind test when it has finished.")],
+                               "the blind test when it has finished."),
+                  ("ocr", "Stop the OCR engine first (Labs, OCR): it holds a model in memory."),
+                  ("speech", "Stop the speech engine first (Labs, Speech lab): it holds a model in memory.")],
+        "engine": [("blind", "A blind test is running (Labs) and needs the memory. Start when it has finished.")],
         "llama_install": [("chat", "Stop the chat first, and wait until it has stopped: llama-server cannot be "
                                    "replaced while it is running."),
                           ("compare", "A model comparison is running llama-server. Install when it has finished."),
@@ -3817,8 +3820,12 @@ class TestConflictMatrix(UiBase):
         es.enter_context(unittest.mock.patch.object(self.app.chat, "status", lambda: dict(chat)))
         es.enter_context(unittest.mock.patch.object(
             self.app.installer, "status", lambda: {"state": "installing" if "install" in kinds else "idle"}))
-        self.app.compare = (type("C", (), {"status": lambda s: {"state": "running"}, "stop": lambda s: {}})()
+        self.app.compare = (type("C", (), {"busy": lambda s: True, "stop": lambda s: {}})()
                             if "compare" in kinds else None)
+        for name, engines in (("ocr", (self.app.ocr,)), ("speech", (self.app.whisper, self.app.transcribe))):
+            for engine in engines:
+                es.enter_context(unittest.mock.patch.object(
+                    engine, "status", lambda on=name in kinds: {"state": "running" if on else "idle"}))
         self.app.blind = (type("B", (), {"running": lambda s: True, "stop": lambda s: {}, "status": lambda s: {}})()
                           if "blind" in kinds else None)
         self.app.job = {"state": "testing" if "testing" in kinds else "downloading" if "download" in kinds
@@ -3854,6 +3861,10 @@ class TestConflictMatrix(UiBase):
             with unittest.mock.patch.object(ui_server.blind_test, "BlindTest", lambda *a, **kw: fake):
                 code, body = self.app.blind_start({"ids": ["a.gguf", "b.gguf"], "prompts": ["hi"]})
             expect_free = 202
+        elif action == "engine":
+            with unittest.mock.patch.object(self.app.ocr, "start", lambda: (202, {})):
+                code, body = self.app.ocr_start()
+            expect_free = 202
         elif action == "llama_install":
             code, body = self.app.llama_install({})
             expect_free = 202
@@ -3887,8 +3898,10 @@ class TestConflictMatrix(UiBase):
         import itertools
         names = ("chat", "serving_all", "install", "compare", "blind", "download", "testing", "vision", "terminal")
         checked = 0
+        # An engine only stops the blind test: every pair with another job is enough, not every combination.
+        engines = [("ocr",), ("speech",), ("ocr", "speech")] + [(n, e) for n in names for e in ("ocr", "speech")]
         for n in range(len(names) + 1):
-            for kinds in itertools.combinations(names, n):
+            for kinds in [*itertools.combinations(names, n), *(engines if n == 0 else ())]:
                 if "chat" in kinds and "serving_all" in kinds:
                     continue                # one chat server: it either serves one model or all of them
                 if "download" in kinds and "testing" in kinds:
