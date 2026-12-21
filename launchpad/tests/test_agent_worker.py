@@ -1,12 +1,14 @@
 """Exercise the durable worker against a fake GitHub account and scripted agents."""
+import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
-from test_wiki import load
+from test_wiki import TOOLS, load
 
-worker = load("agent_worker")
+with patch.object(sys, "path", [str(TOOLS), *sys.path]):
+    worker = load("agent_worker")
 SHA = "a" * 64
 READY = dict(status="ready", revision=SHA, pr=8)
 APPROVED = dict(status="approved", revision=SHA)
@@ -33,6 +35,65 @@ class TestWorker(unittest.TestCase):
     def step(self):
         self.worker.poll()
         return self.worker.status()[-1]
+
+    def test_assignment_safety(self):
+        self.github.approved.return_value = None
+        self.worker.poll()
+        self.provider.assert_not_called()
+        other = self.start()
+        self.github.approved.return_value = self.issue
+        self.provider.side_effect = lambda *_: other.poll() or READY
+        self.step()
+        self.assertIn("operation_id", self.provider.call_args.args[1])
+        self.github.approved.return_value = dict(self.issue, title="edited")
+        self.assertEqual(self.step()["stage"], "blocked")
+        self.provider.assert_called_once()
+        self.github.approved.return_value = dict(self.issue, approval="next")
+        self.step()
+        self.github.approved.return_value = None
+        self.assertEqual(self.step()["stage"], "blocked")
+
+    def test_dispatch_recovery(self):
+        with patch.object(self.worker, "dispatch", side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                self.step()
+        self.provider.assert_not_called()
+        self.worker = self.start()
+        with patch.object(self.worker, "consume", side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                self.step()
+        self.assertEqual(self.worker.status()[0]["stage"], "received")
+        self.worker = self.start()
+        self.assertEqual(self.step()["pr"], 8)
+        self.provider.assert_called_once()
+        self.step()
+        self.provider.side_effect = KeyboardInterrupt
+        with self.assertRaises(KeyboardInterrupt):
+            self.step()
+        self.github.approved.return_value = dict(self.issue, approval="new")
+        self.worker = self.start()
+        self.assertEqual(self.step()["stage"], "dispatching")
+        self.assertEqual(self.provider.call_count, 2)
+
+    def test_review_isolation(self):
+        self.provider.return_value = dict(READY, session_id="coder")
+        self.step()
+        self.step()
+        self.provider.return_value = dict(APPROVED, session_id="coder")
+        self.assertEqual(self.step()["stage"], "blocked")
+        self.assertNotIn("coder", str(self.provider.call_args.args[1]))
+        self.assertNotIn("feedback", self.provider.call_args.args[1])
+
+    def test_relabel_during_coding(self):
+        def relabel(*args):
+            self.github.approved.return_value = dict(self.issue, approval="next")
+            return READY
+
+        self.provider.side_effect = relabel
+        self.assertEqual(self.step()["stage"], "blocked")
+        self.step()
+        self.provider.assert_called_once()
+        self.assertEqual(self.worker.status()[0]["pr"], 8)
 
     def test_assignment(self):
         self.github.approved.return_value = None
@@ -75,6 +136,52 @@ class TestWorker(unittest.TestCase):
         self.assertEqual(request["revision"], SHA)
         self.assertNotIn("feedback", request)
 
+    def test_measurements(self):
+        self.provider.side_effect = [
+            dict(READY, provider="fixture", session_id="private-1", input_tokens=8, output_tokens=2,
+                 cost_usd=0.1),
+            dict(APPROVED, provider="fixture", session_id="private-2", tokens=3),
+        ]
+        with patch.object(worker.time, "time", return_value=100) as clock:
+            first = self.step()
+            self.assertEqual(first["total_tokens"], 10)
+            self.assertEqual(first["total_cost_usd"], 0.1)
+            self.worker.close()
+            self.worker = self.start()
+            clock.return_value = 110
+            self.github.ci.return_value = "pending"
+            self.assertEqual(self.step()["ci_wait_seconds"], 10)
+            clock.return_value = 115
+            self.github.ci.return_value = "passed"
+            self.step()
+            clock.return_value = 120
+            result = self.step()
+        self.assertEqual(result["elapsed_seconds"], 20)
+        self.assertEqual(result["ci_wait_seconds"], 15)
+        self.assertEqual(result["agent_seconds"], 0)
+        self.assertEqual(result["total_tokens"], 13)
+        self.assertIsNone(result["total_cost_usd"])
+        self.assertIsNone(result["total_input_tokens"])
+        self.assertIsNone(result["approval_wait_seconds"])
+        self.assertEqual(result["sessions"], 2)
+        self.assertEqual(result["handoffs"], 1)
+        self.assertNotIn("private", str(result))
+        code, review = result["calls"]
+        self.assertEqual((code["provider"], code["role"], code["output_tokens"]), ("fixture", "code", 2))
+        self.assertIsNone(review["input_tokens"])
+
+    def test_correction_measurements(self):
+        self.provider.side_effect = [dict(status="failed", feedback="private"), READY, APPROVED]
+        self.step()
+        self.step()
+        self.step()
+        result = self.step()
+        self.assertEqual(result["corrections_to_handoff"], 1)
+        self.assertEqual(result["assignments"], 3)
+        self.assertIsNone(result["sessions"])
+        self.assertIsNone(result["total_tokens"])
+        self.assertNotIn("private", str(result))
+
     def test_metrics(self):
         self.provider.side_effect = [dict(READY, tokens=50, cost_usd=0.1), dict(APPROVED, tokens=30)]
         self.step()
@@ -104,6 +211,27 @@ class TestWorker(unittest.TestCase):
         self.worker = self.start()
         self.assertEqual(self.step()["stage"], "dispatching")
         self.assertEqual(self.provider.call_count, 2)
+
+    def test_ci_signatures(self):
+        self.github.ci.return_value = "failed"
+        for approval, steps, reason in [
+            ("repeat", ["lint", "lint"], "repeated failure"),
+            ("limit", ["lint", "unit", "audit"], "attempt limit"),
+        ]:
+            self.github.approved.return_value = dict(self.issue, approval=approval)
+            for index, name in enumerate(steps):
+                self.provider.return_value = dict(READY, revision="abc"[index] * 64)
+                self.assertEqual(self.step()["stage"], "ci")
+                if index:
+                    self.assertIn(steps[index - 1], self.provider.call_args.args[1]["feedback"])
+                self.github.failure_steps = [["linux", name]]
+                result = self.step()
+                if index < len(steps) - 1:
+                    self.assertEqual(result["stage"], "code")
+            self.assertEqual((result["stage"], result["reason"]), ("blocked", reason))
+            self.assertEqual(result["attempts"], len(steps))
+            self.assertNotIn("feedback", result)
+            self.assertIn(steps[-1], self.worker.status(details=True)[-1]["feedback"])
 
     def test_ci_failure_and_review_changes(self):
         self.step()
