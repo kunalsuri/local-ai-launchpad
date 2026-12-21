@@ -41,10 +41,9 @@ issue edit and authorized provider access for live dispatch. Otherwise use isola
 - [x] Identical selectors run once per check. Distinct checks remain independent (test: test_wiki.TestSpec.test_unique_selectors)
 
 ## Progress
-- [2026-12-21] Rechecked all nine after review fixes at 66e37a3. All passed. Next run the full suite on a clean commit. Live publication remains unverified.
-- [2026-12-21] All nine checks passed at 62368fc. No verified zero-charge provider. Keep the live trial gated.
-- [2026-12-21] Owner approved both. Start with interruption and assignment checks.
 - [2026-12-21] Main 547bde5 includes #43 and #44. All 31 focused queue tests passed on Python 3.14.10. Await owner agreement before the first failing test.
+- [2026-12-21] Owner approved both. All nine checks passed at 62368fc and 66e37a3. No verified zero-charge provider.
+- [2026-12-21] Full run at 28c7e09 missed the Guard timing limit. Check the final PR for verification after the reviewer home fix. Live publication remains gated.
 
 ## Tried and failed
 - The sandbox blocked bootstrap downloads. The approved network retry succeeded.

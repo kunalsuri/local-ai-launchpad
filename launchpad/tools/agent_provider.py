@@ -171,8 +171,11 @@ class Provider:
                 options["cwd"] = cwd
                 options["env"] = _environment(role == "review")
                 if role == "review":
-                    home = str(cwd.with_name(cwd.name + "-home"))
-                    options["env"].update(HOME=home, USERPROFILE=home)
+                    home = cwd.with_name(cwd.name + "-home").resolve()
+                    if home == Path.home().resolve() or any(
+                            home.is_relative_to(p) or p.is_relative_to(home) for p in self.workspaces.values()):
+                        raise ProviderError("Review needs a separate private home", not_started=True)
+                    options["env"].update(HOME=str(home), USERPROFILE=str(home))
                 if role == "review":
                     if not isinstance(request.get("revision"), str):
                         raise ValueError

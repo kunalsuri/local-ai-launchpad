@@ -28,6 +28,15 @@ class TestAgentProvider(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Invalid agent response"):
             trial("code", {})
 
+    def test_review_home(self):
+        root = Path(__file__).resolve().parent
+        reviewer = dict(codex=str(root / "codex"), workspace=str(root / "review"))
+        with patch.object(Path, "home", return_value=root / "operator"):
+            call = provider.Provider(dict(reviewer, workspace=str(root / "review-home")), reviewer)
+            with self.assertRaisesRegex(RuntimeError, "home"):
+                call("review", dict(revision="a" * 64))
+            self.command.assert_not_called()
+
     def test_codex(self):
         root = Path(__file__).resolve().parent
         coder = dict(codex=str(root / "codex"), workspace=str(root / "coder"))

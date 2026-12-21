@@ -39,7 +39,7 @@ with separate databases. Keep one state file and back it up before rollback.
 
 ## Team, timing and intervention
 
-One coordinator and seven subagent identities covered architecture and CI,
+One coordinator and eight subagent identities covered architecture and CI,
 context and testing, fresh recovery and QA, providers, metrics, security and code
 review. The coordinator wrote the spec, worker, integration fixes and documentation.
 These were real assignments outside the queue. Separate model session counts,
@@ -83,12 +83,23 @@ dispatch risk. It did not report the bootstrap failure. This was before approval
 so it could not recover a later decision. Keep the thin CLAUDE import, existing
 rules and single active spec. No context token savings were measured.
 
+A second fresh reader at 28c7e09 recovered the approval, all nine checks,
+setup failure, delivery limits and next action in four command batches. It found
+that the oldest progress line appeared last. We put the lines in time order.
+The reviewers also identified an overlap between the reviewer home and coder
+checkout. A failing regression test reproduced it. All seven provider tests
+passed after checking the resolved paths.
+
 ## Testing and live limits
 
 All 48 focused queue tests and nine specification selectors passed. The wiki
 checks now run an identical selector once within one invocation. They preserve
 edits made during verification. The full harness and platform matrix are unchanged.
 Separate browser scenario selection remains future work.
+
+The Linux full run at 28c7e09 had one failure in 2,435 test runs. The Guard
+scan took 0.505 seconds against 0.500. The same test passed alone on both
+main and this branch. We left the timing limit and Guard code unchanged.
 
 The proposed trial was a test-path lookup in the wiki tool. The application backlog
 had no equally small matching task. No approved GitHub issue was available.
