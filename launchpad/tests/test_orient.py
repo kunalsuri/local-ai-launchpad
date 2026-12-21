@@ -54,6 +54,27 @@ class TestOrient(unittest.TestCase):
         self.assertLess(text.index("The second part"), text.index("a.md"))
         self.assertIn("a.md: 1/1 criteria checked\n  last progress: Await owner approval.", text)
 
+    def test_a_finished_spec_on_main_is_to_be_removed(self):
+        """A spec whose work is merged kept its last line, "the owner approves the merge", and misled new sessions."""
+        done = "- [x] Done\n## Progress\n- Await owner approval.\n"
+        (self.root / "docs/dev/specs/a.md").write_text(done, encoding="utf-8")
+
+        def on_main(text):
+            def git(*args):
+                self.assertEqual(args, ("show", "main:docs/dev/specs/a.md"))
+                if text is None:
+                    raise OSError("not on main")
+                return text
+            return "\n".join(orient.specs(self.root, git, "main"))
+
+        merged = on_main(done)
+        self.assertIn("a.md: finished and on main. Remove this file", merged)
+        self.assertNotIn("Await owner approval", merged)
+        for text in (None, done.replace("[x]", "[ ]")):
+            waiting = on_main(text)
+            self.assertIn("1/1 criteria checked", waiting)
+            self.assertIn("Await owner approval", waiting)
+
     def test_it_points_at_the_wiki_page_for_a_changed_file(self):
         if not shutil.which("git"):
             self.skipTest("git is not installed, so no branch can be read")
