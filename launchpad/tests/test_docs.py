@@ -7,6 +7,7 @@ show what did not happen). The checks on one entry live in tools/docs-media/capt
 manifest and this test agree on what a complete entry is.
 """
 import ast
+import importlib.util
 import json
 import os
 import re
@@ -653,21 +654,26 @@ class TestDevLedger(unittest.TestCase):
         for name in ("README.md", "backlog.md", "decisions.md"):
             self.assertTrue((self.DEV / name).is_file(), f"docs/dev/{name} is missing")
 
-    def test_backlog_rows_have_the_six_columns_a_valid_status_and_a_unique_id(self):
+    # The Area column lets an agent find the rows for the part it works on (wiki.py about, orient.py) without reading
+    # the whole file. One word from this list, so a grep for it finds every row.
+    AREAS = {"guard", "speech", "ui", "models", "launchers", "tests", "security", "docs", "apps", "ci", "chat"}
+
+    def test_backlog_rows_have_the_seven_columns_a_valid_status_an_area_and_a_unique_id(self):
         rows = self.rows()
         ids = [r[0] for r in rows]
         self.assertEqual(len(ids), len(set(ids)), "duplicate backlog IDs")
         for r in rows:
-            self.assertEqual(len(r), 6, f"{r[0]}: needs ID | Status | What | Where | Found by | Ref")
+            self.assertEqual(len(r), 7, f"{r[0]}: needs ID | Status | Area | What | Where | Found by | Ref")
             self.assertIn(r[1], self.STATUSES, f"{r[0]}: status must be one of {sorted(self.STATUSES)}")
-            self.assertTrue(r[2] and r[3] and r[4], f"{r[0]}: What, Where and Found by may not be empty")
+            self.assertIn(r[2], self.AREAS, f"{r[0]}: area must be one of {sorted(self.AREAS)}")
+            self.assertTrue(r[3] and r[4] and r[5], f"{r[0]}: What, Where and Found by may not be empty")
             if r[1] in ("done", "wontfix"):
-                self.assertTrue(r[5], f"{r[0]}: a {r[1]} row names the commit, PR or decision (Ref)")
+                self.assertTrue(r[6], f"{r[0]}: a {r[1]} row names the commit, PR or decision (Ref)")
 
     def test_where_names_real_paths_and_no_line_numbers(self):
         for r in self.rows():
-            self.assertNotRegex(r[3], r"\.\w+:\d+|:\d+(-\d+)?\b", f"{r[0]}: name a function or heading, not a line number")
-            for token in re.findall(r"`([^`]+)`", r[3]):
+            self.assertNotRegex(r[4], r"\.\w+:\d+|:\d+(-\d+)?\b", f"{r[0]}: name a function or heading, not a line number")
+            for token in re.findall(r"`([^`]+)`", r[4]):
                 if self.PATH_LIKE.search(token) and " " not in token and "*" not in token:
                     self.assertTrue((ROOT / token).exists(), f"{r[0]}: `{token}` is not a path in this repository")
 
@@ -681,7 +687,7 @@ class TestDevLedger(unittest.TestCase):
             self.assertRegex(block, r"(?m)^Decided: \d{4}-\d{2}-\d{2}\b", f"{name}: Decided: YYYY-MM-DD")
             self.assertRegex(block, r"(?m)^Why: \S", f"{name}: Why: the reason, so nobody re-opens it unknowingly")
         for r in self.rows():
-            for ref in re.findall(r"\bD-\d+\b", r[5]):
+            for ref in re.findall(r"\bD-\d+\b", r[6]):
                 self.assertIn(ref, heads, f"{r[0]} cites {ref}, which decisions.md does not define")
 
     def test_agents_md_makes_the_ledger_a_rule_and_the_readme_says_how(self):
@@ -731,6 +737,43 @@ class TestDevLedger(unittest.TestCase):
                 if self.LEDGER_ID.search(line):
                     problems.append(f"{rel}:{n}: {line.strip()[:80]}")
         self.assertEqual(problems, [], "a ledger ID outside docs/dev/: say the reason in words")
+
+
+class TestDevWiki(unittest.TestCase):
+    """docs/dev/ is also a wiki for agents (the "LLM Wiki" pattern, Karpathy, 2026-04-04): index.md is the catalogue an
+    agent reads first, log.md the diary, wiki/ one page per part of the program. A page that names a missing file or
+    decision, or that nothing links to, misleads the next agent, so tools/wiki.py lint must find nothing. A page older
+    than its code (wiki.py stale) is only a warning: the owner's choice (2026-12-21), so a code change does not fail CI
+    because a page was not re-read, and so an agent is not pushed to bump checked_at without reading."""
+    STARTER_PAGES = ("guard", "chat-server", "test-harness")
+
+    @staticmethod
+    def wiki():
+        spec = importlib.util.spec_from_file_location("lp_wiki_docs", APP / "tools" / "wiki.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def test_the_wiki_has_no_lint_problem(self):
+        self.assertEqual(self.wiki().lint(ROOT), [], "run python launchpad/tools/wiki.py lint")
+
+    def test_the_starter_pages_exist_and_the_index_is_short(self):
+        for name in self.STARTER_PAGES:
+            self.assertTrue((DEV_DOCS / "wiki" / f"{name}.md").is_file(), f"docs/dev/wiki/{name}.md")
+        self.assertLess(len((DEV_DOCS / "index.md").read_text(encoding="utf-8").splitlines()), 60,
+                        "index.md is read first by every agent: one line per page")
+
+    def test_the_decisions_index_matches_the_decisions(self):
+        """decisions.md opens with a table, one row per decision, so an agent reads the table and opens only the entry
+        it needs. The table and the entries must agree, or the table sends it to the wrong one."""
+        text = (DEV_DOCS / "decisions.md").read_text(encoding="utf-8")
+        heads = {m.group(1): (m.group(3), m.group(2).strip()) for m in re.finditer(
+            r"(?ms)^## (D-\d+): ([^\n]+)\n.*?^Status: (accepted|superseded)\b", text)}
+        rows = {m.group(1): (m.group(2), m.group(3).strip())
+                for m in re.finditer(r"(?m)^\| (D-\d+) \| (\w+) \| (.+?) \|\s*$", text)}
+        self.assertTrue(heads, "decisions.md has no entry")
+        self.assertEqual(rows, heads, "the index table at the top of decisions.md must list every decision, "
+                                      "with the same status and title")
 
 
 class TestAgentGuide(unittest.TestCase):

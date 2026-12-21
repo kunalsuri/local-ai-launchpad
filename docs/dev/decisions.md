@@ -1,11 +1,35 @@
 # Decisions
 
 What the owner decided and why, so nobody reopens it by accident. A decision here is binding: do not undo one because it
-looks wrong; propose a superseding entry to the owner instead. This is v0.1: the file starts empty. Format:
+looks wrong; propose a superseding entry to the owner instead. Format:
 [README.md](README.md).
 
 The first entry is `## D-01: title`, followed by `Status:` (`accepted` or `superseded`), `Decided:` (a date, YYYY-MM-DD)
 and `Why:` lines.
+
+Read this index first, then open only the entry you need. A test keeps it equal to the entries.
+
+| ID | Status | Decision |
+| --- | --- | --- |
+| D-01 | accepted | Speech-to-text is a learning lab, not a daily dictation tool |
+| D-02 | superseded | whisper.cpp is an optional component, installed into bin/ only on the user's click |
+| D-03 | accepted | transcribe.cpp runs as an engine, with Nvidia's Nemotron streaming model |
+| D-04 | accepted | The Guard watches speech programs' network only, not their audio or text |
+| D-05 | accepted | Decision (Jev, System-1) models: only the ones llama-server runs natively |
+| D-06 | superseded | MLflow is an optional trace sink, standard library only |
+| D-07 | accepted | The llama.cpp installer into bin/ stays as it is, for now |
+| D-08 | accepted | whisper.cpp is installed into bin/whisper/, its own folder, never flat into bin/ |
+| D-09 | accepted | Traces to the local MLflow are on by default, with an On/Off switch on the Guard page |
+| D-10 | accepted | llama.cpp is the latest stable release, never a daily build |
+| D-11 | accepted | What the 2026-12-16 security audit fixed, and what it left |
+| D-12 | accepted | The official llama.cpp only: no PrismML fork for PQ2_0 files |
+| D-13 | accepted | The catalog has one larger model for computers with a lot of memory |
+| D-14 | accepted | Discover applies EXCLUDE_RE to its lists and sources |
+| D-15 | accepted | A smaller memory overhead for models under 1 GB of weights |
+| D-16 | accepted | A lowered CPU speed estimate for tensor types without a fast CPU kernel |
+| D-17 | accepted | The server refuses to start a file with a tensor type llama.cpp does not know |
+| D-18 | accepted | A symbolic link in the models folder stays unstartable, and says it is a shortcut |
+| D-19 | accepted | docs/dev is also a wiki that agents keep, read through two tools |
 
 ## D-01: Speech-to-text is a learning lab, not a daily dictation tool
 Status: accepted
@@ -163,3 +187,17 @@ Decided: 2026-12-19
 Why: The rule of commit 1a272c1 holds: a link is not started. But it was labelled "incomplete" and "Missing model
 components", and the leftovers cleanup offered it as junk. It is now kind "link", shown as "Shortcut: cannot start"
 with the reason (local_models.LINK_WHY), and the cleanup leaves it alone. Pinned by test_local_models' TestShortcuts.
+
+## D-19: docs/dev is also a wiki that agents keep, read through two tools
+Status: accepted
+Decided: 2026-12-21
+Why: An agent starts each session with no memory, so it read whole ledger files or studied the code again. The owner
+chose Karpathy's "LLM Wiki" pattern: `index.md` is read first, `log.md` is the diary, and `wiki/` has one page per
+part, with front matter (sources, tests, decisions, checked_at). `launchpad/tools/wiki.py` answers "what is known about
+this file?" and checks the pages; `launchpad/tools/orient.py` prints where the work stands at the start of a session.
+In the final pass an agent writes wiki pages and log lines without asking, because they describe the code and a test
+checks them; backlog rows and decisions still need the owner's write, edit or skip. A page older than its code is a
+warning, not a failure, so a code change does not fail CI and nobody bumps checked_at without reading. Path-scoped
+rules are not put in `.claude/rules/` (the rule that `.claude/` holds no instructions stays). Start with three pages
+(guard, chat-server, test-harness); add others only after a measurement shows the first ones help. Pinned by
+test_docs' TestDevWiki and test_wiki.

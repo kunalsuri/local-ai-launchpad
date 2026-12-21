@@ -28,15 +28,22 @@ Then:
 
 0. If `git rev-parse --show-object-format` prints `sha256`, `actions/checkout` in `ci.yml` must be a release that supports it (rule 13; `TestRepoCanBeCheckedOutByCi` checks this).
 1. Look at `git status` and `git diff`: no stray files (models, `.webui_secret_key`, `.launchpad-state`).
-2. Push (the hook in `.claude/hooks/` runs `--fast --jobs auto` unless the full run above recorded this commit; a
+2. Review by a fresh reader. An agent that writes a change rates it too well (Anthropic, "Harness design for
+   long-running apps", 2026-03-24). Give a sub-agent that did not write the change only the diff
+   (`git diff origin/main...HEAD`), the spec and AGENTS.md section 3, and ask for bugs and broken rules. Fix what it
+   finds, or list it under "Findings". A tool with no sub-agents uses a new session; if neither is possible, report
+   "review: not run".
+3. Push (the hook in `.claude/hooks/` runs `--fast --jobs auto` unless the full run above recorded this commit; a
    failure, a timeout or a crash of the hook blocks the push), then read CI
    (`.github/workflows/ci.yml` runs {ubuntu, macos, windows} on 3.14, coverage, the personas and the real-browser
    check). CI starts only on a pull request or a push to `main`: a pushed branch needs a pull request (ask the owner
    before opening one). GitHub fills a new pull request's description from `.github/pull_request_template.md`: fill in
    every section. When the branch already has an open pull request, rewrite its title and description after the push so
    they cover every commit, not only the first. Real macOS and Linux are only covered by CI. Say which step of a failed job failed ([CI rules](../../reference/ci.md)).
-3. The ledger pass (rule 16, procedure in [docs/dev/README.md](../../../docs/dev/README.md)), once, after the tests pass and CI is green. List what you propose: new backlog rows (findings you did not fix), new decisions, rows to close with their PR or commit. Ask the owner: **write**, **edit** or **skip**. Only on write, commit the `docs/dev/` entries alone; on skip, write nothing and say so in the report. This applies to ledger entries. Active specs are working files.
-4. Report plainly, in these words: which runs passed, which failed, and which were **not run** locally (usually
+4. The ledger pass (rule 16, procedure in [docs/dev/README.md](../../../docs/dev/README.md), steps in the
+   [ledger-pass skill](../ledger-pass/SKILL.md)), once, after the tests pass and CI is green. Update the wiki pages and
+   the log without asking. For the ledger, list what you propose: new backlog rows (findings you did not fix), new decisions, rows to close with their PR or commit. Ask the owner: **write**, **edit** or **skip**. Only on write, commit the `docs/dev/` entries alone; on skip, write nothing and say so in the report. Active specs are working files: run `python launchpad/tools/wiki.py spec <spec> --write` to tick their criteria.
+5. Report plainly, in these words: which runs passed, which failed, and which were **not run** locally (usually
    everything except the host OS: the `--as` personas and coverage are left to CI; the Playwright checks are skipped
    without Chromium, so say so). Write "not run" for anything you did not run, never "passed". Do not say "done" until CI is read.
 

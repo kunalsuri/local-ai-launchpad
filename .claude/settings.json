@@ -27,6 +27,17 @@
           }
         ]
       }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv run --no-project --managed-python \"$CLAUDE_PROJECT_DIR/launchpad/tools/orient.py\"",
+            "timeout": 60
+          }
+        ]
+      }
     ]
   }
 }

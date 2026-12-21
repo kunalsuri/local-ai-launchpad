@@ -13,7 +13,7 @@ A wiki page is docs/dev/wiki/<name>.md with front matter:
   ---
   sources: [launchpad/utils/guard.py]       the files the page describes (at least one)
   tests: [launchpad/tests/test_guard.py]     the tests that hold those files to what the page says
-  decisions: [D-11]                          decisions in docs/dev/decisions.md the page depends on ([] for none)
+  decisions: [D-nn]                          decisions in docs/dev/decisions.md the page depends on ([] for none)
   checked_at: 090557d                        the commit the page was last checked against
   ---
 

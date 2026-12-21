@@ -1,0 +1,36 @@
+---
+sources: [launchpad/utils/guard.py, launchpad/utils/guard_run.py, launchpad/utils/guard_rules.json, launchpad/ui/guard/index.html]
+tests: [launchpad/tests/test_guard.py, launchpad/tests/test_guard_run.py, launchpad/tests/test_guard_traces.py]
+decisions: [D-04, D-09, D-11]
+checked_at: 090557d
+---
+# The Guard
+
+Watches what the local AI does and reports it on the Guard page (`/guard`). Full text: the module docstring of
+`launchpad/utils/guard.py`. User view: [security guide](../../guides/security.md).
+
+## What it does
+- **Network:** reads llama-server's own sockets (and whisper-server's while the setup page runs it) every few seconds
+  with the OS's tools. A connection that leaves the computer, or a port others can reach, is an alert.
+- **Agent:** `AuditProxy` is a localhost address in front of llama-server. It checks each reply and tool call against
+  `guard_rules.json`. Log mode (the default) only reports; block mode stops a tool call that breaks an alert rule.
+- **Model:** checks the chat template stored in the model file for hidden instructions, addresses and invisible
+  characters.
+- **Log:** each line has an HMAC over the line and the line before it (`verify_log`). The log rotates; the chain runs
+  across the files (`verify_chain`).
+- **Traces:** each exchange can go to a local MLflow (`TraceExporter`); on by default, with a switch (D-09).
+
+## What must stay true
+- Standard library only. It runs no program itself: the caller gives it `which()` and `run()`.
+- It talks only to 127.0.0.1.
+- A check that could not run is a warning that says where it looked (rule 5).
+- Speech programs are watched for network only, not audio or text (D-04).
+- Programs that talk to llama-server's own port, not the guarded address, are not checked. The page says so.
+
+## Traps
+- Write in 64 KB chunks (`CHUNK`, rule 9); read a request body before you refuse it (rule 8).
+- Whoever can read the log key can write a log that passes: the log is not proof against the user's own account.
+- `serve` prints Guard alerts through `Announcer` in `launchpad/utils/guard_run.py`.
+
+## Open work
+`python launchpad/tools/wiki.py about launchpad/utils/guard.py` lists the open backlog rows.

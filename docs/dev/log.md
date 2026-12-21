@@ -1,0 +1,7 @@
+# Log
+
+One line per event, newest last: `- [YYYY-MM-DD] kind | what happened`. Kinds: `ingest` (wiki pages updated after a
+change), `lint` (the wiki checked), `restructure`, `wip` (work stopped unfinished: the branch and the next step).
+Read the last lines with `python launchpad/tools/orient.py`. Never edit an old line.
+
+- [2026-12-21] restructure | docs/dev becomes a wiki: index.md, log.md, wiki/ (guard, chat-server, test-harness), wiki.py, orient.py

@@ -63,5 +63,5 @@ class TestOrient(unittest.TestCase):
         self.assertIn("work", text)
         self.assertIn("launchpad/utils/guard.py", text)
         self.assertIn("docs/dev/wiki/guard.md", text)
-        self.assertIn("B-01", text, "the open backlog row for the changed file")
+        self.assertIn("B-1", text, "the open backlog row for the changed file")
         self.assertLess(len(text.splitlines()), 40, "orient is a short summary, not a report")

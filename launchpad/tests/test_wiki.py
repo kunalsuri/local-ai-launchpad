@@ -26,7 +26,7 @@ PAGE = """\
 ---
 sources: [launchpad/utils/guard.py]
 tests: [launchpad/tests/test_guard.py]
-decisions: [D-01]
+decisions: [D-1]
 checked_at: {sha}
 ---
 # The Guard
@@ -51,12 +51,12 @@ FILES = {
     "docs/dev/decisions.md": textwrap.dedent("""\
         # Decisions
 
-        ## D-01: The Guard logs by default
+        ## D-1: The Guard logs by default
         Status: accepted
         Decided: 2026-12-15
         Why: `launchpad/utils/guard.py` must not block a user who did not ask.
 
-        ## D-02: Serve prints the address
+        ## D-2: Serve prints the address
         Status: accepted
         Decided: 2026-12-16
         Why: `launchpad/utils/serve.py` prints it once.
@@ -66,8 +66,8 @@ FILES = {
 
         | ID | Status | Area | What | Where | Found by | Ref |
         | --- | --- | --- | --- | --- | --- | --- |
-        | B-01 | open | guard | Drops a header | `launchpad/utils/guard.py` HOP_BY_HOP | review, 2026-12-15 | |
-        | B-02 | open | serve | Prints twice | `launchpad/utils/serve.py` main | review, 2026-12-15 | |
+        | B-1 | open | guard | Drops a header | `launchpad/utils/guard.py` HOP_BY_HOP | review, 2026-12-15 | |
+        | B-2 | open | serve | Prints twice | `launchpad/utils/serve.py` main | review, 2026-12-15 | |
         """),
     "docs/dev/log.md": "# Log\n\n- [2026-12-21] restructure | the wiki starts\n",
     "docs/dev/specs/README.md": "# Template\n",
@@ -92,7 +92,7 @@ class TestFrontMatter(unittest.TestCase):
     def test_lists_and_values_are_read_and_the_body_is_kept(self):
         meta, body = wiki.front_matter(PAGE.format(sha="abc1234"))
         self.assertEqual(meta["sources"], ["launchpad/utils/guard.py"])
-        self.assertEqual(meta["decisions"], ["D-01"])
+        self.assertEqual(meta["decisions"], ["D-1"])
         self.assertEqual(meta["checked_at"], "abc1234")
         self.assertTrue(body.startswith("# The Guard"))
 
@@ -105,18 +105,18 @@ class TestAbout(RepoCase):
     def test_a_path_finds_its_page_decision_backlog_row_and_tests(self):
         found = wiki.about(self.root, "launchpad/utils/guard.py")
         self.assertEqual([p["path"] for p in found["pages"]], ["docs/dev/wiki/guard.md"])
-        self.assertEqual([d["id"] for d in found["decisions"]], ["D-01"])
-        self.assertEqual([r[0] for r in found["backlog"]], ["B-01"])
+        self.assertEqual([d["id"] for d in found["decisions"]], ["D-1"])
+        self.assertEqual([r[0] for r in found["backlog"]], ["B-1"])
         self.assertIn("launchpad/tests/test_guard.py", found["tests"])
         text = wiki.format_about(found)
         self.assertIn("docs/dev/wiki/guard.md", text)
-        self.assertNotIn("B-02", text, "a row about another file is not shown")
+        self.assertNotIn("B-2", text, "a row about another file is not shown")
 
     def test_a_word_finds_the_page_by_name_and_a_folder_finds_the_files_in_it(self):
         self.assertEqual([p["path"] for p in wiki.about(self.root, "guard")["pages"]], ["docs/dev/wiki/guard.md"])
         found = wiki.about(self.root, "launchpad/utils")
         self.assertEqual([p["path"] for p in found["pages"]], ["docs/dev/wiki/guard.md"])
-        self.assertEqual(sorted(r[0] for r in found["backlog"]), ["B-01", "B-02"])
+        self.assertEqual(sorted(r[0] for r in found["backlog"]), ["B-1", "B-2"])
 
     def test_a_miss_says_so(self):
         """Rule 5: a search that finds nothing says where it looked."""
@@ -131,10 +131,10 @@ class TestLint(RepoCase):
 
     def test_each_kind_of_problem_is_reported(self):
         self.write("docs/dev/wiki/lost.md", PAGE.format(sha="abc1234")
-                   .replace("launchpad/utils/guard.py", "launchpad/utils/gone.py").replace("D-01", "D-09"))
+                   .replace("launchpad/utils/guard.py", "launchpad/utils/gone.py").replace("D-1", "D-9"))
         problems = "\n".join(wiki.lint(self.root))
         self.assertIn("launchpad/utils/gone.py", problems)
-        self.assertIn("D-09", problems)
+        self.assertIn("D-9", problems)
         self.assertIn("docs/dev/wiki/lost.md is not linked from docs/dev/index.md", problems)
 
     def test_a_page_needs_every_field_and_a_commit(self):
@@ -190,7 +190,7 @@ class TestGraph(RepoCase):
         page = "docs/dev/wiki/guard.md"
         self.assertIn((page, "launchpad/utils/guard.py", "source"), edges)
         self.assertIn((page, "launchpad/tests/test_guard.py", "test"), edges)
-        self.assertIn((page, "D-01", "decision"), edges)
+        self.assertIn((page, "D-1", "decision"), edges)
         self.assertIn((page, "docs/dev/index.md", "link"), edges)
 
 

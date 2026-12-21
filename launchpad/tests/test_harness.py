@@ -1807,6 +1807,24 @@ class TestPushGate(unittest.TestCase):
         ran.assert_not_called()
 
 
+class TestSessionStartHook(unittest.TestCase):
+    """A Claude Code session starts with tools/orient.py: where the work stands, in a few lines (the "get your
+    bearings" step of Anthropic's long-running agent harness, done once by a program instead of by many reads).
+    Other agents run it by hand (AGENTS.md section 0). It only reads and prints, so it must never block or slow a
+    session: no onFailure "block", a short timeout, and orient.py itself always exits 0."""
+
+    def test_a_session_starts_with_orient(self):
+        settings = json.loads(source(REPO / ".claude" / "settings.json"))
+        hooks = [h for group in settings["hooks"].get("SessionStart", []) for h in group["hooks"]
+                 if "launchpad/tools/orient.py" in h.get("command", "")]
+        self.assertEqual(len(hooks), 1, "one SessionStart hook runs launchpad/tools/orient.py")
+        hook = hooks[0]
+        self.assertEqual(hook["type"], "command")
+        self.assertNotEqual(hook.get("onFailure"), "block", "orientation is help, never a gate")
+        self.assertLessEqual(hook.get("timeout", 600), 60, "a slow orient.py must not hold up the session")
+        self.assertTrue((REPO / "launchpad" / "tools" / "orient.py").is_file())
+
+
 class TestCiSpendsNoTimeOnStaleRuns(unittest.TestCase):
     """A new push to a pull request cancels the run for the push before it, and a hung job stops instead of running
     to GitHub's default limit. Pushes to main are never cancelled: each one is tested."""

@@ -87,10 +87,12 @@ def changed(root: Path, git, base) -> list:
     if not files:
         return [f"No file changed against {b}."]
     lines = [f"Changed against {b}: {len(files)} file(s)"]
-    for rel in files[:MAX_FILES]:
+    notes = {}
+    for rel in files:
         found = wiki.about(root, rel)
-        notes = [p["path"] for p in found["pages"]] + [r[0] for r in found["backlog"]]
-        lines.append(f"  {rel}" + (f" -> {', '.join(notes)}" if notes else ""))
+        notes[rel] = [p["path"] for p in found["pages"]] + [r[0] for r in found["backlog"]]
+    for rel in sorted(files, key=lambda f: not notes[f])[:MAX_FILES]:     # files the wiki knows come first
+        lines.append(f"  {rel}" + (f" -> {', '.join(notes[rel])}" if notes[rel] else ""))
     if len(files) > MAX_FILES:
         lines.append(f"  ... and {len(files) - MAX_FILES} more")
     return lines
