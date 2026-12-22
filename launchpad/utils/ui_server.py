@@ -1141,7 +1141,7 @@ class App:
             used, args, why = self._settings_for(found[0], preset, ctx, spec, think)
             if why:
                 return 409, {"error": why}
-            code, out = self.chat.start(found[0], found[1], port, args)
+            code, out = self.chat.start(found[0], found[1], port, args, flags_asked=True)
             if code == 202:                                  # remembered for next time, and for the serve scripts
                 try:
                     self.ms.save_profile(body["id"] if body["id"].startswith("lib:") else Path(found[0]).name, used, ctx, spec, think)
@@ -1341,7 +1341,8 @@ class App:
                 router.write_preset(self.router_preset, router.preset_ini(plan["rows"], plan["shared"]))
             except (OSError, ValueError) as e:
                 return 500, {"error": f"Could not write the model list for llama-server: {e}"}
-            code, body = self.chat.start(None, f"All my models ({len(plan['rows'])})", None, plan["args"], ready="/models")
+            code, body = self.chat.start(None, f"All my models ({len(plan['rows'])})", None, plan["args"], ready="/models",
+                                         flags_asked=True)
             if code == 202:
                 self.chat._set(router=plan["models"])
                 self.chat.log.append(f"launchpad: idle sleep after {plan['idle_seconds']} s ({router.SLEEP_FLAG} "

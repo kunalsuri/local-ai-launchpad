@@ -4008,6 +4008,15 @@ class TestConflictMatrix(UiBase):
                 self.assertTrue(asked)
                 self.assertFalse(asked[0], "the first one is asked before the lock; later ones are remembered")
 
+    def test_the_chat_is_told_that_the_flags_were_asked_for(self):
+        """Else a --help that always fails would run a second time, under the shared lock."""
+        for action in ("chat", "router"):
+            with self.subTest(action=action), self.busy(()), \
+                    unittest.mock.patch.object(self.app, "_cannot_start", lambda *a: ""), \
+                    unittest.mock.patch.object(self.app.chat, "start", return_value=(409, {"error": "x"})) as start:
+                self.app.chat_start({"id": self.mid}) if action == "chat" else self.app.router_start()
+                self.assertIs(start.call_args.kwargs.get("flags_asked"), True)
+
     def test_a_start_waits_for_the_whole_help(self):
         for action in ("chat", "router", "compare", "blind"):
             asked = []

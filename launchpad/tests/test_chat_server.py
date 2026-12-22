@@ -526,12 +526,46 @@ class TestSettings(Base):
         self.assertEqual(cs.help_flags(), set())
         self.assertIn("--api-key", cs.help_flags(patient=True))
 
-    def test_one_start_asks_a_help_that_always_fails_once(self):
-        """A start asks before the shared lock and again under it: the second time uses the answer just given."""
-        cs, asked = self.flags_of("/x/llama-server", [""]), []
-        cs.help = lambda argv: asked.append(argv) or ""
-        self.assertEqual([cs.help_flags(patient=True) for _ in range(3)], [set()] * 3)
-        self.assertEqual(len(asked), 1)
+    def test_a_start_does_not_use_a_failed_help_that_began_before_it(self):
+        """The user presses Start while a poll's --help hangs, and that one then fails. The start asks for itself."""
+        for first in (True, False):                     # the poll runs the first --help, or a retry
+            with self.subTest(first=first):
+                cs, polling, go = self.flags_of("/x/llama-server", [""]), threading.Event(), threading.Event()
+                self.addCleanup(go.set)
+                if not first:
+                    cs.help_flags()
+                    cs._flags = {argv: (file, flags, when - chat_server.NO_FLAGS_RETRY_S)
+                                 for argv, (file, flags, when) in cs._flags.items()}
+                asked = []
+
+                def answer(argv):
+                    asked.append(argv)
+                    if len(asked) > 1:
+                        return HELP
+                    polling.set()
+                    go.wait(20)
+                    return ""
+                cs.help = answer
+                poll = threading.Thread(target=cs.help_flags, daemon=True)
+                poll.start()
+                self.assertTrue(polling.wait(10))
+                later = threading.Timer(0.3, go.set)
+                later.start()
+                self.assertIn("--api-key", cs.help_flags(patient=True))
+                poll.join(10)
+                self.assertEqual(len(asked), 2)
+
+    def test_a_start_whose_caller_has_asked_does_not_ask_again(self):
+        """The page asks before its shared lock. A --help that always fails, for 20 seconds, must not run again under it."""
+        for told, asks in ((True, 1), (False, 2)):
+            with self.subTest(flags_asked=told):
+                cs, asked = self.flags_of("/x/llama-server", [""]), []
+                cs.help = lambda argv, asked=asked: asked.append(argv) or ""
+                cs.help_flags(patient=True)
+                self.assertEqual(len(asked), 1, "one call asks once")
+                with unittest.mock.patch.object(chat_server, "_start_process", side_effect=OSError("not here")):
+                    cs.start(self.model, "M", free_port(), flags_asked=told)
+                self.assertEqual(len(asked), asks)
 
     def test_polls_and_starts_at_the_same_moment_all_get_an_answer(self):
         """The retry's thread was visible before it ran: a start that joined it then failed with a RuntimeError."""
