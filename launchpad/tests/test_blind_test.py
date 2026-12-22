@@ -416,6 +416,27 @@ class TestApi(BlindBase):
             self.app.close()
         self.assertIsNotNone(proc.poll())
 
+    def test_closing_the_setup_page_during_a_start_stops_the_new_test(self):
+        """Review finding: the page server can close after the test has started llama-server and before the start
+        request has returned. close() must then know the new test, or its llama-server stays behind."""
+        started, tests = blind_test.BlindTest.start, []
+
+        def start_then_close(test):
+            out = started(test)
+            tests.append(test)
+            end = time.monotonic() + 20
+            while test.comparison.servers_running() is None and time.monotonic() < end:
+                time.sleep(0.02)
+            self.assertIsNotNone(test.comparison.servers_running(), "llama-server never started")
+            self.app.close()
+            return out
+        with unittest.mock.patch.dict(os.environ, {"FAKE_LLAMA_REPLY_S": "20"}), \
+                unittest.mock.patch.object(blind_test.BlindTest, "start", start_then_close):
+            self.app.blind_start({"ids": IDS, "prompts": ["p1"]})
+        self.addCleanup(tests[0].stop)
+        self.assertIsNone(tests[0].comparison.servers_running(), "llama-server is still running")
+        self.assertEqual(tests[0].status()["state"], "stopped")
+
     def test_thinking_is_off_when_llama_server_can_do_that(self):
         for flags, want in (({"--ctx-size", "--reasoning-budget"}, ["-c", "4096", "--reasoning-budget", "0"]),
                             ({"--ctx-size"}, ["-c", "4096"]), (set(), [])):

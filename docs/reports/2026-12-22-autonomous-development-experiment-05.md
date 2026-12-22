@@ -89,7 +89,8 @@ The outcome was good enough to pass every gate. The process was not clean:
 
 - **Test first.** The server tests were written before the server. The page was written before its scenario tests.
 - **Test for each fix.** Five of the review fixes had a test that failed first. Finding 5 was fixed from reading the
-  code and has no test of its own. The spec and the first pull request text claimed more than this.
+  code, without a test. The owner asked for one after reading this report. It fails with the old order of the code
+  and passes with the fix. The spec and the first pull request text claimed more than this.
 - **No code through shell heredocs.** The agent made many edits with scripts written that way. No damage was seen.
 - **One full run.** Two full runs were made, because the first one failed.
 
