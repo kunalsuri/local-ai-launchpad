@@ -2,7 +2,8 @@
 
 - There is one launcher, `launchpad`, for Windows, macOS and Linux (`launchpad.bat`, `launchpad.command`, `launchpad.sh` in the repository root); a new
   command is a word after it, not a new file. It goes through the
-  bootstrap in `launchpad/scripts/lib/` so it runs on the project's own Python, never the system's. Only the bootstrap names `uv`.
+  bootstrap in `launchpad/scripts/lib/` so it runs on the project's own Python, never the system's.
+  Only the bootstrap, `app_install.py` and `dev-setup.ps1` run `uv`. A start installs no packages (`test_harness.TestRequirementsAreHashLocked`).
 - A launcher returns the tool's exit status (rule 7): save `$?` or `%errorlevel%` before a pause or cleanup, then return it.
   `test_harness.TestLauncherExitStatus` enforces it.
 - Every `.bat` sets `NoDefaultCurrentDirectoryInExePath=1` inside `setlocal` before its first command, and `where` searches

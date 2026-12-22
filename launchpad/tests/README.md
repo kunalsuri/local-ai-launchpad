@@ -29,7 +29,7 @@ the git tree it tested in `.git/launchpad-tested.json` (never committed); the pu
 and does not test that exact tree again.
 
 `-k` matches the full test id (`module.Class.method`, for example `test_docs.TestLinks.test_slug_matches_github`), so a
-module, a class or a method name each work. `pytest tests -q` also works (IDEs, `-x`). Exit code 0 = all passed,
+module, a class or a method name each work. `pytest tests -q` also works with the packages in [Coverage](#coverage) (IDEs, `-x`). Exit code 0 = all passed,
 1 = a test failed, 2 = nothing ran (zero tests is never a pass).
 
 ## Linter
@@ -47,10 +47,16 @@ give the reason: `# noqa: F401  why`. When you change the version or the options
 
 ## Coverage
 
-`--cov` needs the developer packages: `python -m pip install -r launchpad/requirements.txt` (pytest and coverage; nothing else
-in this repository needs `pip`). That file is made from `launchpad/requirements.in` with
-`uv pip compile --universal --python-version 3.14 --generate-hashes`: it pins every package with its hashes, and the launchers
-install it with `--require-hashes`. Change `requirements.in`, then make `requirements.txt` again.
+`--cov` needs the developer packages (pytest and coverage). A normal start does not install them. Run this once from the
+repository root, after the first start has built `.venv`, and again if `.venv` is rebuilt or `requirements.txt` changes:
+
+```
+uv pip install --python .venv --require-hashes -r launchpad/requirements.txt
+```
+
+On Windows, `launchpad\scripts\dev-setup.ps1` runs it for you. `requirements.txt` is made from `launchpad/requirements.in`
+with `uv pip compile --universal --python-version 3.14 --generate-hashes`: it pins every package with its hashes, and
+`--require-hashes` refuses a file that does not match. Change `requirements.in`, then make `requirements.txt` again.
 
 ## How we work: test first
 

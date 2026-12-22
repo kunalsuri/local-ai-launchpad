@@ -1,7 +1,8 @@
 # local-ai-launchpad dev setup for Windows (PowerShell 5.1+ or PowerShell 7).
 #
-#   1. sets up the project's own Python 3.14 (uv, under <project>\.python) and <project>\.venv, with requirements.txt
-#      installed; the same bootstrap every launcher runs, and it never uses a Python from the system
+#   1. sets up the project's own Python 3.14 (uv, under <project>\.python) and <project>\.venv; the same
+#      bootstrap every launcher runs, and it never uses a Python from the system
+#   2. installs the developer packages (requirements.txt: pytest, coverage) in .venv; a normal start does not
 #   3. detects llama.cpp, Ollama and LM Studio
 #   4. audits the project's imports against requirements.in
 #   5. writes everything it found to <project>\config\.system.env
@@ -18,6 +19,7 @@ $RootDir  = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $VenvDir  = Join-Path $RootDir '.venv'
 $VenvPy   = Join-Path $VenvDir 'Scripts\python.exe'
 $ReqFile  = Join-Path $RootDir 'launchpad\requirements.in'
+$LockFile = Join-Path $RootDir 'launchpad\requirements.txt'
 $ConfigDir = Join-Path $RootDir 'config'
 [void][System.IO.Directory]::CreateDirectory($ConfigDir)
 $EnvFile  = Join-Path $ConfigDir '.system.env'
@@ -44,8 +46,8 @@ function Invoke-Native([string]$Exe, [string[]]$Arguments) {
 function First-Line($lines) { ($lines | Where-Object { $_ -and $_.Trim() } | Select-Object -First 1) }
 
 # --- 1. Python and .venv: the project's own, set up by the bootstrap every launcher calls --------------------------
-# It never uses a Python found on the system: uv installs 3.14 under <project>\.python, .venv is built from it and
-# requirements.txt is installed there (scripts\lib\bootstrap.bat; it needs uv on the PATH and says so when it is not).
+# It never uses a Python found on the system: uv installs 3.14 under <project>\.python, and .venv is built from it
+# (scripts\lib\bootstrap.bat; it needs uv on the PATH and says so when it is not).
 Step 'Python and .venv'
 if ($Recreate -and (Test-Path $VenvDir)) { Remove-Item -Recurse -Force $VenvDir; Miss 'removed' $VenvDir }
 & (Join-Path $RootDir 'launchpad\scripts\lib\bootstrap.bat')
@@ -55,6 +57,12 @@ $SysPyVer = [version](((First-Line (Invoke-Native $VenvPy @('--version'))) -repl
 $pythons = @{}
 $pythons[$SysPy] = $SysPyVer
 Ok 'python' "$SysPy  (Python $SysPyVer)"
+
+# --- 2. Developer packages: the command in launchpad\tests\README.md ("Coverage"), with full paths ------------------
+Step 'Developer packages'
+& uv pip install --python $VenvDir --require-hashes -r $LockFile
+if ($LASTEXITCODE -ne 0) { Fail 'Could not install the developer packages (see above).'; exit 1 }
+Ok 'installed' $LockFile
 
 # --- 3. Local AI runtimes -------------------------------------------------------------------------
 Step 'Local runtimes'
@@ -208,7 +216,7 @@ $n++
 Hint "$n. Install a Python package into the project (always with the environment on):" "pip install <package-name>"
 Hint "   Then record it so others get it too: add a line with its name to requirements.in, then make requirements.txt from it with uv pip compile --generate-hashes." $null
 $n++
-Hint "$n. Re-install everything listed in requirements.txt at any time:" "uv pip install --require-hashes -r launchpad\requirements.txt"
+Hint "$n. Re-install everything listed in requirements.txt at any time:" "uv pip install --python .venv --require-hashes -r launchpad/requirements.txt"
 $n++
 Hint "$n. Run the tests:" ".venv\Scripts\python.exe launchpad\tests\run.py"
 if (-not $LlamaServer) { $n++; Hint "$n. llama.cpp is missing. Install it, then open a NEW terminal and run this script again:" "winget install llama.cpp" }

@@ -8,7 +8,7 @@
   python tests/run.py --failfast       stop at the first failure
   python tests/run.py --list           print the tests that would run, run nothing
   python tests/run.py --as mac         pretend to be an Apple Silicon Mac (also: mac-intel, linux, linux-arm)
-  python tests/run.py --cov            measure line+branch coverage of utils/ (needs: pip install coverage)
+  python tests/run.py --cov            measure line+branch coverage of utils/ (needs the packages in tests/README.md, Coverage)
   python tests/run.py --cov --min 85   ... and fail if coverage is below 85 %
   python tests/run.py --jobs auto      run the test classes in parallel processes (or --jobs N)
 
@@ -172,7 +172,8 @@ def run_with_coverage(argv: list, minimum: int) -> int:
     try:
         import coverage  # noqa: F401
     except ImportError:
-        print("coverage is not installed:  python -m pip install coverage   (it is in requirements.txt)")
+        print("coverage is not installed. Install the developer packages once, from the repository root:\n"
+              "  uv pip install --python .venv --require-hashes -r launchpad/requirements.txt")
         return 2
     base = [sys.executable, "-m", "coverage"]
     env = dict(os.environ, COVERAGE_FILE=str(ROOT / ".coverage"))
