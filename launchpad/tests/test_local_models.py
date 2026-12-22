@@ -8,6 +8,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -208,19 +209,37 @@ class TestDeleteMany(Base):
     def test_one_failure_never_stops_the_others(self):
         self.put("a.gguf", 1)
         self.put("b.gguf", 1)
-        real = lm.delete
+        real = Path.unlink
 
-        def flaky(models_dir, entry_id):
-            if entry_id == "a.gguf":
-                return [], "Could not delete a.gguf: in use"
-            return real(models_dir, entry_id)
-        lm.delete, saved = flaky, lm.delete
-        try:
+        def flaky(path, *a, **kw):
+            if path.name == "a.gguf":
+                raise PermissionError("in use")
+            return real(path, *a, **kw)
+        with mock.patch.object(Path, "unlink", flaky):
             out = lm.delete_many(self.dir, ["a.gguf", "b.gguf"])
-        finally:
-            lm.delete = saved
         self.assertEqual(out["errors"], {"a.gguf": "Could not delete a.gguf: in use"})
         self.assertEqual(out["removed"], ["b.gguf"])
+
+    def test_the_folder_is_read_once_however_many_go(self):
+        ids = [self.put(f"m{i}.gguf", 1).name for i in range(5)]
+        with mock.patch.object(lm, "scan", side_effect=lm.scan) as scan:
+            out = lm.delete_many(self.dir, ids)
+        self.assertEqual((out["removed"], out["errors"]), (ids, {}))
+        self.assertEqual(scan.call_count, 1)
+
+    def test_an_unfinished_part_that_went_with_its_model_is_not_an_error(self):
+        self.put("a.gguf", 3)
+        self.put("a.gguf.part", 2)
+        out = lm.delete_many(self.dir, ["a.gguf", "a.gguf.part"])
+        self.assertEqual((sorted(out["removed"]), out["freed"], out["errors"]), (["a.gguf", "a.gguf.part"], 5, {}))
+
+    def test_a_file_that_somebody_else_removed_is_reported(self):
+        self.put("a.gguf", 1)
+        listed = lm.scan(self.dir)
+        (self.dir / "a.gguf").unlink()
+        with mock.patch.object(lm, "scan", return_value=listed):
+            out = lm.delete_many(self.dir, ["a.gguf"])
+        self.assertEqual((out["removed"], out["freed"], out["errors"]), ([], 0, {"a.gguf": lm.NOT_HERE}))
 
     def test_the_same_safety_as_delete_for_names_from_outside(self):
         outside = self.put("../outside.gguf", 3)

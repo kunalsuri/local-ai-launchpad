@@ -19,7 +19,6 @@ sys.path.insert(0, str(HERE.parent / "utils"))
 sys.path.insert(0, str(HERE))
 import blind_test  # noqa: E402
 import model_setup as ms  # noqa: E402
-import state  # noqa: E402
 import test_chat_server as tcs  # noqa: E402  (module import: its test classes are not collected twice)
 import test_ui_server as tui  # noqa: E402
 
@@ -440,7 +439,7 @@ class TestApi(BlindBase):
     def test_thinking_is_off_when_llama_server_can_do_that(self):
         for flags, want in (({"--ctx-size", "--reasoning-budget"}, ["-c", "4096", "--reasoning-budget", "0"]),
                             ({"--ctx-size"}, ["-c", "4096"]), (set(), [])):
-            with self.subTest(flags=flags), unittest.mock.patch.object(self.app.chat, "help_flags", lambda: flags), \
+            with self.subTest(flags=flags), unittest.mock.patch.object(self.app.chat, "help_flags", lambda patient=False: flags), \
                     unittest.mock.patch.object(blind_test.compare, "Comparison") as made:
                 made.return_value = FakeComparison()
                 self.begin()

@@ -20,6 +20,7 @@ Python standard library only.
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -234,7 +235,7 @@ def find_release(fetch_json, fetch_text, system, machine, gpu_kind, variant="aut
             return {"error": f"GitHub has no llama.cpp release {pin_tag}, the one the pin file names."}
         found = try_release(rel, f"{pin_tag} (pinned)")
         if "error" in found:
-            found["error"] = found["error"].replace("The latest llama.cpp release", f"The pinned llama.cpp release")
+            found["error"] = found["error"].replace("The latest llama.cpp release", "The pinned llama.cpp release")
         return found
 
     say(f"Looking up the latest release: {LATEST_RELEASE}")
@@ -721,7 +722,7 @@ class Installer:
 
     def __init__(self, bin_dir, system, machine, gpu_kind, find, which, fetch_json=http_json, fetch_file=fetch_file,
                  version=server_version, run=_run_streaming, on_done=None, cuda_max=lambda: "", fetch_text=http_text,
-                 clock=time.monotonic, pin_file=None):
+                 clock=time.monotonic, pin_file=None, replacing=None):
         self.pin_file = pin_file                # None: PIN_FILE (utils/llama_pin.json), read at each install
         # bin_dir, system and machine may be values or functions returning them (the setup page passes functions,
         # so they follow the machine description it was given).
@@ -760,6 +761,9 @@ class Installer:
             key=lambda: (self.system, self.machine, self.gpu_kind(), self.cuda_max(), load_pin(self.pin_file)[0]
                          and load_pin(self.pin_file)[0]["tag"]))
         self.on_done = on_done                  # called after a successful install, before "done" is reported
+        # Held while the files are replaced: the lock that a running `llama-server --help` holds too (Windows cannot
+        # replace a program that runs). A short `--version` does not take it.
+        self.replacing = replacing if replacing is not None else contextlib.nullcontext()
         self.lock = threading.Lock()
         self.job = {"state": "idle"}
         self.log = []
@@ -919,6 +923,14 @@ class Installer:
             return self._fail(f"The downloaded {KIND_LABEL[p['kind']]} did not start (`llama-server --version` failed). "
                               "Nothing was installed. Its output is below.", cpu_fallback=p["kind"] != "cpu")
         self._set(state="installing")
+        with self.replacing:
+            error = self._replace_files(unpacked)
+        if error:
+            return self._fail(error)
+        self._finish(self.bin / exe.name, checksum)
+
+    def _replace_files(self, unpacked: Path) -> str:
+        """Move the unpacked files into bin/ -> "" or why it stopped."""
         files = [s for s in sorted(unpacked.rglob("*")) if s.is_symlink() or not s.is_dir()]
         for n, src in enumerate(files):
             target = self.bin.joinpath(*src.relative_to(unpacked).parts)
@@ -931,9 +943,9 @@ class Installer:
                 state = "Nothing in bin/ was changed." if n == 0 else (
                     f"{n} of {len(files)} files in {self.bin} were already replaced, so it now holds a mix of builds: "
                     "run the install again once the file is free.")
-                return self._fail(f"Could not replace {target.name} ({e}). If llama-server is still running from that "
-                                  f"folder (for example started by the serve script), close it and try again. {state}")
-        self._finish(self.bin / exe.name, checksum)
+                return (f"Could not replace {target.name} ({e}). If llama-server is still running from that "
+                        f"folder (for example started by the serve script), close it and try again. {state}")
+        return ""
 
     def _finish(self, installed, checksum) -> None:
         found = self.find()

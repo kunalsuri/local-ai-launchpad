@@ -1,7 +1,6 @@
 """Temporary stores, real GGUF headers and the setup server's guarded launch boundary."""
 import os
 import shutil
-import unittest
 from pathlib import Path
 from unittest.mock import patch
 

@@ -18,7 +18,6 @@ import hashlib
 import hmac
 import json
 import os
-import platform
 import re
 import secrets
 import shutil
@@ -394,7 +393,9 @@ class App:
         self._version_cache = None      # (key, result) of the last `--version` run: see _server_version
         self.installer = self.make_installer()
         self.whisper_installer = self.make_whisper_installer()
-        # Starting a chat and installing llama.cpp exclude each other: an install replaces the files a chat runs.
+        # Held from a why_busy check to the start that follows, by every action that excludes one of another kind: a
+        # chat, an install, a comparison, a blind test, an engine, a model download, a delete. Where self.lock is
+        # needed too, this one is taken first, never after it.
         self.run_lock = threading.Lock()
         # The guard (guard.py): watches the llama-server this page runs, and puts an audit address in front of it.
         # the page's choice outlives a restart; else LP_GUARD_MODE (guard.mode_choice says which, serve() prints it)
@@ -473,12 +474,20 @@ class App:
                 return message
         return ""
 
+    def _ask_flags(self) -> bool:
+        """Ask llama-server for its flags before taking run_lock: the first --help can take 20 seconds, and under the
+        lock everything else would wait for it. Not during an install, which replaces the program. -> asked?"""
+        if self._is_busy("install"):
+            return False
+        self.chat.help_flags(patient=True)
+        return True
+
     def make_installer(self, **kw):
         args = dict(bin_dir=lambda: self.bin_dir, system=lambda: self.probe.system, machine=lambda: self.probe.machine,
                     gpu_kind=self._install_gpu_kind, cuda_max=lambda: getattr(self.hw, "cuda_version", ""),
                     find=lambda: self.ms.find_llama_server(),
                     which=lambda name: self.probe.which(name), version=lambda argv: self.llama_version(argv),
-                    on_done=self._after_install)
+                    on_done=self._after_install, replacing=self.chat.help_running)
         args.update(kw)
         return llama_install.Installer(**args)
 
@@ -511,6 +520,7 @@ class App:
     def _after_install(self) -> None:
         """A new llama.cpp build may use the GPU where the old one could not: detect again, so picks follow."""
         self._version_cache = None      # a fresh install is always asked again, even if the file identity matched
+        self.chat.forget_flags()
         self.hw = self.ms.detect_hw()
         self.ms.save_hw(self.hw)
 
@@ -551,16 +561,18 @@ class App:
         variant = body.get("variant", "auto")
         if variant not in ("auto", "cpu"):
             return 400, {"error": "bad request"}
+        why = self.why_busy("llama_install")
+        if why:
+            return 409, {"error": why}
+        # Before run_lock: the lookup asks GitHub, and a download or a chat must not wait for that.
+        if not self.llama_info()["need"]:                      # nothing missing: only a newer release is a reason
+            update = self.llama_info(check_update=True)["update"]
+            if not (update["status"] == "update" and update["how"] == "download"):
+                return 409, {"error": "A working llama-server that can use this computer is already installed, "
+                                      "and there is no newer release this page can install over it."}
         with self.run_lock:
-            why = self.why_busy("llama_install")
-            if why:
-                return 409, {"error": why}
-            if not self.llama_info()["need"]:                  # nothing missing: only a newer release is a reason
-                update = self.llama_info(check_update=True)["update"]
-                if not (update["status"] == "update" and update["how"] == "download"):
-                    return 409, {"error": "A working llama-server that can use this computer is already installed, "
-                                          "and there is no newer release this page can install over it."}
-            return self.installer.start(variant)
+            why = self.why_busy("llama_install")               # again: a chat may have started during the lookup
+            return (409, {"error": why}) if why else self.installer.start(variant)
 
     def close(self) -> None:
         """The page server is stopping: stop the chat, the OCR engine and the external apps it started (and nothing
@@ -624,7 +636,7 @@ class App:
         variant = body.get("variant", "auto")
         if not isinstance(variant, str) or variant not in WHISPER_VARIANTS:
             return 400, {"error": "variant must be one of: " + ", ".join(WHISPER_VARIANTS) + "."}
-        with self.lock:
+        with self.run_lock, self.lock:          # run_lock: whisper-server starts under it, self.lock: the model download
             why = self.why_busy("whisper_install")
             if why:
                 return 409, {"error": why}
@@ -669,9 +681,12 @@ class App:
         path = self.whisper_local()[0].get(name)
         if path is None:
             return 400, {"error": f"{name} is not downloaded yet (or is not a whisper.cpp model file). Download it first."}
-        if self.whisper_installer.status().get("state") in INSTALL_BUSY:
-            return 409, {"error": "whisper.cpp is being installed. Start whisper-server when the install has finished."}
-        return self._engine_start(lambda: self.whisper.start(path))
+
+        def start():                            # under run_lock, as the install's own check is
+            if self.whisper_installer.status().get("state") in INSTALL_BUSY:
+                return 409, {"error": "whisper.cpp is being installed. Start whisper-server when the install has finished."}
+            return self.whisper.start(path)
+        return self._engine_start(start)
 
     # --- the Speech lab's comparison (speech_lab.py): the same audio to every running engine ---------------------
     def speech_start(self, body: dict) -> tuple:
@@ -851,7 +866,7 @@ class App:
 
     # --- read-only answers ------------------------------------------------------------------------
     def state(self) -> dict:
-        ms, hw = self.ms, self.hw
+        hw = self.hw
         gpu = hw.gpu_kind in ("nvidia", "gpu") and hw.gpu_usable
         llama = self.llama_info()
         return {
@@ -1027,7 +1042,7 @@ class App:
         offer, why = self._projector_offer(repo)
         if not offer:
             return 409, {"error": why}
-        with self.lock:
+        with self.run_lock, self.lock:          # run_lock: a delete runs under it, self.lock: the other downloads
             why = self.why_busy("vision")       # one download at a time: they share the connection and the disk
             if why:
                 return 409, {"error": why}
@@ -1114,6 +1129,7 @@ class App:
         spec, think = body.get("spec", False), body.get("think", "default")
         if type(spec) is not bool or not isinstance(think, str) or think not in chat_server.THINK_ARGS:
             return 400, {"error": "Unknown setting. Reload the page."}
+        asked = self._ask_flags()
         with self.run_lock:
             why = self.why_busy("chat")
             if why:
@@ -1127,7 +1143,7 @@ class App:
             used, args, why = self._settings_for(found[0], preset, ctx, spec, think)
             if why:
                 return 409, {"error": why}
-            code, out = self.chat.start(found[0], found[1], port, args)
+            code, out = self.chat.start(found[0], found[1], port, args, flags_asked=asked)
             if code == 202:                                  # remembered for next time, and for the serve scripts
                 try:
                     self.ms.save_profile(body["id"] if body["id"].startswith("lib:") else Path(found[0]).name, used, ctx, spec, think)
@@ -1312,6 +1328,7 @@ class App:
         return out
 
     def router_start(self) -> tuple:
+        asked = self._ask_flags()
         with self.run_lock:
             why = self.why_busy("router", skip=("chat",))
             if why:
@@ -1326,7 +1343,8 @@ class App:
                 router.write_preset(self.router_preset, router.preset_ini(plan["rows"], plan["shared"]))
             except (OSError, ValueError) as e:
                 return 500, {"error": f"Could not write the model list for llama-server: {e}"}
-            code, body = self.chat.start(None, f"All my models ({len(plan['rows'])})", None, plan["args"], ready="/models")
+            code, body = self.chat.start(None, f"All my models ({len(plan['rows'])})", None, plan["args"], ready="/models",
+                                         flags_asked=asked)
             if code == 202:
                 self.chat._set(router=plan["models"])
                 self.chat.log.append(f"launchpad: idle sleep after {plan['idle_seconds']} s ({router.SLEEP_FLAG} "
@@ -1361,6 +1379,7 @@ class App:
         refused = self._refuse_models(ids, (2, 3), "Pick two or three different models from the models folder.")
         if refused:
             return refused
+        self._ask_flags()
         with self.run_lock:
             why = self.why_busy("compare")
             if why:
@@ -1388,6 +1407,7 @@ class App:
         prompts, why = blind_test.check_prompts(body.get("prompts"))
         if why:
             return 400, {"error": why}
+        self._ask_flags()
         with self.run_lock:
             why = self.why_busy("blind")
             if why:
@@ -1595,7 +1615,6 @@ class App:
     def snapshot(self) -> dict:
         if self.model_dl.is_in(("downloading", "testing")):
             return self.model_dl.snapshot()
-        ms = self.ms
         st = state.progress()
 
         def as_int(key):                                    # the same rule as state.get_int
@@ -1633,7 +1652,7 @@ class App:
         offer = self.offered.get(mid)
         if not offer:
             return 404, {"error": "Unknown model. Reload the page."}
-        with self.lock:
+        with self.run_lock, self.lock:          # run_lock: a blind test starts under it, self.lock: the other downloads
             why = self.why_busy("download")
             if why:
                 return 409, {"error": why}
@@ -1784,8 +1803,7 @@ def _speech_capture(app, q, body):
 
 
 def _barometer(app, q, body):
-    import barometer                    # only reads the saved snapshot: opening the page asks Hugging Face for nothing
-    return 200, app.barometer_view()
+    return 200, app.barometer_view()    # only reads the saved snapshot: opening the page asks Hugging Face for nothing
 
 
 def _guard_export(app, q, body):

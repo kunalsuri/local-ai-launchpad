@@ -411,6 +411,217 @@ class TestSettings(Base):
         cs.find_server = lambda: []
         self.assertEqual(cs.help_flags(), set(), "no llama-server: no flags")
 
+    def flags_of(self, program, answers):
+        """A ChatServer whose program is a file, and whose --help gives these answers in turn (the last one repeats)."""
+        return chat_server.ChatServer(find_server=lambda: [str(program)], environ=self.env, system=self.system,
+                                      which=lambda n: "",
+                                      help=lambda argv: answers.pop(0) if len(answers) > 1 else answers[0])
+
+    def test_a_new_build_at_the_same_path_is_asked_for_its_flags(self):
+        """An install replaces the file in bin/: flags remembered by path alone were the old build's until a restart."""
+        with tempfile.TemporaryDirectory() as tmp:
+            program = Path(tmp) / "llama-server"
+            program.write_bytes(b"old build")
+            cs = self.flags_of(program, [OLD_HELP, HELP])
+            self.assertNotIn("--ctx-size", cs.help_flags())
+            self.assertNotIn("--ctx-size", cs.help_flags(), "the same file is asked once")
+            program.write_bytes(b"a new and longer build")
+            self.assertIn("--ctx-size", cs.help_flags())
+
+    def test_forget_flags_asks_the_same_file_again(self):
+        cs = self.flags_of("/x/llama-server", [OLD_HELP, HELP])
+        self.assertNotIn("--ctx-size", cs.help_flags())
+        cs.forget_flags()
+        self.assertIn("--ctx-size", cs.help_flags())
+
+    def test_a_help_with_no_flags_is_asked_again_but_not_on_every_call(self):
+        """No flags means --help failed (a timeout, a missing library). It may work later, so the empty answer is
+        not kept for good; it is kept for a while, because each try can take 20 seconds."""
+        cs = self.flags_of("/x/llama-server", [""])
+        self.assertGreater(chat_server.NO_FLAGS_RETRY_S, 20, "longer than one --help may take")
+        self.assertEqual(cs.help_flags(), set())
+        cs.help = lambda argv: self.fail("asked again at once")
+        self.assertEqual(cs.help_flags(), set())
+        cs.help = lambda argv: HELP
+        with unittest.mock.patch.object(chat_server, "NO_FLAGS_RETRY_S", 0):
+            self.assertIn("--ctx-size", cs.help_flags())
+
+    def test_callers_at_once_share_one_help(self):
+        started, go, asked, got = threading.Event(), threading.Event(), [], []
+        cs = self.flags_of("/x/llama-server", [HELP])
+
+        def slow(argv):
+            asked.append(argv)
+            started.set()
+            go.wait(10)
+            return HELP
+        cs.help = slow
+        threads = [threading.Thread(target=lambda: got.append(cs.help_flags()), daemon=True) for _ in range(4)]
+        for t in threads:
+            t.start()
+        self.assertTrue(started.wait(10))
+        time.sleep(0.3)                     # the others reach help_flags too
+        go.set()
+        for t in threads:
+            t.join(10)
+        self.assertEqual((len(asked), len(got)), (1, 4))
+        self.assertTrue(all("--ctx-size" in flags for flags in got))
+
+    def test_a_help_that_hangs_holds_a_caller_only_the_first_time(self):
+        """A retry runs on its own thread. The caller that starts it waits a moment, for the case that it works now;
+        the others do not wait, and no second retry starts beside it."""
+        cs = self.flags_of("/x/llama-server", [""])
+        self.assertEqual(cs.help_flags(), set())
+        go, asked = threading.Event(), []
+        self.addCleanup(go.set)
+
+        def hangs(argv):
+            asked.append(argv)
+            go.wait(20)
+            return HELP
+        cs.help = hangs
+        with unittest.mock.patch.object(chat_server, "RETRY_WAIT_S", 0.2):
+            cs._flags = {argv: (file, flags, when - chat_server.NO_FLAGS_RETRY_S)
+                         for argv, (file, flags, when) in cs._flags.items()}
+            began = time.monotonic()
+            self.assertEqual([cs.help_flags() for _ in range(5)], [set()] * 5)
+            self.assertLess(time.monotonic() - began, 10, "it did not wait for the --help that hangs")
+        self.assertEqual(len(asked), 1)
+        go.set()
+        for _ in range(200):
+            if cs.help_flags():
+                break
+            time.sleep(0.02)
+        self.assertIn("--ctx-size", cs.help_flags(), "the late answer is used")
+
+    def test_a_start_waits_for_a_retry_that_is_slow_but_works(self):
+        """Without the flags llama-server would start without its password. So a start (patient) waits for the whole
+        --help, also for one that another caller, such as a poll, has already started."""
+        for polled_first in (False, True):
+            with self.subTest(polled_first=polled_first), \
+                    unittest.mock.patch.object(chat_server, "RETRY_WAIT_S", 0.05):
+                cs = self.flags_of("/x/llama-server", [""])
+                self.assertEqual(cs.help_flags(), set())
+                cs._flags = {argv: (file, flags, when - chat_server.NO_FLAGS_RETRY_S)
+                             for argv, (file, flags, when) in cs._flags.items()}
+
+                go = threading.Event()
+                self.addCleanup(go.set)
+                cs.help = lambda argv, go=go: go.wait(20) and HELP
+                if polled_first:
+                    self.assertEqual(cs.help_flags(), set())
+                later = threading.Timer(0.6, go.set)        # well after RETRY_WAIT_S
+                later.start()
+                self.addCleanup(later.cancel)
+                self.assertIn("--api-key", cs.help_flags(patient=True))
+                self.assertTrue(cs.key_wanted())
+
+    def test_a_start_soon_after_a_failed_help_asks_again(self):
+        """A poll's --help timed out a few seconds ago. A status call keeps that answer for NO_FLAGS_RETRY_S; a start
+        does not, or llama-server would run without its password."""
+        cs = self.flags_of("/x/llama-server", [""])
+        cs.help_flags()
+        cs._flags = {argv: (file, flags, when - 5) for argv, (file, flags, when) in cs._flags.items()}
+        cs.help = lambda argv: HELP
+        self.assertEqual(cs.help_flags(), set())
+        self.assertIn("--api-key", cs.help_flags(patient=True))
+
+    def test_a_start_does_not_use_a_failed_help_that_began_before_it(self):
+        """The user presses Start while a poll's --help hangs, and that one then fails. The start asks for itself."""
+        for first in (True, False):                     # the poll runs the first --help, or a retry
+            with self.subTest(first=first):
+                cs, polling, go = self.flags_of("/x/llama-server", [""]), threading.Event(), threading.Event()
+                self.addCleanup(go.set)
+                if not first:
+                    cs.help_flags()
+                    cs._flags = {argv: (file, flags, when - chat_server.NO_FLAGS_RETRY_S)
+                                 for argv, (file, flags, when) in cs._flags.items()}
+                asked = []
+
+                def answer(argv):
+                    asked.append(argv)
+                    if len(asked) > 1:
+                        return HELP
+                    polling.set()
+                    go.wait(20)
+                    return ""
+                cs.help = answer
+                poll = threading.Thread(target=cs.help_flags, daemon=True)
+                poll.start()
+                self.assertTrue(polling.wait(10))
+                later = threading.Timer(0.3, go.set)
+                later.start()
+                self.assertIn("--api-key", cs.help_flags(patient=True))
+                poll.join(10)
+                self.assertEqual(len(asked), 2)
+
+    def test_a_start_whose_caller_has_asked_does_not_ask_again(self):
+        """The page asks before its shared lock. A --help that always fails, for 20 seconds, must not run again under it."""
+        for told, asks in ((True, 1), (False, 2)):
+            with self.subTest(flags_asked=told):
+                cs, asked = self.flags_of("/x/llama-server", [""]), []
+                cs.help = lambda argv, asked=asked: asked.append(argv) or ""
+                cs.help_flags(patient=True)
+                self.assertEqual(len(asked), 1, "one call asks once")
+                with unittest.mock.patch.object(chat_server, "_start_process", side_effect=OSError("not here")):
+                    cs.start(self.model, "M", free_port(), flags_asked=told)
+                self.assertEqual(len(asked), asks)
+
+    def test_polls_and_starts_at_the_same_moment_all_get_an_answer(self):
+        """The retry's thread was visible before it ran: a start that joined it then failed with a RuntimeError."""
+        cs = self.flags_of("/x/llama-server", [""])
+        cs.help_flags()
+        aged = {argv: (file, flags, when - chat_server.NO_FLAGS_RETRY_S)
+                for argv, (file, flags, when) in cs._flags.items()}
+        cs.help, wrong = lambda argv: HELP, []
+
+        def call(gate, patient):
+            gate.wait()
+            try:
+                if "--api-key" not in cs.help_flags(patient=patient) and patient:
+                    wrong.append("no flags")
+            except RuntimeError as e:
+                wrong.append(str(e))
+        for _ in range(150):
+            cs._flags, gate = dict(aged), threading.Barrier(4)
+            threads = [threading.Thread(target=call, args=(gate, i > 0)) for i in range(4)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+        self.assertEqual(wrong, [])
+
+    def test_llama_server_gets_its_password_when_the_retry_is_slow(self):
+        cs = self.flags_of("/x/llama-server", [""])
+        cs.help_flags()
+        cs._flags = {argv: (file, flags, when - chat_server.NO_FLAGS_RETRY_S)
+                     for argv, (file, flags, when) in cs._flags.items()}
+
+        def slow(argv):
+            time.sleep(0.6)
+            return HELP
+        cs.help, started = slow, []
+
+        def launch(argv, env):
+            started.append(argv)
+            raise OSError("not in this test")
+        with unittest.mock.patch.object(chat_server, "RETRY_WAIT_S", 0.05), \
+                unittest.mock.patch.object(chat_server, "_start_process", launch):
+            cs.start(self.model, "M", free_port())
+        self.assertEqual(len(started), 1)
+        self.assertIn("--api-key", " ".join(started[0]))
+
+    def test_an_answer_asked_for_before_an_install_is_not_kept_after_it(self):
+        cs = self.flags_of("/x/llama-server", [""])
+
+        def during_an_install(argv):
+            cs.forget_flags()
+            return ""
+        cs.help = during_an_install
+        self.assertEqual(cs.help_flags(), set())
+        cs.help = lambda argv: HELP
+        self.assertIn("--ctx-size", cs.help_flags())
+
 
 class TestRouterMode(Base):
     """Router mode: llama-server without -m; it is ready when its documented GET /models answers."""
@@ -525,7 +736,6 @@ class TestApiKey(Base):
     def test_a_restart_on_the_port_just_stopped_waits_for_the_os_to_release_it(self):
         """Windows can keep a port busy for a moment after its process exits; Start right after Stop must not 409."""
         self.started()
-        port = self.cs.status()["port"]
         self.wait("running")
         self.cs.stop()
         real, calls = chat_server.port_in_use, []

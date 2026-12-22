@@ -217,7 +217,11 @@ def _inside(models_dir: Path, name: str) -> bool:
 def delete(models_dir, entry_id: str) -> tuple:
     """Delete one entry that scan() lists -> (names removed, "" or why nothing was removed)."""
     d = Path(models_dir)
-    entry = next((e for e in scan(d) if e["id"] == entry_id), None) if isinstance(entry_id, str) else None
+    return _remove(d, next((e for e in scan(d) if e["id"] == entry_id), None) if isinstance(entry_id, str) else None)
+
+
+def _remove(d: Path, entry) -> tuple:
+    """delete() for an entry of scan(d), or None when it lists none."""
     if entry is None or not all(_inside(d, f) for f in entry["files"]):
         return [], NOT_HERE
     removed = []
@@ -262,15 +266,19 @@ def plan_delete(models_dir, ids) -> dict:
 
 
 def delete_many(models_dir, ids) -> dict:
-    """Delete each id through delete() -> {removed: [name], freed: bytes, errors: {id: why}}. One failure never stops
-    the others; freed counts only files that were actually removed (sizes are read before they go)."""
+    """Delete each id as delete() does -> {removed: [name], freed: bytes, errors: {id: why}}. One failure never stops
+    the others; freed counts only files that were actually removed (sizes are read before they go). The folder is read
+    once: reading it again for each id took most of the time."""
     d = Path(models_dir)
     good, bad = _unique_ids(ids)
     out = {"removed": [], "freed": 0, "errors": {b: NOT_HERE for b in bad}}
+    listed = {e["id"]: e for e in scan(d)} if good else {}
     for i in good:
-        listed = next((e for e in scan(d) if e["id"] == i), None)
-        sizes = {f: _size(d / f) for f in listed["files"]} if listed else {}
-        removed, error = delete(d, i)
+        files = listed[i]["files"] if i in listed else []
+        sizes = {f: _size(d / f) for f in files}
+        removed, error = _remove(d, listed.get(i))
+        if not removed and not error and not set(files) <= set(out["removed"]):
+            error = NOT_HERE                                # gone since the folder was read, and not by this call
         out["removed"] += removed
         out["freed"] += sum(sizes.get(n, 0) for n in removed)
         if error:

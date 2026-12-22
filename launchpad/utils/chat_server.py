@@ -41,6 +41,8 @@ from pathlib import Path
 
 DEFAULT_PORT = 8080
 LOG_LINES = 200
+NO_FLAGS_RETRY_S = 30       # seconds before a llama-server whose --help listed no flags is asked again
+RETRY_WAIT_S = 2            # seconds the caller that starts such a retry waits for it: a --help that works needs less
 NOT_FOUND = ("llama-server was not found (looked in LLAMA_SERVER, your PATH, this project's bin folder and "
              "~/llama.cpp/build/bin), so a chat cannot be started yet.")
 # llama.cpp's load log says how many layers went to the GPU. The wording is reconstructed, not checked against a live
@@ -760,7 +762,10 @@ class ChatServer:
         self.echo = echo                                    # called with each line llama-server prints, key hidden (guard_run.py)
         self.gpu_usable = gpu_usable or (lambda: False)    # -> True when this machine has a graphics card llama.cpp can use
         self.gpu_expected = False                           # this run asked for the card (see start() and _read())
-        self._flags = {}                                    # llama-server argv -> its flags (asked once per program)
+        self._flags = {}                                    # llama-server argv -> (its file, its flags, when): see help_flags
+        self._flags_lock = threading.Lock()                 # for _flags; a first --help runs under it too
+        self.help_running = threading.Lock()                # held while --help runs, and while an install replaces files
+        self._retry = (None, None)                          # (what the last retry of --help is for, its thread)
         self.lock = threading.Lock()
         self.lifecycle = threading.Lock()
         self.proc = None
@@ -783,14 +788,70 @@ class ChatServer:
         value = str(self.environ.get("PORT") or "").strip()
         return int(value) if value.isdigit() and 0 < int(value) < 65536 else DEFAULT_PORT
 
-    def help_flags(self) -> set:
-        """The flags this llama-server lists in --help (asked once per program; none when it is not found)."""
+    def help_flags(self, patient: bool = False) -> set:
+        """The flags this llama-server lists in --help (none when it is not found). Asked once while the program's file
+        stays the same: an install or an upgrade puts another build at the same path. An answer with no flags is a
+        --help that failed (a timeout, a missing library), so after NO_FLAGS_RETRY_S the next caller asks again. That
+        one may hang as the last did, so it runs on its own thread and its caller waits RETRY_WAIT_S. patient: wait
+        until it ends, and use no failed answer of a --help that began before this call. A start needs that: without
+        the flags, llama-server would get no password."""
         argv = tuple(self.find_server())
         if not argv:
             return set()
-        if argv not in self._flags:
-            self._flags[argv] = server_flags(self.help(list(argv)))
-        return self._flags[argv]
+        try:
+            st = os.stat(argv[0])                           # follows links: a Homebrew upgrade repoints one
+            file = (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns)
+        except OSError:
+            file = None
+        flags = self._flags                                 # this dict all through: see forget_flags
+        known, asked = flags.get(argv), False
+        if not known or known[0] != file:
+            with self._flags_lock:                          # callers at the same time share one --help
+                known = flags.get(argv)
+                if not known or known[0] != file:
+                    known, asked = (file, self._ask_help(argv), time.monotonic()), True
+                    flags[argv] = known
+        if known[1] or asked:
+            return known[1]
+        for _ in range(2 if patient else 1):
+            with self._flags_lock:
+                known = flags.get(argv, known)
+                if known[1]:
+                    return known[1]
+                thread = self._running_retry(flags, argv)
+                started = thread is None and (patient or time.monotonic() - known[2] >= NO_FLAGS_RETRY_S)
+                if started:
+                    thread = self._start_retry(flags, argv, known)
+            if patient or started:
+                thread.join(None if patient else RETRY_WAIT_S)
+            if started:
+                break                                       # else, for a start: that one began before it, so ask again
+        return flags.get(argv, known)[1]
+
+    def _running_retry(self, flags: dict, argv: tuple):
+        what, thread = self._retry
+        return thread if what == (id(flags), argv) and thread.is_alive() else None
+
+    def _ask_help(self, argv: tuple) -> set:
+        with self.help_running:
+            return server_flags(self.help(list(argv)))
+
+    def _start_retry(self, flags: dict, argv: tuple, known: tuple) -> threading.Thread:
+        """Ask --help again on a thread. The caller holds _flags_lock, so nobody sees the thread before it runs."""
+        def ask():
+            answer = self._ask_help(argv)
+            with self._flags_lock:
+                if flags.get(argv) is known:                # else the program's file changed, and was asked since
+                    flags[argv] = (known[0], answer, time.monotonic())
+        thread = threading.Thread(target=ask, daemon=True)
+        thread.start()
+        self._retry = ((id(flags), argv), thread)
+        return thread
+
+    def forget_flags(self) -> None:
+        """Ask --help again at the next use, even if the program's file looks the same (after an install). A new dict,
+        so that a --help running now cannot leave its answer about the old build here."""
+        self._flags = {}
 
     def command(self, model: Path, port=None, settings=None, key: str = "", key_file: str = "") -> tuple:
         """settings (from settings_args) go before EXTRA_ARGS: for a flag given twice the last wins, so flags the
@@ -868,8 +929,10 @@ class ChatServer:
 
     # --- start / stop ---
     @serialized_start
-    def start(self, model: Path, title: str, port=None, settings=None, ready: str = "/health") -> tuple:
+    def start(self, model: Path, title: str, port=None, settings=None, ready: str = "/health",
+              flags_asked: bool = False) -> tuple:
         """-> (http status, body). 202 when llama-server was started (it is then "starting" until it answers).
+        flags_asked: the caller has just called help_flags(patient=True), which can take long, so it is not repeated.
         The slot is reserved under the lock first, so two Start requests at once cannot both launch a server."""
         with self.lock:
             state = self.job.get("state")
@@ -886,6 +949,8 @@ class ChatServer:
             return code, body
         if not self.find_server():
             return release(409, {"error": NOT_FOUND, "missing": True})
+        if not flags_asked:
+            self.help_flags(patient=True)                   # refusal() and the password depend on them
         if self.refusal():
             return release(409, {"error": self.refusal(), "refused": True})
         key = secrets.token_urlsafe(24) if self.key_wanted() else ""     # this run's password for llama-server

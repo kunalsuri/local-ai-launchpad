@@ -933,13 +933,23 @@ function offline() {
   $("#stop-btn").hidden = true;
 }
 
+// A tab nobody sees asks nothing: the server keeps watching without it. Shown again, it asks at once.
+const tabHidden = () => document.visibilityState === "hidden";
+// Run `ask` every `ms`, one at a time, while the tab is visible.
+function whileVisible(ask, ms) {
+  let asking = false;
+  const run = async () => { if (asking || tabHidden()) return; asking = true; await ask(); asking = false; };
+  const loop = async () => { await run(); setTimeout(loop, ms); };
+  document.addEventListener("visibilitychange", run);
+  loop();
+}
+
 let loaded = false;     // the first answer also checks all the log files; the polls after it check the current file only
 async function poll() {
   try {
     if (!loaded && !LP.token) LP.token = (await api("/api/state")).token || "";   // the full check needs the page token
     render(await api(loaded ? "/api/guard" : "/api/guard?full=1")); loaded = true;
   } catch (e) { offline(); }
-  setTimeout(poll, POLL_MS);
 }
 
 async function act(path, button) {
@@ -986,12 +996,11 @@ function renderNow(n) {
 async function nowPoll() {
   try { renderNow(await api("/api/now")); }
   catch (e) { fill("#now", h("p", { class: "muted" }, "The setup page is not answering, so these figures are not known.")); }
-  setTimeout(nowPoll, NOW_MS);
 }
 
 initTheme();
-poll();
-nowPoll();
+whileVisible(poll, POLL_MS);
+whileVisible(nowPoll, NOW_MS);
 </script>
 </body>
 </html>

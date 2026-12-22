@@ -2,7 +2,7 @@
 sources: [launchpad/utils/guard.py, launchpad/utils/guard_run.py, launchpad/utils/guard_rules.json, launchpad/ui/guard/index.html]
 tests: [launchpad/tests/test_guard.py, launchpad/tests/test_guard_run.py, launchpad/tests/test_guard_traces.py]
 decisions: [D-03, D-07, D-09]
-checked_at: 483f448
+checked_at: 3ba4f2a
 ---
 # The Guard
 
@@ -29,7 +29,10 @@ Watches what the local AI does and reports it on the Guard page (`/guard`). Full
 
 ## Traps
 - Write in 64 KB chunks (`CHUNK`, rule 9); read a request body before you refuse it (rule 8).
+- Three limits stop a client from holding a thread for good. `IDLE_TIMEOUT` and `REQUEST_TIMEOUT` are for the request
+  (`_RequestReader`); `forward` then sets `ANSWER_TIMEOUT`, which is long, because a program may read slowly.
 - Whoever can read the log key can write a log that passes: the log is not proof against the user's own account.
+- The Guard page asks nothing while its tab is hidden (`whileVisible`). The server checks on a thread of its own.
 - `serve` prints Guard alerts through `Announcer` in `launchpad/utils/guard_run.py`.
 
 - `scan` searches in windows of `LINE_MAX` plus `LINE_OVERLAP`, so the time of a whole scan always grows with the text.

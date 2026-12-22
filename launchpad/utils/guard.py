@@ -37,6 +37,7 @@ import collections
 import hashlib
 import hmac
 import http.client
+import io
 import ipaddress
 import json
 import os
@@ -78,6 +79,9 @@ OPEN_TRIES = 20                   # times a writer reopens the log because it wa
 LOCK_AT = 1 << 40                 # Windows locks a byte range: one far past the end, so reading the log is never blocked
 SNIPPET = 80                      # characters shown either side of a match
 UPSTREAM_TIMEOUT = 3600           # a long answer on a slow computer
+IDLE_TIMEOUT = 120                # seconds a client may send nothing before its whole request has arrived
+REQUEST_TIMEOUT = 600             # seconds for a whole request to arrive, however slowly its bytes come
+ANSWER_TIMEOUT = 600              # seconds a client may take nothing of the answer (one piece, at most CHUNK bytes)
 EVERY = 3                         # seconds between the checks of a running llama-server (setup page and guard_run.py)
 ELSEWHERE = 50                    # lines of other processes the Guard page shows
 ELSEWHERE_BYTES = 1 << 20         # the end of the log read to find them (a request line is under 1 KB without content)
@@ -2163,6 +2167,23 @@ class _Server(ThreadingHTTPServer):
         self.server_name, self.server_port = "127.0.0.1", self.server_address[1]
 
 
+class _RequestReader(io.RawIOBase):
+    """Reads a client's request from its socket: each wait is at most `idle` seconds, all of them `total`."""
+
+    def __init__(self, sock, idle: float, total: float):
+        self.sock, self.idle, self.until = sock, idle, time.monotonic() + total
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, buffer) -> int:
+        left = self.until - time.monotonic()
+        if left <= 0:
+            raise TimeoutError("the request took too long to arrive")
+        self.sock.settimeout(min(self.idle, left))
+        return self.sock.recv_into(buffer)
+
+
 # This project's pages the guarded address serves itself (pages = {name: index.html}), at /<name>/: they talk to the
 # model through the guard, on the same address as llama.cpp's own chat. The same policy as the setup page's
 # (ui_server.CSP_TEMPLATE): only the page's own scripts (a fresh nonce), no other site, not in a frame.
@@ -2220,6 +2241,13 @@ def _proxy_handler(proxy: AuditProxy):
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
         server_version = "launchpad-guard"
+        limits, answer_timeout = (IDLE_TIMEOUT, REQUEST_TIMEOUT), ANSWER_TIMEOUT
+
+        def setup(self):
+            """A client that stops, or almost stops, must not hold a thread for good: see _RequestReader."""
+            super().setup()
+            self.rfile.close()
+            self.rfile = io.BufferedReader(_RequestReader(self.connection, *self.limits))
 
         def log_message(self, *_args):
             pass
@@ -2325,6 +2353,9 @@ def _proxy_handler(proxy: AuditProxy):
                 body, complete = self.read_body()
             except ValueError:
                 body, complete = b"", False
+            # The request is here. A program may take its time to read the answer, but not for ever: after this long
+            # with nothing taken, the connection to llama-server closes too, and it stops writing.
+            self.connection.settimeout(self.answer_timeout)
             if not self.host_ok():
                 return self.fail(403, "The guard only answers requests addressed to 127.0.0.1 or localhost.")
             if not self.browser_ok():

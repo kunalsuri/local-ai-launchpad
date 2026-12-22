@@ -23,7 +23,7 @@ Facts this file relies on, read from whisper.cpp's examples/server/server.cpp at
   - POST /inference is multipart/form-data with the field `file` (a WAV, when --convert is off) and optional
     response_format (json gives {"text": ...}) and temperature
   - POST /load takes a model path on the server's disk and exits the server when the file is not a model. It is never
-    forwarded: the model is chosen only at start, with -m, and only after is_whisper_model passed
+    forwarded: the model is chosen only at start, with -m, and only after refusal() found no fault
 Model files: whisper.cpp's own ggml format, not GGUF. src/whisper.cpp reads a uint32 and compares it with
 GGML_FILE_MAGIC 0x67676d6c (ggml/include/ggml.h); read as a little-endian uint32 the first four bytes are b"lmgg".
 That is derived from the source, not observed on a real model file; a GGUF file starts with b"GGUF" and is refused.
@@ -121,11 +121,6 @@ def refusal(path) -> str:
         return (f"{path.name} is a GGUF file. whisper.cpp reads its own ggml .bin files, not GGUF "
                 "(the Model Radar lists them as such).")
     return f"{path.name} is not a whisper.cpp model file: it does not start with whisper.cpp's file marker."
-
-
-def is_whisper_model(path) -> bool:
-    """A regular file whose first four bytes are whisper.cpp's marker (b"lmgg"); a GGUF file is not one."""
-    return not refusal(path)
 
 
 def local_models(models_dir) -> dict:

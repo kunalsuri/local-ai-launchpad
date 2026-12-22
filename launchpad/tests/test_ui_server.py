@@ -461,7 +461,7 @@ class TestPageScript(unittest.TestCase):
         done = subprocess.run(["node", str(HERE / "guard_harness.js"), str(ui_server.GUARD_PAGE)],
                               capture_output=True, text=True, encoding="utf-8", timeout=120)
         results = [json.loads(line) for line in done.stdout.splitlines() if line.startswith("{")]
-        self.assertGreaterEqual(len(results), 37, done.stdout + done.stderr)
+        self.assertGreaterEqual(len(results), 38, done.stdout + done.stderr)
         for r in results:
             with self.subTest(r["name"]):
                 self.assertTrue(r["ok"], r["detail"])
@@ -2677,7 +2677,7 @@ class TestLlamaApi(UiBase):
     def test_a_chat_start_and_an_install_at_the_same_moment_do_not_both_run(self):
         gate, entered = threading.Event(), threading.Event()
 
-        def slow_start(model, title, port=None, settings=None):
+        def slow_start(model, title, port=None, settings=None, flags_asked=False):
             entered.set()
             gate.wait(5)
             self.app.chat.job = {"state": "starting"}
@@ -2761,6 +2761,23 @@ class TestLlamaVersionCache(UiBase):
         self.app._after_install()
         self.app.llama_info()
         self.assertEqual(self.calls, 2)
+
+    def test_after_an_install_the_new_builds_flags_are_used(self):
+        """A build that could not run listed no flags. After the install the presets and the password need the new ones."""
+        chat = self.app.chat
+        chat.find_server, chat.help = lambda: [str(self.exe)], lambda argv: ""
+        self.assertFalse(chat.key_wanted())
+        chat.help = lambda argv: "--api-key KEY   the password\n"
+        self.app._after_install()
+        self.assertTrue(chat.key_wanted())
+
+    def test_the_installer_waits_for_a_help_that_runs(self):
+        inst = self.app.make_installer()
+        self.app.chat.find_server = lambda: [str(self.exe)]
+        seen = []
+        self.app.chat.help = lambda argv: seen.append(inst.replacing.locked()) or ""
+        self.app.chat.help_flags()
+        self.assertEqual((seen, inst.replacing.locked()), ([True], False))
 
     def test_a_path_that_cannot_be_statted_is_never_cached(self):
         self.found_server = str(self.tmp / "missing" / "llama-server")
@@ -3800,7 +3817,7 @@ class TestConflictMatrix(UiBase):
         for n in ("a.gguf", "b.gguf"):
             (d / n).write_bytes(gguf_with_arch("llama"))  # real headers: the router leaves out files it cannot load
         self.app.chat.find_server = lambda: list(tcs.SERVER)
-        self.app.chat.help_flags = lambda: {"--models-preset", "--models-max", "--ctx-size"}
+        self.app.chat.help_flags = lambda patient=False: {"--models-preset", "--models-max", "--ctx-size"}
         self.app.chat.start = lambda *a, **kw: (202, {"state": "starting"})
         self.app.installer.start = lambda variant="auto": (202, {"state": "checking"})
         self.app._projector_offer = lambda repo: (("mmproj-x.gguf", 7), "")
@@ -3916,6 +3933,147 @@ class TestConflictMatrix(UiBase):
                     self.assertEqual(got, self.expected(action, kinds), (action, kinds))
                     checked += 1
         self.assertGreater(checked, 700)
+
+    def second_during_the_check_of(self, action, first, second) -> list:
+        """Run `first`; when it has just asked why_busy(action) and was told "not busy", run `second` on another thread
+        and give it a moment. -> the two status codes. Both 202 means that both started."""
+        real, codes, threads = self.app.why_busy, [], []
+
+        def why_busy(asked, *a, **kw):
+            why = real(asked, *a, **kw)
+            if asked == action and not threads:
+                threads.append(threading.Thread(target=lambda: codes.append(second()[0]), daemon=True))
+                threads[0].start()
+                threads[0].join(0.5)            # it ends here only when nothing holds it back
+            return why
+        with unittest.mock.patch.object(self.app, "why_busy", why_busy):
+            code = first()[0]
+            threads[0].join(10)
+        self.assertFalse(threads[0].is_alive(), "the second one never got its turn")
+        return [code, *codes]
+
+    def test_a_download_and_a_blind_test_asked_for_at_once_do_not_both_start(self):
+        """Each is refused while the other runs. The check and the start must be one step for both, under one lock."""
+        class Blind:
+            on = False
+
+            def start(self):
+                self.on = True
+                return {"state": "running"}
+
+            def running(self):
+                return self.on
+
+            def status(self):
+                return {"state": "running"}
+
+            def stop(self):
+                return {}
+
+        def blind():
+            return self.app.blind_start({"ids": ["a.gguf", "b.gguf"], "prompts": ["hi"]})
+
+        def download():
+            return self.app.start_install(self.mid)
+        for action, first, second in (("blind", blind, download), ("download", download, blind)):
+            with self.subTest(first=action), self.busy(()), \
+                    unittest.mock.patch.object(ui_server.blind_test, "BlindTest", lambda *a, **kw: Blind()), \
+                    unittest.mock.patch.object(self.app.model_dl, "start"):         # it stays "downloading"
+                self.assertEqual(self.second_during_the_check_of(action, first, second), [202, 409])
+        self.app.job = {"state": "idle"}
+        self.app.blind = None
+
+    def test_the_slow_questions_are_asked_before_the_shared_lock(self):
+        """The release lookup asks GitHub, and a first --help can take 20 seconds. Asked under run_lock, they would
+        hold up a download that has nothing to do with them."""
+        held, flags = [], self.app.chat.help_flags
+
+        def info(check_update=False):
+            held.append(self.app.run_lock.locked())
+            return {"need": "", "update": {"status": "update", "how": "download"}}
+        with self.busy(()), unittest.mock.patch.object(self.app, "llama_info", info):
+            self.assertEqual(self.app.llama_install({})[0], 202)
+        self.assertEqual(held, [False] * len(held))
+        self.assertTrue(held)
+        for action in ("chat", "router", "compare", "blind"):
+            asked = []
+
+            def help_flags(patient=False):
+                asked.append(self.app.run_lock.locked())
+                return flags()
+            with self.subTest(action=action), self.busy(()), \
+                    unittest.mock.patch.object(self.app, "_cannot_start", lambda *a: ""), \
+                    unittest.mock.patch.object(self.app.chat, "help_flags", help_flags):
+                self.attempt(action)
+                self.assertTrue(asked)
+                self.assertFalse(asked[0], "the first one is asked before the lock; later ones are remembered")
+
+    def test_the_chat_is_told_that_the_flags_were_asked_for(self):
+        """Else a --help that always fails would run a second time, under the shared lock."""
+        for action in ("chat", "router"):
+            with self.subTest(action=action), self.busy(()), \
+                    unittest.mock.patch.object(self.app, "_cannot_start", lambda *a: ""), \
+                    unittest.mock.patch.object(self.app.chat, "start", return_value=(409, {"error": "x"})) as start:
+                self.app.chat_start({"id": self.mid}) if action == "chat" else self.app.router_start()
+                self.assertIs(start.call_args.kwargs.get("flags_asked"), True)
+                # An install that ends between the two checks: nobody asked the new build, so the start must.
+                states = iter(["installing"])
+                with unittest.mock.patch.object(self.app.installer, "status", lambda: {"state": next(states, "idle")}):
+                    self.app.chat_start({"id": self.mid}) if action == "chat" else self.app.router_start()
+                self.assertEqual(start.call_count, 2)
+                self.assertIs(start.call_args.kwargs.get("flags_asked"), False)
+
+    def test_a_start_waits_for_the_whole_help(self):
+        for action in ("chat", "router", "compare", "blind"):
+            asked = []
+
+            def help_flags(patient=False):
+                asked.append(patient)
+                return {"--models-preset", "--models-max", "--ctx-size"}
+            with self.subTest(action=action), self.busy(()), \
+                    unittest.mock.patch.object(self.app, "_cannot_start", lambda *a: ""), \
+                    unittest.mock.patch.object(self.app.chat, "help_flags", help_flags):
+                self.attempt(action)
+                self.assertTrue(asked and asked[0])
+
+    def test_llama_server_is_not_run_for_its_flags_while_an_install_replaces_it(self):
+        with self.busy(("install",)), unittest.mock.patch.object(
+                self.app.chat, "help_flags", lambda patient=False: self.fail("run during an install")):
+            self.assertEqual(self.attempt("chat"), self.RULES["chat"][0][1])
+
+    def test_image_support_does_not_start_to_download_during_a_delete(self):
+        """A delete may remove files of the same model, so the download waits until the delete has ended."""
+        (self.dir / "gone.gguf").write_bytes(b"x")
+        seen, real = [], self.app._remove_files
+
+        def remove(*a):
+            seen.append(self.app.vision_job.get("state"))
+            return real(*a)
+        with self.busy(()), unittest.mock.patch.object(self.app, "_remove_files", remove), \
+                unittest.mock.patch.object(self.app.vision_dl, "start"):
+            codes = self.second_during_the_check_of("delete", lambda: self.app.delete_model({"id": "gone.gguf"}),
+                                                    lambda: self.app.vision_get({"id": self.mid}))
+        self.assertEqual((codes, seen), ([200, 202], ["idle"]))
+        self.app.vision_job = {"state": "idle"}
+
+    def test_whisper_server_does_not_start_while_its_install_is_being_started(self):
+        """An install replaces the folder whisper-server runs from, so the two exclude each other the same way."""
+        name = ui_server.whisper_server.MODELS[0]["name"]
+        states = {"install": "idle", "server": "idle"}
+
+        def go(what, state):
+            states[what] = state
+            return 202, {}
+        with self.busy(()), \
+                unittest.mock.patch.object(self.app, "whisper_local", lambda: ({name: self.dir / "m.bin"}, {})), \
+                unittest.mock.patch.object(self.app, "_whisper_runs_from_install", lambda: states["server"] == "running"), \
+                unittest.mock.patch.object(self.app.whisper, "start", lambda path: go("server", "running")), \
+                unittest.mock.patch.object(self.app.whisper_installer, "status", lambda: {"state": states["install"]}), \
+                unittest.mock.patch.object(self.app.whisper_installer, "start", lambda v: go("install", "checking")):
+            install, start = (lambda: self.app.whisper_install({})), (lambda: self.app.whisper_start({"model": name}))
+            self.assertEqual(self.second_during_the_check_of("whisper_install", install, start), [202, 409])
+            states.update(install="idle", server="idle")
+            self.assertEqual(self.second_during_the_check_of("engine", start, install), [202, 409])
 
     def test_router_says_why_it_is_unavailable_before_it_says_a_chat_is_running(self):
         """The plan (is there a llama-server, two models?) is asked between the install/compare checks and the chat

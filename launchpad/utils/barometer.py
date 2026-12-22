@@ -40,7 +40,6 @@ MAX_LISTING = 100                   # a listing is cut here even if the Hub igno
 MAX_SIBLINGS = 500                  # files read from one repo
 TOP_N = 5                           # newest models listed per maker
 TAB_N = 20                          # models listed per source tab
-MAX_ROWS = 400
 MAX_DEPTH = 3                       # base_model steps followed (a chain, a list, a cycle stop here)
 MAX_EXTRA = 20                      # makers the user may add
 SOURCES = ("unsloth", "lmstudio-community", "ggml-org")
@@ -55,7 +54,6 @@ OLLAMA_ROWS = 20                    # models shown from Ollama's most-pulled lis
 OLLAMA_ENV = "LP_BAROMETER_OLLAMA"  # "0" turns the Ollama tab's one request off
 
 _BASE_TAG = re.compile(r"^base_model:(?:(quantized|finetune|adapter|merge):)?([^:\s]+)$")
-_SHA256 = re.compile(r"[0-9a-f]{64}")
 _LOCK = threading.Lock()            # one refresh at a time
 _progress = {"state": "idle", "message": ""}
 
@@ -276,24 +274,6 @@ def is_copy(item: dict) -> bool:
 
 def _account(repo: str) -> str:
     return repo.split("/", 1)[0].lower() if "/" in repo else ""
-
-
-def ancestors(item: dict, index: dict, depth: int = MAX_DEPTH) -> list:
-    """Base models of `item`, nearest first, at most `depth` steps up. A list of bases is followed in each branch and a
-    cycle is cut (every repo is visited once)."""
-    seen, order, level = {item["id"].lower()}, [], [item]
-    for _ in range(depth):
-        nxt = []
-        for it in level:
-            for base in it["base"]:
-                key = base.lower()
-                if key not in seen:
-                    seen.add(key)
-                    order.append(key)
-                    if key in index:
-                        nxt.append(index[key])
-        level = nxt
-    return order
 
 
 def _trace(item: dict, index: dict, by_account: dict, depth: int, seen: set):

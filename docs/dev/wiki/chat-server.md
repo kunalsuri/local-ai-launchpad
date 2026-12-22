@@ -2,7 +2,7 @@
 sources: [launchpad/utils/chat_server.py, launchpad/scripts/lib/linux_parent.py]
 tests: [launchpad/tests/test_chat_server.py, launchpad/tests/fake_llama_server.py]
 decisions: []
-checked_at: 707f1c0
+checked_at: a343ccc
 ---
 # The chat server ("Start the Model")
 
@@ -24,6 +24,12 @@ Runs llama-server for one model and reports on it. Full text: the module docstri
   `launchpad/utils/hardware.py`).
 
 ## Traps
+- `help_flags` remembers the flags for the program's file, not for its path: an install puts a new build at the same
+  path. An empty answer is a `--help` that failed, so it is asked again after `NO_FLAGS_RETRY_S`,
+  on a thread of its own (`_start_retry`): it may hang as the last one did.
+- `help_running` is held while `--help` runs. An install holds it while it replaces the files (`Installer.replacing`).
+- A start calls `help_flags(patient=True)`. It waits for the whole `--help`, and uses
+  no failed answer of one that began before it. Without the flags llama-server would start without its password.
 - Linux protects the direct child when the launcher exits (`launchpad/scripts/lib/linux_parent.py`). Native Windows and
   macOS forced exits are not yet checked (see the backlog).
 - Tests use `fake_llama_server.py`, a real localhost process. They do not need llama.cpp.

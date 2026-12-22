@@ -4,13 +4,11 @@ No network, GPU or llama.cpp needed: Hugging Face, nvidia-smi, llama-bench and d
 with fixtures (tests/fixtures). One test starts a throw-away local HTTP server to check resume.
 """
 import contextlib
-import datetime as dt
 import hashlib
 import io
 import json
 import os
 import shutil
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -27,7 +25,7 @@ import hub  # noqa: E402
 import model_setup as ms  # noqa: E402
 import state  # noqa: E402
 import term  # noqa: E402
-from fakes import ANY_SHA, PublishesAny, fake_fetch, make_sparse_file  # noqa: E402
+from fakes import PublishesAny, fake_fetch, make_sparse_file  # noqa: E402
 
 FIX = HERE / "fixtures"
 GB = 1073741824
@@ -298,7 +296,7 @@ class TestRecommend(Base):
         self.assertGreaterEqual(len(rows), at_least)
         for m in rows:
             self.assertTrue(m["file"].endswith(".gguf"), m)
-            self.assertGreater(m["size"], MIN := 300_000_000, m)
+            self.assertGreater(m["size"], 300_000_000, m)
             self.assertTrue(set(m["tags"]) <= {"chat", "translation", "coding", "fast"}, m)
             self.assertRegex(m["repo"], r"^[\w.-]+/[\w.-]+$")
             self.assertRegex(m["licence"], r"^[a-z0-9][a-z0-9.-]*$", f"{m['name']}: licence is the Hub's id, lower case")
