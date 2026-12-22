@@ -122,26 +122,27 @@ from pathlib import Path
 root = Path(sys.argv[1])
 app = root / "launchpad"
 TOOLING = {"pytest", "coverage"}          # coverage: tests/run.py --cov; pytest: for people who use it from an IDE
-dirs = [d for d in ("scripts", "tests", "utils") if (app / d).is_dir()]
+dirs = [d for d in ("scripts", "tests", "tools", "utils") if (app / d).is_dir()]
 files = [f for d in dirs for f in (app / d).rglob("*.py")]
 local = {f.stem for f in files} | {p.name for d in dirs for p in (app / d).iterdir() if p.is_dir()}
-local |= {f.stem for d in ("engines", "tools") for f in (app / d).rglob("*.py")}     # own modules the tests import
+local |= {f.stem for f in (app / "engines").rglob("*.py")}     # own modules the tests import
 dists = md.packages_distributions()
 norm = lambda n: re.sub(r"[-_.]+", "-", n).lower()
+def names(req):
+    return {norm(m.group()) for l in (req.read_text(encoding="utf-8").splitlines() if req.exists() else [])
+            if (m := re.match(r"[A-Za-z0-9][A-Za-z0-9._-]*", l.strip()))}
+# An engine's packages go into its own environment. Only a test may name one here (it runs against a fake).
+engine = {n for req in (app / "engines").glob("*/requirements.in") for n in names(req)}
 used = set()
 for f in files:
+    own_env = engine if f.is_relative_to(app / "tests") else set()
     for n in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
         mods = [a.name for a in n.names] if isinstance(n, ast.Import) else \
                [n.module] if isinstance(n, ast.ImportFrom) and n.level == 0 and n.module else []
         for m in mods:
             top = m.split(".")[0]
             if top not in sys.stdlib_module_names and top not in local:
-                used.add(norm(dists[top][0] if top in dists else top))
-def names(req):
-    return {norm(m.group()) for l in (req.read_text(encoding="utf-8").splitlines() if req.exists() else [])
-            if (m := re.match(r"[A-Za-z0-9][A-Za-z0-9._-]*", l.strip()))}
-for req in (app / "engines").glob("*/requirements.in"):      # an engine's packages go into its own environment
-    used -= names(req)
+                used |= {norm(dists[top][0] if top in dists else top)} - own_env
 used |= TOOLING
 declared = names(app / "requirements.in")
 print(json.dumps({"used": sorted(used), "declared": sorted(declared), "missing": sorted(used - declared)}))
@@ -210,7 +211,7 @@ Write-Host ''
 Write-Host "  What to do next" -ForegroundColor White
 $n = 1
 if ($stillMissing) {
-    Hint "$n. Your code uses packages that are not listed in requirements.in. Add them with:" "launchpad\scripts\dev-setup.ps1 -Fix"
+    Hint "$n. Your code uses packages that are not listed in launchpad\requirements.in. Add them with:" "launchpad\scripts\dev-setup.ps1 -Fix"
     Hint "   (or install them by hand, in the project folder:  uv pip install --python .venv $($missing -join ' '))" $null
     $n++
 }
@@ -218,7 +219,7 @@ Hint "$n. Turn on the project's Python environment in this terminal (do this onc
 Hint "   You will see (.venv) at the start of your prompt. If Windows blocks it, run this once, then try again:" "Set-ExecutionPolicy -Scope CurrentUser RemoteSigned"
 $n++
 Hint "$n. Install a Python package into the project (in the project folder; .venv has no pip of its own):" "uv pip install --python .venv <package-name>"
-Hint "   Then record it so others get it too: add a line with its name to requirements.in, then make requirements.txt from it with uv pip compile --generate-hashes." $null
+Hint "   Then record it so others get it too: add a line with its name to launchpad\requirements.in, then make requirements.txt from it with uv pip compile --generate-hashes." $null
 $n++
 Hint "$n. Re-install everything listed in requirements.txt at any time:" "uv pip install --python .venv --require-hashes -r launchpad/requirements.txt"
 $n++

@@ -531,17 +531,23 @@ class TestDevSetupPackages(unittest.TestCase):
             app = Path(tmp) / "launchpad"
             (app / "utils").mkdir(parents=True)
             (app / "tools").mkdir()
+            (app / "tests").mkdir()
             (app / "engines" / "demo").mkdir(parents=True)
             (app / "requirements.in").write_text("pytest>=9\ncoverage>=7\n", encoding="utf-8")
             (app / "engines" / "demo" / "requirements.in").write_text("engine-only==1.0\n", encoding="utf-8")
             (app / "tools" / "own_tool.py").write_text("", encoding="utf-8")
-            (app / "utils" / "a.py").write_text("import json, own_tool, engine_only, lp_not_listed\n", encoding="utf-8")
-            self.assertEqual(self.audit(tmp)["missing"], ["lp-not-listed"])
+            (app / "utils" / "a.py").write_text("import json, own_tool, lp_not_listed\n", encoding="utf-8")
+            (app / "tests" / "test_a.py").write_text("import engine_only\n", encoding="utf-8")
+            self.assertEqual(self.audit(tmp)["missing"], ["lp-not-listed"], "a test may fake an engine's package")
+            (app / "tools" / "own_tool.py").write_text("import engine_only\n", encoding="utf-8")
+            self.assertEqual(self.audit(tmp)["missing"], ["engine-only", "lp-not-listed"], "no other code may use it")
 
     def test_the_hints_never_use_pip_itself(self):
         """.venv is made by uv and has no pip: `python -m pip` fails there, and a bare `pip` is another Python's."""
         text = source(ROOT / "scripts" / "dev-setup.ps1")
         self.assertIn("uv pip install --python .venv <package-name>", text)
+        for line in re.findall(r"(?m)^\s*Hint .*requirements\.in.*$", text):
+            self.assertIn("launchpad\\requirements.in", line, "the hint names the folder")
         self.assertNotRegex(text, r"-m pip\b|(?<!uv )\bpip install")
 
 
