@@ -43,6 +43,7 @@ Pictures here are made by a script from the real program, never mocked up:
 - [Session summary experiment](reports/2026-12-21-orient.md) tests a change to the first command an agent runs.
 - [Experiment 03](reports/2026-12-21-autonomous-development-experiment-03.md) tests the agent queue and a local system export.
 - [Experiment 04](reports/2026-12-21-autonomous-development-experiment-04.md) tests recovery, independent review and CI corrections.
+- [Experiment 05](reports/2026-12-22-autonomous-development-experiment-05.md) follows one feature from a single request to green CI and records which check found which defect.
 
 - [Development guide](dev/README.md) covers the project map, decisions, open work and feature plans.
 - [AGENTS.md](../AGENTS.md) (referenced by [CLAUDE.md](../CLAUDE.md)): the rules for code in this project, and the map of

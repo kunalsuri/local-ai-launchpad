@@ -33,6 +33,7 @@ local-ai-launchpad/
 │   │   ├── external-apps.md   # Install, start, open and remove Open WebUI and MLflow; sending a trace; what each may connect to
 │   │   └── security.md        # The Guard page, how to check it yourself, what it cannot do
 │   ├── reports/                   # Research and evaluations
+│   │   ├── 2026-12-22-autonomous-development-experiment-05.md  # One feature from request to green CI: which check found what
 │   │   ├── 2026-12-21-autonomous-development-experiment-04.md  # Queue recovery and independent review
 │   │   ├── 2026-12-21-autonomous-development-experiment-03.md  # System export and agent queue trials
 │   │   ├── 2026-12-21-orient.md  # Session summary experiment
