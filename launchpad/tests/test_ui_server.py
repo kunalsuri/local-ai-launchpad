@@ -4016,6 +4016,12 @@ class TestConflictMatrix(UiBase):
                     unittest.mock.patch.object(self.app.chat, "start", return_value=(409, {"error": "x"})) as start:
                 self.app.chat_start({"id": self.mid}) if action == "chat" else self.app.router_start()
                 self.assertIs(start.call_args.kwargs.get("flags_asked"), True)
+                # An install that ends between the two checks: nobody asked the new build, so the start must.
+                states = iter(["installing"])
+                with unittest.mock.patch.object(self.app.installer, "status", lambda: {"state": next(states, "idle")}):
+                    self.app.chat_start({"id": self.mid}) if action == "chat" else self.app.router_start()
+                self.assertEqual(start.call_count, 2)
+                self.assertIs(start.call_args.kwargs.get("flags_asked"), False)
 
     def test_a_start_waits_for_the_whole_help(self):
         for action in ("chat", "router", "compare", "blind"):

@@ -474,11 +474,13 @@ class App:
                 return message
         return ""
 
-    def _ask_flags(self) -> None:
+    def _ask_flags(self) -> bool:
         """Ask llama-server for its flags before taking run_lock: the first --help can take 20 seconds, and under the
-        lock everything else would wait for it. Not during an install, which replaces the program."""
-        if not self._is_busy("install"):
-            self.chat.help_flags(patient=True)
+        lock everything else would wait for it. Not during an install, which replaces the program. -> asked?"""
+        if self._is_busy("install"):
+            return False
+        self.chat.help_flags(patient=True)
+        return True
 
     def make_installer(self, **kw):
         args = dict(bin_dir=lambda: self.bin_dir, system=lambda: self.probe.system, machine=lambda: self.probe.machine,
@@ -1127,7 +1129,7 @@ class App:
         spec, think = body.get("spec", False), body.get("think", "default")
         if type(spec) is not bool or not isinstance(think, str) or think not in chat_server.THINK_ARGS:
             return 400, {"error": "Unknown setting. Reload the page."}
-        self._ask_flags()
+        asked = self._ask_flags()
         with self.run_lock:
             why = self.why_busy("chat")
             if why:
@@ -1141,7 +1143,7 @@ class App:
             used, args, why = self._settings_for(found[0], preset, ctx, spec, think)
             if why:
                 return 409, {"error": why}
-            code, out = self.chat.start(found[0], found[1], port, args, flags_asked=True)
+            code, out = self.chat.start(found[0], found[1], port, args, flags_asked=asked)
             if code == 202:                                  # remembered for next time, and for the serve scripts
                 try:
                     self.ms.save_profile(body["id"] if body["id"].startswith("lib:") else Path(found[0]).name, used, ctx, spec, think)
@@ -1326,7 +1328,7 @@ class App:
         return out
 
     def router_start(self) -> tuple:
-        self._ask_flags()
+        asked = self._ask_flags()
         with self.run_lock:
             why = self.why_busy("router", skip=("chat",))
             if why:
@@ -1342,7 +1344,7 @@ class App:
             except (OSError, ValueError) as e:
                 return 500, {"error": f"Could not write the model list for llama-server: {e}"}
             code, body = self.chat.start(None, f"All my models ({len(plan['rows'])})", None, plan["args"], ready="/models",
-                                         flags_asked=True)
+                                         flags_asked=asked)
             if code == 202:
                 self.chat._set(router=plan["models"])
                 self.chat.log.append(f"launchpad: idle sleep after {plan['idle_seconds']} s ({router.SLEEP_FLAG} "
