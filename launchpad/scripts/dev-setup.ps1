@@ -1,7 +1,8 @@
 # local-ai-launchpad dev setup for Windows (PowerShell 5.1+ or PowerShell 7).
 #
-#   1. sets up the project's own Python 3.14 (uv, under <project>\.python) and <project>\.venv, with requirements.txt
-#      installed; the same bootstrap every launcher runs, and it never uses a Python from the system
+#   1. sets up the project's own Python 3.14 (uv, under <project>\.python) and <project>\.venv; the same
+#      bootstrap every launcher runs, and it never uses a Python from the system
+#   2. installs the developer packages (requirements.txt: pytest, coverage) in .venv; a normal start does not
 #   3. detects llama.cpp, Ollama and LM Studio
 #   4. audits the project's imports against requirements.in
 #   5. writes everything it found to <project>\config\.system.env
@@ -18,6 +19,7 @@ $RootDir  = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $VenvDir  = Join-Path $RootDir '.venv'
 $VenvPy   = Join-Path $VenvDir 'Scripts\python.exe'
 $ReqFile  = Join-Path $RootDir 'launchpad\requirements.in'
+$LockFile = Join-Path $RootDir 'launchpad\requirements.txt'
 $ConfigDir = Join-Path $RootDir 'config'
 [void][System.IO.Directory]::CreateDirectory($ConfigDir)
 $EnvFile  = Join-Path $ConfigDir '.system.env'
@@ -44,8 +46,8 @@ function Invoke-Native([string]$Exe, [string[]]$Arguments) {
 function First-Line($lines) { ($lines | Where-Object { $_ -and $_.Trim() } | Select-Object -First 1) }
 
 # --- 1. Python and .venv: the project's own, set up by the bootstrap every launcher calls --------------------------
-# It never uses a Python found on the system: uv installs 3.14 under <project>\.python, .venv is built from it and
-# requirements.txt is installed there (scripts\lib\bootstrap.bat; it needs uv on the PATH and says so when it is not).
+# It never uses a Python found on the system: uv installs 3.14 under <project>\.python, and .venv is built from it
+# (scripts\lib\bootstrap.bat; it needs uv on the PATH and says so when it is not).
 Step 'Python and .venv'
 if ($Recreate -and (Test-Path $VenvDir)) { Remove-Item -Recurse -Force $VenvDir; Miss 'removed' $VenvDir }
 & (Join-Path $RootDir 'launchpad\scripts\lib\bootstrap.bat')
@@ -55,6 +57,12 @@ $SysPyVer = [version](((First-Line (Invoke-Native $VenvPy @('--version'))) -repl
 $pythons = @{}
 $pythons[$SysPy] = $SysPyVer
 Ok 'python' "$SysPy  (Python $SysPyVer)"
+
+# --- 2. Developer packages: the command in launchpad\tests\README.md ("Coverage"), with full paths ------------------
+Step 'Developer packages'
+& uv pip install --python $VenvDir --require-hashes -r $LockFile
+if ($LASTEXITCODE -ne 0) { Fail 'Could not install the developer packages (see above).'; exit 1 }
+Ok 'installed' $LockFile
 
 # --- 3. Local AI runtimes -------------------------------------------------------------------------
 Step 'Local runtimes'
@@ -113,25 +121,30 @@ import ast, importlib.metadata as md, json, re, sys
 from pathlib import Path
 root = Path(sys.argv[1])
 app = root / "launchpad"
-TOOLING = {"pytest", "coverage"}          # used by tests/run.py --cov although no file imports them
-dirs = [d for d in ("scripts", "tests", "utils") if (app / d).is_dir()]
+TOOLING = {"pytest", "coverage"}          # coverage: tests/run.py --cov; pytest: for people who use it from an IDE
+dirs = [d for d in ("scripts", "tests", "tools", "utils") if (app / d).is_dir()]
 files = [f for d in dirs for f in (app / d).rglob("*.py")]
 local = {f.stem for f in files} | {p.name for d in dirs for p in (app / d).iterdir() if p.is_dir()}
+local |= {f.stem for f in (app / "engines").rglob("*.py")}     # own modules the tests import
 dists = md.packages_distributions()
 norm = lambda n: re.sub(r"[-_.]+", "-", n).lower()
+def names(req):
+    return {norm(m.group()) for l in (req.read_text(encoding="utf-8").splitlines() if req.exists() else [])
+            if (m := re.match(r"[A-Za-z0-9][A-Za-z0-9._-]*", l.strip()))}
+# An engine's packages go into its own environment. Only a test may name one here (it runs against a fake).
+engine = {n for req in (app / "engines").glob("*/requirements.in") for n in names(req)}
 used = set()
 for f in files:
+    own_env = engine if f.is_relative_to(app / "tests") else set()
     for n in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
         mods = [a.name for a in n.names] if isinstance(n, ast.Import) else \
                [n.module] if isinstance(n, ast.ImportFrom) and n.level == 0 and n.module else []
         for m in mods:
             top = m.split(".")[0]
             if top not in sys.stdlib_module_names and top not in local:
-                used.add(norm(dists[top][0] if top in dists else top))
+                used |= {norm(dists[top][0] if top in dists else top)} - own_env
 used |= TOOLING
-req = root / "requirements.in"
-declared = {norm(m.group()) for l in (req.read_text(encoding="utf-8").splitlines() if req.exists() else [])
-            if (m := re.match(r"[A-Za-z0-9][A-Za-z0-9._-]*", l.strip()))}
+declared = names(app / "requirements.in")
 print(json.dumps({"used": sorted(used), "declared": sorted(declared), "missing": sorted(used - declared)}))
 '@
 $result = $null
@@ -198,17 +211,17 @@ Write-Host ''
 Write-Host "  What to do next" -ForegroundColor White
 $n = 1
 if ($stillMissing) {
-    Hint "$n. Your code uses packages that are not listed in requirements.in. Add them with:" "launchpad\scripts\dev-setup.ps1 -Fix"
-    Hint "   (or install them by hand:  .\.venv\Scripts\python.exe -m pip install $($missing -join ' '))" $null
+    Hint "$n. Your code uses packages that are not listed in launchpad\requirements.in. Add them with:" "launchpad\scripts\dev-setup.ps1 -Fix"
+    Hint "   (or install them by hand, in the project folder:  uv pip install --python .venv $($missing -join ' '))" $null
     $n++
 }
 Hint "$n. Turn on the project's Python environment in this terminal (do this once per terminal window):" ".\.venv\Scripts\Activate.ps1"
 Hint "   You will see (.venv) at the start of your prompt. If Windows blocks it, run this once, then try again:" "Set-ExecutionPolicy -Scope CurrentUser RemoteSigned"
 $n++
-Hint "$n. Install a Python package into the project (always with the environment on):" "pip install <package-name>"
-Hint "   Then record it so others get it too: add a line with its name to requirements.in, then make requirements.txt from it with uv pip compile --generate-hashes." $null
+Hint "$n. Install a Python package into the project (in the project folder; .venv has no pip of its own):" "uv pip install --python .venv <package-name>"
+Hint "   Then record it so others get it too: add a line with its name to launchpad\requirements.in, then make requirements.txt from it with uv pip compile --generate-hashes." $null
 $n++
-Hint "$n. Re-install everything listed in requirements.txt at any time:" "uv pip install --require-hashes -r launchpad\requirements.txt"
+Hint "$n. Re-install everything listed in requirements.txt at any time:" "uv pip install --python .venv --require-hashes -r launchpad/requirements.txt"
 $n++
 Hint "$n. Run the tests:" ".venv\Scripts\python.exe launchpad\tests\run.py"
 if (-not $LlamaServer) { $n++; Hint "$n. llama.cpp is missing. Install it, then open a NEW terminal and run this script again:" "winget install llama.cpp" }

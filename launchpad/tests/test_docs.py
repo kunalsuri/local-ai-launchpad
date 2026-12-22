@@ -963,12 +963,13 @@ class TestAgentGuide(unittest.TestCase):
         self.assertRegex(" ".join(text.split()), r"(?i)skipped when (Playwright|node)[^.]*absent|not installed")
 
     def test_the_coverage_prerequisite_is_written_once_in_the_tests_readme(self):
-        install = "pip install -r launchpad/requirements.txt"
+        install = "uv pip install --python .venv --require-hashes -r launchpad/requirements.txt"
         self.assertIn(install, (HERE / "README.md").read_text(encoding="utf-8"))
         for page in GUIDES:
             text = page.read_text(encoding="utf-8")
             if page != HERE / "README.md":
                 self.assertNotIn(install, text, f"{page.relative_to(ROOT)} repeats the install line: link tests/README.md")
+            self.assertNotIn("pip install -r launchpad/requirements.txt", text, f"{page.relative_to(ROOT)}: no hash check")
             self.assertNotIn("pip install coverage", text, f"{page.relative_to(ROOT)}: the line is -r requirements.txt")
 
     def test_pre_push_is_the_one_done_checklist(self):

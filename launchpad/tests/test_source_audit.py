@@ -422,7 +422,7 @@ class TestSourceAudit(unittest.TestCase):
         Python as a program. The launchpad runs llama.cpp's own binaries; from ocr_engine.py (the OCR page, the owner's
         request) the OCR engine with the engine's own Python from .engines/ocria/, a path engines.env_python builds (see
         test_ocr_engine_runs_only_the_engine_with_its_own_python_and_talks_only_to_it); and from external_apps.py (approved by the owner)
-        the external apps' installer (scripts/lib/app_install.py, which alone names uv) and each
+        the external apps' installer (scripts/lib/app_install.py, which runs uv) and each
         app's own program from its own environment (see
         test_external_apps_starts_only_its_installer_and_the_apps_own_program)."""
         for path in SOURCES:

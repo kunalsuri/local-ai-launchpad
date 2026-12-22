@@ -70,7 +70,7 @@ What the Guard checks, and everything it cannot do, is in [Watch what the local 
 
 ## 📚 Requirements
 
-- **[uv](https://docs.astral.sh/uv/getting-started/installation/)**, the one tool the launcher needs from outside the project (`winget install --id astral-sh.uv`, `brew install uv`). On the first start it installs the project's own Python 3.14 into `.python/`, builds `.venv` from it and installs `launchpad/requirements.txt` there, which needs the network once; later starts only check them and work offline. The project never uses a Python from your system. The program itself is standard library only. CI tests Linux, macOS and Windows on 3.14.
+- **[uv](https://docs.astral.sh/uv/getting-started/installation/)**, the one tool the launcher needs from outside the project (`winget install --id astral-sh.uv`, `brew install uv`). On the first start it installs the project's own Python 3.14 into `.python/`, and builds `.venv` from it, which needs the network once; later starts only check them and work offline. A start installs no Python packages. The project never uses a Python from your system. The program itself is standard library only. CI tests Linux, macOS and Windows on 3.14.
 - **llama.cpp's `llama-server`**: the setup page can get it for you.
 - **Disk and memory for a model**: about 1–3 GB for the small models it suggests first. It checks what fits.
 

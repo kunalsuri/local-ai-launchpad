@@ -86,7 +86,7 @@ local-ai-launchpad/
 └── launchpad/                 # Application code, tests and tooling
     ├── pytest.ini                 # Pytest config (promotes SyntaxWarning/FutureWarning/invalid escape to errors)
     ├── requirements.in            # Developer Python dependencies only (pytest, coverage), the short file a person edits
-    ├── requirements.txt           # Made from requirements.in by uv pip compile: every package pinned with its hashes; the bootstrap installs it with --require-hashes
+    ├── requirements.txt           # Made from requirements.in by uv pip compile: every package pinned with its hashes; developers and CI install it with --require-hashes, a normal start does not
     ├── package.json, package-lock.json # Developer Node dependencies only (Playwright, xterm.js for the browser tests and tools/docs-media/)
     ├── utils/                     # Core runtime modules (Python standard library ONLY)
     │   ├── model_setup.py         # Main CLI wizard, speed test, update checker, profile args; re-exports the hub and term names
@@ -174,10 +174,10 @@ local-ai-launchpad/
     │   ├── blind-test/index.html  # Blind Test page (/blind-test): two models, 1-5 prompts, blind answers, vote, reveal, scoreboard
     │   └── speech/index.html      # Speech lab page (/speech): start/stop whisper.cpp and the transcribe engine, record once, compare their text, first word and speed
     ├── scripts/                   # The bootstrap every launcher calls, and the Windows developer setup
-    │   ├── lib/                   # The bootstrap every launcher calls (bootstrap.bat, bootstrap.sh) and venv_check.py: uv, .python/, .venv, requirements.txt
-    │   │   ├── app_install.py     # The external apps' installer: the only code besides the bootstrap that names uv
+    │   ├── lib/                   # The bootstrap every launcher calls (bootstrap.bat, bootstrap.sh) and venv_check.py: uv, .python/, .venv; no packages
+    │   │   ├── app_install.py     # The external apps' installer: in scripts/, only this, the bootstrap and dev-setup.ps1 run uv
     │   │   └── dispatch.py        # launchpad.bat's dispatcher: gets every argument whole (%*), picks the tool from the first word
-    │   └── dev-setup.ps1          # Windows developer setup: runs the bootstrap, then checks llama.cpp, Ollama and LM Studio
+    │   └── dev-setup.ps1          # Windows developer setup: runs the bootstrap, installs requirements.txt, then checks llama.cpp, Ollama and LM Studio
     ├── tools/                     # Developer tools, not part of the app
     │   ├── agent_queue.py         # Poll approved issues or inspect local status
     │   ├── agent_github.py        # Verify issue approval and CI through gh

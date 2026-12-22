@@ -1,6 +1,7 @@
 # Developer dependencies only: the human-edited input. The app itself (utils/) is standard library only.
-# launchpad/requirements.txt is generated from this file and is what the bootstrap installs (exact versions, every file's
-# hash, --require-hashes). After you change this file, regenerate it from the launchpad/ folder:
+# launchpad/requirements.txt is generated from this file and is what developers and CI install (exact versions, every
+# file's hash, --require-hashes; the command is in launchpad/tests/README.md, "Coverage"). A normal start installs
+# neither. After you change this file, regenerate requirements.txt from the launchpad/ folder:
 #   uv pip compile --universal --python-version 3.14 --generate-hashes requirements.in -o requirements.txt
 pytest>=9.1.1
 coverage>=7.6

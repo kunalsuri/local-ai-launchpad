@@ -1,4 +1,5 @@
-"""local-ai-launchpad: the installer of external apps. With the bootstrap, the only code that names uv.
+"""local-ai-launchpad: the installer of external apps. In launchpad/scripts/, only this, the
+bootstrap and dev-setup.ps1 run uv.
 
 Usage (run with the project's own Python; utils/external_apps.py starts it as an argument list, never a shell):
   app_install.py --probe                         print {"found": <uv's path or "">} as JSON

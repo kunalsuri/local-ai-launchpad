@@ -6,11 +6,11 @@ connection. Back to the [documentation home](README.md).
 
 ## What you need
 
-- **uv**, nothing else. The launcher uses it to install the project's own Python 3.14 (into `.python/`), build `.venv`
-  and install `launchpad/requirements.txt` there, so you do not install Python or run `pip` yourself, and your system Python is never used.
+- **uv**, nothing else. The launcher uses it to install the project's own Python 3.14 (into `.python/`) and build `.venv`
+  from it, so you do not install Python or run `pip` yourself, and your system Python is never used. A start installs no Python packages.
   Install it with `winget install --id astral-sh.uv` (Windows), `brew install uv` (macOS) or the
   [uv installer](https://docs.astral.sh/uv/getting-started/installation/), then open a new terminal. The first start
-  downloads Python and the packages, so it needs the network; every start after that only checks them, and fixes only what is missing.
+  downloads Python, so it needs the network; every start after that only checks it, and fixes only what is missing.
 - **An internet connection for the first run**, to download llama.cpp (unless you have it) and a model. The
   [hosts it contacts](guides/security.md#which-hosts-the-launchpad-contacts) are listed in one place.
 - **Disk and memory for one model.** The setup page checks what fits before it suggests anything.
