@@ -2,7 +2,7 @@
 sources: [launchpad/tests/run.py, launchpad/tests/fakes.py, .claude/hooks/pre_push_gate.py, .github/workflows/ci.yml]
 tests: [launchpad/tests/test_harness.py]
 decisions: []
-checked_at: 69eff69
+checked_at: 1baafba
 ---
 # The test harness
 
@@ -25,6 +25,7 @@ docstring of `launchpad/tests/run.py`. Rules: [testing reference](../../../.agen
 ## What must stay true
 - While you work: only `-k` runs. At the end: commit, then one full run with `--quiet --jobs auto` (the owner's rule).
 - The runner refuses a Python older than 3.14.
+- A normal start installs no packages, so `--cov` needs the developer packages first (command: the tests README, "Coverage").
 - Page state machines get scenario tests in the Node harnesses, not string checks (rule 4).
 
 ## Traps
