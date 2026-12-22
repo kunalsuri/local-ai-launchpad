@@ -35,6 +35,11 @@ Each guide does one thing, from start to finish.
 Pictures here are made by a script from the real program, never mocked up:
 [the rules and how to make them](../launchpad/tools/docs-media/README.md).
 
+## Learn agentic software development
+
+- [Starter file](learn/starter.md) sets up your own project so that a coding agent can take an approved plan to a tested
+  pull request. Give it to any coding agent. This is a first draft for trial use.
+
 ## For contributors
 
 - [Run an agent queue](guides/agent-queue.md) covers assignment, correction, review and recovery.
