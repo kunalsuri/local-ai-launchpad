@@ -1364,6 +1364,18 @@ class TestRepoCanBeCheckedOutByCi(unittest.TestCase):
         for lock in sorted((ROOT / "external-apps").glob("*/requirements.lock")):
             self.assertIn(f"-r launchpad/{lock.relative_to(ROOT).as_posix()}", ci, f"{lock.name} of {lock.parent.name} is not scanned")
 
+    def test_the_audit_job_lints_with_one_pinned_ruff_and_only_the_f_rules(self):
+        """The linter looks for unused and undefined names only; style rules stay off (the owner's choice). It is a step
+        of the audit job, because the ruleset for main names the jobs, and the tests README gives the same command."""
+        audit = source(REPO / ".github" / "workflows" / "ci.yml").split("\n  audit:\n", 1)[1]
+        steps = [step for step in audit.split("\n      - ") if "uvx ruff" in step]
+        self.assertEqual(len(steps), 1, "the audit job has one ruff step")
+        self.assertNotIn("continue-on-error", steps[0], "a finding fails the job")
+        self.assertIn("\n        if: ${{ !cancelled() }}\n", steps[0], "it runs when a new advisory failed a step before it")
+        command = steps[0].split("\n        run: ", 1)[1].splitlines()[0]
+        self.assertRegex(command, r"^uvx ruff==\d+\.\d+\.\d+ check --isolated --no-cache --target-version py314 --select F \.$")
+        self.assertIn(command, source(ROOT / "tests" / "README.md").splitlines())
+
     def test_dependabot_keeps_the_pinned_actions_current(self):
         """Pins go stale (the old v4 pins warned about the deprecated Node 20 runtime); a scheduled update PR
         surfaces that on its own instead of waiting for someone to notice."""

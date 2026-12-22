@@ -7,7 +7,7 @@ written by the reference implementation rather than by a writer of our own.
 """
 from pathlib import Path
 
-import gguf  # noqa: the reference writer, from llama.cpp's gguf-py
+import gguf  # the reference writer, from llama.cpp's gguf-py
 
 HERE = Path(__file__).resolve().parent
 

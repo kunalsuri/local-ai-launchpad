@@ -151,3 +151,8 @@ jobs:
         run: >-
           uvx pip-audit==2.10.1 --disable-pip --no-deps --progress-spinner off
           -r launchpad/external-apps/open-webui/requirements.lock
+      # Only the F rules (unused or undefined names), no style rules. A step here and not a job: .github/rulesets/main.json
+      # names the jobs. The same command is in launchpad/tests/README.md. It runs also when a new advisory failed a step above.
+      - name: Unused or undefined names (ruff)
+        if: ${{ !cancelled() }}
+        run: uvx ruff==0.16.9 check --isolated --no-cache --target-version py314 --select F .
