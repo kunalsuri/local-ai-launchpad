@@ -106,15 +106,15 @@ class TestModels(Base):
                 self.assertTrue(m["label"])
 
     def test_a_file_is_a_whisper_model_only_if_it_starts_with_the_ggml_magic(self):
-        self.assertTrue(whisper_server.is_whisper_model(self.model))
+        self.assertEqual(whisper_server.refusal(self.model), "")
         gguf = self.models / "ggml-x.bin"
         gguf.write_bytes(GGUF_MODEL)
-        self.assertFalse(whisper_server.is_whisper_model(gguf))
+        self.assertTrue(whisper_server.refusal(gguf))
         short = self.models / "short.bin"
         short.write_bytes(b"lm")
-        self.assertFalse(whisper_server.is_whisper_model(short))
-        self.assertFalse(whisper_server.is_whisper_model(self.models / "missing.bin"))
-        self.assertFalse(whisper_server.is_whisper_model(self.models), "a folder is not a model")
+        self.assertTrue(whisper_server.refusal(short))
+        self.assertTrue(whisper_server.refusal(self.models / "missing.bin"))
+        self.assertTrue(whisper_server.refusal(self.models), "a folder is not a model")
 
     def test_local_models_lists_the_good_file_and_names_the_refused_one(self):
         (self.models / "ggml-base.bin").write_bytes(GGUF_MODEL)

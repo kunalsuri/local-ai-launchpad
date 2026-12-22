@@ -18,7 +18,7 @@ Start the setup page as usual (see [Getting started](../getting-started.md)). Th
   Guard (what the local AI does): http://127.0.0.1:8765/guard
 ```
 
-**Guard** is also in the setup page's top bar. The page updates by itself every 2 seconds. When you start a chat, the
+**Guard** is also in the setup page's top bar. The page updates by itself every 2 seconds while its tab is visible. When you start a chat, the
 guard starts watching that llama-server straight away.
 
 Every page the setup server serves also shows the guard's verdict at the top right, and

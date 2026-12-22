@@ -659,7 +659,6 @@ class TestApiKey(Base):
     def test_a_restart_on_the_port_just_stopped_waits_for_the_os_to_release_it(self):
         """Windows can keep a port busy for a moment after its process exits; Start right after Stop must not 409."""
         self.started()
-        port = self.cs.status()["port"]
         self.wait("running")
         self.cs.stop()
         real, calls = chat_server.port_in_use, []

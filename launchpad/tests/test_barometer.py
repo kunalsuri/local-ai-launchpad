@@ -162,8 +162,8 @@ class TestOrigin(unittest.TestCase):
         self.assertEqual(self.origin(*too_deep)["relation"], "unknown", "a fourth step is not followed")
         cycle = [raw("a/x", cardData={"base_model": "b/x"}), raw("b/x", cardData={"base_model": "a/x"})]
         self.assertEqual(self.origin(*cycle)["relation"], "unknown")
-        selfref = parsed(raw("a/x", cardData={"base_model": "a/x"}))
-        self.assertEqual(b.ancestors(selfref[0], {"a/x": selfref[0]}), [])
+        selfref = raw("a/x", cardData={"base_model": "a/x"})
+        self.assertEqual(self.origin(selfref)["relation"], "unknown", "its own base model")
 
 
 class TestAddedMakers(Base):
@@ -955,7 +955,7 @@ class TestRefresh(Base):
             return None
         b.refresh(HW, fetch=self.hub(calls, listing=listing), now=1.0)
         snap = b.load()
-        self.assertLessEqual(len(snap["rows"]), b.MAX_ROWS)
+        self.assertLessEqual(len(snap["rows"]), 400)
         self.assertLessEqual(max(len(v) for v in snap["lists"].values()), max(b.TOP_N, b.TAB_N))
         self.assertLessEqual(len((self.tmp / "radar" / "barometer" / "latest.json").read_bytes()), 4_000_000)
 

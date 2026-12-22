@@ -19,7 +19,6 @@ sys.path.insert(0, str(HERE.parent / "utils"))
 sys.path.insert(0, str(HERE))
 import blind_test  # noqa: E402
 import model_setup as ms  # noqa: E402
-import state  # noqa: E402
 import test_chat_server as tcs  # noqa: E402  (module import: its test classes are not collected twice)
 import test_ui_server as tui  # noqa: E402
 

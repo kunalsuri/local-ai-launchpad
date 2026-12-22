@@ -18,7 +18,6 @@ import hashlib
 import hmac
 import json
 import os
-import platform
 import re
 import secrets
 import shutil
@@ -486,7 +485,7 @@ class App:
                     gpu_kind=self._install_gpu_kind, cuda_max=lambda: getattr(self.hw, "cuda_version", ""),
                     find=lambda: self.ms.find_llama_server(),
                     which=lambda name: self.probe.which(name), version=lambda argv: self.llama_version(argv),
-                    on_done=self._after_install)
+                    on_done=self._after_install, replacing=self.chat.help_running)
         args.update(kw)
         return llama_install.Installer(**args)
 
@@ -865,7 +864,7 @@ class App:
 
     # --- read-only answers ------------------------------------------------------------------------
     def state(self) -> dict:
-        ms, hw = self.ms, self.hw
+        hw = self.hw
         gpu = hw.gpu_kind in ("nvidia", "gpu") and hw.gpu_usable
         llama = self.llama_info()
         return {
@@ -1613,7 +1612,6 @@ class App:
     def snapshot(self) -> dict:
         if self.model_dl.is_in(("downloading", "testing")):
             return self.model_dl.snapshot()
-        ms = self.ms
         st = state.progress()
 
         def as_int(key):                                    # the same rule as state.get_int
@@ -1802,8 +1800,7 @@ def _speech_capture(app, q, body):
 
 
 def _barometer(app, q, body):
-    import barometer                    # only reads the saved snapshot: opening the page asks Hugging Face for nothing
-    return 200, app.barometer_view()
+    return 200, app.barometer_view()    # only reads the saved snapshot: opening the page asks Hugging Face for nothing
 
 
 def _guard_export(app, q, body):

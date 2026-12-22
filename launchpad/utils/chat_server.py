@@ -763,7 +763,8 @@ class ChatServer:
         self.gpu_usable = gpu_usable or (lambda: False)    # -> True when this machine has a graphics card llama.cpp can use
         self.gpu_expected = False                           # this run asked for the card (see start() and _read())
         self._flags = {}                                    # llama-server argv -> (its file, its flags, when): see help_flags
-        self._flags_lock = threading.Lock()                 # one --help at a time
+        self._flags_lock = threading.Lock()                 # for _flags; a first --help runs under it too
+        self.help_running = threading.Lock()                # held while --help runs, and while an install replaces files
         self._retry = None                                  # the thread of the last retry of --help
         self.lock = threading.Lock()
         self.lifecycle = threading.Lock()
@@ -807,7 +808,7 @@ class ChatServer:
             with self._flags_lock:                          # callers at the same time share one --help
                 known = flags.get(argv)
                 if not known or known[0] != file:
-                    known = flags[argv] = (file, server_flags(self.help(list(argv))), time.monotonic())
+                    known = flags[argv] = (file, self._ask_help(argv), time.monotonic())
         if known[1]:
             return known[1]
         started = time.monotonic() - known[2] >= NO_FLAGS_RETRY_S and self._retry_flags(flags, argv, known)
@@ -815,6 +816,10 @@ class ChatServer:
         if retry and (patient or started):
             retry.join(None if patient else RETRY_WAIT_S)
         return flags.get(argv, known)[1]
+
+    def _ask_help(self, argv: tuple) -> set:
+        with self.help_running:
+            return server_flags(self.help(list(argv)))
 
     def _retry_flags(self, flags: dict, argv: tuple, known: tuple) -> bool:
         """Ask --help again on a thread (self._retry), unless another caller has just done that. -> started?"""
@@ -824,7 +829,7 @@ class ChatServer:
             mark = flags[argv] = (known[0], known[1], time.monotonic())
 
             def ask():
-                answer = server_flags(self.help(list(argv)))
+                answer = self._ask_help(argv)
                 with self._flags_lock:
                     if flags.get(argv) is mark:             # else the program's file changed, and was asked since
                         flags[argv] = (mark[0], answer, time.monotonic())

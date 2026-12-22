@@ -32,7 +32,7 @@ function load(html, routes) {
   };
   fake.runScript(html, ctx, "guard/index.html");
   return {
-    created: doc.created, calls: fetch.calls, now: nowFetch.calls, timers: timers.list, tick: timers.tick,
+    doc, created: doc.created, calls: fetch.calls, now: nowFetch.calls, timers: timers.list, tick: timers.tick,
     el: (id) => doc.getElementById(id), text: (id) => doc.getElementById(id).textContent,
   };
 }
@@ -479,6 +479,23 @@ const html = fs.readFileSync(process.argv[2], "utf8");
     const plain = p.calls.filter((c) => c.path === "/api/guard").length;
     expect(plain <= 1, "one /api/guard per poll, not two: " + p.calls.map((c) => c.path).join(","));
     expect(p.el("guard-pill").getAttribute("data-level") === "idle", p.text("guard-pill"));
+  });
+
+  await check("a hidden tab asks nothing, and a tab shown again asks at once", async () => {
+    const p = load(html, { "/api/guard": guard(), "/api/now": NOW });
+    await settle();
+    const asked = () => [p.calls.length, p.now.length].join(" and ");
+    const before = asked();
+    p.doc.visibilityState = "hidden";
+    for (let i = 0; i < 3; i++) { await p.tick(); await settle(); }
+    expect(asked() === before, "asked while hidden: " + before + ", then " + asked());
+    const timers = p.timers.length;
+    p.doc.visibilityState = "visible";
+    const guards = p.calls.length, nows = p.now.length;
+    for (const fn of p.doc.listeners.visibilitychange || []) fn();
+    await settle();
+    expect(p.calls.length === guards + 1 && p.now.length === nows + 1, "asked at once, each one time: " + asked());
+    expect(p.timers.length === timers, "no second loop: " + timers + " timers, then " + p.timers.length);
   });
 
   fake.finish();

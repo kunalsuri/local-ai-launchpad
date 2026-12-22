@@ -1093,7 +1093,7 @@ class TestUserDocsSayWhatTheProgramDoes(unittest.TestCase):
                 self.assertRegex(text, r"(?i)setup page", "which way the model was started")
                 self.assertRegex(text, r"(?i)\bserve\b|`serve`")
                 self.assertRegex(text, rf":{guarded}|next port up|port \+ 1|PORT \+ 1", "the guarded address of the setup page")
-                self.assertRegex(text, rf"(?i)guard", "who answers there")
+                self.assertRegex(text, r"(?i)guard", "who answers there")
         readme = flat(places["README.md"])
         self.assertIn(f"127.0.0.1:{guarded}/v1", readme)
         self.assertIn(f"127.0.0.1:{plain}/v1", readme)

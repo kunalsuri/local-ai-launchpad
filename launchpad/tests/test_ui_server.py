@@ -461,7 +461,7 @@ class TestPageScript(unittest.TestCase):
         done = subprocess.run(["node", str(HERE / "guard_harness.js"), str(ui_server.GUARD_PAGE)],
                               capture_output=True, text=True, encoding="utf-8", timeout=120)
         results = [json.loads(line) for line in done.stdout.splitlines() if line.startswith("{")]
-        self.assertGreaterEqual(len(results), 37, done.stdout + done.stderr)
+        self.assertGreaterEqual(len(results), 38, done.stdout + done.stderr)
         for r in results:
             with self.subTest(r["name"]):
                 self.assertTrue(r["ok"], r["detail"])
@@ -2770,6 +2770,14 @@ class TestLlamaVersionCache(UiBase):
         chat.help = lambda argv: "--api-key KEY   the password\n"
         self.app._after_install()
         self.assertTrue(chat.key_wanted())
+
+    def test_the_installer_waits_for_a_help_that_runs(self):
+        inst = self.app.make_installer()
+        self.app.chat.find_server = lambda: [str(self.exe)]
+        seen = []
+        self.app.chat.help = lambda argv: seen.append(inst.replacing.locked()) or ""
+        self.app.chat.help_flags()
+        self.assertEqual((seen, inst.replacing.locked()), ([True], False))
 
     def test_a_path_that_cannot_be_statted_is_never_cached(self):
         self.found_server = str(self.tmp / "missing" / "llama-server")

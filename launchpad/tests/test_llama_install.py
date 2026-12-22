@@ -296,6 +296,28 @@ class TestInstall(InstallBase):
         self.assertFalse(s.get("shadowed"))
         self.assertFalse((self.bin / li.STAGING).exists(), "the staging folder is removed")
 
+    def test_the_files_are_replaced_only_while_the_program_is_kept_from_running(self):
+        """Windows cannot replace a program that runs, and it could leave a mix of builds. `replacing` is held for the
+        moves only: not for the download, and not when the result is reported."""
+        self.serve("llama-b7777-bin-ubuntu-x64.tar.gz", tar_bytes("llama-b7777", {"llama-server": b"FAKE-OK"}))
+        self.found = str(self.bin / "llama-server")
+        lock, real, during = threading.Lock(), os.replace, []
+
+        def replace(src, dst):
+            during.append(lock.locked())
+            return real(src, dst)
+        self.inst.replacing = lock
+        with unittest.mock.patch.object(li.os, "replace", replace):
+            lock.acquire()                              # a --help is running
+            self.inst.start()
+            self.wait("installing")
+            time.sleep(0.2)
+            self.assertEqual((during, (self.bin / "llama-server").exists()), ([], False), "it waits")
+            lock.release()
+            self.assertEqual(self.wait("done", "failed")["state"], "done")
+        self.assertEqual(during, [True])
+        self.assertFalse(lock.locked())
+
     def test_windows_cuda_build_brings_its_runtime_dlls(self):
         self.system, self.machine, self.gpu = "Windows", "AMD64", "nvidia"
         self.inst = self.make()

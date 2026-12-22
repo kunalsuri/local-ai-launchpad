@@ -5,7 +5,6 @@ The engine is tests/fake_transcribe_engine.py, a real process on a free localhos
 injectable command; its own Python is a placeholder file in a temporary folder. Rule 2: the OS, the environment and
 the folders are pinned in each test.
 """
-import json
 import os
 import shutil
 import socket

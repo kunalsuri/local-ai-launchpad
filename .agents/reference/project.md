@@ -18,7 +18,7 @@ The file-by-file map is [docs/dev/layout.md](../../docs/dev/layout.md); `test_do
 | Folder | What is in it |
 | --- | --- |
 | `utils/` | The program. Python standard library only, one module per job, each with a `launchpad/tests/test_<name>.py`. |
-| `ui/` | The six single-file pages. `launchpad/ui/_shared/` is the one source of the common look (rule 15). |
+| `ui/` | The single-file pages, one folder each. `launchpad/ui/_shared/` is the one source of the common look (rule 15). |
 | `scripts/` | The bootstrap every launcher calls (`lib`) and the Windows developer setup (`dev-setup.ps1`). The launchers themselves are `launchpad.bat`, `launchpad.sh` and `launchpad.command` in the repository root. |
 | `tests/` | The offline suite and its doubles ([launchpad/tests/README.md](../../launchpad/tests/README.md)). |
 | `tools/` | Developer tools, not part of the app (`ui_sync.py`, the documentation media). |
