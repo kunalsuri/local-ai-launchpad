@@ -3,7 +3,7 @@
 One row per thing found and not fixed, added in the pre-push ledger pass. Format and rules:
 [README.md](README.md). Decisions: [decisions.md](decisions.md).
 
-Next unused ID is B-20. Advance this counter when adding a row. Closed items stay in Git history.
+Next unused ID is B-22. Advance this counter when adding a row. Closed items stay in Git history.
 
 Status: `open`, `doing`, `done`, `wontfix`. Area: one word from the list in [README.md](README.md#formats). Where: a
 path, plus a function or heading, never a line number.
@@ -29,3 +29,5 @@ path, plus a function or heading, never a line number.
 | B-17 | open | models | Discover offers IQ2_XXS files of 9B and 27B models as "ok", and picks files at 97 to 99 percent of the memory budget | `launchpad/utils/hf_discover.py` evaluate_repo, place | agent, full-system check |  |
 | B-18 | open | ci | Verify Windows browser navigation and the Python suite's duration on CI. Check current CI before changing timeouts. | `.github/workflows/ci.yml` Windows tests | agent, Linux review |  |
 | B-19 | open | speech | Verify recovery from a stalled speech engine beyond the cleanup deadline with real engines. | `launchpad/utils/speech_lab.py` Lab | agent, Linux review |  |
+| B-20 | open | ui | The OCR and speech engines can start while Compare models runs, so two models can share the memory. Only a blind test blocks them | `launchpad/utils/ui_server.py` CONFLICTS, App._engine_start | agent, code review |  |
+| B-21 | open | models | A model started in a terminal with `serve` is not detected before a blind test starts, so both can be in memory together | `launchpad/utils/ui_server.py` App.blind_start | agent, code review |  |

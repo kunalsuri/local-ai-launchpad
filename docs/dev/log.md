@@ -13,3 +13,4 @@ Read the last lines with `python launchpad/tools/orient.py`. Never edit an old l
 - [2026-12-21] wip | Better evidence for the [agent queue](../guides/agent-queue.md): failed test names, hidden checks, a Guard timing test by growth, finished specs, a ruleset for `main`. Branch claude/beautiful-dijkstra-x3gv30. Next: the owner imports the ruleset.
 - [2026-12-21] ingest | Added [Blind Test](../guides/blind-test.md) in Labs: two local models, votes without names, a scoreboard. Checked the chat-server, guard and test-harness pages; no text changed.
 - [2026-12-22] ingest | Added [experiment 05](../reports/2026-12-22-autonomous-development-experiment-05.md): Blind Test from one request to green CI, and which check found which defect.
+- [2026-12-22] ledger | The owner approved two backlog rows (B-20, B-21) and two decisions (D-18, D-19) for Blind Test.

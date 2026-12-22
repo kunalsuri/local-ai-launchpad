@@ -27,6 +27,8 @@ Read this index first, then open only the entry you need. A test keeps it equal 
 | D-15 | accepted | The server refuses to start a file with a tensor type llama.cpp does not know |
 | D-16 | accepted | A symbolic link in the models folder is never started, and is shown as a shortcut |
 | D-17 | accepted | docs/dev is also a wiki that agents keep, read through two tools |
+| D-18 | accepted | Blind Test shows both answers only when both models have finished |
+| D-19 | accepted | Blind Test saves only vote counts and model names |
 
 ## D-01: Speech-to-text is a learning lab, not a daily dictation tool
 Status: accepted
@@ -180,3 +182,18 @@ decisions need the owner's write, edit or skip. A page older than its code is a 
 change does not fail CI and nobody bumps checked_at without reading. Path-scoped rules are not put in `.claude/rules/`:
 `.claude/` holds no instructions. The wiki has three pages (guard, chat-server, test-harness); others are added only
 after a measurement shows the first ones help. Pinned by test_docs' TestDevWiki and test_wiki.
+
+## D-18: Blind Test shows both answers only when both models have finished
+Status: accepted
+Decided: 2026-12-22
+Why: The models run one after another, and the page shows which one works. An answer that appears while its model runs
+names its writer, so the vote is no longer blind. The wait is the price: do not stream or show an answer early. The
+server sends no answer text before both have finished, so the page cannot leak it. Pinned by test_blind_test's
+test_no_response_links_a_model_to_an_answer_before_the_vote.
+
+## D-19: Blind Test saves only vote counts and model names
+Status: accepted
+Decided: 2026-12-22
+Why: Prompts can be private, and the scoreboard does not need them. The prompts and the answers stay in memory until the
+next test or until the setup page closes, so there is no history of past tests. Pinned by test_blind_test's
+test_prompts_and_answers_are_never_written_to_disk and test_source_audit's test_blind_test_writes_only_the_votes.
