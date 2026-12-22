@@ -17,3 +17,4 @@ Read the last lines with `python launchpad/tools/orient.py`. Never edit an old l
 - [2026-12-22] ingest | Fixed stale llama-server flags after an install, jobs that could start together, and stalled clients of the guarded address. Updated the chat-server and guard pages.
 - [2026-12-22] ingest | The guarded address limits slow requests and clients that stop reading; the release lookup and --help run outside the shared lock. Updated the chat-server and guard pages.
 - [2026-12-22] ingest | Multiple deletes read the folder once, a hidden Guard page asks nothing, an install waits for a running --help, unused code removed. Updated the chat-server and guard pages.
+- [2026-12-22] ingest | CI runs the tests on each OS in parallel processes, and the audit job runs ruff (F rules only). Updated the test-harness page.
