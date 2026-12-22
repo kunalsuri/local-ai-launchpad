@@ -479,7 +479,7 @@ class App:
         """Ask llama-server for its flags before taking run_lock: the first --help can take 20 seconds, and under the
         lock everything else would wait for it. Not during an install, which replaces the program."""
         if not self._is_busy("install"):
-            self.chat.help_flags()
+            self.chat.help_flags(patient=True)
 
     def make_installer(self, **kw):
         args = dict(bin_dir=lambda: self.bin_dir, system=lambda: self.probe.system, machine=lambda: self.probe.machine,

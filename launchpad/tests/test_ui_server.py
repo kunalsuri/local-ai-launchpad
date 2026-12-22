@@ -3809,7 +3809,7 @@ class TestConflictMatrix(UiBase):
         for n in ("a.gguf", "b.gguf"):
             (d / n).write_bytes(gguf_with_arch("llama"))  # real headers: the router leaves out files it cannot load
         self.app.chat.find_server = lambda: list(tcs.SERVER)
-        self.app.chat.help_flags = lambda: {"--models-preset", "--models-max", "--ctx-size"}
+        self.app.chat.help_flags = lambda patient=False: {"--models-preset", "--models-max", "--ctx-size"}
         self.app.chat.start = lambda *a, **kw: (202, {"state": "starting"})
         self.app.installer.start = lambda variant="auto": (202, {"state": "checking"})
         self.app._projector_offer = lambda repo: (("mmproj-x.gguf", 7), "")
@@ -3990,7 +3990,7 @@ class TestConflictMatrix(UiBase):
         for action in ("chat", "router", "compare", "blind"):
             asked = []
 
-            def help_flags():
+            def help_flags(patient=False):
                 asked.append(self.app.run_lock.locked())
                 return flags()
             with self.subTest(action=action), self.busy(()), \
@@ -4000,9 +4000,22 @@ class TestConflictMatrix(UiBase):
                 self.assertTrue(asked)
                 self.assertFalse(asked[0], "the first one is asked before the lock; later ones are remembered")
 
+    def test_a_start_waits_for_the_whole_help(self):
+        for action in ("chat", "router", "compare", "blind"):
+            asked = []
+
+            def help_flags(patient=False):
+                asked.append(patient)
+                return {"--models-preset", "--models-max", "--ctx-size"}
+            with self.subTest(action=action), self.busy(()), \
+                    unittest.mock.patch.object(self.app, "_cannot_start", lambda *a: ""), \
+                    unittest.mock.patch.object(self.app.chat, "help_flags", help_flags):
+                self.attempt(action)
+                self.assertTrue(asked and asked[0])
+
     def test_llama_server_is_not_run_for_its_flags_while_an_install_replaces_it(self):
         with self.busy(("install",)), unittest.mock.patch.object(
-                self.app.chat, "help_flags", lambda: self.fail("run during an install")):
+                self.app.chat, "help_flags", lambda patient=False: self.fail("run during an install")):
             self.assertEqual(self.attempt("chat"), self.RULES["chat"][0][1])
 
     def test_image_support_does_not_start_to_download_during_a_delete(self):

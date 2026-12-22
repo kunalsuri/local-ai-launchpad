@@ -494,6 +494,57 @@ class TestSettings(Base):
             time.sleep(0.02)
         self.assertIn("--ctx-size", cs.help_flags(), "the late answer is used")
 
+    def test_a_start_waits_for_a_retry_that_is_slow_but_works(self):
+        """Without the flags llama-server would start without its password. So a start (patient) waits for the whole
+        --help, also for one that another caller, such as a poll, has already started."""
+        for polled_first in (False, True):
+            with self.subTest(polled_first=polled_first), \
+                    unittest.mock.patch.object(chat_server, "RETRY_WAIT_S", 0.05):
+                cs = self.flags_of("/x/llama-server", [""])
+                self.assertEqual(cs.help_flags(), set())
+                cs._flags = {argv: (file, flags, when - chat_server.NO_FLAGS_RETRY_S)
+                             for argv, (file, flags, when) in cs._flags.items()}
+
+                def slow(argv):
+                    time.sleep(0.6)
+                    return HELP
+                cs.help = slow
+                if polled_first:
+                    self.assertEqual(cs.help_flags(), set())
+                self.assertIn("--api-key", cs.help_flags(patient=True))
+                self.assertTrue(cs.key_wanted())
+
+    def test_llama_server_gets_its_password_when_the_retry_is_slow(self):
+        cs = self.flags_of("/x/llama-server", [""])
+        cs.help_flags()
+        cs._flags = {argv: (file, flags, when - chat_server.NO_FLAGS_RETRY_S)
+                     for argv, (file, flags, when) in cs._flags.items()}
+
+        def slow(argv):
+            time.sleep(0.6)
+            return HELP
+        cs.help, started = slow, []
+
+        def launch(argv, env):
+            started.append(argv)
+            raise OSError("not in this test")
+        with unittest.mock.patch.object(chat_server, "RETRY_WAIT_S", 0.05), \
+                unittest.mock.patch.object(chat_server, "_start_process", launch):
+            cs.start(self.model, "M", free_port())
+        self.assertEqual(len(started), 1)
+        self.assertIn("--api-key", " ".join(started[0]))
+
+    def test_an_answer_asked_for_before_an_install_is_not_kept_after_it(self):
+        cs = self.flags_of("/x/llama-server", [""])
+
+        def during_an_install(argv):
+            cs.forget_flags()
+            return ""
+        cs.help = during_an_install
+        self.assertEqual(cs.help_flags(), set())
+        cs.help = lambda argv: HELP
+        self.assertIn("--ctx-size", cs.help_flags())
+
 
 class TestRouterMode(Base):
     """Router mode: llama-server without -m; it is ready when its documented GET /models answers."""

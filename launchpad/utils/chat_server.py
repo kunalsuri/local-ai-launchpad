@@ -764,6 +764,7 @@ class ChatServer:
         self.gpu_expected = False                           # this run asked for the card (see start() and _read())
         self._flags = {}                                    # llama-server argv -> (its file, its flags, when): see help_flags
         self._flags_lock = threading.Lock()                 # one --help at a time
+        self._retry = None                                  # the thread of the last retry of --help
         self.lock = threading.Lock()
         self.lifecycle = threading.Lock()
         self.proc = None
@@ -786,11 +787,12 @@ class ChatServer:
         value = str(self.environ.get("PORT") or "").strip()
         return int(value) if value.isdigit() and 0 < int(value) < 65536 else DEFAULT_PORT
 
-    def help_flags(self) -> set:
+    def help_flags(self, patient: bool = False) -> set:
         """The flags this llama-server lists in --help (none when it is not found). Asked once while the program's file
         stays the same: an install or an upgrade puts another build at the same path. An answer with no flags is a
-        --help that failed (a timeout, a missing library), so after NO_FLAGS_RETRY_S the next caller asks again
-        (_retry_flags). Callers at the same time share one --help."""
+        --help that failed (a timeout, a missing library), so after NO_FLAGS_RETRY_S the next caller asks again. That
+        one may hang as the last did, so it runs on its own thread and its caller waits RETRY_WAIT_S. patient: wait
+        until it ends. A start needs that: without the flags, llama-server would get no password."""
         argv = tuple(self.find_server())
         if not argv:
             return set()
@@ -799,39 +801,41 @@ class ChatServer:
             file = (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns)
         except OSError:
             file = None
-        known = self._flags.get(argv)                       # read once: forget_flags may run on another thread
+        flags = self._flags                                 # this dict all through: see forget_flags
+        known = flags.get(argv)
         if not known or known[0] != file:
-            with self._flags_lock:
-                known = self._flags.get(argv)               # another caller may have asked while this one waited
+            with self._flags_lock:                          # callers at the same time share one --help
+                known = flags.get(argv)
                 if not known or known[0] != file:
-                    known = (file, server_flags(self.help(list(argv))), time.monotonic())
-                    self._flags[argv] = known
-        if known[1] or time.monotonic() - known[2] < NO_FLAGS_RETRY_S:
+                    known = flags[argv] = (file, server_flags(self.help(list(argv))), time.monotonic())
+        if known[1]:
             return known[1]
-        return self._retry_flags(argv, known)
+        started = time.monotonic() - known[2] >= NO_FLAGS_RETRY_S and self._retry_flags(flags, argv, known)
+        retry = self._retry
+        if retry and (patient or started):
+            retry.join(None if patient else RETRY_WAIT_S)
+        return flags.get(argv, known)[1]
 
-    def _retry_flags(self, argv: tuple, known: tuple) -> set:
-        """Ask --help again after an answer with no flags. It may hang as the last one did, so it runs on its own thread
-        and only the caller that starts it waits, for RETRY_WAIT_S. A later answer is there for the next caller."""
+    def _retry_flags(self, flags: dict, argv: tuple, known: tuple) -> bool:
+        """Ask --help again on a thread (self._retry), unless another caller has just done that. -> started?"""
         with self._flags_lock:
-            if self._flags.get(argv) is not known:          # another caller started the retry, or an install came between
-                return self._flags.get(argv, known)[1]
-            mark = (known[0], known[1], time.monotonic())
-            self._flags[argv] = mark
+            if flags.get(argv) is not known:
+                return False
+            mark = flags[argv] = (known[0], known[1], time.monotonic())
 
-        def ask():
-            flags = server_flags(self.help(list(argv)))
-            with self._flags_lock:
-                if self._flags.get(argv) is mark:
-                    self._flags[argv] = (mark[0], flags, time.monotonic())
-        thread = threading.Thread(target=ask, daemon=True)
-        thread.start()
-        thread.join(RETRY_WAIT_S)
-        return self._flags.get(argv, mark)[1]
+            def ask():
+                answer = server_flags(self.help(list(argv)))
+                with self._flags_lock:
+                    if flags.get(argv) is mark:             # else the program's file changed, and was asked since
+                        flags[argv] = (mark[0], answer, time.monotonic())
+            self._retry = threading.Thread(target=ask, daemon=True)
+            self._retry.start()
+        return True
 
     def forget_flags(self) -> None:
-        """Ask --help again at the next use, even if the program's file looks the same (after an install)."""
-        self._flags.clear()
+        """Ask --help again at the next use, even if the program's file looks the same (after an install). A new dict,
+        so that a --help running now cannot leave its answer about the old build here."""
+        self._flags = {}
 
     def command(self, model: Path, port=None, settings=None, key: str = "", key_file: str = "") -> tuple:
         """settings (from settings_args) go before EXTRA_ARGS: for a flag given twice the last wins, so flags the
@@ -927,6 +931,7 @@ class ChatServer:
             return code, body
         if not self.find_server():
             return release(409, {"error": NOT_FOUND, "missing": True})
+        self.help_flags(patient=True)                       # refusal() and the password depend on them
         if self.refusal():
             return release(409, {"error": self.refusal(), "refused": True})
         key = secrets.token_urlsafe(24) if self.key_wanted() else ""     # this run's password for llama-server

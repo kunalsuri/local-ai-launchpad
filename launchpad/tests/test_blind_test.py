@@ -440,7 +440,7 @@ class TestApi(BlindBase):
     def test_thinking_is_off_when_llama_server_can_do_that(self):
         for flags, want in (({"--ctx-size", "--reasoning-budget"}, ["-c", "4096", "--reasoning-budget", "0"]),
                             ({"--ctx-size"}, ["-c", "4096"]), (set(), [])):
-            with self.subTest(flags=flags), unittest.mock.patch.object(self.app.chat, "help_flags", lambda: flags), \
+            with self.subTest(flags=flags), unittest.mock.patch.object(self.app.chat, "help_flags", lambda patient=False: flags), \
                     unittest.mock.patch.object(blind_test.compare, "Comparison") as made:
                 made.return_value = FakeComparison()
                 self.begin()
