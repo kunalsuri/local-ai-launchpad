@@ -41,6 +41,7 @@ from pathlib import Path
 
 DEFAULT_PORT = 8080
 LOG_LINES = 200
+NO_FLAGS_RETRY_S = 30       # seconds before a llama-server whose --help listed no flags is asked again (one try: up to 20 s)
 NOT_FOUND = ("llama-server was not found (looked in LLAMA_SERVER, your PATH, this project's bin folder and "
              "~/llama.cpp/build/bin), so a chat cannot be started yet.")
 # llama.cpp's load log says how many layers went to the GPU. The wording is reconstructed, not checked against a live
@@ -760,7 +761,7 @@ class ChatServer:
         self.echo = echo                                    # called with each line llama-server prints, key hidden (guard_run.py)
         self.gpu_usable = gpu_usable or (lambda: False)    # -> True when this machine has a graphics card llama.cpp can use
         self.gpu_expected = False                           # this run asked for the card (see start() and _read())
-        self._flags = {}                                    # llama-server argv -> its flags (asked once per program)
+        self._flags = {}                                    # llama-server argv -> (its file, its flags, when): see help_flags
         self.lock = threading.Lock()
         self.lifecycle = threading.Lock()
         self.proc = None
@@ -784,13 +785,27 @@ class ChatServer:
         return int(value) if value.isdigit() and 0 < int(value) < 65536 else DEFAULT_PORT
 
     def help_flags(self) -> set:
-        """The flags this llama-server lists in --help (asked once per program; none when it is not found)."""
+        """The flags this llama-server lists in --help (none when it is not found). Asked once while the program's file
+        stays the same: an install or an upgrade puts another build at the same path. An answer with no flags is a
+        --help that failed (a timeout, a missing library), so it is only kept for NO_FLAGS_RETRY_S."""
         argv = tuple(self.find_server())
         if not argv:
             return set()
-        if argv not in self._flags:
-            self._flags[argv] = server_flags(self.help(list(argv)))
-        return self._flags[argv]
+        try:
+            st = os.stat(argv[0])                           # follows links: a Homebrew upgrade repoints one
+            file = (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns)
+        except OSError:
+            file = None
+        known = self._flags.get(argv)                       # read once: forget_flags may run on another thread
+        if known and known[0] == file and (known[1] or time.monotonic() - known[2] < NO_FLAGS_RETRY_S):
+            return known[1]
+        flags = server_flags(self.help(list(argv)))
+        self._flags[argv] = (file, flags, time.monotonic())
+        return flags
+
+    def forget_flags(self) -> None:
+        """Ask --help again at the next use, even if the program's file looks the same (after an install)."""
+        self._flags.clear()
 
     def command(self, model: Path, port=None, settings=None, key: str = "", key_file: str = "") -> tuple:
         """settings (from settings_args) go before EXTRA_ARGS: for a flag given twice the last wins, so flags the

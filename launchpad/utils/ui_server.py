@@ -394,7 +394,9 @@ class App:
         self._version_cache = None      # (key, result) of the last `--version` run: see _server_version
         self.installer = self.make_installer()
         self.whisper_installer = self.make_whisper_installer()
-        # Starting a chat and installing llama.cpp exclude each other: an install replaces the files a chat runs.
+        # Held from a why_busy check to the start that follows, by every action that excludes one of another kind: a
+        # chat, an install, a comparison, a blind test, an engine, a model download, a delete. Where self.lock is
+        # needed too, this one is taken first, never after it.
         self.run_lock = threading.Lock()
         # The guard (guard.py): watches the llama-server this page runs, and puts an audit address in front of it.
         # the page's choice outlives a restart; else LP_GUARD_MODE (guard.mode_choice says which, serve() prints it)
@@ -511,6 +513,7 @@ class App:
     def _after_install(self) -> None:
         """A new llama.cpp build may use the GPU where the old one could not: detect again, so picks follow."""
         self._version_cache = None      # a fresh install is always asked again, even if the file identity matched
+        self.chat.forget_flags()
         self.hw = self.ms.detect_hw()
         self.ms.save_hw(self.hw)
 
@@ -624,7 +627,7 @@ class App:
         variant = body.get("variant", "auto")
         if not isinstance(variant, str) or variant not in WHISPER_VARIANTS:
             return 400, {"error": "variant must be one of: " + ", ".join(WHISPER_VARIANTS) + "."}
-        with self.lock:
+        with self.run_lock, self.lock:          # run_lock: whisper-server starts under it, self.lock: the model download
             why = self.why_busy("whisper_install")
             if why:
                 return 409, {"error": why}
@@ -669,9 +672,12 @@ class App:
         path = self.whisper_local()[0].get(name)
         if path is None:
             return 400, {"error": f"{name} is not downloaded yet (or is not a whisper.cpp model file). Download it first."}
-        if self.whisper_installer.status().get("state") in INSTALL_BUSY:
-            return 409, {"error": "whisper.cpp is being installed. Start whisper-server when the install has finished."}
-        return self._engine_start(lambda: self.whisper.start(path))
+
+        def start():                            # under run_lock, as the install's own check is
+            if self.whisper_installer.status().get("state") in INSTALL_BUSY:
+                return 409, {"error": "whisper.cpp is being installed. Start whisper-server when the install has finished."}
+            return self.whisper.start(path)
+        return self._engine_start(start)
 
     # --- the Speech lab's comparison (speech_lab.py): the same audio to every running engine ---------------------
     def speech_start(self, body: dict) -> tuple:
@@ -1027,7 +1033,7 @@ class App:
         offer, why = self._projector_offer(repo)
         if not offer:
             return 409, {"error": why}
-        with self.lock:
+        with self.run_lock, self.lock:          # run_lock: a delete runs under it, self.lock: the other downloads
             why = self.why_busy("vision")       # one download at a time: they share the connection and the disk
             if why:
                 return 409, {"error": why}
@@ -1633,7 +1639,7 @@ class App:
         offer = self.offered.get(mid)
         if not offer:
             return 404, {"error": "Unknown model. Reload the page."}
-        with self.lock:
+        with self.run_lock, self.lock:          # run_lock: a blind test starts under it, self.lock: the other downloads
             why = self.why_busy("download")
             if why:
                 return 409, {"error": why}

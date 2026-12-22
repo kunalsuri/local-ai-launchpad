@@ -78,6 +78,7 @@ OPEN_TRIES = 20                   # times a writer reopens the log because it wa
 LOCK_AT = 1 << 40                 # Windows locks a byte range: one far past the end, so reading the log is never blocked
 SNIPPET = 80                      # characters shown either side of a match
 UPSTREAM_TIMEOUT = 3600           # a long answer on a slow computer
+IDLE_TIMEOUT = 120                # seconds a client may send nothing before its whole request has arrived
 EVERY = 3                         # seconds between the checks of a running llama-server (setup page and guard_run.py)
 ELSEWHERE = 50                    # lines of other processes the Guard page shows
 ELSEWHERE_BYTES = 1 << 20         # the end of the log read to find them (a request line is under 1 KB without content)
@@ -2220,6 +2221,7 @@ def _proxy_handler(proxy: AuditProxy):
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
         server_version = "launchpad-guard"
+        timeout = IDLE_TIMEOUT          # a request that stops half-way must not hold a thread for good
 
         def log_message(self, *_args):
             pass
@@ -2325,6 +2327,7 @@ def _proxy_handler(proxy: AuditProxy):
                 body, complete = self.read_body()
             except ValueError:
                 body, complete = b"", False
+            self.connection.settimeout(None)    # the request is here: a program may take its time to read the answer
             if not self.host_ok():
                 return self.fail(403, "The guard only answers requests addressed to 127.0.0.1 or localhost.")
             if not self.browser_ok():

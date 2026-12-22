@@ -1925,6 +1925,53 @@ class TestAuditProxy(GuardBase):
         finally:
             conn.close()
 
+    def idle_proxy(self, upstream):
+        """An audit address that waits 1 second, not guard.IDLE_TIMEOUT, for a request to arrive."""
+        with mock.patch.object(guard, "IDLE_TIMEOUT", 1):
+            proxy = guard.AuditProxy(self.g, upstream)
+            port = proxy.start(0)
+        self.addCleanup(proxy.stop)
+        return port
+
+    def test_a_client_that_stops_sending_is_closed_not_kept_forever(self):
+        """A request whose headers or body never finish must not hold a thread for good. Nothing of it reaches
+        llama-server."""
+        self.assertGreater(guard.IDLE_TIMEOUT, 30, "long enough for a slow program, short enough to free threads")
+        port = self.idle_proxy(self.up.server_address[1])
+        head = f"POST /v1/chat/completions HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n"
+        for name, sent in (("headers", head), ("body", head + "Content-Length: 100\r\n\r\n{"),
+                           ("chunks", head + "Transfer-Encoding: chunked\r\n\r\n5\r\nab")):
+            with self.subTest(stops_in=name), socket.create_connection(("127.0.0.1", port), timeout=10) as conn:
+                conn.sendall(sent.encode())
+                started = time.monotonic()
+                while conn.recv(4096):
+                    pass
+                self.assertLess(time.monotonic() - started, 8, "closed by the guard's timeout, not by this test's")
+        self.assertEqual(Upstream.seen, [])
+
+    def test_the_wait_for_a_request_does_not_limit_the_answer(self):
+        """A program that is slow to read a long answer still gets all of it: the timeout ends with the request."""
+        size = 32 * 1048576                                 # more than the sockets hold, so the guard has to wait
+
+        class Long(Upstream):
+            def do_POST(self):
+                self.rfile.read(int(self.headers["Content-Length"]))
+                self.send_response(200)
+                self.send_header("Content-Length", str(size))
+                self.end_headers()
+                for _ in range(size // 65536):
+                    self.wfile.write(b" " * 65536)
+        up = QuickServer(("127.0.0.1", 0), Long)
+        threading.Thread(target=up.serve_forever, daemon=True).start()
+        self.addCleanup(up.server_close)
+        self.addCleanup(up.shutdown)
+        conn = http.client.HTTPConnection("127.0.0.1", self.idle_proxy(up.server_address[1]), timeout=30)
+        self.addCleanup(conn.close)
+        conn.request("POST", "/v1/chat/completions", body=b"{}")
+        reply = conn.getresponse()
+        time.sleep(2.5)
+        self.assertEqual(len(reply.read()), size)
+
     def test_a_strict_start_binds_that_port_or_nothing(self):
         """The serve scripts open the port the user asked for: a neighbour port would be a different address."""
         busy = QuickServer(("127.0.0.1", 0), Upstream)

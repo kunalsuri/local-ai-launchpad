@@ -411,6 +411,41 @@ class TestSettings(Base):
         cs.find_server = lambda: []
         self.assertEqual(cs.help_flags(), set(), "no llama-server: no flags")
 
+    def flags_of(self, program, answers):
+        """A ChatServer whose program is a file, and whose --help gives these answers in turn (the last one repeats)."""
+        return chat_server.ChatServer(find_server=lambda: [str(program)], environ=self.env, system=self.system,
+                                      which=lambda n: "",
+                                      help=lambda argv: answers.pop(0) if len(answers) > 1 else answers[0])
+
+    def test_a_new_build_at_the_same_path_is_asked_for_its_flags(self):
+        """An install replaces the file in bin/: flags remembered by path alone were the old build's until a restart."""
+        with tempfile.TemporaryDirectory() as tmp:
+            program = Path(tmp) / "llama-server"
+            program.write_bytes(b"old build")
+            cs = self.flags_of(program, [OLD_HELP, HELP])
+            self.assertNotIn("--ctx-size", cs.help_flags())
+            self.assertNotIn("--ctx-size", cs.help_flags(), "the same file is asked once")
+            program.write_bytes(b"a new and longer build")
+            self.assertIn("--ctx-size", cs.help_flags())
+
+    def test_forget_flags_asks_the_same_file_again(self):
+        cs = self.flags_of("/x/llama-server", [OLD_HELP, HELP])
+        self.assertNotIn("--ctx-size", cs.help_flags())
+        cs.forget_flags()
+        self.assertIn("--ctx-size", cs.help_flags())
+
+    def test_a_help_with_no_flags_is_asked_again_but_not_on_every_call(self):
+        """No flags means --help failed (a timeout, a missing library). It may work later, so the empty answer is
+        not kept for good; it is kept for a while, because each try can take 20 seconds."""
+        cs = self.flags_of("/x/llama-server", [""])
+        self.assertGreater(chat_server.NO_FLAGS_RETRY_S, 20, "longer than one --help may take")
+        self.assertEqual(cs.help_flags(), set())
+        cs.help = lambda argv: self.fail("asked again at once")
+        self.assertEqual(cs.help_flags(), set())
+        cs.help = lambda argv: HELP
+        with unittest.mock.patch.object(chat_server, "NO_FLAGS_RETRY_S", 0):
+            self.assertIn("--ctx-size", cs.help_flags())
+
 
 class TestRouterMode(Base):
     """Router mode: llama-server without -m; it is ready when its documented GET /models answers."""
