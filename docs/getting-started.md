@@ -7,7 +7,7 @@ connection. Back to the [documentation home](README.md).
 ## What you need
 
 - **uv**, nothing else. The launcher uses it to install the project's own Python 3.14 (into `.python/`) and build `.venv`
-  from it, so you do not install Python or run `pip` yourself, and your system Python is never used. It installs no Python packages.
+  from it, so you do not install Python or run `pip` yourself, and your system Python is never used. A start installs no Python packages.
   Install it with `winget install --id astral-sh.uv` (Windows), `brew install uv` (macOS) or the
   [uv installer](https://docs.astral.sh/uv/getting-started/installation/), then open a new terminal. The first start
   downloads Python, so it needs the network; every start after that only checks it, and fixes only what is missing.

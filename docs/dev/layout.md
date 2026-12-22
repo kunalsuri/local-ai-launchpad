@@ -175,7 +175,7 @@ local-ai-launchpad/
     │   └── speech/index.html      # Speech lab page (/speech): start/stop whisper.cpp and the transcribe engine, record once, compare their text, first word and speed
     ├── scripts/                   # The bootstrap every launcher calls, and the Windows developer setup
     │   ├── lib/                   # The bootstrap every launcher calls (bootstrap.bat, bootstrap.sh) and venv_check.py: uv, .python/, .venv; no packages
-    │   │   ├── app_install.py     # The external apps' installer: with the bootstrap and dev-setup.ps1, the only code that runs uv
+    │   │   ├── app_install.py     # The external apps' installer: in scripts/, only this, the bootstrap and dev-setup.ps1 run uv
     │   │   └── dispatch.py        # launchpad.bat's dispatcher: gets every argument whole (%*), picks the tool from the first word
     │   └── dev-setup.ps1          # Windows developer setup: runs the bootstrap, installs requirements.txt, then checks llama.cpp, Ollama and LM Studio
     ├── tools/                     # Developer tools, not part of the app

@@ -872,7 +872,8 @@ class TestBootstrapBat(OwnPythonCase):
         self.assertFalse((self.root / ".venv").exists())
 
     def test_bat_a_normal_start_installs_no_packages(self):
-        """The .bat half of test_sh_a_normal_start_installs_no_packages."""
+        """The first start only: the fake Python here fails venv_check.py, so a start with a good .venv is covered for
+        the .bat by reading it (test_no_launcher_or_bootstrap_installs_packages)."""
         done = self.run_bootstrap_bat()
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         calls = self.log.read_text().splitlines()
