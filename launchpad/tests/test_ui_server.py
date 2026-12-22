@@ -2677,7 +2677,7 @@ class TestLlamaApi(UiBase):
     def test_a_chat_start_and_an_install_at_the_same_moment_do_not_both_run(self):
         gate, entered = threading.Event(), threading.Event()
 
-        def slow_start(model, title, port=None, settings=None):
+        def slow_start(model, title, port=None, settings=None, flags_asked=False):
             entered.set()
             gate.wait(5)
             self.app.chat.job = {"state": "starting"}
