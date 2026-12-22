@@ -1861,12 +1861,13 @@ class TestCiSpendsNoTimeOnStaleRuns(unittest.TestCase):
         self.assertRegex(text, r"(?m)^concurrency:\n  group: .*github\.ref")
         self.assertRegex(text, r"(?m)^  cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}")
 
-    def test_the_personas_run_in_parallel_and_each_os_keeps_one_process_as_the_reference(self):
-        """Four persona jobs are four full runs: --jobs auto cut a full run from 341 s to about 100 s on a 4-core
-        Linux machine. The OS matrix stays on one process, the order every test was written against."""
+    def test_the_os_matrix_and_the_personas_run_in_parallel_and_coverage_in_one_process(self):
+        """Seven jobs are seven full runs: --jobs auto cut a full run from 341 s to about 100 s on a 4-core Linux
+        machine. The coverage job stays on one process: run.py measures one process and refuses --cov with --jobs."""
         text = source(REPO / ".github" / "workflows" / "ci.yml")
-        self.assertIn("run: python launchpad/tests/run.py --quiet --as ${{ matrix.persona }} --jobs auto", text)
-        self.assertIn("run: python launchpad/tests/run.py --quiet\n", text)
+        self.assertIn("run: python launchpad/tests/run.py --quiet --as ${{ matrix.persona }} --jobs auto\n", text)
+        self.assertIn("run: python launchpad/tests/run.py --quiet --jobs auto\n", text)
+        self.assertIn("run: python launchpad/tests/run.py --quiet --cov --min 85\n", text)
 
     def test_every_job_has_a_time_limit(self):
         text = source(REPO / ".github" / "workflows" / "ci.yml")
