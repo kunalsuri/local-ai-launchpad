@@ -32,6 +32,19 @@ and does not test that exact tree again.
 module, a class or a method name each work. `pytest tests -q` also works (IDEs, `-x`). Exit code 0 = all passed,
 1 = a test failed, 2 = nothing ran (zero tests is never a pass).
 
+## Linter
+
+CI's `audit` job runs ruff with only the F rules (unused or undefined names); no style rules, and nothing is reformatted.
+The same command from the repository root, with uv (it fetches the pinned version):
+
+```
+uvx ruff==0.16.9 check --isolated --no-cache --target-version py314 --select F .
+```
+
+Keep `--no-cache`: a `.ruff_cache` folder in the root fails the layout test. To silence one finding, name its rule and
+give the reason: `# noqa: F401  why`. When you change the version or the options, change them here and in `ci.yml`:
+`test_harness.py` compares the two.
+
 ## Coverage
 
 `--cov` needs the developer packages: `python -m pip install -r launchpad/requirements.txt` (pytest and coverage; nothing else

@@ -1364,6 +1364,18 @@ class TestRepoCanBeCheckedOutByCi(unittest.TestCase):
         for lock in sorted((ROOT / "external-apps").glob("*/requirements.lock")):
             self.assertIn(f"-r launchpad/{lock.relative_to(ROOT).as_posix()}", ci, f"{lock.name} of {lock.parent.name} is not scanned")
 
+    def test_the_audit_job_lints_with_one_pinned_ruff_and_only_the_f_rules(self):
+        """The linter looks for unused and undefined names only; style rules stay off (the owner's choice). It is a step
+        of the audit job, because the ruleset for main names the jobs, and the tests README gives the same command."""
+        audit = source(REPO / ".github" / "workflows" / "ci.yml").split("\n  audit:\n", 1)[1]
+        steps = [step for step in audit.split("\n      - ") if "uvx ruff" in step]
+        self.assertEqual(len(steps), 1, "the audit job has one ruff step")
+        self.assertNotIn("continue-on-error", steps[0], "a finding fails the job")
+        self.assertIn("\n        if: ${{ !cancelled() }}\n", steps[0], "it runs when a new advisory failed a step before it")
+        command = steps[0].split("\n        run: ", 1)[1].splitlines()[0]
+        self.assertRegex(command, r"^uvx ruff==\d+\.\d+\.\d+ check --isolated --no-cache --target-version py314 --select F \.$")
+        self.assertIn(command, source(ROOT / "tests" / "README.md").splitlines())
+
     def test_dependabot_keeps_the_pinned_actions_current(self):
         """Pins go stale (the old v4 pins warned about the deprecated Node 20 runtime); a scheduled update PR
         surfaces that on its own instead of waiting for someone to notice."""
@@ -1861,12 +1873,13 @@ class TestCiSpendsNoTimeOnStaleRuns(unittest.TestCase):
         self.assertRegex(text, r"(?m)^concurrency:\n  group: .*github\.ref")
         self.assertRegex(text, r"(?m)^  cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}")
 
-    def test_the_personas_run_in_parallel_and_each_os_keeps_one_process_as_the_reference(self):
-        """Four persona jobs are four full runs: --jobs auto cut a full run from 341 s to about 100 s on a 4-core
-        Linux machine. The OS matrix stays on one process, the order every test was written against."""
+    def test_the_os_matrix_and_the_personas_run_in_parallel_and_coverage_in_one_process(self):
+        """Seven jobs are seven full runs: --jobs auto cut a full run from 341 s to about 100 s on a 4-core Linux
+        machine. The coverage job stays on one process: run.py measures one process and refuses --cov with --jobs."""
         text = source(REPO / ".github" / "workflows" / "ci.yml")
-        self.assertIn("run: python launchpad/tests/run.py --quiet --as ${{ matrix.persona }} --jobs auto", text)
-        self.assertIn("run: python launchpad/tests/run.py --quiet\n", text)
+        self.assertIn("run: python launchpad/tests/run.py --quiet --as ${{ matrix.persona }} --jobs auto\n", text)
+        self.assertIn("run: python launchpad/tests/run.py --quiet --jobs auto\n", text)
+        self.assertIn("run: python launchpad/tests/run.py --quiet --cov --min 85\n", text)
 
     def test_every_job_has_a_time_limit(self):
         text = source(REPO / ".github" / "workflows" / "ci.yml")

@@ -2661,16 +2661,16 @@ class TestLlamaApi(UiBase):
         """A chat must not start (from another tab) while an install replaces the files it runs, nor an install while
         a chat is still stopping. One lock covers both, every busy state counts."""
         self.found_server = ""
-        for state in ("checking", "downloading", "verifying", "installing"):
-            with self.subTest(install=state):
-                self.app.installer.job = {"state": state}
+        for busy in ("checking", "downloading", "verifying", "installing"):
+            with self.subTest(install=busy):
+                self.app.installer.job = {"state": busy}
                 code, body = self.app.chat_start({"id": "anything"})
                 self.assertEqual(code, 409)
                 self.assertIn("being installed", body["error"])
         self.app.installer.job = {"state": "idle"}
-        for state in ("reserved", "starting", "running", "stopping"):
-            with self.subTest(chat=state):
-                self.app.chat.job = {"state": state}
+        for busy in ("reserved", "starting", "running", "stopping"):
+            with self.subTest(chat=busy):
+                self.app.chat.job = {"state": busy}
                 self.assertEqual(self.post("/api/llama/install", {})[0], 409)
         self.app.chat.job = {"state": "idle"}
 
