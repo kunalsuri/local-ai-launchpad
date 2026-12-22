@@ -9,7 +9,7 @@
 <style>
 /* LP-SHARED:design BEGIN */
 /* ---------------------------------------------------------------------------------------------------------
-   Shared design: tokens and components used by all eight pages (setup, barometer, guard, tasks, translation, decisions, ocr, speech).
+   Shared design: tokens and components used by all nine pages (setup, barometer, guard, tasks, translation, decisions, ocr, speech, blind-test).
    MASTER COPY. Never served. `python tools/ui_sync.py` copies it into every page, between the LP-SHARED:design
    markers; edit it here, never inside a page. Page-specific CSS goes outside the markers.
    Light is the default; dark follows the system unless the theme button pins one.
@@ -847,6 +847,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
     <div class="tiles tool-links">
       <a class="tile" href="/speech"><span class="tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2 M12 19v3"/></svg></span><b>Speech lab</b><span>Compare transcription engines on one recording</span></a>
       <a class="tile" href="/ocr"><span class="tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V3h5 M16 3h5v5 M21 16v5h-5 M8 21H3v-5 M7 9h10 M7 12h10 M7 15h6"/></svg></span><b>OCR</b><span>Extract text from a PDF or picture</span></a>
+      <a class="tile" href="/blind-test"><span class="tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24 M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68 M6.61 6.61A13.53 13.53 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61 M2 2l20 20"/></svg></span><b>Blind Test</b><span>Two models answer, you vote without the names</span></a>
       <div id="decision-lab"></div>
     </div>
     <h2 class="section-title">Speech setup</h2>
@@ -910,7 +911,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
 <script>
 "use strict";
 // LP-SHARED:core BEGIN
-// Shared helpers for all eight pages. MASTER COPY: never served. `python tools/ui_sync.py` copies it into every
+// Shared helpers for all nine pages. MASTER COPY: never served. `python tools/ui_sync.py` copies it into every
 // page between the LP-SHARED:core markers; edit it here, never inside a page. Text from a server or a model is only
 // ever inserted as text (createTextNode / textContent), never as HTML.
 const LP = { token: "" };                           // the page token from /api/state; api() sends it on every request

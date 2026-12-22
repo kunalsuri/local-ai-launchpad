@@ -41,6 +41,7 @@ what ships on `main`; open work is in [backlog.md](backlog.md), proposals in the
 | whisper.cpp as an optional component: found or installed into `bin/whisper/`, its models listed | `launchpad/utils/whisper_server.py`, `launchpad/utils/llama_install.py` WhisperInstaller | [Speech lab guide](../guides/speech-lab.md) |
 | The transcribe engine (transcribe.cpp, Nemotron 3.5 ASR streaming) | `launchpad/utils/transcribe_engine.py`, `launchpad/engines/transcribe/` | [Speech lab guide](../guides/speech-lab.md) |
 | Speech lab: one recording to every speech engine, text, time to first word and speed side by side | `launchpad/utils/speech_lab.py`, `launchpad/ui/speech/index.html` | [Speech lab guide](../guides/speech-lab.md) |
+| Blind Test: two local models answer the same prompts, a vote without the names, a scoreboard | `launchpad/utils/blind_test.py`, `launchpad/ui/blind-test/index.html` | [Blind Test guide](../guides/blind-test.md) |
 | Guide to dictation that keeps the voice on the computer (Windows, VS Code, web pages) | no code | [Dictation guide](../guides/dictation.md) |
 
 ## Safety

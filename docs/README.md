@@ -23,6 +23,7 @@ Each guide does one thing, from start to finish.
 | [Translate text](guides/translation.md) | The **Translation** interface |
 | [Ask a decision model typed questions](guides/decision-models.md) | The **Decisions** page: choice, score and true-or-false questions about a text, answered with probabilities |
 | [Read the text of a scan or a photo](guides/ocr.md) | **OCR** under **Labs** reads a PDF or picture and returns Markdown and plain text |
+| [Find out which model you like more](guides/blind-test.md) | **Blind Test** under **Labs** lets two models answer your prompts, hides their names until you vote, and keeps a scoreboard |
 | [Compare speech-to-text engines](guides/speech-lab.md) | **Speech lab** under **Labs** runs whisper.cpp and the transcribe engine on one recording and compares their text, time to first word and speed |
 | [Dictate with your voice on your own computer](guides/dictation.md) | Windows voice typing and Voice access, VS Code dictation, dictation in web pages: which keep your voice on the computer and the setting that makes sure of it |
 | [Use the model from other programs](guides/other-programs.md) | The values to paste into any OpenAI-API program, Open WebUI, Continue, aider and OpenCode |
@@ -42,6 +43,7 @@ Pictures here are made by a script from the real program, never mocked up:
 - [Session summary experiment](reports/2026-12-21-orient.md) tests a change to the first command an agent runs.
 - [Experiment 03](reports/2026-12-21-autonomous-development-experiment-03.md) tests the agent queue and a local system export.
 - [Experiment 04](reports/2026-12-21-autonomous-development-experiment-04.md) tests recovery, independent review and CI corrections.
+- [Experiment 05](reports/2026-12-22-autonomous-development-experiment-05.md) follows one feature from a single request to green CI and records which check found which defect.
 
 - [Development guide](dev/README.md) covers the project map, decisions, open work and feature plans.
 - [AGENTS.md](../AGENTS.md) (referenced by [CLAUDE.md](../CLAUDE.md)): the rules for code in this project, and the map of

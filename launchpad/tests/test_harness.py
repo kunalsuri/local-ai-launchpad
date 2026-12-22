@@ -1470,7 +1470,7 @@ class TestDesignSpec(unittest.TestCase):
 
 
 class TestSharedUiIsInSync(unittest.TestCase):
-    """The eight pages share ui/_shared/ by copy (tools/ui_sync.py); a stale copy is a failing test."""
+    """The nine pages share ui/_shared/ by copy (tools/ui_sync.py); a stale copy is a failing test."""
 
     def test_every_page_folder_is_synced(self):
         """A page folder ui_sync.py does not know would keep an old copy of the look forever, with no test failing."""
@@ -1494,7 +1494,7 @@ class TestSharedUiIsInSync(unittest.TestCase):
             "guard": ["design", "core", "header"], "tasks": ["design", "core", "history", "header"],
             "translation": ["design", "core", "history", "header"],
             "decisions": ["design", "core", "header"], "ocr": ["design", "core", "header"],
-            "speech": ["design", "core", "header"],
+            "speech": ["design", "core", "header"], "blind-test": ["design", "core", "header"],
         }
         for page, names in want.items():
             text = source(ROOT / "ui" / page / "index.html")
@@ -1536,6 +1536,7 @@ class TestImportLayers(unittest.TestCase):
         "foundation": ["hardware", "gguf", "state", "hub", "hf_discover", "term"],
         "domain": ["hf_radar", "barometer", "local_models", "library", "router", "downloads", "llama_install",
                    "chat_server", "guard", "clients", "detect_tools", "compare", "bench", "engines",
+                   "blind_test",      # Labs, Blind Test: uses compare for the run and state for its file's place and lock
                    "ocr_engine",      # the OCR page's engine: uses engines and chat_server, used by ui_server
                    "whisper_server",  # the Speech lab's whisper-server: uses chat_server, downloads, hardware and llama_install
                    "transcribe_engine",   # the Speech lab's engine: same pattern; borrows ocr_engine's setup-step helpers

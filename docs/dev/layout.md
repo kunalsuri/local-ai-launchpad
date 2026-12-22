@@ -26,12 +26,14 @@ local-ai-launchpad/
 │   │   ├── tasks.md           # The Tasks interface
 │   │   ├── translation.md     # The Translation interface
 │   │   ├── ocr.md             # The OCR page: set up the engine, read a scan or a photo
+│   │   ├── blind-test.md      # Blind Test: two models answer, vote without the names, the scoreboard
 │   │   ├── speech-lab.md      # The Speech lab: start whisper.cpp and the transcribe engine, record once, compare their text and speed
 │   │   ├── dictation.md       # Dictation already on Windows, Linux and VS Code: which keeps the voice local
 │   │   ├── other-programs.md  # Use the model from OpenAI-API programs, Open WebUI, Continue, aider, OpenCode
 │   │   ├── external-apps.md   # Install, start, open and remove Open WebUI and MLflow; sending a trace; what each may connect to
 │   │   └── security.md        # The Guard page, how to check it yourself, what it cannot do
 │   ├── reports/                   # Research and evaluations
+│   │   ├── 2026-12-22-autonomous-development-experiment-05.md  # One feature from request to green CI: which check found what
 │   │   ├── 2026-12-21-autonomous-development-experiment-04.md  # Queue recovery and independent review
 │   │   ├── 2026-12-21-autonomous-development-experiment-03.md  # System export and agent queue trials
 │   │   ├── 2026-12-21-orient.md  # Session summary experiment
@@ -105,6 +107,7 @@ local-ai-launchpad/
     │   ├── guard_run.py           # Runs llama-server behind the guard for serve.py (private port, guarded address on PORT)
     │   ├── serve.py               # The one serve for every OS: arrow-key menus, command, guard
     │   ├── guard_rules.json       # The guard's rules (regex + examples it must catch and must not)
+    │   ├── blind_test.py          # Blind Test: two models through compare.py, the view without names, votes, the scoreboard file
     │   ├── compare.py             # Side-by-side multi-model prompt benchmark runner via chat_server
     │   ├── detect_tools.py        # Read-only detector for Ollama, llama.cpp, LM Studio, Unsloth (Probe abstraction)
     │   ├── gguf.py                # Read-only GGUF binary header parser and KV cache memory estimator
@@ -168,6 +171,7 @@ local-ai-launchpad/
     │   ├── tasks/index.html       # Summarize, Explain code, Rewrite UI with file drop and browser history
     │   ├── translation/index.html # Translation UI with vous/tu switch and browser history
     │   ├── ocr/index.html         # OCR page (/ocr): start/stop the OCR engine, then a PDF or a picture in, Markdown and plain text out
+    │   ├── blind-test/index.html  # Blind Test page (/blind-test): two models, 1-5 prompts, blind answers, vote, reveal, scoreboard
     │   └── speech/index.html      # Speech lab page (/speech): start/stop whisper.cpp and the transcribe engine, record once, compare their text, first word and speed
     ├── scripts/                   # The bootstrap every launcher calls, and the Windows developer setup
     │   ├── lib/                   # The bootstrap every launcher calls (bootstrap.bat, bootstrap.sh) and venv_check.py: uv, .python/, .venv, requirements.txt
@@ -214,6 +218,8 @@ local-ai-launchpad/
         ├── shared_check.js        # Playwright check: the seven pages share accent, font, .btn.primary height and header markup
         ├── tasks_check.js         # Playwright Chromium check for ui/tasks/index.html
         ├── translation_check.js   # Playwright Chromium check for ui/translation/index.html
+        ├── blind_test_harness.js  # Node fake-DOM scenario harness for ui/blind-test/index.html against a stand-in for /api/blind*
+        ├── blind_test_check.js    # Playwright: the whole Blind Test on the real setup server with two fake llama-server models
         ├── ocr_check.js           # Playwright Chromium check for ui/ocr/index.html against a stand-in for the setup server's /api
         ├── ocr_e2e_check.js       # Playwright: the OCR tab on the real setup server, Start (fake engine), read, Stop
         ├── speech_harness.js      # Node fake-DOM scenario harness for ui/speech/index.html: engine cards, recording with the fake microphone, results, polling

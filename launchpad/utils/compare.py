@@ -39,20 +39,22 @@ def server_argv() -> list:
 
 
 class Comparison:
-    """One comparison run in a background thread. status() is safe to call at any time."""
+    """One comparison run in a background thread. status() is safe to call at any time.
+    strict: a model that fails ends the run (blind_test.py needs the answers of every model)."""
 
     def __init__(self, models: list, find_server, prompts=None, settings=None, environ=None, system=None,
-                 max_tokens: int = 256):
+                 max_tokens: int = 256, strict: bool = False):
         if not 2 <= len(models) <= 3:
             raise ValueError("Compare two or three models.")
         self.models = [(Path(p), title) for p, title in models]
         self.find_server, self.prompts = find_server, list(prompts or PROMPTS)
         self.settings, self.environ, self.system = list(settings or []), environ, system
-        self.max_tokens = max_tokens
+        self.max_tokens, self.strict = max_tokens, strict
         self.lock = threading.Lock()
         self.launch = threading.Lock()
         self.halt = threading.Event()
         self.server = None
+        self.stopping = 0                       # stop() calls that still wait for the server to end
         self.state = {"state": "idle", "prompts": [p[0] for p in self.prompts],
                       "models": [{"title": t, "file": p.name, "state": "waiting", "results": []} for p, t in self.models]}
 
@@ -71,6 +73,13 @@ class Comparison:
         """The llama-server this run started that is still running, or None."""
         cs = self.server
         return cs if cs is not None and cs.proc is not None and cs.proc.poll() is None else None
+
+    def busy(self) -> bool:
+        """Does this run still need the memory? "stopped" is said before llama-server has ended, which can take seconds."""
+        with self.lock:
+            if self.state["state"] == "running" or self.stopping:
+                return True
+        return self.servers_running() is not None
 
     def start(self) -> dict:
         if not self.find_server():
@@ -100,14 +109,19 @@ class Comparison:
         which ends as soon as its server goes away, must not report "done" in between."""
         with self.lock:
             self.halt.set()
+            self.stopping += 1
             if self.state["state"] == "running":
                 self.state["state"] = "stopped"
                 for model in self.state["models"]:
                     if model["state"] in ("waiting", "loading", "asking"):
                         model.update(state="stopped", finished=time.time())
-        with self.launch:
-            if self.server is not None:
-                self.server.stop()
+        try:
+            with self.launch:
+                if self.server is not None:
+                    self.server.stop()
+        finally:
+            with self.lock:
+                self.stopping -= 1
         return self.status()
 
     def _run(self) -> None:
@@ -125,9 +139,28 @@ class Comparison:
                     except Exception as exc:  # noqa: BLE001 - never launch another model after failed cleanup
                         self._model(i, state="failed", error=str(exc), finished=time.time())
                         self._fail(exc)
+            with self.lock:
+                failed = self.state["models"][i]["state"] == "failed"
+                why = self.state["models"][i].get("error") or "llama-server stopped"
+            if self.strict and failed:
+                self._fail(why)
         with self.lock:
             if self.state["state"] == "running" and not self.halt.is_set():
                 self.state["state"] = "done"
+
+    def _why_no_answer(self, cs, answer) -> str:
+        """The reason for a prompt without an answer: llama-server's own message, or why its process ended."""
+        if answer:
+            said = answer[1].get("error") if isinstance(answer[1], dict) else None
+            said = said.get("message") if isinstance(said, dict) else said
+            return f"llama-server answered {answer[0]}" + (f": {str(said)[:300]}" if said else "")
+        end = time.monotonic() + 3                     # the server's thread needs a moment to see that it ended
+        while time.monotonic() < end and not self.halt.is_set():
+            s = cs.status()
+            if s["state"] == "failed":
+                return s.get("error") or "llama-server stopped"
+            time.sleep(0.1)
+        return "llama-server did not answer"
 
     def _one(self, i: int, path: Path, title: str) -> None:
         cs = chat_server.ChatServer(find_server=self.find_server, environ=self.environ, system=self.system)
@@ -165,13 +198,16 @@ class Comparison:
             answer = chat_server.http_post_json(port, "/v1/chat/completions", {
                 "messages": [{"role": "user", "content": text}], "max_tokens": self.max_tokens,
                 "temperature": 0, "stream": False})
-            row = {"prompt": name, "text": "", "tps": 0.0, "first_ms": 0.0, "tokens": 0, "error": ""}
+            row = {"prompt": name, "text": "", "tps": 0.0, "first_ms": 0.0, "tokens": 0, "cut": False,
+                   "error": ""}
             if not answer or answer[0] != 200 or not isinstance(answer[1], dict):
-                row["error"] = f"llama-server answered {answer[0]}" if answer else "llama-server did not answer"
+                row["error"] = self._why_no_answer(cs, answer)
             else:
                 j = answer[1]
                 timings = j.get("timings") or {}
-                row.update(text=str(((j.get("choices") or [{}])[0].get("message") or {}).get("content", "")),
+                choice = (j.get("choices") or [{}])[0]
+                row.update(text=str((choice.get("message") or {}).get("content") or ""),
+                           cut=choice.get("finish_reason") == "length",
                            tps=round(float(timings.get("predicted_per_second") or 0), 1),
                            first_ms=round(float(timings.get("prompt_ms") or 0), 1),
                            tokens=int(timings.get("predicted_n") or (j.get("usage") or {}).get("completion_tokens") or 0))
@@ -180,6 +216,11 @@ class Comparison:
             with self.lock:
                 if not self.halt.is_set():
                     self.state["models"][i]["results"].append(row)
+            s = cs.status()
+            if self.strict and s["state"] == "failed":     # it can also end right after a good answer
+                self._model(i, state="failed", error=row["error"] or s.get("error") or "llama-server stopped",
+                            log=s["log"][-20:], finished=time.time())
+                return
         self._model(i, state="stopped" if self.halt.is_set() else "done",
                     tps=round(statistics.mean(speeds), 1) if speeds else 0.0, finished=time.time())
 

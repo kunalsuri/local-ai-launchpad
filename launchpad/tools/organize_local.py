@@ -11,7 +11,8 @@ STATE = ".launchpad-state"
 def plan(root: Path) -> list:
     groups = [
         ("config", [".hardware.env", ".system.env", ".launchpad-models.ini"]),
-        ("config", [STATE, STATE + ".lock", STATE + ".download.lock"]),
+        ("config", [STATE, STATE + ".lock", STATE + ".download.lock",
+                    STATE + ".votes.json", STATE + ".votes.json.lock"]),
         ("logs", [LOG + suffix for suffix in ("", ".key", ".tip", ".lock", ".alerts", ".alerts.1",
                                                ".1", ".2", ".3", ".rotating", ".new", ".tip.tmp")]),
     ]

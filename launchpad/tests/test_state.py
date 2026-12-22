@@ -152,7 +152,7 @@ class TestOrganize(Base):
         spec.loader.exec_module(self.organize)
         self.root = Path(self._dir.name)
         self.names = [".system.env", ".hardware.env", ".launchpad-models.ini", ".launchpad-state",
-                      ".launchpad-state.lock", ".launchpad-state.download.lock", ".launchpad-guard.log",
+                      ".launchpad-state.lock", ".launchpad-state.download.lock", ".launchpad-state.votes.json", ".launchpad-guard.log",
                       ".launchpad-guard.log.1", ".launchpad-guard.log.tip", ".launchpad-guard.log.key",
                       ".launchpad-guard.log.alerts.1"]
         for name in self.names + [".env", "private.log"]:

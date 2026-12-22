@@ -33,6 +33,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+import blind_test
 import chat_server
 import clients
 import compare
@@ -60,6 +61,7 @@ GUARD_PAGE = Path(__file__).resolve().parent.parent / "ui" / "guard" / "index.ht
 BAROMETER_PAGE = Path(__file__).resolve().parent.parent / "ui" / "barometer" / "index.html"
 OCR_PAGE = Path(__file__).resolve().parent.parent / "ui" / "ocr" / "index.html"
 SPEECH_PAGE = Path(__file__).resolve().parent.parent / "ui" / "speech" / "index.html"
+BLIND_PAGE = Path(__file__).resolve().parent.parent / "ui" / "blind-test" / "index.html"
 CAPTURE_URL = "/speech/capture.js"
 TRANSCRIBE_PROGRAM = "transcribe engine"      # how the Guard names the speech engine's process in what it reports
 GUARD_EVERY = guard.EVERY                    # seconds between the guard's checks of the running llama-server
@@ -68,6 +70,7 @@ DECISION_NOTE = ("This is a decision model: llama-server answers typed questions
                  "and it has no chat. The chat, Translation and Tasks pages need a model that writes text.")
 SEARCH_FOR_USE = {"coding": "coder"}            # extra Hub search text per use
 MAX_BODY = 4096
+BLIND_LIMIT = (64 * 1024, "The prompts are too long.")      # /api/blind/start: 5 x 500 characters, up to 12 bytes each as JSON
 RAW_MAX_BODY = ocr_engine.MAX_BODY              # a file for a raw=True route (/api/ocr/read): the engine's own cap
 WHISPER_TOO_LARGE = f"The recording is larger than {whisper_server.MAX_BODY // (1024 * 1024)} MB."
 WHISPER_LIMIT = (whisper_server.MAX_BODY, WHISPER_TOO_LARGE)     # /api/whisper/transcribe's own cap (Route.limit)
@@ -81,6 +84,7 @@ MAX_IDS = 200                                    # models one delete request may
 DELETE_BLOCKS = {
     "download": "A download is running. Delete models when it has finished.",
     "compare": "A model comparison is running. Delete models when it has finished.",
+    "blind": "A blind test is running (Labs). Delete models when it has finished.",
     "router": "llama-server is serving all your models. Stop it first, then delete.",
     "chat": "The chat is using this file. Stop the chat first, then delete it.",
 }
@@ -232,27 +236,45 @@ class Job:
 
 # ONE table of what may not start while something else is busy. action -> {busy job: the 409 message}; the first busy
 # job in the action's list is the one the page is told about, so the order matters. Actions: chat (start the chat),
-# router (serve all models), compare, llama_install, vision (image support download), download (a model download),
-# delete (delete or clean up files), whisper_install (whisper.cpp's release into bin/whisper), whisper_download (a
-# whisper model). Busy jobs: chat (any), router (a chat serving all models), install (llama.cpp
-# being installed), compare, download (a model download, also while its speed is tested), vision, terminal (a download
-# started in a terminal), whisper_dl (a whisper model download), whisper_run (whisper-server running from the folder an
-# install replaces). App.why_busy(action) looks them up; tests/test_ui_server.py TestConflictMatrix enumerates it.
+# router (serve all models), compare, blind (the blind test), engine (start the OCR or a speech engine),
+# llama_install, vision (image support download), download (a model download), delete (delete or clean up files),
+# whisper_install (whisper.cpp's release into bin/whisper), whisper_download (a whisper model). Busy jobs: chat (any),
+# router (a chat serving all models), install (llama.cpp being installed), compare, blind, download (a model download,
+# also while its speed is tested), vision, terminal (a download started in a terminal), ocr and speech (an engine that
+# holds a model in memory), whisper_dl (a whisper model download), whisper_run (whisper-server running from the folder
+# an install replaces). App.why_busy(action) looks them up; tests/test_ui_server.py TestConflictMatrix enumerates it.
 CONFLICTS = {
     "chat": {"install": "llama.cpp is being installed. Start the chat when the install has finished.",
-             "compare": "A model comparison is running (My models). Start the chat when it has finished."},
+             "compare": "A model comparison is running (My models). Start the chat when it has finished.",
+             "blind": "A blind test is running (Labs). Start the chat when it has finished."},
     "router": {"install": "llama.cpp is being installed. Start when the install has finished.",
                "compare": "A model comparison is running (My models). Start when it has finished.",
+               "blind": "A blind test is running (Labs). Start when it has finished.",
                "chat": "A chat server is already running. Stop it first."},
     "compare": {"chat": "Stop the chat first: a comparison loads each model in turn and needs the memory.",
                 "install": "llama.cpp is being installed. Compare when the install has finished.",
-                "compare": "A comparison is already running."},
+                "compare": "A comparison is already running.",
+                "blind": "A blind test is running (Labs). Compare when it has finished."},
+    "blind": {"chat": "Stop the chat first: a blind test loads each model in turn and needs the memory.",
+              "install": "llama.cpp is being installed. Start the blind test when the install has finished.",
+              "compare": "A model comparison is running (My models). Start the blind test when it has finished.",
+              "blind": "A blind test is already running, or is still stopping.",
+              "download": "A model download is running, and its speed test needs the memory. Start the blind test when it "
+                          "has finished.",
+              "terminal": "A model download is running in a terminal, and its speed test needs the memory. Start the blind "
+                          "test when it has finished.",
+              "ocr": "Stop the OCR engine first (Labs, OCR): it holds a model in memory.",
+              "speech": "Stop the speech engine first (Labs, Speech lab): it holds a model in memory."},
+    "engine": {"blind": "A blind test is running (Labs) and needs the memory. Start when it has finished."},
     "llama_install": {"chat": "Stop the chat first, and wait until it has stopped: llama-server cannot be replaced "
                               "while it is running.",
-                      "compare": "A model comparison is running llama-server. Install when it has finished."},
+                      "compare": "A model comparison is running llama-server. Install when it has finished.",
+                      "blind": "A blind test is running llama-server. Install when it has finished."},
     "vision": {"vision": "Image support is already downloading.",
                "download": "A model download is running. Add image support when it has finished."},
-    "download": {"download": "Another download is running.", "vision": "Another download is running."},
+    "download": {"download": "Another download is running.", "vision": "Another download is running.",
+                 "blind": "A blind test is running (Labs). Download when it has finished: a download ends with a speed "
+                          "test, which needs the memory."},
     "whisper_install": {"whisper_dl": "A whisper model is downloading. Install whisper.cpp when it has finished.",
                         "whisper_run": "Stop whisper-server first: it cannot be replaced while it is running."},
     "whisper_download": {"download": "Another download is running.", "vision": "Another download is running.",
@@ -260,6 +282,7 @@ CONFLICTS = {
                          "whisper_dl": "A whisper model is already downloading."},
     "delete": {"download": DELETE_BLOCKS["download"], "vision": DELETE_BLOCKS["download"],
                "terminal": DELETE_BLOCKS["download"], "compare": DELETE_BLOCKS["compare"],
+               "blind": DELETE_BLOCKS["blind"],
                "router": DELETE_BLOCKS["router"]},
 }
 
@@ -340,6 +363,8 @@ class App:
         self.vision_dl = Job(self.lock)         # the image-support download (the `vision_job` property)
         self.barometer_job = Job(self.lock)     # the barometer refresh thread (its progress is barometer.status())
         self.compare = None                     # the running or last compare.Comparison
+        self.blind = None                       # the running or last blind_test.BlindTest
+        self.scoreboard = blind_test.Scoreboard()
         self.terminal_job = None                # only report a completed CLI job this page saw running
         self._projectors = {}                   # repo -> (projector file, size) or (None, why): see _projector_offer
         self._router_preset = None              # router_preset's override (tests); None = the project's file
@@ -423,6 +448,12 @@ class App:
             return self.installer.status().get("state") in INSTALL_BUSY
         if kind == "compare":
             return self._comparing()
+        if kind == "blind":
+            return self.blind is not None and self.blind.running()
+        if kind == "ocr":
+            return self.ocr.status().get("state") in CHAT_BUSY
+        if kind == "speech":
+            return any(e.status().get("state") in CHAT_BUSY for e in (self.whisper, self.transcribe))
         if kind == "download":
             return self.model_dl.is_in(("downloading", "testing"))
         if kind == "vision":
@@ -537,6 +568,7 @@ class App:
         self.speech.close()
         self.library.cancel.set()
         self.compare_stop()
+        self.blind_stop()
         self.apps.close()
         self.chat.stop()
         self.ocr.stop()
@@ -550,8 +582,14 @@ class App:
     def ocr_status(self) -> tuple:
         return 200, self.ocr.status()
 
+    def _engine_start(self, start) -> tuple:
+        """Start the OCR or a speech engine, unless a blind test needs the memory. The lock is the one the test starts under."""
+        with self.run_lock:
+            why = self.why_busy("engine")
+            return (409, {"error": why}) if why else start()
+
     def ocr_start(self) -> tuple:
-        return self.ocr.start()
+        return self._engine_start(self.ocr.start)
 
     def ocr_stop(self) -> tuple:
         return 200, self.ocr.stop()
@@ -633,7 +671,7 @@ class App:
             return 400, {"error": f"{name} is not downloaded yet (or is not a whisper.cpp model file). Download it first."}
         if self.whisper_installer.status().get("state") in INSTALL_BUSY:
             return 409, {"error": "whisper.cpp is being installed. Start whisper-server when the install has finished."}
-        return self.whisper.start(path)
+        return self._engine_start(lambda: self.whisper.start(path))
 
     # --- the Speech lab's comparison (speech_lab.py): the same audio to every running engine ---------------------
     def speech_start(self, body: dict) -> tuple:
@@ -650,7 +688,7 @@ class App:
         return 200, self.transcribe.status()
 
     def transcribe_start(self) -> tuple:
-        return self.transcribe.start()
+        return self._engine_start(self.transcribe.start)
 
     def transcribe_stop(self) -> tuple:
         return 200, self.speech.stop_engine(speech_lab.TRANSCRIBE)
@@ -1300,22 +1338,29 @@ class App:
 
     # --- Compare models (compare.py): the same prompts on 2-3 models, one in memory at a time ------------------
     def _comparing(self) -> bool:
-        return self.compare is not None and self.compare.status()["state"] == "running"
+        return self.compare is not None and self.compare.busy()
 
     def compare_status(self) -> dict:
         return self.compare.status() if self.compare is not None else {"state": "idle", "models": [], "prompts": []}
 
-    def compare_start(self, body: dict):
-        ids = body.get("ids")
+    def _refuse_models(self, ids, counts: tuple, message: str):
+        """None when `ids` are that many different models of the models folder and each one can start, else the reply."""
         d = self.ms.models_dir()
         models = {e["id"]: e for e in local_models.scan(d) if e["kind"] == "model"}
-        if (not isinstance(ids, list) or not 2 <= len(ids) <= 3 or len(set(map(str, ids))) != len(ids)
+        if (not isinstance(ids, list) or len(ids) not in counts or len(set(map(str, ids))) != len(ids)
                 or not all(isinstance(i, str) and i in models for i in ids)):
-            return 400, {"error": "Pick two or three different models from the models folder."}
+            return 400, {"error": message}
         for i in ids:
             why = self._cannot_start(d / i, models[i]["files"])
             if why:
                 return 409, {"error": f"{i}: {why}"}
+        return None
+
+    def compare_start(self, body: dict):
+        ids, d = body.get("ids"), self.ms.models_dir()
+        refused = self._refuse_models(ids, (2, 3), "Pick two or three different models from the models folder.")
+        if refused:
+            return refused
         with self.run_lock:
             why = self.why_busy("compare")
             if why:
@@ -1329,6 +1374,54 @@ class App:
 
     def compare_stop(self) -> dict:
         return self.compare.stop() if self.compare is not None else self.compare_status()
+
+    # --- Blind Test (blind_test.py): two models, the user's prompts, a vote without the names, a scoreboard ----
+    def blind_status(self) -> dict:
+        test = self.blind.status() if self.blind is not None else {"state": "idle", "models": [], "prompts": []}
+        return dict(test, board=self.scoreboard.status())
+
+    def blind_start(self, body: dict):
+        ids, d = body.get("ids"), self.ms.models_dir()
+        refused = self._refuse_models(ids, (2,), "Pick two different models from the models folder.")
+        if refused:
+            return refused
+        prompts, why = blind_test.check_prompts(body.get("prompts"))
+        if why:
+            return 400, {"error": why}
+        with self.run_lock:
+            why = self.why_busy("blind")
+            if why:
+                return 409, {"error": why}
+            flags = self.chat.help_flags()
+            settings = ["-c", "4096"] if "--ctx-size" in flags else []
+            if not chat_server.think_why(flags, "off"):       # a model that thinks could spend its whole answer on it
+                settings = settings + chat_server.THINK_ARGS["off"]
+            test = blind_test.BlindTest([(d / i, i) for i in ids], prompts, find_server=self.chat.find_server,
+                                        board=self.scoreboard, settings=settings, system=lambda: self.probe.system)
+            before, self.blind = self.blind, test     # first, so that close() stops this one
+            out = test.start()
+            if out.get("error") and "state" not in out:
+                self.blind = before
+                return 409, out
+        return 202, self.blind_status()
+
+    def blind_stop(self) -> dict:
+        if self.blind is not None:
+            self.blind.stop()
+        return self.blind_status()
+
+    def blind_vote(self, body: dict):
+        if self.blind is None:
+            return 409, {"error": "There are no answers to vote on."}
+        code, out = self.blind.vote(body)
+        return code, (dict(out, board=self.scoreboard.status()) if code == 200 else out)
+
+    def blind_clear(self):
+        try:
+            self.scoreboard.clear()
+        except OSError as e:
+            return 500, {"error": f"The scoreboard could not be cleared: {e}"}
+        return 200, self.blind_status()
 
     def tools(self, ids=None, verbose: bool = False) -> dict:
         """Which of Ollama / llama.cpp / LM Studio / Lemonade / Unsloth are installed: detect_tools.py, plus next-step hints."""
@@ -1656,7 +1749,7 @@ Route.__doc__ = """One URL the setup server answers.
 fn(app, q, body) returns (status, object) for JSON, or a Raw for a page or a download. q is the parsed query,
 body the parsed JSON object (empty for a GET), or, for a POST marked raw=True, the request's bytes as they came
 (a file, up to RAW_MAX_BODY: see Handler.post_raw); q is then still the query (?stream=ID).
-limit, for a raw route, is (largest body in bytes, the 413 message in words); None means the file cap and its wording.
+limit is (largest body in bytes, the 413 message in words); None means the file cap for a raw route, else MAX_BODY.
 token is required, on purpose, with no default: True = X-LP-Token must match, False = open, or a function of the
 query that says so, for a route that is open until a query asks for the expensive form (/api/guard?full=1).
 effects marks a GET that asks the network or writes a cache: it must not be open, because a web page can fire a GET
@@ -1754,6 +1847,7 @@ ROUTES = {
     ("GET", "/barometer"): Route(_page(BAROMETER_PAGE, "barometer"), token=False),
     ("GET", "/ocr"): Route(_page(OCR_PAGE, "ocr"), token=False),
     ("GET", "/speech"): Route(_page(SPEECH_PAGE, "speech"), token=False),
+    ("GET", "/blind-test"): Route(_page(BLIND_PAGE, "blind-test"), token=False),
     ("GET", CAPTURE_URL): Route(_speech_capture, token=False),
     ("GET", "/api/ocr"): Route(lambda app, q, body: app.ocr_status(), token=False),
     ("GET", "/api/barometer"): Route(_barometer, token=False),
@@ -1777,6 +1871,12 @@ ROUTES = {
         token=lambda q: _flag(q, "inventory") or _flag(q, "library")),
     ("POST", "/api/hardware/sync"): Route(lambda app, q, body: app.sync_hardware(), token=True),
     ("GET", "/api/compare"): Route(lambda app, q, body: (200, app.compare_status()), token=False),
+    # The user's prompts and the answers: only for a page that has the token.
+    ("GET", "/api/blind"): Route(lambda app, q, body: (200, app.blind_status()), token=True),
+    ("POST", "/api/blind/start"): Route(lambda app, q, body: app.blind_start(body), token=True, limit=BLIND_LIMIT),
+    ("POST", "/api/blind/stop"): Route(lambda app, q, body: (200, app.blind_stop()), token=True),
+    ("POST", "/api/blind/vote"): Route(lambda app, q, body: app.blind_vote(body), token=True),
+    ("POST", "/api/blind/clear"): Route(lambda app, q, body: app.blind_clear(), token=True),
     ("GET", "/api/router"): Route(lambda app, q, body: (200, app.router_info()), token=False),
     ("GET", "/api/clients"): Route(lambda app, q, body: (200, app.clients()), token=False),
     ("GET", "/api/vision"): Route(lambda app, q, body: app.vision((q.get("id") or [None])[0]),
@@ -1941,6 +2041,7 @@ def make_handler(app: App):
             route = ROUTES.get(("POST", urlparse(self.path).path))
             if route is not None and route.raw:
                 return self.post_raw(route)
+            cap, too_large = route.limit if route is not None and route.limit else (MAX_BODY, "Request too large.")
             # Drain a bounded amount before refusing so Windows clients see the HTTP error.
             lengths = self.headers.get_all("Content-Length", [])
             chunked = "Transfer-Encoding" in self.headers
@@ -1949,15 +2050,15 @@ def make_handler(app: App):
                 length = int(value) if len(lengths) <= 1 and re.fullmatch(r"[0-9]+", value) else -1
             except ValueError:
                 length = -1
-            raw = self.rfile.read(min(length, MAX_BODY * 2)) if length > 0 and not chunked else b""
-            if chunked or length != len(raw) or length > MAX_BODY:
+            raw = self.rfile.read(min(length, cap * 2)) if length > 0 and not chunked else b""
+            if chunked or length != len(raw) or length > cap:
                 self.close_connection = True
             if self.refusal():
                 return
             if chunked:
                 return self.reply(411, {"error": "Send JSON with a Content-Length."})
-            if length > MAX_BODY:
-                return self.reply(413, {"error": "Request too large."})
+            if length > cap:
+                return self.reply(413, {"error": too_large})
             if length != len(raw):
                 return self.reply(400, {"error": "Invalid or incomplete request body."})
             try:

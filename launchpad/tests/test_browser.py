@@ -136,7 +136,7 @@ class TestBrowser(tui.UiBase):
 
 @NEEDS_BROWSER
 class TestSharedLook(unittest.TestCase):
-    def test_the_eight_pages_share_accent_font_button_height_and_header(self):
+    def test_the_nine_pages_share_accent_font_button_height_and_header(self):
         """tests/shared_check.js: one source (ui/_shared/) means one look, in light and in dark."""
         done = subprocess.run(["node", str(HERE / "shared_check.js"), str(ROOT / "ui")],
                               cwd=str(ROOT), env=node_env(), capture_output=True, text=True, timeout=300)
@@ -237,6 +237,36 @@ class TestOcrEndToEnd(tui.UiBase):
         self.assertEqual(failed, [], "\n".join(failed))
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(self.app.ocr.status()["state"], "stopped")
+
+
+@NEEDS_BROWSER
+class TestBlindTestEndToEnd(tui.UiBase):
+    """tests/blind_test_check.js: Labs, the real /blind-test page under the real server's policy, two models as real
+    processes (tests/fake_llama_server.py), the votes, the reveal, the scoreboard and its clear question."""
+
+    def setUp(self):
+        super().setUp()
+        import test_chat_server as tcs
+        from test_gguf import gguf_with_arch
+        answers = {"alpha.gguf": {"text": "ANSWER-ONE", "tps": 11.5}, "beta.gguf": {"text": "ANSWER-TWO", "tps": 22.5}}
+        env = {"PORT": str(tcs.free_port()), "EXTRA_ARGS": "", "FAKE_LLAMA_MODELS": json.dumps(answers), "FAKE_LLAMA_REPLY_S": "0.5"}
+        patcher = unittest.mock.patch.dict(os.environ, env)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.app.chat.find_server = lambda: list(tcs.SERVER)
+        folder = tui.ms.models_dir()
+        folder.mkdir(parents=True, exist_ok=True)
+        for name in answers:
+            (folder / name).write_bytes(gguf_with_arch("llama"))        # a header the page accepts as a model
+        self.addCleanup(self.app.blind_stop)
+
+    def test_the_whole_blind_test_in_a_real_browser(self):
+        done = subprocess.run(["node", str(HERE / "blind_test_check.js"), str(self.port)], cwd=str(ROOT), env=node_env(),
+                              capture_output=True, text=True, encoding="utf-8", timeout=300)
+        rows = [json.loads(line) for line in done.stdout.splitlines() if line.startswith("{")]
+        self.assertEqual(len(rows), 12, done.stdout + done.stderr)
+        self.assertEqual([f"{r['name']}: {r['detail']}" for r in rows if not r["ok"]], [])
+        self.assertEqual(done.returncode, 0, done.stderr)
 
 
 @NEEDS_BROWSER

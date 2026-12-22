@@ -1446,7 +1446,9 @@ class TestChatApi(UiBase):
         self.download()
         offer = self.app.offered[self.top["id"]]
         model, _ = downloads.local_path(offer["repo"], *offer["files"][0])
-        p = self.chat("/api/chat?id=" + urllib.parse.quote(self.top["id"]))["preview"]
+        # Rule 2: the port was free when it was chosen, but a test that runs in parallel can take it before this line.
+        with unittest.mock.patch("chat_server.port_in_use", return_value=False):
+            p = self.chat("/api/chat?id=" + urllib.parse.quote(self.top["id"]))["preview"]
         self.assertTrue(p["cmd"].endswith(f"--port {self.chat_port} -c 4096"), p["cmd"])
         self.assertIn(str(model), p["cmd"])
         self.assertIsNone(p["busy"])
@@ -3083,9 +3085,9 @@ class TestRouteTable(UiBase):
     def test_only_designated_get_routes_require_a_token(self):
         """Include the extended inventory, which reads model names from other local tools."""
         gated = {p for (m, p), r in ui_server.ROUTES.items() if m == "GET" and r.token}
-        self.assertEqual(gated, {"/api/more", "/api/llama", "/api/vision", "/api/guard", "/api/models"})
+        self.assertEqual(gated, {"/api/more", "/api/llama", "/api/vision", "/api/guard", "/api/models", "/api/blind"})
         always = {p for (m, p), r in ui_server.ROUTES.items() if m == "GET" and r.token is True}
-        self.assertEqual(always, {"/api/more", "/api/llama", "/api/vision"})
+        self.assertEqual(always, {"/api/more", "/api/llama", "/api/vision", "/api/blind"})
         for path, query in (("/api/guard", "full=1"), ("/api/models", "inventory=1")):
             rule = ui_server.ROUTES[("GET", path)].token
             self.assertTrue(rule(urllib.parse.parse_qs(query)), query)
@@ -3752,23 +3754,41 @@ class TestConflictMatrix(UiBase):
     # while testing its speed), "terminal" a download started in a terminal (state file dl_active).
     RULES = {
         "chat": [("install", "llama.cpp is being installed. Start the chat when the install has finished."),
-                 ("compare", "A model comparison is running (My models). Start the chat when it has finished.")],
+                 ("compare", "A model comparison is running (My models). Start the chat when it has finished."),
+                 ("blind", "A blind test is running (Labs). Start the chat when it has finished.")],
         "router": [("install", "llama.cpp is being installed. Start when the install has finished."),
                    ("compare", "A model comparison is running (My models). Start when it has finished."),
+                   ("blind", "A blind test is running (Labs). Start when it has finished."),
                    ("chat", "A chat server is already running. Stop it first.")],
         "compare": [("chat", "Stop the chat first: a comparison loads each model in turn and needs the memory."),
                     ("install", "llama.cpp is being installed. Compare when the install has finished."),
-                    ("compare", "A comparison is already running.")],
+                    ("compare", "A comparison is already running."),
+                    ("blind", "A blind test is running (Labs). Compare when it has finished.")],
+        "blind": [("chat", "Stop the chat first: a blind test loads each model in turn and needs the memory."),
+                  ("install", "llama.cpp is being installed. Start the blind test when the install has finished."),
+                  ("compare", "A model comparison is running (My models). Start the blind test when it has finished."),
+                  ("blind", "A blind test is already running, or is still stopping."),
+                  ("download", "A model download is running, and its speed test needs the memory. Start the blind test "
+                               "when it has finished."),
+                  ("terminal", "A model download is running in a terminal, and its speed test needs the memory. Start "
+                               "the blind test when it has finished."),
+                  ("ocr", "Stop the OCR engine first (Labs, OCR): it holds a model in memory."),
+                  ("speech", "Stop the speech engine first (Labs, Speech lab): it holds a model in memory.")],
+        "engine": [("blind", "A blind test is running (Labs) and needs the memory. Start when it has finished.")],
         "llama_install": [("chat", "Stop the chat first, and wait until it has stopped: llama-server cannot be "
                                    "replaced while it is running."),
-                          ("compare", "A model comparison is running llama-server. Install when it has finished.")],
+                          ("compare", "A model comparison is running llama-server. Install when it has finished."),
+                          ("blind", "A blind test is running llama-server. Install when it has finished.")],
         "vision": [("vision", "Image support is already downloading."),
                    ("download", "A model download is running. Add image support when it has finished.")],
-        "download": [("download", "Another download is running."), ("vision", "Another download is running.")],
+        "download": [("download", "Another download is running."), ("vision", "Another download is running."),
+                     ("blind", "A blind test is running (Labs). Download when it has finished: a download ends with a "
+                               "speed test, which needs the memory.")],
         "delete": [("download", "A download is running. Delete models when it has finished."),
                    ("vision", "A download is running. Delete models when it has finished."),
                    ("terminal", "A download is running. Delete models when it has finished."),
                    ("compare", "A model comparison is running. Delete models when it has finished."),
+                   ("blind", "A blind test is running (Labs). Delete models when it has finished."),
                    ("serving_all", "llama-server is serving all your models. Stop it first, then delete.")],
     }
 
@@ -3802,8 +3822,14 @@ class TestConflictMatrix(UiBase):
         es.enter_context(unittest.mock.patch.object(self.app.chat, "status", lambda: dict(chat)))
         es.enter_context(unittest.mock.patch.object(
             self.app.installer, "status", lambda: {"state": "installing" if "install" in kinds else "idle"}))
-        self.app.compare = (type("C", (), {"status": lambda s: {"state": "running"}, "stop": lambda s: {}})()
+        self.app.compare = (type("C", (), {"busy": lambda s: True, "stop": lambda s: {}})()
                             if "compare" in kinds else None)
+        for name, engines in (("ocr", (self.app.ocr,)), ("speech", (self.app.whisper, self.app.transcribe))):
+            for engine in engines:
+                es.enter_context(unittest.mock.patch.object(
+                    engine, "status", lambda on=name in kinds: {"state": "running" if on else "idle"}))
+        self.app.blind = (type("B", (), {"running": lambda s: True, "stop": lambda s: {}, "status": lambda s: {}})()
+                          if "blind" in kinds else None)
         self.app.job = {"state": "testing" if "testing" in kinds else "downloading" if "download" in kinds
                         else "idle"}
         self.app.vision_job = {"state": "downloading" if "vision" in kinds else "idle"}
@@ -3830,6 +3856,16 @@ class TestConflictMatrix(UiBase):
                                     "stop": lambda s: {}})()
             with unittest.mock.patch.object(ui_server.compare, "Comparison", lambda *a, **kw: fake):
                 code, body = self.app.compare_start({"ids": ["a.gguf", "b.gguf"]})
+            expect_free = 202
+        elif action == "blind":
+            fake = type("Blind", (), {"start": lambda s: {"state": "running"}, "status": lambda s: {"state": "idle"},
+                                      "running": lambda s: False, "stop": lambda s: {}})()
+            with unittest.mock.patch.object(ui_server.blind_test, "BlindTest", lambda *a, **kw: fake):
+                code, body = self.app.blind_start({"ids": ["a.gguf", "b.gguf"], "prompts": ["hi"]})
+            expect_free = 202
+        elif action == "engine":
+            with unittest.mock.patch.object(self.app.ocr, "start", lambda: (202, {})):
+                code, body = self.app.ocr_start()
             expect_free = 202
         elif action == "llama_install":
             code, body = self.app.llama_install({})
@@ -3862,10 +3898,12 @@ class TestConflictMatrix(UiBase):
 
     def test_every_action_against_every_combination_of_busy_jobs(self):
         import itertools
-        names = ("chat", "serving_all", "install", "compare", "download", "testing", "vision", "terminal")
+        names = ("chat", "serving_all", "install", "compare", "blind", "download", "testing", "vision", "terminal")
         checked = 0
+        # An engine only stops the blind test: every pair with another job is enough, not every combination.
+        engines = [("ocr",), ("speech",), ("ocr", "speech")] + [(n, e) for n in names for e in ("ocr", "speech")]
         for n in range(len(names) + 1):
-            for kinds in itertools.combinations(names, n):
+            for kinds in [*itertools.combinations(names, n), *(engines if n == 0 else ())]:
                 if "chat" in kinds and "serving_all" in kinds:
                     continue                # one chat server: it either serves one model or all of them
                 if "download" in kinds and "testing" in kinds:

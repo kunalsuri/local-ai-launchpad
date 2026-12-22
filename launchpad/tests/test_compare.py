@@ -4,8 +4,10 @@ llama-server is tests/fake_llama_server.py, a real process on a real port: it an
 "[model file] prompt" and llama-server's own timings object, so the whole run is exercised, not a mock of it.
 """
 import io
+import json
 import os
 import sys
+import threading
 import time
 import unittest
 import unittest.mock
@@ -93,6 +95,65 @@ class TestComparison(Base):
         s = c.status()
         self.assertEqual([m["state"] for m in s["models"]], ["failed", "failed"])
         self.assertIn("failed to load model", s["models"][0]["error"] + "\n".join(s["models"][0]["log"]))
+
+    def test_a_strict_run_ends_at_the_first_model_that_fails(self):
+        """Blind Test needs both models: loading the second one after the first failed only costs time."""
+        c = self.make([(Path("/m/a.gguf"), "A"), (Path("/m/b.gguf"), "B")], strict=True)
+        with unittest.mock.patch.dict(os.environ, {"FAKE_LLAMA_MODELS": '{"a.gguf": {"exit": 1}}'}):
+            c.start()
+            s = self.wait(c, "failed", "done")
+        self.assertEqual(s["state"], "failed")
+        self.assertIn("failed to load model", s["error"])
+        self.assertNotIn("started", s["models"][1], "the second model was never loaded")
+        self.assertIsNone(c.servers_running())
+
+    def test_a_strict_run_ends_when_a_model_stops_right_after_a_good_answer(self):
+        """Review finding: the good answer has no error text, so the failure had none either and the run went on."""
+        c = self.make([(Path("/m/a.gguf"), "A"), (Path("/m/b.gguf"), "B")], strict=True)
+        real = compare.chat_server.http_post_json
+
+        def answer_then_stop(*a, **kw):
+            out = real(*a, **kw)
+            c.server.proc.kill()
+            end = time.monotonic() + 20
+            while c.server.status()["state"] == "running" and time.monotonic() < end:
+                time.sleep(0.02)
+            return out
+        with unittest.mock.patch.object(compare.chat_server, "http_post_json", answer_then_stop):
+            c.start()
+            s = self.wait(c, "failed", "done")
+        self.assertEqual(s["state"], "failed")
+        self.assertIn("stopped unexpectedly", s["error"])
+        self.assertNotIn("started", s["models"][1])
+
+    def test_a_run_is_busy_until_its_server_is_gone(self):
+        """Review finding: "stopped" is said first, and llama-server can need seconds to end. Until then the memory is
+        in use, and another job must not start."""
+        c = self.make([(Path("/m/a.gguf"), "A"), (Path("/m/b.gguf"), "B")])
+        self.assertFalse(c.busy())
+        with unittest.mock.patch.dict(os.environ, {"FAKE_LLAMA_REPLY_S": "5"}):
+            c.start()
+            while c.servers_running() is None:
+                time.sleep(0.02)
+        real, go = c.server.stop, threading.Event()
+        c.server.stop = lambda: (go.wait(20), real())
+        stopping = threading.Thread(target=c.stop)
+        stopping.start()
+        self.wait(c, "stopped")
+        self.assertTrue(c.busy())
+        go.set()
+        stopping.join(20)
+        self.assertFalse(c.busy())
+
+    def test_an_error_keeps_the_servers_reason_and_a_null_answer_is_empty(self):
+        for own, field, words in (({"status": 500}, "error", "the fake refuses"), ({"die": True}, "error", "out of memory"),
+                                  ({"text": None}, "text", ""), ({"cut": True, "text": "x"}, "cut", True)):
+            with self.subTest(own=own):
+                c = self.make([(Path("/m/a.gguf"), "A"), (Path("/m/b.gguf"), "B")], prompts=PROMPTS[:1])
+                with unittest.mock.patch.dict(os.environ, {"FAKE_LLAMA_MODELS": json.dumps({"a.gguf": own})}):
+                    c.start()
+                    row = self.wait(c, "done")["models"][0]["results"][0]
+                (self.assertIn if field == "error" else self.assertEqual)(words, row[field])
 
     def test_stop_ends_the_run_and_its_server(self):
         c = self.make([(Path("/m/a.gguf"), "A"), (Path("/m/b.gguf"), "B")])
