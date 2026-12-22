@@ -32,6 +32,8 @@ local-ai-launchpad/
 │   │   ├── other-programs.md  # Use the model from OpenAI-API programs, Open WebUI, Continue, aider, OpenCode
 │   │   ├── external-apps.md   # Install, start, open and remove Open WebUI and MLflow; sending a trace; what each may connect to
 │   │   └── security.md        # The Guard page, how to check it yourself, what it cannot do
+│   ├── learn/                     # Teaching material for other projects, not needed to run or change Launchpad
+│   │   └── starter.md             # Give this to a coding agent: it sets up an agentic workflow in another project
 │   ├── reports/                   # Research and evaluations
 │   │   ├── 2026-12-22-autonomous-development-experiment-05.md  # One feature from request to green CI: which check found what
 │   │   ├── 2026-12-21-autonomous-development-experiment-04.md  # Queue recovery and independent review
