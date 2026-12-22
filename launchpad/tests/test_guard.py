@@ -1972,6 +1972,57 @@ class TestAuditProxy(GuardBase):
         time.sleep(2.5)
         self.assertEqual(len(reply.read()), size)
 
+    def test_a_client_that_sends_a_byte_now_and_then_is_closed_too(self):
+        """Each byte starts the idle limit again, so the whole request has a limit of its own."""
+        with mock.patch.object(guard, "REQUEST_TIMEOUT", 1.5):
+            proxy = guard.AuditProxy(self.g, self.up.server_address[1])
+            port = proxy.start(0)
+            self.addCleanup(proxy.stop)
+            head = f"POST /v1/chat/completions HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n"
+            for name, sent in (("headers", head + "X-Slow: "), ("body", head + "Content-Length: 100000\r\n\r\n")):
+                with self.subTest(slow=name), socket.create_connection(("127.0.0.1", port), timeout=0.1) as conn:
+                    conn.sendall(sent.encode())
+                    began, closed = time.monotonic(), False
+                    while not closed and time.monotonic() - began < 8:
+                        try:
+                            conn.sendall(b"a")
+                            closed = conn.recv(4096) == b""
+                        except TimeoutError:
+                            pass                            # still open: send the next byte
+                        except OSError:
+                            closed = True
+                    self.assertTrue(closed, "still open after 8 seconds")
+        self.assertEqual(Upstream.seen, [])
+
+    def test_a_client_that_stops_reading_the_answer_is_closed(self):
+        """It holds a thread here and a place in llama-server. When it takes nothing for ANSWER_TIMEOUT, both end."""
+        self.assertGreaterEqual(guard.ANSWER_TIMEOUT, 300, "a program may pause for minutes")
+        ended = threading.Event()
+
+        class Endless(Upstream):
+            def do_POST(self):
+                self.rfile.read(int(self.headers["Content-Length"]))
+                self.send_response(200)
+                self.send_header("Connection", "close")
+                self.end_headers()
+                try:
+                    while True:
+                        self.wfile.write(b" " * 65536)
+                except OSError:
+                    ended.set()                             # the guard closed its connection
+        up = QuickServer(("127.0.0.1", 0), Endless)
+        threading.Thread(target=up.serve_forever, daemon=True).start()
+        self.addCleanup(up.server_close)
+        self.addCleanup(up.shutdown)
+        with mock.patch.object(guard, "ANSWER_TIMEOUT", 1):
+            proxy = guard.AuditProxy(self.g, up.server_address[1])
+            port = proxy.start(0)
+            self.addCleanup(proxy.stop)
+            with socket.create_connection(("127.0.0.1", port), timeout=10) as conn:
+                conn.sendall(f"POST /v1/chat/completions HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n"
+                             "Content-Length: 2\r\n\r\n{}".encode())
+                self.assertTrue(ended.wait(10), "llama-server is still sending to a client that does not read")
+
     def test_a_strict_start_binds_that_port_or_nothing(self):
         """The serve scripts open the port the user asked for: a neighbour port would be a different address."""
         busy = QuickServer(("127.0.0.1", 0), Upstream)

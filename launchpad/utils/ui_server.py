@@ -475,6 +475,12 @@ class App:
                 return message
         return ""
 
+    def _ask_flags(self) -> None:
+        """Ask llama-server for its flags before taking run_lock: the first --help can take 20 seconds, and under the
+        lock everything else would wait for it. Not during an install, which replaces the program."""
+        if not self._is_busy("install"):
+            self.chat.help_flags()
+
     def make_installer(self, **kw):
         args = dict(bin_dir=lambda: self.bin_dir, system=lambda: self.probe.system, machine=lambda: self.probe.machine,
                     gpu_kind=self._install_gpu_kind, cuda_max=lambda: getattr(self.hw, "cuda_version", ""),
@@ -554,16 +560,18 @@ class App:
         variant = body.get("variant", "auto")
         if variant not in ("auto", "cpu"):
             return 400, {"error": "bad request"}
+        why = self.why_busy("llama_install")
+        if why:
+            return 409, {"error": why}
+        # Before run_lock: the lookup asks GitHub, and a download or a chat must not wait for that.
+        if not self.llama_info()["need"]:                      # nothing missing: only a newer release is a reason
+            update = self.llama_info(check_update=True)["update"]
+            if not (update["status"] == "update" and update["how"] == "download"):
+                return 409, {"error": "A working llama-server that can use this computer is already installed, "
+                                      "and there is no newer release this page can install over it."}
         with self.run_lock:
-            why = self.why_busy("llama_install")
-            if why:
-                return 409, {"error": why}
-            if not self.llama_info()["need"]:                  # nothing missing: only a newer release is a reason
-                update = self.llama_info(check_update=True)["update"]
-                if not (update["status"] == "update" and update["how"] == "download"):
-                    return 409, {"error": "A working llama-server that can use this computer is already installed, "
-                                          "and there is no newer release this page can install over it."}
-            return self.installer.start(variant)
+            why = self.why_busy("llama_install")               # again: a chat may have started during the lookup
+            return (409, {"error": why}) if why else self.installer.start(variant)
 
     def close(self) -> None:
         """The page server is stopping: stop the chat, the OCR engine and the external apps it started (and nothing
@@ -1120,6 +1128,7 @@ class App:
         spec, think = body.get("spec", False), body.get("think", "default")
         if type(spec) is not bool or not isinstance(think, str) or think not in chat_server.THINK_ARGS:
             return 400, {"error": "Unknown setting. Reload the page."}
+        self._ask_flags()
         with self.run_lock:
             why = self.why_busy("chat")
             if why:
@@ -1318,6 +1327,7 @@ class App:
         return out
 
     def router_start(self) -> tuple:
+        self._ask_flags()
         with self.run_lock:
             why = self.why_busy("router", skip=("chat",))
             if why:
@@ -1367,6 +1377,7 @@ class App:
         refused = self._refuse_models(ids, (2, 3), "Pick two or three different models from the models folder.")
         if refused:
             return refused
+        self._ask_flags()
         with self.run_lock:
             why = self.why_busy("compare")
             if why:
@@ -1394,6 +1405,7 @@ class App:
         prompts, why = blind_test.check_prompts(body.get("prompts"))
         if why:
             return 400, {"error": why}
+        self._ask_flags()
         with self.run_lock:
             why = self.why_busy("blind")
             if why:

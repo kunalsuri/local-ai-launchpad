@@ -446,6 +446,54 @@ class TestSettings(Base):
         with unittest.mock.patch.object(chat_server, "NO_FLAGS_RETRY_S", 0):
             self.assertIn("--ctx-size", cs.help_flags())
 
+    def test_callers_at_once_share_one_help(self):
+        started, go, asked, got = threading.Event(), threading.Event(), [], []
+        cs = self.flags_of("/x/llama-server", [HELP])
+
+        def slow(argv):
+            asked.append(argv)
+            started.set()
+            go.wait(10)
+            return HELP
+        cs.help = slow
+        threads = [threading.Thread(target=lambda: got.append(cs.help_flags()), daemon=True) for _ in range(4)]
+        for t in threads:
+            t.start()
+        self.assertTrue(started.wait(10))
+        time.sleep(0.3)                     # the others reach help_flags too
+        go.set()
+        for t in threads:
+            t.join(10)
+        self.assertEqual((len(asked), len(got)), (1, 4))
+        self.assertTrue(all("--ctx-size" in flags for flags in got))
+
+    def test_a_help_that_hangs_holds_a_caller_only_the_first_time(self):
+        """A retry runs on its own thread. The caller that starts it waits a moment, for the case that it works now;
+        the others do not wait, and no second retry starts beside it."""
+        cs = self.flags_of("/x/llama-server", [""])
+        self.assertEqual(cs.help_flags(), set())
+        go, asked = threading.Event(), []
+        self.addCleanup(go.set)
+
+        def hangs(argv):
+            asked.append(argv)
+            go.wait(20)
+            return HELP
+        cs.help = hangs
+        with unittest.mock.patch.object(chat_server, "RETRY_WAIT_S", 0.2):
+            cs._flags = {argv: (file, flags, when - chat_server.NO_FLAGS_RETRY_S)
+                         for argv, (file, flags, when) in cs._flags.items()}
+            began = time.monotonic()
+            self.assertEqual([cs.help_flags() for _ in range(5)], [set()] * 5)
+            self.assertLess(time.monotonic() - began, 10, "it did not wait for the --help that hangs")
+        self.assertEqual(len(asked), 1)
+        go.set()
+        for _ in range(200):
+            if cs.help_flags():
+                break
+            time.sleep(0.02)
+        self.assertIn("--ctx-size", cs.help_flags(), "the late answer is used")
+
 
 class TestRouterMode(Base):
     """Router mode: llama-server without -m; it is ready when its documented GET /models answers."""

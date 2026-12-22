@@ -3975,6 +3975,36 @@ class TestConflictMatrix(UiBase):
         self.app.job = {"state": "idle"}
         self.app.blind = None
 
+    def test_the_slow_questions_are_asked_before_the_shared_lock(self):
+        """The release lookup asks GitHub, and a first --help can take 20 seconds. Asked under run_lock, they would
+        hold up a download that has nothing to do with them."""
+        held, flags = [], self.app.chat.help_flags
+
+        def info(check_update=False):
+            held.append(self.app.run_lock.locked())
+            return {"need": "", "update": {"status": "update", "how": "download"}}
+        with self.busy(()), unittest.mock.patch.object(self.app, "llama_info", info):
+            self.assertEqual(self.app.llama_install({})[0], 202)
+        self.assertEqual(held, [False] * len(held))
+        self.assertTrue(held)
+        for action in ("chat", "router", "compare", "blind"):
+            asked = []
+
+            def help_flags():
+                asked.append(self.app.run_lock.locked())
+                return flags()
+            with self.subTest(action=action), self.busy(()), \
+                    unittest.mock.patch.object(self.app, "_cannot_start", lambda *a: ""), \
+                    unittest.mock.patch.object(self.app.chat, "help_flags", help_flags):
+                self.attempt(action)
+                self.assertTrue(asked)
+                self.assertFalse(asked[0], "the first one is asked before the lock; later ones are remembered")
+
+    def test_llama_server_is_not_run_for_its_flags_while_an_install_replaces_it(self):
+        with self.busy(("install",)), unittest.mock.patch.object(
+                self.app.chat, "help_flags", lambda: self.fail("run during an install")):
+            self.assertEqual(self.attempt("chat"), self.RULES["chat"][0][1])
+
     def test_image_support_does_not_start_to_download_during_a_delete(self):
         """A delete may remove files of the same model, so the download waits until the delete has ended."""
         (self.dir / "gone.gguf").write_bytes(b"x")

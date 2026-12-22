@@ -41,7 +41,8 @@ from pathlib import Path
 
 DEFAULT_PORT = 8080
 LOG_LINES = 200
-NO_FLAGS_RETRY_S = 30       # seconds before a llama-server whose --help listed no flags is asked again (one try: up to 20 s)
+NO_FLAGS_RETRY_S = 30       # seconds before a llama-server whose --help listed no flags is asked again
+RETRY_WAIT_S = 2            # seconds the caller that starts such a retry waits for it: a --help that works needs less
 NOT_FOUND = ("llama-server was not found (looked in LLAMA_SERVER, your PATH, this project's bin folder and "
              "~/llama.cpp/build/bin), so a chat cannot be started yet.")
 # llama.cpp's load log says how many layers went to the GPU. The wording is reconstructed, not checked against a live
@@ -762,6 +763,7 @@ class ChatServer:
         self.gpu_usable = gpu_usable or (lambda: False)    # -> True when this machine has a graphics card llama.cpp can use
         self.gpu_expected = False                           # this run asked for the card (see start() and _read())
         self._flags = {}                                    # llama-server argv -> (its file, its flags, when): see help_flags
+        self._flags_lock = threading.Lock()                 # one --help at a time
         self.lock = threading.Lock()
         self.lifecycle = threading.Lock()
         self.proc = None
@@ -787,7 +789,8 @@ class ChatServer:
     def help_flags(self) -> set:
         """The flags this llama-server lists in --help (none when it is not found). Asked once while the program's file
         stays the same: an install or an upgrade puts another build at the same path. An answer with no flags is a
-        --help that failed (a timeout, a missing library), so it is only kept for NO_FLAGS_RETRY_S."""
+        --help that failed (a timeout, a missing library), so after NO_FLAGS_RETRY_S the next caller asks again
+        (_retry_flags). Callers at the same time share one --help."""
         argv = tuple(self.find_server())
         if not argv:
             return set()
@@ -797,11 +800,34 @@ class ChatServer:
         except OSError:
             file = None
         known = self._flags.get(argv)                       # read once: forget_flags may run on another thread
-        if known and known[0] == file and (known[1] or time.monotonic() - known[2] < NO_FLAGS_RETRY_S):
+        if not known or known[0] != file:
+            with self._flags_lock:
+                known = self._flags.get(argv)               # another caller may have asked while this one waited
+                if not known or known[0] != file:
+                    known = (file, server_flags(self.help(list(argv))), time.monotonic())
+                    self._flags[argv] = known
+        if known[1] or time.monotonic() - known[2] < NO_FLAGS_RETRY_S:
             return known[1]
-        flags = server_flags(self.help(list(argv)))
-        self._flags[argv] = (file, flags, time.monotonic())
-        return flags
+        return self._retry_flags(argv, known)
+
+    def _retry_flags(self, argv: tuple, known: tuple) -> set:
+        """Ask --help again after an answer with no flags. It may hang as the last one did, so it runs on its own thread
+        and only the caller that starts it waits, for RETRY_WAIT_S. A later answer is there for the next caller."""
+        with self._flags_lock:
+            if self._flags.get(argv) is not known:          # another caller started the retry, or an install came between
+                return self._flags.get(argv, known)[1]
+            mark = (known[0], known[1], time.monotonic())
+            self._flags[argv] = mark
+
+        def ask():
+            flags = server_flags(self.help(list(argv)))
+            with self._flags_lock:
+                if self._flags.get(argv) is mark:
+                    self._flags[argv] = (mark[0], flags, time.monotonic())
+        thread = threading.Thread(target=ask, daemon=True)
+        thread.start()
+        thread.join(RETRY_WAIT_S)
+        return self._flags.get(argv, mark)[1]
 
     def forget_flags(self) -> None:
         """Ask --help again at the next use, even if the program's file looks the same (after an install)."""
