@@ -121,10 +121,11 @@ import ast, importlib.metadata as md, json, re, sys
 from pathlib import Path
 root = Path(sys.argv[1])
 app = root / "launchpad"
-TOOLING = {"pytest", "coverage"}          # used by tests/run.py --cov although no file imports them
+TOOLING = {"pytest", "coverage"}          # coverage: tests/run.py --cov; pytest: for people who use it from an IDE
 dirs = [d for d in ("scripts", "tests", "utils") if (app / d).is_dir()]
 files = [f for d in dirs for f in (app / d).rglob("*.py")]
 local = {f.stem for f in files} | {p.name for d in dirs for p in (app / d).iterdir() if p.is_dir()}
+local |= {f.stem for d in ("engines", "tools") for f in (app / d).rglob("*.py")}     # own modules the tests import
 dists = md.packages_distributions()
 norm = lambda n: re.sub(r"[-_.]+", "-", n).lower()
 used = set()
@@ -136,10 +137,13 @@ for f in files:
             top = m.split(".")[0]
             if top not in sys.stdlib_module_names and top not in local:
                 used.add(norm(dists[top][0] if top in dists else top))
-used |= TOOLING
-req = root / "requirements.in"
-declared = {norm(m.group()) for l in (req.read_text(encoding="utf-8").splitlines() if req.exists() else [])
+def names(req):
+    return {norm(m.group()) for l in (req.read_text(encoding="utf-8").splitlines() if req.exists() else [])
             if (m := re.match(r"[A-Za-z0-9][A-Za-z0-9._-]*", l.strip()))}
+for req in (app / "engines").glob("*/requirements.in"):      # an engine's packages go into its own environment
+    used -= names(req)
+used |= TOOLING
+declared = names(app / "requirements.in")
 print(json.dumps({"used": sorted(used), "declared": sorted(declared), "missing": sorted(used - declared)}))
 '@
 $result = $null
@@ -207,13 +211,13 @@ Write-Host "  What to do next" -ForegroundColor White
 $n = 1
 if ($stillMissing) {
     Hint "$n. Your code uses packages that are not listed in requirements.in. Add them with:" "launchpad\scripts\dev-setup.ps1 -Fix"
-    Hint "   (or install them by hand:  .\.venv\Scripts\python.exe -m pip install $($missing -join ' '))" $null
+    Hint "   (or install them by hand, in the project folder:  uv pip install --python .venv $($missing -join ' '))" $null
     $n++
 }
 Hint "$n. Turn on the project's Python environment in this terminal (do this once per terminal window):" ".\.venv\Scripts\Activate.ps1"
 Hint "   You will see (.venv) at the start of your prompt. If Windows blocks it, run this once, then try again:" "Set-ExecutionPolicy -Scope CurrentUser RemoteSigned"
 $n++
-Hint "$n. Install a Python package into the project (always with the environment on):" "pip install <package-name>"
+Hint "$n. Install a Python package into the project (in the project folder; .venv has no pip of its own):" "uv pip install --python .venv <package-name>"
 Hint "   Then record it so others get it too: add a line with its name to requirements.in, then make requirements.txt from it with uv pip compile --generate-hashes." $null
 $n++
 Hint "$n. Re-install everything listed in requirements.txt at any time:" "uv pip install --python .venv --require-hashes -r launchpad/requirements.txt"

@@ -511,6 +511,40 @@ class TestPowerShellVariables(unittest.TestCase):
         self.assertEqual(sorted(used - assigned - builtin), [])
 
 
+class TestDevSetupPackages(unittest.TestCase):
+    """The package check inside dev-setup.ps1 is Python, so it is taken out of the script and run here on every OS."""
+
+    def audit(self, root):
+        script = source(ROOT / "scripts" / "dev-setup.ps1").replace("\r\n", "\n")
+        code = script.split("$audit = @'\n", 1)[1].split("\n'@\n", 1)[0]
+        done = subprocess.run([sys.executable, "-", str(root)], input=code, capture_output=True, text=True, timeout=60)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return json.loads(done.stdout)
+
+    def test_the_check_reads_requirements_in_and_finds_nothing_missing_here(self):
+        """It looked for requirements.in in the repository root, so it called every package missing. It also took the
+        project's own modules and an engine's package (its own environment) for packages this file must name."""
+        self.assertEqual(self.audit(REPO), {"used": ["coverage", "pytest"], "declared": ["coverage", "pytest"], "missing": []})
+
+    def test_the_check_still_finds_a_package_that_is_not_listed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            app = Path(tmp) / "launchpad"
+            (app / "utils").mkdir(parents=True)
+            (app / "tools").mkdir()
+            (app / "engines" / "demo").mkdir(parents=True)
+            (app / "requirements.in").write_text("pytest>=9\ncoverage>=7\n", encoding="utf-8")
+            (app / "engines" / "demo" / "requirements.in").write_text("engine-only==1.0\n", encoding="utf-8")
+            (app / "tools" / "own_tool.py").write_text("", encoding="utf-8")
+            (app / "utils" / "a.py").write_text("import json, own_tool, engine_only, lp_not_listed\n", encoding="utf-8")
+            self.assertEqual(self.audit(tmp)["missing"], ["lp-not-listed"])
+
+    def test_the_hints_never_use_pip_itself(self):
+        """.venv is made by uv and has no pip: `python -m pip` fails there, and a bare `pip` is another Python's."""
+        text = source(ROOT / "scripts" / "dev-setup.ps1")
+        self.assertIn("uv pip install --python .venv <package-name>", text)
+        self.assertNotRegex(text, r"-m pip\b|(?<!uv )\bpip install")
+
+
 class TestPythonMinimum(unittest.TestCase):
     """One minimum Python (3.14), set once in utils/term.py. The launchers pick the newest python they find; every
     program with a command line refuses an older one in the same words; serve does not start without it
@@ -872,13 +906,23 @@ class TestBootstrapBat(OwnPythonCase):
         self.assertFalse((self.root / ".venv").exists())
 
     def test_bat_a_normal_start_installs_no_packages(self):
-        """The first start only: the fake Python here fails venv_check.py, so a start with a good .venv is covered for
-        the .bat by reading it (test_no_launcher_or_bootstrap_installs_packages)."""
+        """The first start. A start with a good .venv: test_bat_with_a_good_venv_only_checks_it."""
         done = self.run_bootstrap_bat()
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         calls = self.log.read_text().splitlines()
         self.assertEqual([c for c in calls if c.startswith("pip") or "requirements" in c], [])
         self.assertNotIn("requirements.txt", done.stdout)
+
+    def test_bat_with_a_good_venv_only_checks_it(self):
+        """A later start: .venv answers the check, so uv is not run at all. The .venv here is a real one, built from the
+        Python that runs this suite, so the copy's venv_check.py is replaced by one that accepts it."""
+        (self.root / "launchpad" / "scripts" / "lib" / "venv_check.py").write_text("raise SystemExit(0)\n", encoding="utf-8")
+        subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(self.root / ".venv")], check=True, timeout=60)
+        done = self.run_bootstrap_bat()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertFalse(self.log.exists(), "a good .venv is only checked, not rebuilt: uv is not run at all")
+        self.assertIn(f"Python {platform.python_version()} (project .venv)", done.stdout)
+        self.assertFalse((self.root / ".venv.lock").exists(), "the lock is removed when the start ends")
 
     def test_bat_installs_only_the_projects_own_managed_python(self):
         self.run_bootstrap_bat()

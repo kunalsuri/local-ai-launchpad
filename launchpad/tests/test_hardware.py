@@ -52,6 +52,12 @@ class TestReport(unittest.TestCase):
         values = parse_env(hwmod.render_report(hwmod.Hw(ram_mb=8192, cores=4)))
         self.assertEqual((values["HW_GPU_KIND"], values["HW_RECOMMENDED_MODE"]), ("none", "cpu"))
 
+    def test_the_report_names_the_script_that_makes_it_where_it_is(self):
+        first = hwmod.render_report(hwmod.Hw(ram_mb=8192, cores=4)).splitlines()[0]
+        script = first.split("(", 1)[1].split(" runs it", 1)[0]
+        self.assertTrue(script.endswith("dev-setup.ps1"), first)
+        self.assertTrue((Path(__file__).resolve().parents[2] / script.replace("\\", "/")).is_file(), first)
+
     def test_report_holds_no_identity(self):
         text = hwmod.render_report(hwmod.Hw(ram_mb=8192, cores=4))
         for secret in (os.environ.get("USERNAME", ""), os.environ.get("USER", ""), os.environ.get("COMPUTERNAME", ""),

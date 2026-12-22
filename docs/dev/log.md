@@ -19,3 +19,4 @@ Read the last lines with `python launchpad/tools/orient.py`. Never edit an old l
 - [2026-12-22] ingest | Multiple deletes read the folder once, a hidden Guard page asks nothing, an install waits for a running --help, unused code removed. Updated the chat-server and guard pages.
 - [2026-12-22] ingest | CI runs the tests on each OS in parallel processes, and the audit job runs ruff (F rules only). Updated the test-harness page.
 - [2026-12-22] ingest | A normal start installs no packages; developers install pytest and coverage with one command, and `dev-setup.ps1` runs it. Updated the test-harness page.
+- [2026-12-22] ingest | The package check and the hints of `dev-setup.ps1` are right again (they read the wrong folder and named `pip`), and a `.bat` start with a good `.venv` has a test. No wiki page changed.
