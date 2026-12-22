@@ -42,6 +42,7 @@ from pathlib import Path
 DEFAULT_PORT = 8080
 LOG_LINES = 200
 NO_FLAGS_RETRY_S = 30       # seconds before a llama-server whose --help listed no flags is asked again
+START_RETRY_S = 2           # the same for a start, which needs them: only the answer it has just asked for is used
 RETRY_WAIT_S = 2            # seconds the caller that starts such a retry waits for it: a --help that works needs less
 NOT_FOUND = ("llama-server was not found (looked in LLAMA_SERVER, your PATH, this project's bin folder and "
              "~/llama.cpp/build/bin), so a chat cannot be started yet.")
@@ -765,7 +766,7 @@ class ChatServer:
         self._flags = {}                                    # llama-server argv -> (its file, its flags, when): see help_flags
         self._flags_lock = threading.Lock()                 # for _flags; a first --help runs under it too
         self.help_running = threading.Lock()                # held while --help runs, and while an install replaces files
-        self._retry = None                                  # the thread of the last retry of --help
+        self._retry = (None, None)                          # (what the last retry of --help is for, its thread)
         self.lock = threading.Lock()
         self.lifecycle = threading.Lock()
         self.proc = None
@@ -793,7 +794,8 @@ class ChatServer:
         stays the same: an install or an upgrade puts another build at the same path. An answer with no flags is a
         --help that failed (a timeout, a missing library), so after NO_FLAGS_RETRY_S the next caller asks again. That
         one may hang as the last did, so it runs on its own thread and its caller waits RETRY_WAIT_S. patient: wait
-        until it ends. A start needs that: without the flags, llama-server would get no password."""
+        until it ends, and ask again even if the last one failed a moment ago (START_RETRY_S). A start needs that:
+        without the flags, llama-server would get no password."""
         argv = tuple(self.find_server())
         if not argv:
             return set()
@@ -811,31 +813,33 @@ class ChatServer:
                     known = flags[argv] = (file, self._ask_help(argv), time.monotonic())
         if known[1]:
             return known[1]
-        started = time.monotonic() - known[2] >= NO_FLAGS_RETRY_S and self._retry_flags(flags, argv, known)
-        retry = self._retry
-        if retry and (patient or started):
-            retry.join(None if patient else RETRY_WAIT_S)
+        with self._flags_lock:
+            known = flags.get(argv, known)
+            running, thread = self._retry
+            started = False
+            if running != (id(flags), argv) or not thread.is_alive():
+                if known[1] or time.monotonic() - known[2] < (START_RETRY_S if patient else NO_FLAGS_RETRY_S):
+                    return known[1]
+                thread, started = self._start_retry(flags, argv, known), True
+        if patient or started:
+            thread.join(None if patient else RETRY_WAIT_S)
         return flags.get(argv, known)[1]
 
     def _ask_help(self, argv: tuple) -> set:
         with self.help_running:
             return server_flags(self.help(list(argv)))
 
-    def _retry_flags(self, flags: dict, argv: tuple, known: tuple) -> bool:
-        """Ask --help again on a thread (self._retry), unless another caller has just done that. -> started?"""
-        with self._flags_lock:
-            if flags.get(argv) is not known:
-                return False
-            mark = flags[argv] = (known[0], known[1], time.monotonic())
-
-            def ask():
-                answer = self._ask_help(argv)
-                with self._flags_lock:
-                    if flags.get(argv) is mark:             # else the program's file changed, and was asked since
-                        flags[argv] = (mark[0], answer, time.monotonic())
-            self._retry = threading.Thread(target=ask, daemon=True)
-            self._retry.start()
-        return True
+    def _start_retry(self, flags: dict, argv: tuple, known: tuple) -> threading.Thread:
+        """Ask --help again on a thread. The caller holds _flags_lock, so nobody sees the thread before it runs."""
+        def ask():
+            answer = self._ask_help(argv)
+            with self._flags_lock:
+                if flags.get(argv) is known:                # else the program's file changed, and was asked since
+                    flags[argv] = (known[0], answer, time.monotonic())
+        thread = threading.Thread(target=ask, daemon=True)
+        thread.start()
+        self._retry = ((id(flags), argv), thread)
+        return thread
 
     def forget_flags(self) -> None:
         """Ask --help again at the next use, even if the program's file looks the same (after an install). A new dict,

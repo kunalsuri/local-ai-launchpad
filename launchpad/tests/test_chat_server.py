@@ -505,14 +505,57 @@ class TestSettings(Base):
                 cs._flags = {argv: (file, flags, when - chat_server.NO_FLAGS_RETRY_S)
                              for argv, (file, flags, when) in cs._flags.items()}
 
-                def slow(argv):
-                    time.sleep(0.6)
-                    return HELP
-                cs.help = slow
+                go = threading.Event()
+                self.addCleanup(go.set)
+                cs.help = lambda argv, go=go: go.wait(20) and HELP
                 if polled_first:
                     self.assertEqual(cs.help_flags(), set())
+                later = threading.Timer(0.6, go.set)        # well after RETRY_WAIT_S
+                later.start()
+                self.addCleanup(later.cancel)
                 self.assertIn("--api-key", cs.help_flags(patient=True))
                 self.assertTrue(cs.key_wanted())
+
+    def test_a_start_soon_after_a_failed_help_asks_again(self):
+        """A poll's --help timed out a few seconds ago. A status call keeps that answer for NO_FLAGS_RETRY_S; a start
+        does not, or llama-server would run without its password."""
+        cs = self.flags_of("/x/llama-server", [""])
+        cs.help_flags()
+        cs._flags = {argv: (file, flags, when - 5) for argv, (file, flags, when) in cs._flags.items()}
+        cs.help = lambda argv: HELP
+        self.assertEqual(cs.help_flags(), set())
+        self.assertIn("--api-key", cs.help_flags(patient=True))
+
+    def test_one_start_asks_a_help_that_always_fails_once(self):
+        """A start asks before the shared lock and again under it: the second time uses the answer just given."""
+        cs, asked = self.flags_of("/x/llama-server", [""]), []
+        cs.help = lambda argv: asked.append(argv) or ""
+        self.assertEqual([cs.help_flags(patient=True) for _ in range(3)], [set()] * 3)
+        self.assertEqual(len(asked), 1)
+
+    def test_polls_and_starts_at_the_same_moment_all_get_an_answer(self):
+        """The retry's thread was visible before it ran: a start that joined it then failed with a RuntimeError."""
+        cs = self.flags_of("/x/llama-server", [""])
+        cs.help_flags()
+        aged = {argv: (file, flags, when - chat_server.NO_FLAGS_RETRY_S)
+                for argv, (file, flags, when) in cs._flags.items()}
+        cs.help, wrong = lambda argv: HELP, []
+
+        def call(gate, patient):
+            gate.wait()
+            try:
+                if "--api-key" not in cs.help_flags(patient=patient) and patient:
+                    wrong.append("no flags")
+            except RuntimeError as e:
+                wrong.append(str(e))
+        for _ in range(150):
+            cs._flags, gate = dict(aged), threading.Barrier(4)
+            threads = [threading.Thread(target=call, args=(gate, i > 0)) for i in range(4)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+        self.assertEqual(wrong, [])
 
     def test_llama_server_gets_its_password_when_the_retry_is_slow(self):
         cs = self.flags_of("/x/llama-server", [""])

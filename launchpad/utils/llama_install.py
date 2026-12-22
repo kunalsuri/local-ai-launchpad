@@ -761,8 +761,8 @@ class Installer:
             key=lambda: (self.system, self.machine, self.gpu_kind(), self.cuda_max(), load_pin(self.pin_file)[0]
                          and load_pin(self.pin_file)[0]["tag"]))
         self.on_done = on_done                  # called after a successful install, before "done" is reported
-        # Held while the files are replaced: a lock that whoever runs llama-server for a moment holds too (Windows
-        # cannot replace a program that runs).
+        # Held while the files are replaced: the lock that a running `llama-server --help` holds too (Windows cannot
+        # replace a program that runs). A short `--version` does not take it.
         self.replacing = replacing if replacing is not None else contextlib.nullcontext()
         self.lock = threading.Lock()
         self.job = {"state": "idle"}
