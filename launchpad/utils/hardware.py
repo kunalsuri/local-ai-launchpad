@@ -43,6 +43,7 @@ class Hw:
         self.gpu_kind, self.gpu_name = gpu_kind, gpu_name        # none | nvidia | apple | gpu
         self.vram_mb, self.gpu_usable = vram_mb, gpu_usable
         self.cuda_version = ""          # newest CUDA the NVIDIA driver runs ("12.4"); not part of sig() or the state
+        self.chip = ""                  # Apple chip name ("Apple M2 Pro") for the speed table; not in sig() or the state
         # A non-NVIDIA GPU that llama.cpp's Vulkan build can use (AMD, Intel Arc). It only decides which llama.cpp
         # build to install; recommendations and the saved state ignore it, so they stay as they were.
         self.other_gpu, self.other_gpu_usable = "", False
@@ -268,6 +269,8 @@ def detect_hw() -> Hw:
     hw = Hw(ram_mb=read_ram_mb(), cores=os.cpu_count() or 1)
     if platform.system() == "Darwin" and platform.machine() == "arm64":
         hw.gpu_kind, hw.gpu_name, hw.gpu_usable = "apple", "Apple Silicon (unified memory)", True
+        name = read_cpu_name()
+        hw.chip = name if name.startswith("Apple ") else ""     # a failed sysctl can answer with its error text
     else:
         out = run_cmd(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"])
         line = out.strip().splitlines()[0] if out.strip() else ""

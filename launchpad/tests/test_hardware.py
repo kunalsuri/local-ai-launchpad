@@ -155,6 +155,26 @@ class TestDetection(unittest.TestCase):
         hw = hwmod.detect_hw()
         self.assertEqual((hw.gpu_kind, hw.gpu_usable, hw.ram_mb), ("apple", True, 16384))
 
+    def test_apple_silicon_keeps_the_chip_name_outside_the_signature(self):
+        self.system("Darwin", "arm64")
+        self.env()
+        ram = ("sysctl", "-n", "hw.memsize")
+        brand = ("sysctl", "-n", "machdep.cpu.brand_string")
+        self.commands({ram: "17179869184\n", brand: "Apple M2 Pro\n"})
+        hw = hwmod.detect_hw()
+        self.assertEqual((hw.chip, hw.gpu_name), ("Apple M2 Pro", "Apple Silicon (unified memory)"))
+        self.assertEqual(hw.sig(), hwmod.Hw(ram_mb=16384, cores=hw.cores, gpu_kind="apple", gpu_usable=True).sig())
+
+    def test_apple_silicon_without_a_readable_chip_name(self):
+        self.system("Darwin", "arm64")
+        self.env()
+        for failed in ("", "sysctl: unknown oid 'machdep.cpu.brand_string'\n"):    # run_cmd also returns stderr
+            self.commands({("sysctl", "-n", "hw.memsize"): "17179869184\n",
+                           ("sysctl", "-n", "machdep.cpu.brand_string"): failed})
+            hw = hwmod.detect_hw()
+            with self.subTest(output=failed):
+                self.assertEqual((hw.chip, hw.gpu_kind, hw.ram_mb), ("", "apple", 16384))
+
     def test_nvidia_gpu_usable_when_build_supports_it(self):
         self.system("Linux")
         self.env(MEMINFO_FILE=str(FIXTURES / "meminfo_16g"), LP_GPU_USABLE="1")
