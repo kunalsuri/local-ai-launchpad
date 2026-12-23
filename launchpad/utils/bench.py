@@ -99,7 +99,7 @@ def tps_fn(hw: Hw):
 
 # Memory bandwidth of Apple chips in GB/s, by the chip's name without "Apple ". Read on Apple's pages on 2026-12-23;
 # where Apple gives several numbers for one chip name (by GPU cores or memory size), the lowest is used.
-# The pages are https://support.apple.com/en-us/<id> with the id beside each entry, except where a full address is given.
+# The pages are https://support.apple.com/en-us/<id> with the id beside each entry.
 # The plain M1 is not here: Apple's pages state no number for it, so it keeps the value for an unknown chip.
 APPLE_GBS = {
     "M1 Pro": 200, "M1 Max": 400,                  # 111901
@@ -116,7 +116,7 @@ APPLE_GBS = {
     "M5 Pro": 307, "M5 Max": 460,                  # 126318 (M5 Max: 614 with the 40-core GPU)
     "M5 Ultra": 1200,                              # 128107 ("1.2TB/s")
     "M6": 153,                                     # 148300 (170 with 24 GB or 32 GB of memory)
-    "A18 Pro": 60,                                 # https://www.apple.com/macbook-neo/specs/
+    "A18 Pro": 60,                                 # 126322
 }
 UNKNOWN_APPLE_GBS = 100
 
