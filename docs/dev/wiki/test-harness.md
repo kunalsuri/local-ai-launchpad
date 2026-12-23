@@ -2,7 +2,7 @@
 sources: [launchpad/tests/run.py, launchpad/tests/fakes.py, .claude/hooks/pre_push_gate.py, .github/workflows/ci.yml]
 tests: [launchpad/tests/test_harness.py]
 decisions: []
-checked_at: ee04eda
+checked_at: dbd61cd
 ---
 # The test harness
 
