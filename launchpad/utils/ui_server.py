@@ -253,7 +253,9 @@ CONFLICTS = {
     "compare": {"chat": "Stop the chat first: a comparison loads each model in turn and needs the memory.",
                 "install": "llama.cpp is being installed. Compare when the install has finished.",
                 "compare": "A comparison is already running.",
-                "blind": "A blind test is running (Labs). Compare when it has finished."},
+                "blind": "A blind test is running (Labs). Compare when it has finished.",
+                "ocr": "Stop the OCR engine first (Labs, OCR): it holds a model in memory.",
+                "speech": "Stop the speech engine first (Labs, Speech lab): it holds a model in memory."},
     "blind": {"chat": "Stop the chat first: a blind test loads each model in turn and needs the memory.",
               "install": "llama.cpp is being installed. Start the blind test when the install has finished.",
               "compare": "A model comparison is running (My models). Start the blind test when it has finished.",
@@ -264,7 +266,8 @@ CONFLICTS = {
                           "test when it has finished.",
               "ocr": "Stop the OCR engine first (Labs, OCR): it holds a model in memory.",
               "speech": "Stop the speech engine first (Labs, Speech lab): it holds a model in memory."},
-    "engine": {"blind": "A blind test is running (Labs) and needs the memory. Start when it has finished."},
+    "engine": {"compare": "A model comparison is running (My models) and needs the memory. Start when it has finished.",
+               "blind": "A blind test is running (Labs) and needs the memory. Start when it has finished."},
     "llama_install": {"chat": "Stop the chat first, and wait until it has stopped: llama-server cannot be replaced "
                               "while it is running.",
                       "compare": "A model comparison is running llama-server. Install when it has finished.",
@@ -595,7 +598,8 @@ class App:
         return 200, self.ocr.status()
 
     def _engine_start(self, start) -> tuple:
-        """Start the OCR or a speech engine, unless a blind test needs the memory. The lock is the one the test starts under."""
+        """Start the OCR or a speech engine, unless a comparison or a blind test needs the memory. Both start under
+        this same lock."""
         with self.run_lock:
             why = self.why_busy("engine")
             return (409, {"error": why}) if why else start()

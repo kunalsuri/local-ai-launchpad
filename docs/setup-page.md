@@ -308,7 +308,8 @@ unfinished downloads leaves it alone.
 - **Compare models** below the list explains how to compare models. Choose a model, choose **Pick to compare** in the
   panel, repeat for a second or third model, then choose **Compare these**. Two or three models answer the same prompts one after another, with one
   model in memory at a time. The page shows the answers side by side with llama-server's speed figures so you can
-  judge the answers yourself.
+  judge the answers yourself. Stop the OCR and speech engines first. They cannot start while a comparison runs, because
+  each holds a model in memory.
 - **All my models at one address** below the list offers **Serve all my models**, which starts one llama-server for every
   model in llama.cpp's router mode (`--models-preset`,
   `--models-max 1`). A program asks for a model by name and llama.cpp loads it, one at a time. Needs a llama.cpp recent

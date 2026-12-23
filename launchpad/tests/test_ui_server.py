@@ -2320,6 +2320,34 @@ class TestCompareApi(UiBase):
         self.assertEqual(status, 409)
         self.assertIn("comparison", body["error"])
 
+    def test_no_engine_starts_during_a_comparison(self):
+        """Reproduced: the OCR and speech engines started beside a comparison, so two models were in memory."""
+        model = ui_server.whisper_server.MODELS[0]["name"]
+        engines = (("/api/ocr/start", {}, self.app.ocr), ("/api/transcribe/start", {}, self.app.transcribe),
+                   ("/api/whisper/start", {"model": model}, self.app.whisper))
+        with unittest.mock.patch.dict("os.environ", {"FAKE_LLAMA_REPLY_S": "3"}), \
+                unittest.mock.patch.object(self.app, "whisper_local", lambda: ({model: Path("w.bin")}, [])):
+            self.assertEqual(self.post("/api/compare/start", {"ids": ["a.gguf", "b.gguf"]})[0], 202)
+            for path, sent, engine in engines:
+                with self.subTest(path=path), \
+                        unittest.mock.patch.object(engine, "start", return_value=(202, {})) as start:
+                    status, body = self.post(path, sent)
+                    self.assertEqual(status, 409, body)
+                    self.assertIn("comparison", body["error"])
+                    start.assert_not_called()
+            self.post("/api/compare/stop", {})
+            with unittest.mock.patch.object(self.app.ocr, "start", return_value=(202, {})):
+                self.assertEqual(self.post("/api/ocr/start", {})[0], 202, "free again when the comparison has ended")
+
+    def test_no_comparison_starts_while_an_engine_holds_a_model(self):
+        for engine, name in ((self.app.ocr, "OCR"), (self.app.whisper, "speech"), (self.app.transcribe, "speech")):
+            with self.subTest(engine=type(engine).__module__), \
+                    unittest.mock.patch.object(engine, "status", lambda: {"state": "running"}):
+                status, body = self.post("/api/compare/start", {"ids": ["a.gguf", "b.gguf"]})
+                self.assertEqual(status, 409, body)
+                self.assertIn(f"Stop the {name} engine first", body["error"])
+                self.assertIsNone(self.app.compare, "nothing was started")
+
     def test_no_model_is_deleted_during_a_comparison(self):
         with unittest.mock.patch.dict("os.environ", {"FAKE_LLAMA_REPLY_S": "3"}):
             self.post("/api/compare/start", {"ids": ["a.gguf", "b.gguf"]})
@@ -3780,7 +3808,9 @@ class TestConflictMatrix(UiBase):
         "compare": [("chat", "Stop the chat first: a comparison loads each model in turn and needs the memory."),
                     ("install", "llama.cpp is being installed. Compare when the install has finished."),
                     ("compare", "A comparison is already running."),
-                    ("blind", "A blind test is running (Labs). Compare when it has finished.")],
+                    ("blind", "A blind test is running (Labs). Compare when it has finished."),
+                    ("ocr", "Stop the OCR engine first (Labs, OCR): it holds a model in memory."),
+                    ("speech", "Stop the speech engine first (Labs, Speech lab): it holds a model in memory.")],
         "blind": [("chat", "Stop the chat first: a blind test loads each model in turn and needs the memory."),
                   ("install", "llama.cpp is being installed. Start the blind test when the install has finished."),
                   ("compare", "A model comparison is running (My models). Start the blind test when it has finished."),
@@ -3791,7 +3821,9 @@ class TestConflictMatrix(UiBase):
                                "the blind test when it has finished."),
                   ("ocr", "Stop the OCR engine first (Labs, OCR): it holds a model in memory."),
                   ("speech", "Stop the speech engine first (Labs, Speech lab): it holds a model in memory.")],
-        "engine": [("blind", "A blind test is running (Labs) and needs the memory. Start when it has finished.")],
+        "engine": [("compare", "A model comparison is running (My models) and needs the memory. Start when it has "
+                               "finished."),
+                   ("blind", "A blind test is running (Labs) and needs the memory. Start when it has finished.")],
         "llama_install": [("chat", "Stop the chat first, and wait until it has stopped: llama-server cannot be "
                                    "replaced while it is running."),
                           ("compare", "A model comparison is running llama-server. Install when it has finished."),
@@ -3917,7 +3949,7 @@ class TestConflictMatrix(UiBase):
         import itertools
         names = ("chat", "serving_all", "install", "compare", "blind", "download", "testing", "vision", "terminal")
         checked = 0
-        # An engine only stops the blind test: every pair with another job is enough, not every combination.
+        # An engine only stops a comparison and the blind test: every pair with another job is enough, not every combination.
         engines = [("ocr",), ("speech",), ("ocr", "speech")] + [(n, e) for n in names for e in ("ocr", "speech")]
         for n in range(len(names) + 1):
             for kinds in [*itertools.combinations(names, n), *(engines if n == 0 else ())]:
