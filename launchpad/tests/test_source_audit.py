@@ -337,7 +337,7 @@ class TestSourceAudit(unittest.TestCase):
         text = (UTILS / "state.py").read_text(encoding="utf-8")
         self.assertEqual(re.findall(r"write_atomic\(([^,]*),", text), ["target"], "the one write goes through write_atomic")
         self.assertEqual(re.findall(r"from hardware import (.*)", text), ["write_atomic"], "its only local import")
-        # Two persistent empty lock files beside the state file. No truncation or data writes through this fd.
+        # Persistent empty lock files beside the state file. No truncation or data writes through this fd.
         self.assertIn('lock = target.with_name(target.name + (".download.lock" if transfer else ".lock"))', text)
         lock_open = "os.open(lock, os.O_CREAT | os.O_RDWR, 0o600)"
         self.assertEqual(text.count(lock_open), 1)

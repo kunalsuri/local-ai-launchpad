@@ -254,6 +254,10 @@ CONFLICTS = {
                 "install": "llama.cpp is being installed. Compare when the install has finished.",
                 "compare": "A comparison is already running.",
                 "blind": "A blind test is running (Labs). Compare when it has finished.",
+                "download": "A model download is running, and its speed test needs the memory. Compare when it has "
+                            "finished.",
+                "terminal": "A model download is running in a terminal, and its speed test needs the memory. Compare "
+                            "when it has finished.",
                 "ocr": "Stop the OCR engine first (Labs, OCR): it holds a model in memory.",
                 "speech": "Stop the speech engine first (Labs, Speech lab): it holds a model in memory."},
     "blind": {"chat": "Stop the chat first: a blind test loads each model in turn and needs the memory.",
@@ -275,6 +279,8 @@ CONFLICTS = {
     "vision": {"vision": "Image support is already downloading.",
                "download": "A model download is running. Add image support when it has finished."},
     "download": {"download": "Another download is running.", "vision": "Another download is running.",
+                 "compare": "A model comparison is running (My models). Download when it has finished: a download ends "
+                            "with a speed test, which needs the memory.",
                  "blind": "A blind test is running (Labs). Download when it has finished: a download ends with a speed "
                           "test, which needs the memory."},
     "whisper_install": {"whisper_dl": "A whisper model is downloading. Install whisper.cpp when it has finished.",
@@ -1389,10 +1395,13 @@ class App:
             if why:
                 return 409, {"error": why}
             flags = self.chat.help_flags()
-            self.compare = compare.Comparison(
+            run = compare.Comparison(
                 [(d / i, i) for i in ids], find_server=self.chat.find_server, system=lambda: self.probe.system,
                 settings=["-c", "4096"] if "--ctx-size" in flags else [])
-            out = self.compare.start()
+            before, self.compare = self.compare, run     # first, so that close() stops this one
+            out = run.start()
+            if out.get("error") and "state" not in out:
+                self.compare = before                    # nothing started: the last result stays
         return (409, out) if out.get("error") else (202, out)
 
     def compare_stop(self) -> dict:
@@ -1685,9 +1694,9 @@ class App:
         return {"ok": True}
 
     def _install(self, offer: dict) -> None:
-        with state.download_lock() as acquired:
-            if not acquired:
-                self._set(state="error", error="Another download is running.")
+        with state.model_download_lock() as why:
+            if why:
+                self._set(state="error", error=why)
                 return
             try:
                 with self.library.destination():

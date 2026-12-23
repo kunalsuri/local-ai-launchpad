@@ -33,10 +33,14 @@ def path() -> Path:
 
 
 @contextmanager
-def _file_lock(target: Path, *, transfer=False):
-    """Keep the lock inode stable across atomic state replacements. Closing releases it even on process exit."""
+def _file_lock(target: Path, *, transfer=False, suffix=""):
+    """Keep the lock inode stable across atomic state replacements. Closing releases it even on process exit.
+    transfer: do not wait; yield False when another holder has it. suffix: the lock file's name after the state file's,
+    for a lock that is not one of the usual two."""
     target.parent.mkdir(parents=True, exist_ok=True)
     lock = target.with_name(target.name + (".download.lock" if transfer else ".lock"))
+    if suffix:
+        lock = target.with_name(target.name + suffix)
     fd = os.open(lock, os.O_CREAT | os.O_RDWR, 0o600)
     try:
         try:
@@ -59,6 +63,24 @@ def _file_lock(target: Path, *, transfer=False):
 def download_lock():
     """One writer for the download and benchmark shared by setup and the CLI. Never wait behind a download."""
     return _file_lock(path(), transfer=True)
+
+
+def compare_lock():
+    """Held while a comparison, or a model download with its speed test, runs: both load a model. Never waits."""
+    return _file_lock(path(), transfer=True, suffix=".compare.lock")
+
+
+@contextmanager
+def model_download_lock():
+    """Both locks a model download needs, held until its speed test ends: yields "" or why it cannot start. Downloads
+    that load no model (image support, whisper) take download_lock only, so a comparison does not stop them."""
+    with download_lock() as acquired:
+        if not acquired:
+            yield "Another download is running."
+            return
+        with compare_lock() as free:
+            yield "" if free else ("A model comparison or a blind test is running. Download when it has finished: a "
+                                   "download ends with a speed test, which needs the memory.")
 
 
 def track(title: str) -> dict:

@@ -2,11 +2,14 @@
 a virtual PATH, canned program output and a record of every program it was asked to run (`.ran`).
 It lets the Windows, macOS and Linux code paths be tested on any host, with nothing real executed.
 """
+import contextlib
 import fnmatch
 import os
 import sys
+import threading
 import time
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "utils"))
 import detect_tools as dt  # noqa: E402
@@ -174,3 +177,20 @@ def make_fake_program(folder, name, script, *args):
         shim.write_text(f'#!/bin/sh\nexec {line} "$@"\n', encoding="utf-8")
         shim.chmod(0o755)
     return shim
+
+
+@contextlib.contextmanager
+def running_comparison():
+    """A compare.Comparison that stays in its first model until the block ends: no llama-server is started."""
+    import compare
+    gate = threading.Event()
+    with mock.patch.object(compare.Comparison, "_one", lambda *a: gate.wait(60)):
+        run = compare.Comparison([("a.gguf", "A"), ("b.gguf", "B")], find_server=lambda: ["llama-server"],
+                                 environ={}, system="Linux")
+        out = run.start()
+        assert not out.get("error"), out
+        try:
+            yield run
+        finally:
+            gate.set()
+            wait_until(run.busy, lambda busy: not busy)

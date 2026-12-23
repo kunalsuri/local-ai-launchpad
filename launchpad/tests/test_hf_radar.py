@@ -22,12 +22,14 @@ sys.path.insert(0, str(HERE))
 import barometer
 import barometer_fixture
 import bench
+import compare
 import downloads
 import hardware
 import hf_radar
 import hub
 import model_setup
 import state
+from fakes import running_comparison
 from fakes import PublishesAny
 
 
@@ -301,6 +303,27 @@ class TestDownloadCliResolvesTheRequestedFile(unittest.TestCase):
         """The speed test the radar runs after a download (bench.check_model_speed); it fails on purpose (2 = no llama-bench)."""
         self.speed_calls.append(Path(path))
         return 2
+
+    def test_no_download_starts_while_a_comparison_runs(self):
+        out = io.StringIO()
+        with running_comparison(), mock.patch("sys.stdout", out):
+            self.assertEqual(hf_radar.download_model_cli("o/M-GGUF"), 1)
+        self.assertEqual((self.calls, self.speed_calls), ([], []), "nothing is fetched and nothing is loaded")
+        self.assertIn("A model comparison or a blind test is running.", out.getvalue())
+        self.assertEqual(self.run_cli("o/M-GGUF"), 0, "it works when the comparison has ended")
+
+    def test_no_comparison_starts_while_the_downloaded_model_is_speed_tested(self):
+        said = []
+
+        def speed(path, size, hw):
+            run = compare.Comparison([("a.gguf", "A"), ("b.gguf", "B")], find_server=lambda: ["llama-server"],
+                                     environ={}, system="Linux")
+            with mock.patch.object(compare.Comparison, "_run", lambda self: None):
+                said.append(run.start().get("error", ""))
+            return 2
+        with mock.patch.object(bench, "check_model_speed", speed):
+            self.assertEqual(self.run_cli("o/M-GGUF"), 0)
+        self.assertIn("model download", said[0])
 
     def test_occupied_download_name_uses_the_repository_prefix(self):
         name = "M-Q4_K_M.gguf"

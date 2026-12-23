@@ -554,9 +554,9 @@ def pick_and_install(rows: list, hw: Hw) -> int:
     m = rows[int(choice) - 1]
     files = [(m["file"], m["size"])]
     pin = (m["revision"], {m["file"]: m["sha256"]}) if m.get("revision") else catalog_pin(m["repo"], files)
-    with state.download_lock() as acquired:
-        if not acquired:
-            say("Another download is running.")
+    with state.model_download_lock() as why:
+        if why:
+            say(why)
             return 1
         path, have = downloads.local_paths(m["repo"], files, pin)[0]
         if have:
@@ -632,9 +632,9 @@ def check_updates() -> int:
     r = rows[int(choice) - 1]
     parts = r.get("files") or [(r["file"], r["size"])]
     name = Path(r["file"]).stem
-    with state.download_lock() as acquired:
-        if not acquired:
-            say("Another download is running.")
+    with state.model_download_lock() as why:
+        if why:
+            say(why)
             return 1
         got = downloads.run(r["repo"], parts, track=state.track(name), pin=catalog_pin(r["repo"], parts))
         if got.error:
@@ -782,9 +782,9 @@ def install_discovered(rows: list, hw: Hw) -> int:
         say(f"{Style.RED}Invalid choice.{Style.R}")
         return 1
     r = rows[int(choice) - 1]
-    with state.download_lock() as acquired:
-        if not acquired:
-            say("Another download is running.")
+    with state.model_download_lock() as why:
+        if why:
+            say(why)
             return 1
         got = downloads.run(r["repo"], r["files"], track=state.track(r["name"]), pin=catalog_pin(r["repo"], r["files"]))
         if got.error:

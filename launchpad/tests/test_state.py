@@ -74,6 +74,22 @@ class TestWrite(Base):
         self.assertEqual(claim(), 0)
         self.assertEqual(claim(), 0)
 
+    def test_a_model_download_says_why_it_cannot_start(self):
+        """Its own lock is not the download lock: an image or whisper download must not stop a comparison."""
+        with state.model_download_lock() as why:
+            self.assertEqual(why, "")
+        with state.compare_lock() as free:
+            self.assertTrue(free)
+            with state.download_lock() as acquired:
+                self.assertTrue(acquired)
+            with state.model_download_lock() as why:
+                self.assertIn("A model comparison or a blind test is running.", why)
+        with state.download_lock():
+            with state.model_download_lock() as why:
+                self.assertEqual(why, "Another download is running.")
+            with state.compare_lock() as free:
+                self.assertTrue(free)
+
     def test_parallel_process_updates_preserve_other_keys(self):
         import subprocess
         code = "import state, sys\nfor i in range(40): state.set(sys.argv[1], i)"
@@ -152,7 +168,8 @@ class TestOrganize(Base):
         spec.loader.exec_module(self.organize)
         self.root = Path(self._dir.name)
         self.names = [".system.env", ".hardware.env", ".launchpad-models.ini", ".launchpad-state",
-                      ".launchpad-state.lock", ".launchpad-state.download.lock", ".launchpad-state.votes.json", ".launchpad-guard.log",
+                      ".launchpad-state.lock", ".launchpad-state.download.lock",
+                      ".launchpad-state.compare.lock", ".launchpad-state.votes.json", ".launchpad-guard.log",
                       ".launchpad-guard.log.1", ".launchpad-guard.log.tip", ".launchpad-guard.log.key",
                       ".launchpad-guard.log.alerts.1"]
         for name in self.names + [".env", "private.log"]:

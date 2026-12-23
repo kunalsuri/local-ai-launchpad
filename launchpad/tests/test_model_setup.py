@@ -25,7 +25,7 @@ import hub  # noqa: E402
 import model_setup as ms  # noqa: E402
 import state  # noqa: E402
 import term  # noqa: E402
-from fakes import PublishesAny, fake_fetch, make_sparse_file  # noqa: E402
+from fakes import PublishesAny, fake_fetch, make_sparse_file, running_comparison  # noqa: E402
 
 FIX = HERE / "fixtures"
 GB = 1073741824
@@ -1089,6 +1089,24 @@ class TestInstallFlows(Base):
         err = io.StringIO()
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
             return ms.pick_and_install([row or self.single()], ms.Hw(ram_mb=16384, cores=8)), err.getvalue()
+
+    def test_no_terminal_install_starts_while_a_comparison_runs(self):
+        """Each of them ends with a speed test that loads the model beside the comparison's one."""
+        for label, flow in (("check_updates", self.check_updates), ("install_discovered", self.install_discovered),
+                            ("pick_and_install", self.pick_and_install)):
+            with self.subTest(label):
+                self.speed_saw.clear()
+                self.fetched.clear()
+                shutil.rmtree(self.tmp / "models", ignore_errors=True)
+                out = io.StringIO()
+                with running_comparison(), contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()), \
+                        mock.patch.object(ms, "find_upgrades", return_value=[self.row()]):
+                    rc = {"check_updates": ms.check_updates,
+                          "install_discovered": lambda: ms.install_discovered([self.row()], self.hw()),
+                          "pick_and_install": lambda: ms.pick_and_install([self.single()], self.hw())}[label]()
+                self.assertEqual((rc, self.fetched, self.speed_saw), (1, [], []))
+                self.assertIn("A model comparison or a blind test is running.", out.getvalue())
+                self.assertEqual(flow()[0], 0, "it works when the comparison has ended")
 
     def test_check_updates_does_not_fetch_a_part_that_is_already_here(self):
         """Bug: check_updates downloaded every part of a split model, present ones included (install_discovered and the
