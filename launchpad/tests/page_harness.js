@@ -416,7 +416,8 @@ const scenarios = {
       const text = r.meter.textContent;
       if (!text.includes(figure)) return JSON.stringify(cpu) + ": missing " + figure + " in: " + text;
       if (text.includes("%")) return JSON.stringify(cpu) + ": a percentage in the load meter: " + text;
-      if (!r.meter.getAttribute("title") || !r.meter.getAttribute("title").includes("1 is every core busy")) return JSON.stringify(cpu) + ": no explanation in the title";
+      if (!r.meter.textContent.includes("1 is every core busy")) return JSON.stringify(cpu) + ": the meaning of the figure is not visible text: " + text;
+      if (r.meter.getAttribute("title") !== null) return JSON.stringify(cpu) + ": the meter has a title, which keyboard and touch users cannot read";
       const bar = r.meter.all().filter((e) => e.hasClass("sys-bar"));
       if (bar.length !== 1 || bar[0].getAttribute("aria-hidden") !== "true") return JSON.stringify(cpu) + ": the bar is not aria-hidden";
       const fill = bar[0].all().filter((e) => e.tagName === "I")[0];
@@ -431,6 +432,7 @@ const scenarios = {
     if (both.error) return both.error;
     const pct = both.all.filter((e) => e.textContent.includes("CPU"));
     if (pct.length !== 1 || !pct[0].textContent.includes("30%") || pct[0].textContent.includes("per core")) return "a percentage did not win over the load: " + pct.map((e) => e.textContent).join(" | ");
+    if (pct[0].textContent.includes("1 is every core busy")) return "a percentage meter shows the load explanation: " + pct[0].textContent;
   },
   async "Home System panel leaves out any reading it did not get and never shows a made-up 0%"() {
     const models = [{ kind: "model", id: "A.gguf", size: 1e9 }];

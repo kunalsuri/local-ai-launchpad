@@ -19,9 +19,10 @@ with its saved or default settings, or **Configure** to review them first. The o
 the same two buttons. While one runs, its actions and **Stop** appear above the list.
 
 **This computer** on Home shows memory, graphics card and processor use, read from the same source as **This computer
-now** on the Guard page, and reads them again every 5 seconds while Home is open. On macOS the processor figure is the load per core, not a percentage (1 is every core busy). It leaves out any figure it could not read, and shows the machine's memory, graphics card and
-thread count instead, followed by **GPU acceleration** or **CPU mode** when the mode is known (the same wording as the
-Settings summary).
+now** on the Guard page, and reads them again every 5 seconds while Home is open. On macOS the processor
+figure is the load per core, not a percentage (1 is every core busy). It leaves out any figure it could not
+read, and shows the machine's memory, graphics card and thread count instead, followed by **GPU acceleration**
+or **CPU mode** when the mode is known (the same wording as the Settings summary).
 
 **Manage files** opens My models. With no models, Home opens the guided chooser. **Get a model** reopens it.
 
