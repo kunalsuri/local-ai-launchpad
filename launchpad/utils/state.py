@@ -91,20 +91,20 @@ SERVE_SLOTS = 16
 @contextmanager
 def serve_lock():
     """Held around the model `serve` runs, so serving() can tell. It never waits, and never keeps serve from running:
-    when no lock file can be made or all are taken, the block runs without one."""
+    yields True with a lock held, False when no lock file can be made or all are taken (the block runs without one)."""
     for slot in range(SERVE_SLOTS):
         lock = _file_lock(path(), transfer=True, suffix=f".serve.{slot}.lock")
         try:
             free = lock.__enter__()
         except OSError:
-            break
+            continue                            # this file cannot be opened; another slot can still be free
         try:
             if free:
-                yield
+                yield True
                 return
         finally:
             lock.__exit__(None, None, None)
-    yield
+    yield False
 
 
 def serving() -> bool:

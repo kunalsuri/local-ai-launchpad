@@ -3903,7 +3903,7 @@ class TestConflictMatrix(UiBase):
                         else "idle"}
         self.app.vision_job = {"state": "downloading" if "vision" in kinds else "idle"}
         ms.state_update({"dl_active": "1" if "terminal" in kinds else "0"})
-        es.enter_context(unittest.mock.patch.object(ui_server.state, "serving", lambda: "serve" in kinds, create=True))
+        es.enter_context(unittest.mock.patch.object(ui_server.state, "serving", lambda: "serve" in kinds))
         return es
 
     def settle(self):

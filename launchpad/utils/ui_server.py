@@ -240,8 +240,9 @@ class Job:
 # whisper_install (whisper.cpp's release into bin/whisper), whisper_download (a whisper model). Busy jobs: chat (any),
 # router (a chat serving all models), install (llama.cpp being installed), compare, blind, download (a model download,
 # also while its speed is tested), vision, terminal (a download started in a terminal), ocr and speech (an engine that
-# holds a model in memory), serve (a model that `serve` runs in a terminal: state.serving), whisper_dl (a whisper model download), whisper_run (whisper-server running from the folder
-# an install replaces). App.why_busy(action) looks them up; tests/test_ui_server.py TestConflictMatrix enumerates it.
+# holds a model in memory), serve (a model that `serve` runs in a terminal: state.serving), whisper_dl (a whisper model
+# download), whisper_run (whisper-server running from the folder an install replaces). App.why_busy(action) looks them
+# up; tests/test_ui_server.py TestConflictMatrix enumerates it.
 CONFLICTS = {
     "chat": {"install": "llama.cpp is being installed. Start the chat when the install has finished.",
              "compare": "A model comparison is running (My models). Start the chat when it has finished.",

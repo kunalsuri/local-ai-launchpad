@@ -299,7 +299,10 @@ def main(argv=None) -> int:
     if environ.get("OPEN_BROWSER", "1") == "1":
         open_when_ready(int(port), url)
     args = build_args(models_dir / name, port, UI_KEYS[ui_idx], models_dir, server, extra)
-    with state.serve_lock():                  # the setup page starts no comparison or blind test beside this model
+    with state.serve_lock() as marked:        # the setup page starts no comparison or blind test beside this model
+        if not marked:
+            say(f"  {Style.D}Could not mark this model as running: the setup page will not see it before a "
+                f"comparison or a blind test.{Style.R}")
         return run_server(server, args, port, models_dir / name, environ)
 
 

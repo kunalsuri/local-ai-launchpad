@@ -196,17 +196,25 @@ class TestServeLock(Base):
         for n in range(state.SERVE_SLOTS):
             (Path(self._dir.name) / f"state.serve.{n}.lock").mkdir()
         ran = []
-        with state.serve_lock():
-            ran.append(True)
-        self.assertEqual(ran, [True])
+        with state.serve_lock() as held:
+            ran.append(held)
+        self.assertEqual(ran, [False], "it runs, and says that it holds no lock")
+        self.assertFalse(state.serving())
+
+    def test_one_slot_that_cannot_be_opened_does_not_hide_serve(self):
+        (Path(self._dir.name) / "state.serve.0.lock").mkdir()
+        with state.serve_lock() as held:
+            self.assertTrue(held, "another slot is free")
+            self.assertTrue(state.serving())
         self.assertFalse(state.serving())
 
     def test_serve_still_runs_when_every_lock_is_taken(self):
         import contextlib
         with contextlib.ExitStack() as held:
             for _ in range(state.SERVE_SLOTS):
-                held.enter_context(state.serve_lock())
-            with state.serve_lock():
+                self.assertTrue(held.enter_context(state.serve_lock()))
+            with state.serve_lock() as one_more:
+                self.assertFalse(one_more)
                 self.assertTrue(state.serving())
         self.assertFalse(state.serving())
         self.assertEqual(len(list(Path(self._dir.name).glob("state.serve.*.lock"))), state.SERVE_SLOTS)
@@ -240,6 +248,13 @@ class TestOrganize(Base):
             self.assertEqual((self.root / folder / name).read_text(), name)
         self.assertTrue((self.root / ".env").exists())
         self.assertTrue((self.root / "private.log").exists())
+
+    def test_every_serve_lock_is_moved(self):
+        """The tool names the lock files itself (it imports nothing from utils/): it must name as many as there are."""
+        for slot in range(state.SERVE_SLOTS + 1):
+            (self.root / f".launchpad-state.serve.{slot}.lock").touch()
+        moved = {src.name for src, _ in self.organize.plan(self.root) if ".serve." in src.name}
+        self.assertEqual(moved, {f".launchpad-state.serve.{slot}.lock" for slot in range(state.SERVE_SLOTS)})
 
     def test_refuse_to_merge_two_chains(self):
         (self.root / "logs").mkdir()
