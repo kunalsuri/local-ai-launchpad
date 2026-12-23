@@ -186,15 +186,21 @@ async function loadHome(refreshChat = booted) {
       const num = (v) => typeof v === "number" && isFinite(v);
       const pct = (v) => num(v) ? Math.max(0, Math.min(100, Math.round(v))) : null;
       const mem = now && now.memory, gpu = now && Array.isArray(now.gpus) ? now.gpus[0] : null, cpu = now && now.cpu;
+      const percentMeter = (k, v) => v === null ? null : { k, text: v + "%", width: v };
+      // macOS gives the load per core instead of a percentage: 1 means every core is busy. The bar stops at full; the figure does not.
+      const cpuMeter = !cpu ? null : num(cpu.percent) ? percentMeter("CPU", pct(cpu.percent))
+        : num(cpu.load) ? { k: "CPU load", text: cpu.load + " per core", width: Math.round(100 * Math.min(1, Math.max(0, cpu.load))), note: "1 is every core busy" }
+        : null;
       const meters = [
-        ["Memory", mem && num(mem.used_mb) && num(mem.total_mb) && mem.total_mb > 0 ? pct(100 * mem.used_mb / mem.total_mb) : null],
-        ["GPU", gpu ? pct(gpu.percent) : null],
-        ["CPU", cpu ? pct(cpu.percent) : null],
-      ].filter(([, v]) => v !== null);
+        percentMeter("Memory", mem && num(mem.used_mb) && num(mem.total_mb) && mem.total_mb > 0 ? pct(100 * mem.used_mb / mem.total_mb) : null),
+        percentMeter("GPU", gpu ? pct(gpu.percent) : null),
+        cpuMeter,
+      ].filter(Boolean);
       // Each reading replaces the last; a figure that stops coming is left out, never kept from an older reading.
-      meterBox.replaceChildren(...meters.map(([k, v]) => h("div", { class: "sys-meter" },
-        h("p", {}, k, h("b", {}, v + "%")),
-        h("div", { class: "sys-bar", "aria-hidden": "true" }, h("i", { style: "width:" + v + "%" })))));
+      meterBox.replaceChildren(...meters.map((m) => h("div", { class: "sys-meter" },
+        h("p", {}, m.k, h("b", {}, m.text)),
+        h("div", { class: "sys-bar", "aria-hidden": "true" }, h("i", { style: "width:" + m.width + "%" })),
+        m.note ? h("p", { class: "sys-spec" }, m.note) : null)));
       if (meters.length && !panel.isConnected) box.append(panel);
       clearTimeout(nowTimer);
       nowTimer = setTimeout(() => {
