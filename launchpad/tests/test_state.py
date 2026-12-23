@@ -74,6 +74,22 @@ class TestWrite(Base):
         self.assertEqual(claim(), 0)
         self.assertEqual(claim(), 0)
 
+    def test_a_model_download_says_why_it_cannot_start(self):
+        """Its own lock is not the download lock: an image or whisper download must not stop a comparison."""
+        with state.model_download_lock() as why:
+            self.assertEqual(why, "")
+        with state.compare_lock() as free:
+            self.assertTrue(free)
+            with state.download_lock() as acquired:
+                self.assertTrue(acquired)
+            with state.model_download_lock() as why:
+                self.assertIn("A model comparison or a blind test is running.", why)
+        with state.download_lock():
+            with state.model_download_lock() as why:
+                self.assertEqual(why, "Another download is running.")
+            with state.compare_lock() as free:
+                self.assertTrue(free)
+
     def test_parallel_process_updates_preserve_other_keys(self):
         import subprocess
         code = "import state, sys\nfor i in range(40): state.set(sys.argv[1], i)"
@@ -143,6 +159,67 @@ class TestWrite(Base):
         self.assertTrue(hasattr(state._lock, "acquire"))
 
 
+class TestServeLock(Base):
+    """`serve` holds a lock while its model runs, so the setup page can tell without asking any port."""
+
+    HOLD = "import state, sys\nwith state.serve_lock():\n    print('held', flush=True)\n    sys.stdin.read()"
+
+    def serve_elsewhere(self):
+        import subprocess
+        other = subprocess.Popen([sys.executable, "-c", self.HOLD], cwd=HERE.parent / "utils", stdin=subprocess.PIPE,
+                                 stdout=subprocess.PIPE, text=True)
+        self.addCleanup(lambda: other.poll() is None and other.communicate(timeout=20))
+        self.addCleanup(lambda: other.stdout.closed or other.stdout.close())
+        self.assertEqual(other.stdout.readline().strip(), "held")
+        return other
+
+    def test_nothing_is_running_and_looking_makes_no_file(self):
+        self.assertFalse(state.serving())
+        self.assertEqual(list(Path(self._dir.name).iterdir()), [])
+
+    def test_two_serves_and_the_first_ends(self):
+        first, second = self.serve_elsewhere(), self.serve_elsewhere()
+        self.assertTrue(state.serving())
+        first.communicate(timeout=20)
+        self.assertTrue(state.serving(), "the second one still runs")
+        second.communicate(timeout=20)
+        self.assertFalse(state.serving())
+
+    def test_a_killed_serve_is_not_seen(self):
+        other = self.serve_elsewhere()
+        other.kill()
+        other.wait(20)
+        other.stdin.close()
+        self.assertFalse(state.serving())
+
+    def test_a_lock_that_cannot_be_made_does_not_stop_serve(self):
+        for n in range(state.SERVE_SLOTS):
+            (Path(self._dir.name) / f"state.serve.{n}.lock").mkdir()
+        ran = []
+        with state.serve_lock() as held:
+            ran.append(held)
+        self.assertEqual(ran, [False], "it runs, and says that it holds no lock")
+        self.assertFalse(state.serving())
+
+    def test_one_slot_that_cannot_be_opened_does_not_hide_serve(self):
+        (Path(self._dir.name) / "state.serve.0.lock").mkdir()
+        with state.serve_lock() as held:
+            self.assertTrue(held, "another slot is free")
+            self.assertTrue(state.serving())
+        self.assertFalse(state.serving())
+
+    def test_serve_still_runs_when_every_lock_is_taken(self):
+        import contextlib
+        with contextlib.ExitStack() as held:
+            for _ in range(state.SERVE_SLOTS):
+                self.assertTrue(held.enter_context(state.serve_lock()))
+            with state.serve_lock() as one_more:
+                self.assertFalse(one_more)
+                self.assertTrue(state.serving())
+        self.assertFalse(state.serving())
+        self.assertEqual(len(list(Path(self._dir.name).glob("state.serve.*.lock"))), state.SERVE_SLOTS)
+
+
 class TestOrganize(Base):
     def setUp(self):
         super().setUp()
@@ -152,7 +229,9 @@ class TestOrganize(Base):
         spec.loader.exec_module(self.organize)
         self.root = Path(self._dir.name)
         self.names = [".system.env", ".hardware.env", ".launchpad-models.ini", ".launchpad-state",
-                      ".launchpad-state.lock", ".launchpad-state.download.lock", ".launchpad-state.votes.json", ".launchpad-guard.log",
+                      ".launchpad-state.lock", ".launchpad-state.download.lock",
+                      ".launchpad-state.compare.lock", ".launchpad-state.votes.json",
+                      ".launchpad-state.serve.0.lock", ".launchpad-state.serve.15.lock", ".launchpad-guard.log",
                       ".launchpad-guard.log.1", ".launchpad-guard.log.tip", ".launchpad-guard.log.key",
                       ".launchpad-guard.log.alerts.1"]
         for name in self.names + [".env", "private.log"]:
@@ -169,6 +248,13 @@ class TestOrganize(Base):
             self.assertEqual((self.root / folder / name).read_text(), name)
         self.assertTrue((self.root / ".env").exists())
         self.assertTrue((self.root / "private.log").exists())
+
+    def test_every_serve_lock_is_moved(self):
+        """The tool names the lock files itself (it imports nothing from utils/): it must name as many as there are."""
+        for slot in range(state.SERVE_SLOTS + 1):
+            (self.root / f".launchpad-state.serve.{slot}.lock").touch()
+        moved = {src.name for src, _ in self.organize.plan(self.root) if ".serve." in src.name}
+        self.assertEqual(moved, {f".launchpad-state.serve.{slot}.lock" for slot in range(state.SERVE_SLOTS)})
 
     def test_refuse_to_merge_two_chains(self):
         (self.root / "logs").mkdir()

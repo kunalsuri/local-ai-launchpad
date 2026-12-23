@@ -33,10 +33,14 @@ def path() -> Path:
 
 
 @contextmanager
-def _file_lock(target: Path, *, transfer=False):
-    """Keep the lock inode stable across atomic state replacements. Closing releases it even on process exit."""
+def _file_lock(target: Path, *, transfer=False, suffix=""):
+    """Keep the lock inode stable across atomic state replacements. Closing releases it even on process exit.
+    transfer: do not wait; yield False when another holder has it. suffix: the lock file's name after the state file's,
+    for a lock that is not one of the usual two."""
     target.parent.mkdir(parents=True, exist_ok=True)
     lock = target.with_name(target.name + (".download.lock" if transfer else ".lock"))
+    if suffix:
+        lock = target.with_name(target.name + suffix)
     fd = os.open(lock, os.O_CREAT | os.O_RDWR, 0o600)
     try:
         try:
@@ -59,6 +63,64 @@ def _file_lock(target: Path, *, transfer=False):
 def download_lock():
     """One writer for the download and benchmark shared by setup and the CLI. Never wait behind a download."""
     return _file_lock(path(), transfer=True)
+
+
+def compare_lock():
+    """Held while a comparison, or a model download with its speed test, runs: both load a model. Never waits."""
+    return _file_lock(path(), transfer=True, suffix=".compare.lock")
+
+
+@contextmanager
+def model_download_lock():
+    """Both locks a model download needs, held until its speed test ends: yields "" or why it cannot start. Downloads
+    that load no model (image support, whisper) take download_lock only, so a comparison does not stop them."""
+    with download_lock() as acquired:
+        if not acquired:
+            yield "Another download is running."
+            return
+        with compare_lock() as free:
+            yield "" if free else ("A model comparison or a blind test is running. Download when it has finished: a "
+                                   "download ends with a speed test, which needs the memory.")
+
+
+# `serve` holds one of these numbered locks while its model runs. Several can run at once (each on its own PORT), and
+# Windows has no shared lock, so each takes a file of its own.
+SERVE_SLOTS = 16
+
+
+@contextmanager
+def serve_lock():
+    """Held around the model `serve` runs, so serving() can tell. It never waits, and never keeps serve from running:
+    yields True with a lock held, False when no lock file can be made or all are taken (the block runs without one)."""
+    for slot in range(SERVE_SLOTS):
+        lock = _file_lock(path(), transfer=True, suffix=f".serve.{slot}.lock")
+        try:
+            free = lock.__enter__()
+        except OSError:
+            continue                            # this file cannot be opened; another slot can still be free
+        try:
+            if free:
+                yield True
+                return
+        finally:
+            lock.__exit__(None, None, None)
+    yield False
+
+
+def serving() -> bool:
+    """Is a `serve` of this state file running? Makes no file and never raises. No port is asked, so another program
+    that listens where llama-server would does not count."""
+    target = path()
+    for slot in range(SERVE_SLOTS):
+        suffix = f".serve.{slot}.lock"
+        try:
+            if target.with_name(target.name + suffix).exists():
+                with _file_lock(target, transfer=True, suffix=suffix) as free:
+                    if not free:
+                        return True
+        except OSError:
+            continue
+    return False
 
 
 def track(title: str) -> dict:

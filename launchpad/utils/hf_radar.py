@@ -215,9 +215,9 @@ def download_model_cli(repo_or_url: str, custom_file: str | None = None) -> int:
 
     # downloads.run: the gate (every part has a published SHA-256, or nothing is written), the parts (skipping those
     # already here) and the dl_* state the setup page shows (throttled, exact at the end of each part).
-    with state.download_lock() as acquired:
-        if not acquired:
-            print("Another download is running.")
+    with state.model_download_lock() as why:
+        if why:
+            print(why)
             return 1
         got = downloads.run(repo, files, on_start=banner, pin=pin,
                             track={**state.track(match.get("name") or repo), "dl_file": fname, "dl_total": size})

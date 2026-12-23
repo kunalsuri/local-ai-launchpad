@@ -35,7 +35,7 @@ import test_guard_traces as tgt  # noqa: E402  (module import: its stand-in MLfl
 import test_hf_discover as thd  # noqa: E402  (module import: its test classes are not collected twice)
 import test_model_setup as tms  # noqa: E402
 import ui_server  # noqa: E402
-from fakes import HOST_CASES, FakeProbe, PublishesAny, fake_fetch, make_sparse_file, wait_until, write_model_header  # noqa: E402
+from fakes import HOST_CASES, FakeProbe, PublishesAny, fake_fetch, make_sparse_file, running_comparison, wait_until, write_model_header  # noqa: E402
 from test_gguf import F32, gguf_with_arch, gguf_with_tensors  # noqa: E402
 
 REAL_PART = downloads.download_part                  # UiBase replaces it with a fake; the checksum tests need the real one
@@ -1090,6 +1090,16 @@ class TestInstall(UiBase):
         self.wait_for("done")
         self.assertEqual(parts, ["o/B-GGUF"])
         self.assertEqual(len(list(ms.models_dir().glob("*.gguf"))), 2)
+
+    def test_a_download_that_meets_a_comparison_of_another_program_says_why(self):
+        """compare.py in a terminal: the page cannot see it as busy, the lock does."""
+        mid = self.get_json("/api/recommend?use=chat")["models"][0]["id"]
+        with running_comparison():
+            self.assertEqual(self.post("/api/install", {"id": mid})[0], 202)
+            j = self.wait_for("done", "error")
+        self.assertEqual(j["state"], "error", j)
+        self.assertIn("A model comparison or a blind test is running.", j["error"])
+        self.assertFalse(any(ms.models_dir().glob("*.gguf")))
 
     def test_one_download_at_a_time(self):
         gate = threading.Event()
@@ -3806,12 +3816,20 @@ class TestConflictMatrix(UiBase):
                    ("blind", "A blind test is running (Labs). Start when it has finished."),
                    ("chat", "A chat server is already running. Stop it first.")],
         "compare": [("chat", "Stop the chat first: a comparison loads each model in turn and needs the memory."),
+                    ("serve", "A model is running in a terminal (serve). Stop it there (Ctrl+C) first: a comparison "
+                              "loads each model in turn and needs the memory."),
                     ("install", "llama.cpp is being installed. Compare when the install has finished."),
                     ("compare", "A comparison is already running."),
                     ("blind", "A blind test is running (Labs). Compare when it has finished."),
+                    ("download", "A model download is running, and its speed test needs the memory. Compare when it has "
+                                 "finished."),
+                    ("terminal", "A model download is running in a terminal, and its speed test needs the memory. "
+                                 "Compare when it has finished."),
                     ("ocr", "Stop the OCR engine first (Labs, OCR): it holds a model in memory."),
                     ("speech", "Stop the speech engine first (Labs, Speech lab): it holds a model in memory.")],
         "blind": [("chat", "Stop the chat first: a blind test loads each model in turn and needs the memory."),
+                  ("serve", "A model is running in a terminal (serve). Stop it there (Ctrl+C) first: a blind test "
+                            "loads each model in turn and needs the memory."),
                   ("install", "llama.cpp is being installed. Start the blind test when the install has finished."),
                   ("compare", "A model comparison is running (My models). Start the blind test when it has finished."),
                   ("blind", "A blind test is already running, or is still stopping."),
@@ -3831,6 +3849,8 @@ class TestConflictMatrix(UiBase):
         "vision": [("vision", "Image support is already downloading."),
                    ("download", "A model download is running. Add image support when it has finished.")],
         "download": [("download", "Another download is running."), ("vision", "Another download is running."),
+                     ("compare", "A model comparison is running (My models). Download when it has finished: a download "
+                                 "ends with a speed test, which needs the memory."),
                      ("blind", "A blind test is running (Labs). Download when it has finished: a download ends with a "
                                "speed test, which needs the memory.")],
         "delete": [("download", "A download is running. Delete models when it has finished."),
@@ -3883,6 +3903,7 @@ class TestConflictMatrix(UiBase):
                         else "idle"}
         self.app.vision_job = {"state": "downloading" if "vision" in kinds else "idle"}
         ms.state_update({"dl_active": "1" if "terminal" in kinds else "0"})
+        es.enter_context(unittest.mock.patch.object(ui_server.state, "serving", lambda: "serve" in kinds))
         return es
 
     def settle(self):
@@ -3949,8 +3970,10 @@ class TestConflictMatrix(UiBase):
         import itertools
         names = ("chat", "serving_all", "install", "compare", "blind", "download", "testing", "vision", "terminal")
         checked = 0
-        # An engine only stops a comparison and the blind test: every pair with another job is enough, not every combination.
-        engines = [("ocr",), ("speech",), ("ocr", "speech")] + [(n, e) for n in names for e in ("ocr", "speech")]
+        # An engine or `serve` only stops a comparison and the blind test: every pair with another job is enough, not every
+        # combination.
+        few = ("ocr", "speech", "serve")
+        engines = [(e,) for e in few] + list(itertools.combinations(few, 2)) + [(n, e) for n in names for e in few]
         for n in range(len(names) + 1):
             for kinds in [*itertools.combinations(names, n), *(engines if n == 0 else ())]:
                 if "chat" in kinds and "serving_all" in kinds:
@@ -3965,6 +3988,46 @@ class TestConflictMatrix(UiBase):
                     self.assertEqual(got, self.expected(action, kinds), (action, kinds))
                     checked += 1
         self.assertGreater(checked, 700)
+
+    def test_a_refused_comparison_keeps_the_last_result(self):
+        refusing = type("Cmp", (), {"start": lambda s: {"error": "busy elsewhere"}, "stop": lambda s: {}})()
+        with self.busy(()):
+            last = self.app.compare = type("Old", (), {"busy": lambda s: False, "stop": lambda s: {}})()
+            with unittest.mock.patch.object(ui_server.compare, "Comparison", lambda *a, **kw: refusing):
+                code, body = self.app.compare_start({"ids": ["a.gguf", "b.gguf"]})
+            self.assertEqual((code, body), (409, {"error": "busy elsewhere"}))
+            self.assertIs(self.app.compare, last)
+
+    def test_only_a_serve_of_this_project_counts_not_a_program_on_a_port(self):
+        """Another program may listen where llama-server would, and even answer like it. It holds no lock."""
+        import contextlib
+        import socket
+        import subprocess
+        import test_chat_server as tcs
+        fake = type("Cmp", (), {"start": lambda s: {"state": "running"}, "stop": lambda s: {}})
+        code = "import state, sys\nwith state.serve_lock():\n    print('held', flush=True)\n    sys.stdin.read()"
+        with contextlib.ExitStack() as es:
+            listener = es.enter_context(socket.socket())
+            listener.bind(("127.0.0.1", 0))
+            listener.listen()
+            es.enter_context(unittest.mock.patch.dict("os.environ", {"PORT": str(listener.getsockname()[1])}))
+            es.enter_context(unittest.mock.patch.object(self.app.chat, "status", lambda: {"state": "idle"}))
+            es.enter_context(unittest.mock.patch.object(ui_server.compare, "Comparison", lambda *a, **kw: fake()))
+            self.assertEqual(self.app.compare_start({"ids": ["a.gguf", "b.gguf"]})[0], 202)
+            self.app.compare = None
+            other = subprocess.Popen([sys.executable, "-c", code], cwd=Path(tcs.__file__).parent.parent / "utils",
+                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+            try:
+                self.assertEqual(other.stdout.readline().strip(), "held")
+                status, body = self.app.compare_start({"ids": ["a.gguf", "b.gguf"]})
+                self.assertEqual(status, 409, body)
+                self.assertIn("running in a terminal (serve)", body["error"])
+                status, body = self.app.blind_start({"ids": ["a.gguf", "b.gguf"], "prompts": ["hi"]})
+                self.assertEqual(status, 409, body)
+                self.assertIn("running in a terminal (serve)", body["error"])
+            finally:
+                other.communicate(timeout=20)
+            self.assertEqual(self.app.compare_start({"ids": ["a.gguf", "b.gguf"]})[0], 202)
 
     def second_during_the_check_of(self, action, first, second) -> list:
         """Run `first`; when it has just asked why_busy(action) and was told "not busy", run `second` on another thread

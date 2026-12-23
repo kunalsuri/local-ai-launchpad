@@ -6,7 +6,9 @@ llama-server is tests/fake_llama_server.py, a real process on a real port: it an
 import io
 import json
 import os
+import subprocess
 import sys
+import tempfile
 import threading
 import time
 import unittest
@@ -18,6 +20,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "utils"))
 sys.path.insert(0, str(HERE))
 import compare  # noqa: E402
+import state  # noqa: E402
 import test_chat_server as tcs  # noqa: E402  (module import: its test classes are not collected twice)
 
 PROMPTS = [("Say", "Say hello."), ("Count", "Count to three.")]
@@ -26,6 +29,11 @@ PROMPTS = [("Say", "Say hello."), ("Count", "Count to three.")]
 class Base(unittest.TestCase):
     def setUp(self):
         self.env = {"PORT": str(tcs.free_port()), "EXTRA_ARGS": ""}
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        pinned = unittest.mock.patch.dict(os.environ, {"STATE_FILE": str(Path(folder.name) / "state")})
+        pinned.start()
+        self.addCleanup(pinned.stop)
 
     def make(self, models, prompts=PROMPTS, **kw):
         c = compare.Comparison(models, find_server=lambda: list(tcs.SERVER), prompts=prompts, environ=self.env,
@@ -175,6 +183,85 @@ class TestComparison(Base):
         c = compare.Comparison([(Path("/m/a.gguf"), "A"), (Path("/m/b.gguf"), "B")], find_server=lambda: [])
         self.assertIn("llama-server was not found", c.start()["error"])
         self.assertEqual(c.status()["state"], "idle")
+
+
+class TestMemoryLock(Base):
+    """A comparison and a model download (whose speed test loads the model) never share the memory."""
+
+    TWO = [(Path("/m/a.gguf"), "A"), (Path("/m/b.gguf"), "B")]
+
+    def download_refusal(self):
+        with state.model_download_lock() as why:
+            return why
+
+    def test_no_comparison_starts_while_a_download_from_a_terminal_runs(self):
+        c = self.make(self.TWO)
+        code = ("import state, sys\nwith state.model_download_lock() as why:\n"
+                "    print(why or 'held', flush=True)\n    sys.stdin.read()")
+        other = subprocess.Popen([sys.executable, "-c", code], cwd=HERE.parent / "utils", stdin=subprocess.PIPE,
+                                 stdout=subprocess.PIPE, text=True)
+        try:
+            self.assertEqual(other.stdout.readline().strip(), "held")
+            out = c.start()
+            self.assertIn("model download", out.get("error", ""))
+            self.assertEqual(c.status()["state"], "idle", "nothing is half started")
+            self.assertFalse(c.busy())
+        finally:
+            other.communicate(timeout=20)
+        c.start()
+        self.wait(c, "done")
+
+    def test_an_image_download_does_not_stop_a_comparison(self):
+        c = self.make(self.TWO)
+        with state.download_lock() as acquired:
+            self.assertTrue(acquired)
+            self.assertNotIn("error", c.start())
+            self.wait(c, "done")
+
+    def test_the_download_is_refused_until_the_comparison_is_done(self):
+        c = self.make(self.TWO)
+        real, during = compare.chat_server.http_post_json, []
+
+        def post(*a, **kw):
+            during.append(self.download_refusal())
+            return real(*a, **kw)
+        with unittest.mock.patch.object(compare.chat_server, "http_post_json", post):
+            c.start()
+            self.wait(c, "done")
+        self.assertIn("A model comparison or a blind test is running.", during[0])
+        self.assertEqual(self.download_refusal(), "")
+
+    def test_a_stopped_comparison_gives_the_memory_back_when_its_server_has_ended(self):
+        c = self.make(self.TWO)
+        with unittest.mock.patch.dict(os.environ, {"FAKE_LLAMA_LOAD_S": "30"}):
+            c.start()
+            end = time.monotonic() + 60
+            while c.servers_running() is None and time.monotonic() < end:
+                time.sleep(0.02)
+            self.assertIn("comparison", self.download_refusal())
+            c.stop()
+        while c.busy() and time.monotonic() < end:
+            time.sleep(0.02)
+        self.assertEqual(self.download_refusal(), "")
+
+    def test_a_failed_comparison_leaves_no_lock(self):
+        c = self.make(self.TWO, strict=True)
+        with unittest.mock.patch.dict(os.environ, {"FAKE_LLAMA_EXIT": "1"}):
+            c.start()
+            self.wait(c, "failed")
+        end = time.monotonic() + 30
+        while c.busy() and time.monotonic() < end:
+            time.sleep(0.02)
+        self.assertEqual(self.download_refusal(), "")
+
+    def test_a_run_that_cannot_start_leaves_no_lock(self):
+        c = compare.Comparison(self.TWO, find_server=lambda: [], environ=self.env, system="Linux")
+        self.assertIn("error", c.start())
+        self.assertEqual(self.download_refusal(), "")
+        c = self.make(self.TWO)
+        with unittest.mock.patch.object(compare.threading.Thread, "start", side_effect=RuntimeError("no thread")):
+            self.assertEqual(c.start()["state"], "failed")
+        self.assertEqual(self.download_refusal(), "")
 
 
 class TestCommandLine(Base):

@@ -9,7 +9,8 @@ There is deliberately no quality score: a handful of prompts cannot rank models,
 side for the reader to judge.
 
 Command line:  python utils/compare.py MODEL_A.gguf MODEL_B.gguf [--prompt TEXT ...] [--ctx N] [--max-tokens N]
-Python standard library only. Writes nothing to disk.
+Python standard library only. Writes nothing to disk but the empty lock file beside the state file (state.compare_lock),
+which keeps a model download and a second comparison out of the memory while this one runs.
 """
 from __future__ import annotations
 
@@ -21,6 +22,7 @@ import time
 from pathlib import Path
 
 import chat_server
+import state
 from hardware import find_llama_server
 
 PROMPTS = [
@@ -30,6 +32,8 @@ PROMPTS = [
     ("Code", "Write a Python function that returns the n-th Fibonacci number, with a one-line comment."),
 ]
 LOAD_TIMEOUT_S = 600
+MEMORY_BUSY = ("A model comparison, a blind test or a model download is running (on this page or in a terminal), and "
+               "needs the memory. Try again when it has finished.")
 
 
 def server_argv() -> list:
@@ -54,6 +58,8 @@ class Comparison:
         self.halt = threading.Event()
         self.server = None
         self.stopping = 0                       # stop() calls that still wait for the server to end
+        self.memory = None                      # state.compare_lock(), while this run holds it
+        self.ran = False                        # the run's thread starts no further server
         self.state = {"state": "idle", "prompts": [p[0] for p in self.prompts],
                       "models": [{"title": t, "file": p.name, "state": "waiting", "results": []} for p, t in self.models]}
 
@@ -78,7 +84,18 @@ class Comparison:
         with self.lock:
             if self.state["state"] == "running" or self.stopping:
                 return True
-        return self.servers_running() is not None
+        if self.servers_running() is not None:
+            return True
+        self._release()
+        return self.memory is not None
+
+    def _release(self) -> None:
+        """Give the memory lock back, once the run has ended and no llama-server of it is left."""
+        with self.lock:
+            if self.memory is None or not self.ran or self.servers_running() is not None:
+                return
+            memory, self.memory = self.memory, None
+            memory.__exit__(None, None, None)
 
     def start(self) -> dict:
         if not self.find_server():
@@ -86,12 +103,23 @@ class Comparison:
         with self.lock:
             if self.state["state"] != "idle":
                 return {"error": "This comparison has already started."}
+            memory = state.compare_lock()
+            try:
+                free = memory.__enter__()
+            except OSError as exc:
+                return {"error": f"Cannot check that the memory is free: {exc}"}
+            if not free:
+                memory.__exit__(None, None, None)
+                return {"error": MEMORY_BUSY}
+            self.memory = memory
             self.state["state"] = "running"
             self.state["started"] = time.time()
         try:
             threading.Thread(target=self._run, daemon=True).start()
         except RuntimeError as exc:
             self._fail(exc)
+            self.ran = True
+            self._release()
         return self.status()
 
     def _fail(self, exc) -> None:
@@ -121,6 +149,8 @@ class Comparison:
         finally:
             with self.lock:
                 self.stopping -= 1
+            self.ran = True                 # halt is set and launch was held: the run's thread starts no further server
+            self._release()
         return self.status()
 
     def _run(self) -> None:
@@ -143,6 +173,8 @@ class Comparison:
                 why = self.state["models"][i].get("error") or "llama-server stopped"
             if self.strict and failed:
                 self._fail(why)
+        self.ran = True
+        self._release()                         # before "done" is said, so what follows it finds the memory free
         with self.lock:
             if self.state["state"] == "running" and not self.halt.is_set():
                 self.state["state"] = "done"

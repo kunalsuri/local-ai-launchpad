@@ -23,5 +23,7 @@ Read the last lines with `python launchpad/tools/orient.py`. Never edit an old l
 - [2026-12-22] ingest | Added a starter file that sets up an agentic workflow in another project (docs/learn/). No wiki page changed.
 - [2026-12-23] ingest | Compare models and the OCR and speech engines no longer run at the same time: each is refused while the other holds a model. No wiki page changed.
 - [2026-12-23] ledger | The owner approved closing B-18 (Windows CI has been green and takes 4 to 5 minutes) and B-20 (PR 52), a shorter B-07 (the Guard timing test was reworked) and a new row, B-22.
+- [2026-12-23] ingest | Compare models and a model download do not run at the same time, also from a terminal, and a comparison or a blind test sees a model that `serve` runs: both by lock files beside the state file (`launchpad/utils/state.py`). Checked the test-harness page; no text changed.
 - [2026-12-23] ingest | Speed estimates on a Mac use the memory bandwidth of its own Apple chip, with the Apple page of each number in `launchpad/utils/bench.py`. No wiki page changed.
 - [2026-12-23] ingest | Home shows the processor load per core on macOS, where there is no percentage of use. No wiki page changed.
+- [2026-12-23] ledger | The owner approved closing B-13 (PR 53), B-15 (PR 54), B-21 and B-22 (PR 55), a longer B-07 (the OCR engine's port) and two new rows, B-23 and B-24.

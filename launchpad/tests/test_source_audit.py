@@ -337,8 +337,19 @@ class TestSourceAudit(unittest.TestCase):
         text = (UTILS / "state.py").read_text(encoding="utf-8")
         self.assertEqual(re.findall(r"write_atomic\(([^,]*),", text), ["target"], "the one write goes through write_atomic")
         self.assertEqual(re.findall(r"from hardware import (.*)", text), ["write_atomic"], "its only local import")
-        # Two persistent empty lock files beside the state file. No truncation or data writes through this fd.
+        # Persistent empty lock files beside the state file. No truncation or data writes through this fd.
         self.assertIn('lock = target.with_name(target.name + (".download.lock" if transfer else ".lock"))', text)
+        # Every lock file there is: the two above and these suffixes, and no other way to build a name.
+        tree = ast.parse(text)
+        calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call)]
+        locks = [c for c in calls if getattr(c.func, "id", "") == "_file_lock"]
+        self.assertTrue(all(len(c.args) == 1 and {k.arg for k in c.keywords} <= {"transfer", "suffix"} for c in locks))
+        suffixes = {ast.unparse(k.value) for c in locks for k in c.keywords if k.arg == "suffix"}
+        suffixes |= {ast.unparse(n.value) for n in ast.walk(tree) if isinstance(n, ast.Assign)
+                     and any(getattr(t, "id", "") == "suffix" for t in n.targets)}
+        self.assertEqual(suffixes - {"suffix"}, {"'.compare.lock'", "f'.serve.{slot}.lock'"})
+        self.assertEqual({ast.unparse(c.args[0]) for c in calls if getattr(c.func, "attr", "") == "with_name"},
+                         {"target.name + ('.download.lock' if transfer else '.lock')", "target.name + suffix"})
         lock_open = "os.open(lock, os.O_CREAT | os.O_RDWR, 0o600)"
         self.assertEqual(text.count(lock_open), 1)
         self.assertNotRegex(text, r"os\.(write|fdopen|truncate|ftruncate)\(")

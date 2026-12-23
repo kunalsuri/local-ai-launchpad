@@ -38,7 +38,7 @@ opening the setup page.
 
 6. **It starts `llama-server` behind the Guard** and opens your browser at `http://127.0.0.1:8080` (or `PORT`) when the
    model has loaded (`OPEN_BROWSER=0` to skip that). **Ctrl+C** stops it. [The Guard on `PORT`](#the-guard-on-port)
-   says what that means.
+   says what that means. While it runs, the setup page does not start a model comparison or a blind test.
 
 ## What it passes to llama-server
 
