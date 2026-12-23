@@ -194,6 +194,72 @@ class TestBench(tms.Base):
             self.assertEqual(bench.check_model_speed(Path("m.gguf"), size, h), 2)
 
 
+class TestAppleChipSpeed(tms.Base):
+    """An Apple chip's estimate follows its own memory bandwidth; anything not in the table stays at 100 GB/s."""
+    GB = 1073741824
+    BANDWIDTH = {
+        "M1 Pro": 200, "M1 Max": 400, "M1 Ultra": 800,
+        "M2": 100, "M2 Pro": 200, "M2 Max": 400, "M2 Ultra": 800,
+        "M3": 100, "M3 Pro": 150, "M3 Max": 300, "M3 Ultra": 819,
+        "M4": 120, "M4 Pro": 273, "M4 Max": 410,
+        "M5": 153, "M5 Pro": 307, "M5 Max": 460, "M5 Ultra": 1200,
+        "M6": 153, "A18 Pro": 60,
+    }
+
+    def apple(self, chip, ram=131072):
+        h = self.hw(ram=ram, kind="apple", usable=True)
+        h.chip = chip
+        return h
+
+    def gpu(self, hw, size=None):
+        return bench.default_tps(size or self.GB, "gpu", hw)
+
+    def expected(self, gbs, size=None):
+        return gbs * 10 * 102 // ((size or self.GB) // 1048576)
+
+    def test_every_chip_in_the_table_gets_its_own_bandwidth(self):
+        for chip, gbs in self.BANDWIDTH.items():
+            with self.subTest(chip=chip):
+                self.assertEqual(self.gpu(self.apple("Apple " + chip)), self.expected(gbs))
+
+    def test_the_whole_name_must_match(self):
+        self.assertEqual(self.gpu(self.apple("  Apple   M4   Max ")), self.expected(410))
+        self.assertEqual(self.gpu(self.apple("Apple M4")), self.expected(120))
+        for chip in ("Apple M4 Max Turbo", "Apple M7 Max", "M4 Maximum"):
+            with self.subTest(chip=chip):
+                self.assertEqual(self.gpu(self.apple(chip)), self.expected(100))
+
+    def test_an_unknown_or_missing_chip_keeps_the_old_value(self):
+        for chip in ("", "Apple M1", "Apple M7", "Apple Silicon (unified memory)"):
+            with self.subTest(chip=chip):
+                self.assertEqual(self.gpu(self.apple(chip)), self.expected(100))
+
+    def test_only_an_apple_gpu_run_uses_the_chip(self):
+        for mode in ("cpu", "tight"):
+            with self.subTest(mode=mode):
+                self.assertEqual(bench.default_tps(self.GB, mode, self.apple("Apple M4 Max")),
+                                 bench.default_tps(self.GB, mode, self.apple("")))
+        card = self.hw(ram=65536, vram=24576, kind="nvidia", usable=True)
+        card.chip = "Apple M4 Max"
+        self.assertEqual(self.gpu(card), self.expected(250))
+
+    def test_a_speed_measured_here_still_wins(self):
+        state.update({"eff_bw": 2048, "eff_mode": "gpu"})
+        self.assertEqual(bench.est_tps(self.GB, "gpu", self.apple("Apple M4 Max")), 2)
+
+    def test_a_large_model_is_no_longer_hidden_as_too_slow(self):
+        size = 50 * self.GB
+        detail = {"gguf": {"architecture": "llama"}, "siblings": [{"rfilename": "big-Q4_K_M.gguf", "size": size}]}
+        for chip, hidden in (("Apple M1", True), ("Apple M4 Max", False)):
+            hw = self.apple(chip)
+            row, why = bench.hf_discover.evaluate_repo("someone/big", detail, hw, bench.tps_fn(hw))
+            with self.subTest(chip=chip):
+                self.assertEqual((row is None, why), (hidden, "too-slow" if hidden else ""))
+                if row:
+                    self.assertEqual(row["mode"], "gpu")
+                    self.assertGreaterEqual(row["tps"], 3)
+
+
 class TestMissingBench(tms.Base):
     def test_a_missing_llama_bench_names_the_setup_page_not_a_readme_step(self):
         for system, launcher in (("Linux", "./launchpad.sh"), ("Windows", "launchpad.bat")):

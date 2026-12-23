@@ -97,10 +97,40 @@ def tps_fn(hw: Hw):
     return lambda size_bytes, mode: est_tps(size_bytes, mode, hw)
 
 
+# Memory bandwidth of Apple chips in GB/s, by the chip's name without "Apple ". Read on Apple's pages on 2026-12-23;
+# where Apple gives several numbers for one chip name (by GPU cores or memory size), the lowest is used.
+# The pages are https://support.apple.com/en-us/<id> with the id beside each entry.
+# The plain M1 is not here: Apple's pages state no number for it, so it keeps the value for an unknown chip.
+APPLE_GBS = {
+    "M1 Pro": 200, "M1 Max": 400,                  # 111901
+    "M1 Ultra": 800,                               # 111900
+    "M2": 100,                                     # 111869
+    "M2 Pro": 200, "M2 Max": 400,                  # 111838
+    "M2 Ultra": 800,                               # 111835
+    "M3": 100,                                     # 117735
+    "M3 Pro": 150, "M3 Max": 300,                  # 117736 (M3 Max: 400 with the 40-core GPU)
+    "M3 Ultra": 819,                               # 122211
+    "M4": 120,                                     # 121552
+    "M4 Pro": 273, "M4 Max": 410,                  # 121553 (M4 Max: 546 with the 40-core GPU)
+    "M5": 153,                                     # 125405
+    "M5 Pro": 307, "M5 Max": 460,                  # 126318 (M5 Max: 614 with the 40-core GPU)
+    "M5 Ultra": 1200,                              # 128107 ("1.2TB/s")
+    "M6": 153,                                     # 148300 (170 with 24 GB or 32 GB of memory)
+    "A18 Pro": 60,                                 # 126322
+}
+UNKNOWN_APPLE_GBS = 100
+
+
+def apple_gbs(chip: str) -> int:
+    """The bandwidth for this chip name. Only the whole name matches ("M4 Max" is not "M4")."""
+    return APPLE_GBS.get(" ".join(chip.split()).removeprefix("Apple "), UNKNOWN_APPLE_GBS)
+
+
 def default_tps(size_bytes: int, mode: str, hw: Hw) -> int:
     """What this kind of computer usually manages (typical memory bandwidth / model size), ignoring any speed
     measured here before."""
-    bw10 = {"gpu": 1000 if hw.gpu_kind == "apple" else 2500, "cpu": 150, "tight": 50}.get(mode, 150)
+    gpu_bw10 = apple_gbs(hw.chip) * 10 if hw.gpu_kind == "apple" else 2500
+    bw10 = {"gpu": gpu_bw10, "cpu": 150, "tight": 50}.get(mode, 150)
     return bw10 * 102 // max(size_bytes // 1048576, 1)
 
 
