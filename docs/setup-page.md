@@ -310,6 +310,7 @@ unfinished downloads leaves it alone.
   model in memory at a time. The page shows the answers side by side with llama-server's speed figures so you can
   judge the answers yourself. Stop the OCR and speech engines first. They cannot start while a comparison runs, because
   each holds a model in memory.
+  Stop a model that [`serve`](guides/serve.md) runs in a terminal first.
   A comparison and a model download, started on the page or in a terminal, do not run at the same time: a download
   ends with a speed test that loads the model.
 - **All my models at one address** below the list offers **Serve all my models**, which starts one llama-server for every

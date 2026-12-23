@@ -159,6 +159,59 @@ class TestWrite(Base):
         self.assertTrue(hasattr(state._lock, "acquire"))
 
 
+class TestServeLock(Base):
+    """`serve` holds a lock while its model runs, so the setup page can tell without asking any port."""
+
+    HOLD = "import state, sys\nwith state.serve_lock():\n    print('held', flush=True)\n    sys.stdin.read()"
+
+    def serve_elsewhere(self):
+        import subprocess
+        other = subprocess.Popen([sys.executable, "-c", self.HOLD], cwd=HERE.parent / "utils", stdin=subprocess.PIPE,
+                                 stdout=subprocess.PIPE, text=True)
+        self.addCleanup(lambda: other.poll() is None and other.communicate(timeout=20))
+        self.addCleanup(lambda: other.stdout.closed or other.stdout.close())
+        self.assertEqual(other.stdout.readline().strip(), "held")
+        return other
+
+    def test_nothing_is_running_and_looking_makes_no_file(self):
+        self.assertFalse(state.serving())
+        self.assertEqual(list(Path(self._dir.name).iterdir()), [])
+
+    def test_two_serves_and_the_first_ends(self):
+        first, second = self.serve_elsewhere(), self.serve_elsewhere()
+        self.assertTrue(state.serving())
+        first.communicate(timeout=20)
+        self.assertTrue(state.serving(), "the second one still runs")
+        second.communicate(timeout=20)
+        self.assertFalse(state.serving())
+
+    def test_a_killed_serve_is_not_seen(self):
+        other = self.serve_elsewhere()
+        other.kill()
+        other.wait(20)
+        other.stdin.close()
+        self.assertFalse(state.serving())
+
+    def test_a_lock_that_cannot_be_made_does_not_stop_serve(self):
+        for n in range(state.SERVE_SLOTS):
+            (Path(self._dir.name) / f"state.serve.{n}.lock").mkdir()
+        ran = []
+        with state.serve_lock():
+            ran.append(True)
+        self.assertEqual(ran, [True])
+        self.assertFalse(state.serving())
+
+    def test_serve_still_runs_when_every_lock_is_taken(self):
+        import contextlib
+        with contextlib.ExitStack() as held:
+            for _ in range(state.SERVE_SLOTS):
+                held.enter_context(state.serve_lock())
+            with state.serve_lock():
+                self.assertTrue(state.serving())
+        self.assertFalse(state.serving())
+        self.assertEqual(len(list(Path(self._dir.name).glob("state.serve.*.lock"))), state.SERVE_SLOTS)
+
+
 class TestOrganize(Base):
     def setUp(self):
         super().setUp()
@@ -169,7 +222,8 @@ class TestOrganize(Base):
         self.root = Path(self._dir.name)
         self.names = [".system.env", ".hardware.env", ".launchpad-models.ini", ".launchpad-state",
                       ".launchpad-state.lock", ".launchpad-state.download.lock",
-                      ".launchpad-state.compare.lock", ".launchpad-state.votes.json", ".launchpad-guard.log",
+                      ".launchpad-state.compare.lock", ".launchpad-state.votes.json",
+                      ".launchpad-state.serve.0.lock", ".launchpad-state.serve.15.lock", ".launchpad-guard.log",
                       ".launchpad-guard.log.1", ".launchpad-guard.log.tip", ".launchpad-guard.log.key",
                       ".launchpad-guard.log.alerts.1"]
         for name in self.names + [".env", "private.log"]:

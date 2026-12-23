@@ -36,6 +36,7 @@ import guard_run
 import hardware
 import local_models
 import model_setup
+import state
 import term
 from term import Style, err, init_style, say
 
@@ -298,6 +299,12 @@ def main(argv=None) -> int:
     if environ.get("OPEN_BROWSER", "1") == "1":
         open_when_ready(int(port), url)
     args = build_args(models_dir / name, port, UI_KEYS[ui_idx], models_dir, server, extra)
+    with state.serve_lock():                  # the setup page starts no comparison or blind test beside this model
+        return run_server(server, args, port, models_dir / name, environ)
+
+
+def run_server(server: str, args: list, port: str, model: Path, environ) -> int:
+    """Run llama-server, behind the guard unless it is off -> its exit status."""
     if environ.get("LP_GUARD", "1") == "0":
         say(f"  {Style.RED}The guard is OFF{Style.R}{Style.D} (LP_GUARD=0): requests are not checked or logged.{Style.R}")
         guard.record_guard_off()
@@ -306,7 +313,7 @@ def main(argv=None) -> int:
         # key would be one nobody has, so it is not used.
         say(f"  {Style.RED}The guard is OFF: LP_ALLOW_LAN serves the model to your network directly.{Style.R}")
     else:
-        return guard_run.main(["--port", port, "--model", str(models_dir / name), "--server", server, "--"] + args)
+        return guard_run.main(["--port", port, "--model", str(model), "--server", server, "--"] + args)
     try:
         return subprocess.call([server] + args)
     except KeyboardInterrupt:

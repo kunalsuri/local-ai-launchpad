@@ -240,7 +240,7 @@ class Job:
 # whisper_install (whisper.cpp's release into bin/whisper), whisper_download (a whisper model). Busy jobs: chat (any),
 # router (a chat serving all models), install (llama.cpp being installed), compare, blind, download (a model download,
 # also while its speed is tested), vision, terminal (a download started in a terminal), ocr and speech (an engine that
-# holds a model in memory), whisper_dl (a whisper model download), whisper_run (whisper-server running from the folder
+# holds a model in memory), serve (a model that `serve` runs in a terminal: state.serving), whisper_dl (a whisper model download), whisper_run (whisper-server running from the folder
 # an install replaces). App.why_busy(action) looks them up; tests/test_ui_server.py TestConflictMatrix enumerates it.
 CONFLICTS = {
     "chat": {"install": "llama.cpp is being installed. Start the chat when the install has finished.",
@@ -251,6 +251,8 @@ CONFLICTS = {
                "blind": "A blind test is running (Labs). Start when it has finished.",
                "chat": "A chat server is already running. Stop it first."},
     "compare": {"chat": "Stop the chat first: a comparison loads each model in turn and needs the memory.",
+                "serve": "A model is running in a terminal (serve). Stop it there (Ctrl+C) first: a comparison loads each "
+                         "model in turn and needs the memory.",
                 "install": "llama.cpp is being installed. Compare when the install has finished.",
                 "compare": "A comparison is already running.",
                 "blind": "A blind test is running (Labs). Compare when it has finished.",
@@ -261,6 +263,8 @@ CONFLICTS = {
                 "ocr": "Stop the OCR engine first (Labs, OCR): it holds a model in memory.",
                 "speech": "Stop the speech engine first (Labs, Speech lab): it holds a model in memory."},
     "blind": {"chat": "Stop the chat first: a blind test loads each model in turn and needs the memory.",
+              "serve": "A model is running in a terminal (serve). Stop it there (Ctrl+C) first: a blind test loads each "
+                       "model in turn and needs the memory.",
               "install": "llama.cpp is being installed. Start the blind test when the install has finished.",
               "compare": "A model comparison is running (My models). Start the blind test when it has finished.",
               "blind": "A blind test is already running, or is still stopping.",
@@ -464,6 +468,8 @@ class App:
             return self.ocr.status().get("state") in CHAT_BUSY
         if kind == "speech":
             return any(e.status().get("state") in CHAT_BUSY for e in (self.whisper, self.transcribe))
+        if kind == "serve":
+            return state.serving()
         if kind == "download":
             return self.model_dl.is_in(("downloading", "testing"))
         if kind == "vision":

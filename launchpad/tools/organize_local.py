@@ -12,7 +12,8 @@ def plan(root: Path) -> list:
     groups = [
         ("config", [".hardware.env", ".system.env", ".launchpad-models.ini"]),
         ("config", [STATE, STATE + ".lock", STATE + ".download.lock", STATE + ".compare.lock",
-                    STATE + ".votes.json", STATE + ".votes.json.lock"]),
+                    STATE + ".votes.json", STATE + ".votes.json.lock",
+                    *(f"{STATE}.serve.{n}.lock" for n in range(16))]),
         ("logs", [LOG + suffix for suffix in ("", ".key", ".tip", ".lock", ".alerts", ".alerts.1",
                                                ".1", ".2", ".3", ".rotating", ".new", ".tip.tmp")]),
     ]

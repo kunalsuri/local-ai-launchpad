@@ -3,6 +3,7 @@
 The whole program (menus on stdin, the stand-in llama-server, the guard) is run end to end by
 test_harness.TestServeMenuSplitModels; these are the units, with no process and no terminal."""
 import io
+import os
 import sys
 import tempfile
 import unittest
@@ -11,6 +12,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "utils"))
 import serve  # noqa: E402
+import state  # noqa: E402
 
 
 class Keys:
@@ -104,6 +106,35 @@ class TestChoose(unittest.TestCase):
         with mock.patch.object(sys, "stdin", io.StringIO("1\n")), mock.patch("serve.say"):
             self.assertEqual(serve.choose(models, "tasks", False, Path(".")), (0, 2, None))
 
+
+
+class TestServeHoldsItsLock(unittest.TestCase):
+    """The setup page must see a model that `serve` runs, on every way serve starts it (guard, no guard, network)."""
+
+    def test_the_lock_is_held_while_the_model_runs_and_the_exit_status_is_kept(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(__import__("shutil").rmtree, tmp, True)
+        (tmp / "m-Q4_K_M.gguf").write_bytes(b"x")
+        base = {"STATE_FILE": str(tmp / "state"), "LP_GUARD_LOG": str(tmp / "guard.log"), "MODELS_DIR": str(tmp),
+                "PORT": "8099", "OPEN_BROWSER": "0", "UI": "default", "EXTRA_ARGS": "", "LP_GUARD": "1",
+                "LP_ALLOW_LAN": ""}
+        for label, extra, target in (
+                ("guard", {}, "serve.guard_run.main"),
+                ("guard off", {"LP_GUARD": "0"}, "serve.subprocess.call"),
+                ("network", {"LP_ALLOW_LAN": "1", "EXTRA_ARGS": "--host 0.0.0.0"}, "serve.subprocess.call")):
+            seen = []
+
+            def run(*a, **kw):
+                seen.append(state.serving())
+                return 7
+            with self.subTest(label), mock.patch.dict(os.environ, {**base, **extra}), mock.patch("serve.say"), \
+                    mock.patch("serve.err"), mock.patch("serve.guard.record_guard_off"), \
+                    mock.patch("serve.hardware.find_llama_server", return_value="/x/llama-server"), \
+                    mock.patch(target, side_effect=run), mock.patch.object(sys, "stdin", io.StringIO("1\n1\n")):
+                self.assertFalse(state.serving())
+                self.assertEqual(serve.main([]), 7)
+                self.assertEqual(seen, [True])
+                self.assertFalse(state.serving(), "free when the model has ended")
 
 if __name__ == "__main__":
     unittest.main()

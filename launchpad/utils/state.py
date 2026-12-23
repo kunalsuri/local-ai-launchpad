@@ -83,6 +83,46 @@ def model_download_lock():
                                    "download ends with a speed test, which needs the memory.")
 
 
+# `serve` holds one of these numbered locks while its model runs. Several can run at once (each on its own PORT), and
+# Windows has no shared lock, so each takes a file of its own.
+SERVE_SLOTS = 16
+
+
+@contextmanager
+def serve_lock():
+    """Held around the model `serve` runs, so serving() can tell. It never waits, and never keeps serve from running:
+    when no lock file can be made or all are taken, the block runs without one."""
+    for slot in range(SERVE_SLOTS):
+        lock = _file_lock(path(), transfer=True, suffix=f".serve.{slot}.lock")
+        try:
+            free = lock.__enter__()
+        except OSError:
+            break
+        try:
+            if free:
+                yield
+                return
+        finally:
+            lock.__exit__(None, None, None)
+    yield
+
+
+def serving() -> bool:
+    """Is a `serve` of this state file running? Makes no file and never raises. No port is asked, so another program
+    that listens where llama-server would does not count."""
+    target = path()
+    for slot in range(SERVE_SLOTS):
+        suffix = f".serve.{slot}.lock"
+        try:
+            if target.with_name(target.name + suffix).exists():
+                with _file_lock(target, transfer=True, suffix=suffix) as free:
+                    if not free:
+                        return True
+        except OSError:
+            continue
+    return False
+
+
 def track(title: str) -> dict:
     return {"dl_title": title, "dl_job": secrets.token_hex(12), "dl_bench": ""}
 

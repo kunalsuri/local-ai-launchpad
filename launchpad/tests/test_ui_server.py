@@ -3816,6 +3816,8 @@ class TestConflictMatrix(UiBase):
                    ("blind", "A blind test is running (Labs). Start when it has finished."),
                    ("chat", "A chat server is already running. Stop it first.")],
         "compare": [("chat", "Stop the chat first: a comparison loads each model in turn and needs the memory."),
+                    ("serve", "A model is running in a terminal (serve). Stop it there (Ctrl+C) first: a comparison "
+                              "loads each model in turn and needs the memory."),
                     ("install", "llama.cpp is being installed. Compare when the install has finished."),
                     ("compare", "A comparison is already running."),
                     ("blind", "A blind test is running (Labs). Compare when it has finished."),
@@ -3826,6 +3828,8 @@ class TestConflictMatrix(UiBase):
                     ("ocr", "Stop the OCR engine first (Labs, OCR): it holds a model in memory."),
                     ("speech", "Stop the speech engine first (Labs, Speech lab): it holds a model in memory.")],
         "blind": [("chat", "Stop the chat first: a blind test loads each model in turn and needs the memory."),
+                  ("serve", "A model is running in a terminal (serve). Stop it there (Ctrl+C) first: a blind test "
+                            "loads each model in turn and needs the memory."),
                   ("install", "llama.cpp is being installed. Start the blind test when the install has finished."),
                   ("compare", "A model comparison is running (My models). Start the blind test when it has finished."),
                   ("blind", "A blind test is already running, or is still stopping."),
@@ -3899,6 +3903,7 @@ class TestConflictMatrix(UiBase):
                         else "idle"}
         self.app.vision_job = {"state": "downloading" if "vision" in kinds else "idle"}
         ms.state_update({"dl_active": "1" if "terminal" in kinds else "0"})
+        es.enter_context(unittest.mock.patch.object(ui_server.state, "serving", lambda: "serve" in kinds, create=True))
         return es
 
     def settle(self):
@@ -3965,8 +3970,10 @@ class TestConflictMatrix(UiBase):
         import itertools
         names = ("chat", "serving_all", "install", "compare", "blind", "download", "testing", "vision", "terminal")
         checked = 0
-        # An engine only stops a comparison and the blind test: every pair with another job is enough, not every combination.
-        engines = [("ocr",), ("speech",), ("ocr", "speech")] + [(n, e) for n in names for e in ("ocr", "speech")]
+        # An engine or `serve` only stops a comparison and the blind test: every pair with another job is enough, not every
+        # combination.
+        few = ("ocr", "speech", "serve")
+        engines = [(e,) for e in few] + list(itertools.combinations(few, 2)) + [(n, e) for n in names for e in few]
         for n in range(len(names) + 1):
             for kinds in [*itertools.combinations(names, n), *(engines if n == 0 else ())]:
                 if "chat" in kinds and "serving_all" in kinds:
@@ -3990,6 +3997,37 @@ class TestConflictMatrix(UiBase):
                 code, body = self.app.compare_start({"ids": ["a.gguf", "b.gguf"]})
             self.assertEqual((code, body), (409, {"error": "busy elsewhere"}))
             self.assertIs(self.app.compare, last)
+
+    def test_only_a_serve_of_this_project_counts_not_a_program_on_a_port(self):
+        """Another program may listen where llama-server would, and even answer like it. It holds no lock."""
+        import contextlib
+        import socket
+        import subprocess
+        import test_chat_server as tcs
+        fake = type("Cmp", (), {"start": lambda s: {"state": "running"}, "stop": lambda s: {}})
+        code = "import state, sys\nwith state.serve_lock():\n    print('held', flush=True)\n    sys.stdin.read()"
+        with contextlib.ExitStack() as es:
+            listener = es.enter_context(socket.socket())
+            listener.bind(("127.0.0.1", 0))
+            listener.listen()
+            es.enter_context(unittest.mock.patch.dict("os.environ", {"PORT": str(listener.getsockname()[1])}))
+            es.enter_context(unittest.mock.patch.object(self.app.chat, "status", lambda: {"state": "idle"}))
+            es.enter_context(unittest.mock.patch.object(ui_server.compare, "Comparison", lambda *a, **kw: fake()))
+            self.assertEqual(self.app.compare_start({"ids": ["a.gguf", "b.gguf"]})[0], 202)
+            self.app.compare = None
+            other = subprocess.Popen([sys.executable, "-c", code], cwd=Path(tcs.__file__).parent.parent / "utils",
+                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+            try:
+                self.assertEqual(other.stdout.readline().strip(), "held")
+                status, body = self.app.compare_start({"ids": ["a.gguf", "b.gguf"]})
+                self.assertEqual(status, 409, body)
+                self.assertIn("running in a terminal (serve)", body["error"])
+                status, body = self.app.blind_start({"ids": ["a.gguf", "b.gguf"], "prompts": ["hi"]})
+                self.assertEqual(status, 409, body)
+                self.assertIn("running in a terminal (serve)", body["error"])
+            finally:
+                other.communicate(timeout=20)
+            self.assertEqual(self.app.compare_start({"ids": ["a.gguf", "b.gguf"]})[0], 202)
 
     def second_during_the_check_of(self, action, first, second) -> list:
         """Run `first`; when it has just asked why_busy(action) and was told "not busy", run `second` on another thread
