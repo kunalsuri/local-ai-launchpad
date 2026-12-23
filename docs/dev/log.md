@@ -26,3 +26,4 @@ Read the last lines with `python launchpad/tools/orient.py`. Never edit an old l
 - [2026-12-23] ingest | Compare models and a model download do not run at the same time, also from a terminal, and a comparison or a blind test sees a model that `serve` runs: both by lock files beside the state file (`launchpad/utils/state.py`). Checked the test-harness page; no text changed.
 - [2026-12-23] ingest | Speed estimates on a Mac use the memory bandwidth of its own Apple chip, with the Apple page of each number in `launchpad/utils/bench.py`. No wiki page changed.
 - [2026-12-23] ingest | Home shows the processor load per core on macOS, where there is no percentage of use. No wiki page changed.
+- [2026-12-23] ledger | The owner approved closing B-13 (PR 53), B-15 (PR 54), B-21 and B-22 (PR 55), a longer B-07 (the OCR engine's port) and two new rows, B-23 and B-24.
