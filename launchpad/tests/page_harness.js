@@ -393,6 +393,45 @@ const scenarios = {
     for (const want of ["This computer", "Memory", "25%", "GPU", "7%", "CPU", "42%"]) if (!text.includes(want)) return "missing " + want + " in: " + text;
     if (p.state.calls.filter((c) => c === "/api/now").length !== 1) return "/api/now was read " + p.state.calls.filter((c) => c === "/api/now").length + " times";
   },
+  async "Home System panel shows the processor load per core, not a percentage, when the reading has no percentage"() {
+    const models = [{ kind: "model", id: "A.gguf", size: 1e9 }];
+    const base = chatRoutes({ state: { ...STATE, chat: IDLE_CHAT }, progress: { state: "idle" }, chats: [IDLE_CHAT] });
+    const meters = async (cpu) => {
+      const now = { memory: { used_mb: 8192, total_mb: 32768 }, cpu };
+      const p = makePage({ routes: (path, ...args) => path === "/api/models" ? { models } : path === "/api/now" ? now : base(path, ...args) });
+      await p.start();
+      const panel = p.el("home-model").all().filter((e) => e.hasClass("console-system"));
+      if (panel.length !== 1) return { error: "panels: " + panel.length };
+      return { all: panel[0].all().filter((e) => e.hasClass("sys-meter")) };
+    };
+    const loadMeter = async (cpu) => {
+      const r = await meters(cpu);
+      if (r.error) return r;
+      const found = r.all.filter((e) => e.textContent.includes("CPU load"));
+      return found.length === 1 ? { meter: found[0] } : { error: "CPU load meters for " + JSON.stringify(cpu) + ": " + found.length };
+    };
+    for (const [cpu, figure, width] of [[{ load: 0.42 }, "0.42 per core", "width:42%"], [{ load: 2.5 }, "2.5 per core", "width:100%"], [{ load: 0 }, "0 per core", "width:0%"]]) {
+      const r = await loadMeter(cpu);
+      if (r.error) return r.error;
+      const text = r.meter.textContent;
+      if (!text.includes(figure)) return JSON.stringify(cpu) + ": missing " + figure + " in: " + text;
+      if (text.includes("%")) return JSON.stringify(cpu) + ": a percentage in the load meter: " + text;
+      if (!r.meter.getAttribute("title") || !r.meter.getAttribute("title").includes("1 is every core busy")) return JSON.stringify(cpu) + ": no explanation in the title";
+      const bar = r.meter.all().filter((e) => e.hasClass("sys-bar"));
+      if (bar.length !== 1 || bar[0].getAttribute("aria-hidden") !== "true") return JSON.stringify(cpu) + ": the bar is not aria-hidden";
+      const fill = bar[0].all().filter((e) => e.tagName === "I")[0];
+      if (!fill || fill.getAttribute("style") !== width) return JSON.stringify(cpu) + ": bar style " + (fill && fill.getAttribute("style")) + ", want " + width;
+    }
+    for (const [label, cpu] of [["null load", { load: null }], ["missing load", {}], ["text load", { load: "0.4" }]]) {
+      const r = await meters(cpu);
+      if (r.error) return r.error;
+      if (r.all.some((e) => e.textContent.includes("CPU"))) return label + ": a processor meter was drawn";
+    }
+    const both = await meters({ percent: 30, load: 2.5 });
+    if (both.error) return both.error;
+    const pct = both.all.filter((e) => e.textContent.includes("CPU"));
+    if (pct.length !== 1 || !pct[0].textContent.includes("30%") || pct[0].textContent.includes("per core")) return "a percentage did not win over the load: " + pct.map((e) => e.textContent).join(" | ");
+  },
   async "Home System panel leaves out any reading it did not get and never shows a made-up 0%"() {
     const models = [{ kind: "model", id: "A.gguf", size: 1e9 }];
     const base = chatRoutes({ state: { ...STATE, chat: IDLE_CHAT, ram_gb: 16, cores: 8 }, progress: { state: "idle" }, chats: [IDLE_CHAT] });
