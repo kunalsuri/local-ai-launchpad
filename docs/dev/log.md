@@ -23,3 +23,4 @@ Read the last lines with `python launchpad/tools/orient.py`. Never edit an old l
 - [2026-12-22] ingest | Added a starter file that sets up an agentic workflow in another project (docs/learn/). No wiki page changed.
 - [2026-12-23] ingest | Compare models and the OCR and speech engines no longer run at the same time: each is refused while the other holds a model. No wiki page changed.
 - [2026-12-23] ledger | The owner approved closing B-18 (Windows CI has been green and takes 4 to 5 minutes) and B-20 (PR 52), a shorter B-07 (the Guard timing test was reworked) and a new row, B-22.
+- [2026-12-23] ingest | Home shows the processor load per core on macOS, where there is no percentage of use. No wiki page changed.
