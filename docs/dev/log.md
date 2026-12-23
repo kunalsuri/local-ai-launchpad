@@ -21,3 +21,4 @@ Read the last lines with `python launchpad/tools/orient.py`. Never edit an old l
 - [2026-12-22] ingest | A normal start installs no packages; developers install pytest and coverage with one command, and `dev-setup.ps1` runs it. Updated the test-harness page.
 - [2026-12-22] ingest | The package check and the hints of `dev-setup.ps1` are right again (they read the wrong folder and named `pip`), and a `.bat` start with a good `.venv` has a test. No wiki page changed.
 - [2026-12-22] ingest | Added a starter file that sets up an agentic workflow in another project (docs/learn/). No wiki page changed.
+- [2026-12-23] ingest | Compare models and the OCR and speech engines no longer run at the same time: each is refused while the other holds a model. No wiki page changed.
