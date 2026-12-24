@@ -237,6 +237,64 @@ def program_path(app: dict, root: Path | None = None, windows: bool | None = Non
     return env / "Scripts" / (app["program"] + ".exe") if windows else env / "bin" / app["program"]
 
 
+def _normal(name: str) -> str:
+    return re.sub(r"[-_.]+", "_", name).lower()
+
+
+def installed_version(app: dict, root: Path | None = None, windows: bool | None = None) -> str:
+    """The version of the app's package in its environment, from the name of its `<package>-<version>.dist-info`
+    folder (no process, no network). "" when there is none, or more than one."""
+    windows = os.name == "nt" if windows is None else windows
+    env = Path(root or apps_dir()) / app["name"] / "env"
+    sites = [env / "Lib" / "site-packages"] if windows else list(env.glob("lib/python*/site-packages"))
+    want = _normal(app["package"].split("==")[0])
+    found = set()
+    for site in sites:
+        for info in site.glob("*.dist-info"):
+            name, _, version = info.name[:-len(".dist-info")].partition("-")
+            if _normal(name) == want:
+                found.add(version)
+    return found.pop() if len(found) == 1 else ""
+
+
+def _numbers(version: str) -> list:
+    """[0, 14, 3] for "0.14.3", trailing zeros dropped; [] for a version that is not only numbers."""
+    if not re.fullmatch(r"\d+(\.\d+)*", version):
+        return []
+    parts = [int(x) for x in version.split(".")]
+    while len(parts) > 1 and not parts[-1]:
+        parts.pop()
+    return parts
+
+
+def update_for(installed: str, recipe: str) -> str:
+    """The recipe's version when the installed one is older, else "" (also when either cannot be compared)."""
+    old, new = _numbers(installed), _numbers(recipe)
+    return recipe if old and new and old < new else ""
+
+
+def shown_data_folder(name: str, root: Path) -> str:
+    """The app's data folder for a person, without a full path (GET /api/apps answers without the token)."""
+    try:
+        return (Path(root).resolve() / name / "data").relative_to(ROOT).as_posix()
+    except ValueError:
+        return f"{name}/data in your LP_APPS_DIR folder"
+
+
+def update_line(app: dict, root: Path, installed: str) -> str:
+    return (f"Update available: {app['title']} {app['version']} (installed: {installed}). Stop it, copy "
+            f"{Path(root) / app['name'] / 'data'}, then run: launchpad app install {app['name']}")
+
+
+def running_elsewhere(app: dict, root: Path) -> str:
+    """Why an installed app cannot be installed over now, else "": something listens on its port, maybe the app itself,
+    started from another terminal, and the install would replace files under it. A first install has none to replace."""
+    if not program_path(app, root).is_file() or not port_in_use(int(app["port"])):
+        return ""
+    return (f"Port {app['port']} is in use, so {app['title']} may be running (in another terminal?). Stop it first, "
+            "then install again.")
+
+
 def start_command(app: dict, root: Path | None = None, windows: bool | None = None) -> list:
     """The argument list that runs the app (no shell): its program, then its recipe's args with {port} filled in."""
     return [str(program_path(app, root, windows))] + [a.replace("{port}", str(int(app["port"]))) for a in app["args"]]
@@ -470,7 +528,10 @@ class Runner:
             else:
                 state, missing = "missing", NO_TOOL
         a = self.app
+        installed = "" if state in ("missing", "not_installed") else installed_version(a, self.root, self.windows)
         return {"name": a["name"], "title": a["title"], "version": a["version"], "summary": a["summary"],
+                "installed_version": installed, "update": update_for(installed, a["version"]),
+                "data_folder": shown_data_folder(a["name"], self.root),
                 "licence": a["licence"], "network": a["network"], "install_hosts": a["install_hosts"],
                 "state": state, "missing": missing,
                 "blocked": self.blocked(guarded) if state == "installed" else "",
@@ -490,6 +551,10 @@ class Runner:
             with self.lock:
                 self.job = {"state": "idle"}
             return 409, {"error": NO_TOOL}
+        if why := running_elsewhere(self.app, self.root):
+            with self.lock:
+                self.job = {"state": "idle"}
+            return 409, {"error": why}
         return self._spawn("install", install_command(self.name, self.root, self.python, self.recipes), {})
 
     # --- start / stop ---
@@ -688,8 +753,13 @@ def _cmd_list(args, found, misses) -> int:
     rows = [{"name": d.get("name"), "title": d.get("title"), "folder": str(f),
              "licence": (d.get("licence") or {}).get("name") if isinstance(d.get("licence"), dict) else None,
              "installed": not problems(d, f) and program_path(d, root).is_file(),
+             "installed_version": "", "update": "",
              "problems": problems(d, f) + ([clash[Path(f).name]] if Path(f).name in clash else [])}
             for d, f in found]
+    for row, (d, f) in zip(rows, found):
+        if row["installed"]:
+            row["installed_version"] = installed_version(d, root)
+            row["update"] = update_for(row["installed_version"], d["version"])
     bad = [r for r in rows if r["problems"]]
     if args.json:
         print(json.dumps({"apps": rows, "misses": misses}, indent=2))
@@ -699,6 +769,9 @@ def _cmd_list(args, found, misses) -> int:
     for r in rows:
         print(f"{r['name']}  ({'installed' if r['installed'] else 'not installed'})  {r['title']}")
         print(f"    licence: {r['licence']}")
+        if r["update"]:
+            app, _ = _find(r["name"], found)
+            print("    " + update_line(app, root, r["installed_version"]))
         for p in r["problems"]:
             print(f"    problem: {p}")
     for m in misses:
@@ -745,6 +818,9 @@ def main(argv: list | None = None) -> int:
         if not probe_installer().get("found"):
             print(NO_TOOL)
             return 1
+        if why := running_elsewhere(app, root):
+            print(why)
+            return 1
         if not args.yes:
             print(f"Install {app['title']} into {root / app['name']}? [y/N] ", end="", flush=True)
             if sys.stdin.readline().strip().lower() not in ("y", "yes"):
@@ -756,6 +832,8 @@ def main(argv: list | None = None) -> int:
     if not runner.installed():
         print(f"{app['title']} is not installed. Install it first: launchpad app install {app['name']}")
         return 1
+    if update_for(old := installed_version(app, root), app["version"]):
+        print(update_line(app, root, old))
     if uses_model(app) and not port_in_use(args.port):
         print(f"Nothing answers on 127.0.0.1:{args.port}, the guarded address {app['title']} talks to. Start the "
               "model first (launchpad serve), or give its address with --port.")

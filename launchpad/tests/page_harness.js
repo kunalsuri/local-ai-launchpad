@@ -2444,7 +2444,7 @@ Object.assign(scenarios, {
   async "MLflow has its own card next to Open WebUI: Install, Start with no chat, Open in a new tab, Stop, no password"() {
     // MLflow does not use the model: the server sends no `blocked` and no `sign_in` for it even with no chat running,
     // while Open WebUI on the same screen still waits for a chat. Each button acts on its own card's app only.
-    const mlflow = { name: "mlflow", title: "MLflow", version: "3.18.1", summary: "A local trace server for your agents.",
+    const mlflow = { name: "mlflow", title: "MLflow", version: "3.19.0", summary: "A local trace server for your agents.",
       licence: { name: "Apache License 2.0", url: "https://licence.example/mlflow", summary: "Free to use, change and share.", branding: "Shown as MLflow." },
       network: [{ what: "The Assistant panel, if you use it", host: "the services you choose" }], install_hosts: ["pypi.org", "files.pythonhosted.org"],
       state: "not_installed", missing: "", blocked: "", sign_in: "", url: "http://127.0.0.1:5055", log: [], error: "" };
@@ -2475,7 +2475,7 @@ Object.assign(scenarios, {
     for (const want of ["Apache License 2.0", "This app may connect to the internet:", "the services you choose"])
       if (!m.text().includes(want)) return `the MLflow card misses "${want}": ` + m.text();
     if (!o.text().includes("Start a chat first.") || btnIn(o, "Start")) return "Open WebUI should still wait for a chat: " + o.text();
-    next = { state: "installing", log: ["Installing mlflow==3.18.1"] };
+    next = { state: "installing", log: ["Installing mlflow==3.19.0"] };
     btnIn(m, "Install").click(); await p.settle();
     if (!posts[0] || posts[0].path !== "/api/apps/install" || posts[0].body.name !== "mlflow" || posts[0].token !== STATE.token) return "wrong install request: " + JSON.stringify(posts);
     apps.mlflow = { ...apps.mlflow, state: "installed", log: [] };
@@ -2498,6 +2498,48 @@ Object.assign(scenarios, {
     btnIn(m, "Stop").click(); await p.settle();
     if (posts[2].path !== "/api/apps/stop" || posts[2].body.name !== "mlflow" || posts[2].token !== STATE.token) return "wrong stop request: " + JSON.stringify(posts);
     if (posts.some((x) => x.body.name !== "mlflow")) return "a button acted on the other app: " + JSON.stringify(posts);
+  },
+
+  async "an older installed app shows both versions and Update, with what to copy first"() {
+    const p = appsPage(app({ state: "installed", version: "0.14.3", installed_version: "0.14.0", update: "0.14.3",
+      data_folder: ".external-apps/open-webui/data", blocked: "Start a chat first." }));
+    await p.start(); await p.click("tools-btn");
+    const t = p.text("apps-list");
+    if (!t.includes("Installed version: 0.14.0")) return "the installed version is missing: " + t;
+    for (const want of ["is kept", "Copy the folder .external-apps/open-webui/data first", "may not read"])
+      if (!t.includes(want)) return `the update warning misses "${want}": ` + t;
+    if (!p.button("apps-list", "Update to 0.14.3")) return "no update button, although nothing has to run for it: " + t;
+    p.onPost = { state: "installing" };
+    p.button("apps-list", "Update to 0.14.3").click(); await p.settle();
+    const post = p.posts[0];
+    if (!post || post.path !== "/api/apps/install" || post.body.name !== "open-webui" || post.token !== STATE.token) return "wrong update request: " + JSON.stringify(p.posts);
+    if (p.button("apps-list", "Update to 0.14.3")) return "Update is offered while installing";
+    p.set({ state: "installed", installed_version: "0.14.3", update: "" });
+    await p.advance(1100);
+    const after = p.text("apps-list");
+    if (!after.includes("Installed version: 0.14.3") || p.button("apps-list", "Update to 0.14.3") || after.includes("may not read")) return "the update is still offered: " + after;
+  },
+
+  async "a running app with an update says to stop it first and offers no update button"() {
+    const p = appsPage(app({ state: "running", installed_version: "0.14.0", update: "0.14.3", data_folder: "x/data" }));
+    await p.start(); await p.click("tools-btn");
+    const t = p.text("apps-list");
+    if (!t.includes("Stop Open WebUI first")) return "does not say to stop it: " + t;
+    if (p.button("apps-list", "Update to 0.14.3")) return "an update button while it runs";
+  },
+
+  async "Home says once that an app has an update and links to its card"() {
+    const p = appsPage(app({ state: "installed", installed_version: "0.14.0", update: "0.14.3" }));
+    await p.start();
+    const t = p.text("home-updates");
+    for (const want of ["Open WebUI 0.14.3", "0.14.0"]) if (!t.includes(want)) return `the notice misses "${want}": ` + t;
+    const link = findEl(p.el("home-updates"), (e) => e.tagName === "A" && e.getAttribute("href") === "#settings");
+    if (!link) return "no link to Settings: " + t;
+    link.click(); await p.click("tools-btn");
+    if (!findEl(p.el("apps-list"), (e) => (e.id || (e.getAttribute && e.getAttribute("id"))) === "app-open-webui")) return "the card has no address to go to";
+    const q = appsPage(app({ state: "installed", installed_version: "0.14.3", update: "" }));
+    await q.start();
+    if (q.text("home-updates").trim()) return "a notice without an update: " + q.text("home-updates");
   },
 
   async "an error answer to an app action is shown on the card, and the apps list failing does not break the screen"() {

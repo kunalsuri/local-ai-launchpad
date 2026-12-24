@@ -463,7 +463,7 @@ const downloadWhisperModel = (name) => whisperPost("/api/whisper/model", { name 
 const APP_STATE = { missing: ["Cannot be installed", "warn"], not_installed: ["Not installed", ""], installing: ["Installing", "accent"],
   installed: ["Installed", "good"], starting: ["Starting", "accent"], running: ["Running", "good"], failed: ["Failed", "bad"] };
 const APP_BUSY = ["installing", "starting"];
-let appsTimer = null, appsGen = 0, appsError = {};
+let appsTimer = null, appsGen = 0, appsError = {}, appToShow = "";
 function appNotice(text, cls) {
   return h("div", { class: "notice " + (cls || "warn"), role: "status" }, icon("alert"), h("div", { class: "notice-body" }, text));
 }
@@ -472,7 +472,8 @@ function appCard(a) {
   const lic = a.licence || {}, net = a.network || [], hosts = a.install_hosts || [];
   const kids = [h("div", { class: "tool-head" }, h("b", {}, a.title), h("span", { class: "pill " + tone }, label)),
     a.summary ? h("p", {}, a.summary) : null,
-    a.version ? h("p", { class: "muted" }, "Version to install: " + a.version) : null];
+    a.installed_version ? h("p", { class: "muted" }, "Installed version: " + a.installed_version)
+      : a.version ? h("p", { class: "muted" }, "Version to install: " + a.version) : null];
   if (lic.name) kids.push(h("p", { class: "muted" }, h("b", {}, "Licence: "), lic.url ? h("a", { class: "link", href: lic.url, target: "_blank", rel: "noopener noreferrer" }, icon("external"), lic.name) : lic.name,
     lic.summary ? " " + lic.summary : ""), lic.branding ? h("p", { class: "muted" }, lic.branding) : null);
   if (net.length) kids.push(h("div", { class: "notice warn" }, icon("alert"), h("div", { class: "notice-body" }, h("b", {}, "This app may connect to the internet:"),
@@ -496,7 +497,14 @@ function appCard(a) {
     h("a", { class: "btn small primary", href: a.url, target: "_blank", rel: "noopener noreferrer" }, icon("external"),
       /^Open\b/.test(a.title) ? a.title : "Open " + a.title), act("stop", "Stop", false, "xCircle")));
   else if (a.state === "failed") kids.push(appNotice(a.error || "The app stopped."), log(), h("div", { class: "actions" }, act("install", "Install again", true, "download")));
-  return h("div", { class: "card tool" }, ...kids.filter(Boolean));
+  // The installed app is older than its recipe (GET /api/apps compares them on this computer).
+  if (a.update && ["installed", "running"].includes(a.state)) {
+    kids.push(appNotice("Version " + a.update + " is available. " + (a.state === "running" ? "Stop " + a.title + " first, then update. " : "")
+      + "Your data (chats or traces) is kept. Copy the folder " + a.data_folder
+      + " first: a newer version may change it, and the old version may not read it."));
+    if (a.state === "installed") kids.push(h("div", { class: "actions" }, act("install", "Update to " + a.update, false, "download")));
+  }
+  return h("div", { class: "card tool", id: "app-" + a.name }, ...kids.filter(Boolean));
 }
 function renderApps(apps) {
   $("#apps-list").replaceChildren(...(apps.length ? [h("h2", { class: "section-title" }, "Apps you can install"), ...apps.map(appCard)] : []));
@@ -509,6 +517,10 @@ async function loadApps() {
   if (g !== appsGen || view !== "v-tools") return;
   const apps = d && Array.isArray(d.apps) ? d.apps : [];
   renderApps(apps);
+  if (appToShow) {                                       // Home's update notice leads to this card
+    const card = document.getElementById("app-" + appToShow);
+    if (card && card.scrollIntoView) { card.scrollIntoView(); appToShow = ""; }
+  }
   if (apps.some((a) => APP_BUSY.includes(a.state))) appsTimer = setTimeout(loadApps, 1000);
 }
 async function appPassword(name, btn) {

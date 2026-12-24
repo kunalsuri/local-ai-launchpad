@@ -304,14 +304,14 @@ def mlflow_recipe() -> dict:
 
 
 class TestMlflowRecipe(Base):
-    """MLflow, the second app: a local trace server for agents. Read in the mlflow 3.18.1 wheel and run on
+    """MLflow, the second app: a local trace server for agents. Read in the mlflow 3.19.0 wheel and run on
     CPython 3.14: `mlflow server` serves the UI at / and answers /health,
     and mlflow-skinny cannot serve (no Flask, no UI), so the package is the full `mlflow`."""
 
     def test_the_shipped_mlflow_recipe_keeps_the_contract(self):
         data, found = external_apps.load(MLFLOW)
         self.assertEqual(found, [])
-        self.assertEqual(data["package"], "mlflow==3.18.1")
+        self.assertEqual(data["package"], "mlflow==3.19.0")
         self.assertEqual(data["python"], "3.14", "the Python the lock was made for and the install was tried on")
         self.assertEqual(data["program"], "mlflow")
         self.assertEqual(data["health"], "/health")
@@ -356,7 +356,7 @@ class TestMlflowRecipe(Base):
     def test_its_licence_is_apache_2_at_the_pinned_tag(self):
         lic = mlflow_recipe()["licence"]
         self.assertIn("Apache", lic["name"])
-        self.assertEqual(lic["url"], "https://github.com/mlflow/mlflow/blob/v3.18.1/LICENSE.txt")
+        self.assertEqual(lic["url"], "https://github.com/mlflow/mlflow/blob/v3.19.0/LICENSE.txt")
 
     def test_start_command_runs_its_own_mlflow_server(self):
         argv = external_apps.start_command(mlflow_recipe(), self.apps, windows=False)
@@ -366,7 +366,7 @@ class TestMlflowRecipe(Base):
     def test_start_env_sets_telemetry_off_and_nothing_of_open_webui(self):
         base = {"PATH": "/bin", "MLFLOW_DISABLE_TELEMETRY": "false", "MLFLOW_TRACKING_URI": "https://cloud.example",
                 "MLFLOW_SERVER_ALLOWED_HOSTS": "*", "OPENAI_API_KEY": "sk-real",
-                # named in mlflow/server/constants.py (3.18.1 wheel) and read by the server: the CLI sets them for its
+                # named in mlflow/server/constants.py (3.19.0 wheel) and read by the server: the CLI sets them for its
                 # workers, so one left in the user's shell could point the store or the registry elsewhere
                 "_MLFLOW_SERVER_REGISTRY_STORE": "postgresql://elsewhere",
                 "_MLFLOW_SERVER_READ_REPLICA_BACKEND_STORE": "postgresql://replica",
@@ -401,7 +401,7 @@ class TestMlflowRecipe(Base):
         self.assertEqual(env, dict(keep, **mlflow_recipe()["env"], **own))
 
     def test_its_home_is_its_data_folder_so_its_assistant_settings_stay_there(self):
-        """MLflow 3.18.1 keeps its Assistant settings in Path.home()/.mlflow/assistant (mlflow/assistant/config.py),
+        """MLflow 3.19.0 keeps its Assistant settings in Path.home()/.mlflow/assistant (mlflow/assistant/config.py),
         and any web page on localhost can change them (no login). With HOME and USERPROFILE set to its data folder
         that file is .external-apps/mlflow/data/.mlflow/..., never the user's own home, and claude or codex started
         by the Assistant do not find the user's sign-in in ~/.claude or ~/.codex."""
@@ -732,6 +732,24 @@ class TestRunner(Base):
         self.assertEqual(code, 409)
         self.assertIn("3000", body["error"])
 
+    def test_an_update_is_refused_while_the_apps_port_is_in_use(self):
+        """The app may run from another terminal: installing over it would replace files under it."""
+        self.install_files()
+        r = self.runner()
+        with mock.patch.object(external_apps, "port_in_use", return_value=True) as busy:
+            code, body = r.install()
+        busy.assert_called_once_with(3000)
+        self.assertEqual(code, 409)
+        for words in ("3000", "Stop", "Demo app"):
+            self.assertIn(words, body["error"])
+        self.assertEqual(self.calls, [], "the installer never ran")
+        self.assertEqual(r.status()["state"], "installed", "not left installing")
+
+    def test_a_first_install_is_not_refused_for_a_port_in_use(self):
+        r = self.runner()
+        with mock.patch.object(external_apps, "port_in_use", return_value=True):
+            self.assertEqual(r.install()[0], 202)
+
 
 class TestStopTree(unittest.TestCase):
     """stop_tree: how an app and every process it started are ended, without real processes."""
@@ -900,6 +918,66 @@ class TestApps(Base):
         self.assertEqual(apps.install(None)[0], 404)
 
 
+def site_packages(apps: Path, windows=False, name="demo") -> Path:
+    env = apps / name / "env"
+    return env / "Lib" / "site-packages" if windows else env / "lib" / "python3.12" / "site-packages"
+
+
+def dist_info(apps: Path, folder: str, windows=False) -> None:
+    (site_packages(apps, windows) / folder).mkdir(parents=True, exist_ok=True)
+
+
+class TestUpdates(Base):
+    """An installed app that is older than its recipe is said to have an update, from files only (no network, no
+    process)."""
+
+    def app(self, version="1.0.0"):
+        return dict(GOOD, version=version, package="demo-app==" + version)
+
+    def test_the_installed_version_is_read_from_the_environment_on_both_layouts(self):
+        for windows in (False, True):
+            with self.subTest(windows=windows):
+                apps = self.tmp / ("w" if windows else "p")
+                dist_info(apps, "Demo_App-0.9.0.dist-info", windows)
+                dist_info(apps, "demo_app_extra-5.0.dist-info", windows)
+                with mock.patch.object(external_apps.subprocess, "Popen", side_effect=AssertionError("a process")), \
+                        mock.patch.object(external_apps.subprocess, "run", side_effect=AssertionError("a process")):
+                    self.assertEqual(external_apps.installed_version(self.app(), apps, windows), "0.9.0")
+
+    def test_an_environment_that_does_not_say_is_unknown(self):
+        self.assertEqual(external_apps.installed_version(self.app(), self.apps, False), "")
+        dist_info(self.apps, "other-1.0.dist-info")
+        self.assertEqual(external_apps.installed_version(self.app(), self.apps, False), "")
+        dist_info(self.apps, "demo_app-1.0.0.dist-info")
+        dist_info(self.apps, "demo_app-0.9.0.dist-info")
+        self.assertEqual(external_apps.installed_version(self.app(), self.apps, False), "", "two versions")
+
+    def test_only_an_older_version_has_an_update_compared_as_numbers(self):
+        for installed, recipe, want in (("0.14.3", "0.14.10", "0.14.10"), ("0.14.10", "0.14.3", ""),
+                                        ("0.14.0", "0.14.3", "0.14.3"), ("1.0.0", "1.0.0", ""), ("1.0", "1.0.0", ""),
+                                        ("", "1.0.0", ""), ("1.0.0rc1", "1.0.0", ""), ("0.9", "1.0.0rc1", "")):
+            with self.subTest(installed=installed, recipe=recipe):
+                self.assertEqual(external_apps.update_for(installed, recipe), want)
+
+    def test_status_says_the_installed_version_and_the_update_only_when_installed(self):
+        self.recipe(manifest=self.app("2.0.0"))
+        apps = external_apps.Apps(self.recipes, self.apps, python="/p/python", probe=lambda: {"found": "/x/uv"},
+                                  windows=False)
+        dist_info(self.apps, "demo_app-1.0.0.dist-info")
+        s = apps.status()["apps"][0]
+        self.assertEqual((s["state"], s["installed_version"], s["update"]), ("not_installed", "", ""))
+        prog = external_apps.program_path(GOOD, self.apps)
+        prog.parent.mkdir(parents=True, exist_ok=True)
+        prog.write_text("", encoding="utf-8")
+        s = apps.status()["apps"][0]
+        self.assertEqual((s["state"], s["installed_version"], s["update"], s["version"]),
+                         ("installed", "1.0.0", "2.0.0", "2.0.0"))
+        self.assertNotIn(str(self.tmp), s["data_folder"], "GET /api/apps needs no token: no full path")
+        self.assertIn("LP_APPS_DIR", s["data_folder"])
+        inside = external_apps.Apps(self.recipes, external_apps.ROOT / ".external-apps")
+        self.assertEqual(inside.status()["apps"][0]["data_folder"], ".external-apps/demo/data")
+
+
 class TestCommandLine(Base):
     def run_main(self, *argv, stdin=""):
         out = io.StringIO()
@@ -920,6 +998,50 @@ class TestCommandLine(Base):
         code, out = self.run_main("list", "--check")
         self.assertEqual(code, 1)
         self.assertIn("problem:", out)
+
+    def old_install(self):
+        self.recipe(manifest=dict(GOOD, version="2.0.0", package="demo-app==2.0.0"))
+        prog = external_apps.program_path(GOOD, self.apps)
+        prog.parent.mkdir(parents=True)
+        prog.write_text("", encoding="utf-8")
+        dist_info(self.apps, "demo_app-1.0.0.dist-info", os.name == "nt")
+
+    def test_list_and_start_say_that_an_update_is_there(self):
+        self.old_install()
+        for argv in (("list",), ("start", "demo")):
+            with self.subTest(argv=argv), mock.patch.object(external_apps, "port_in_use", return_value=False):
+                _, out = self.run_main(*argv)
+                lines = [line for line in out.splitlines() if "Update" in line]
+                self.assertEqual(len(lines), 1, out)
+                for words in ("2.0.0", "1.0.0", "launchpad app install demo", "data"):
+                    self.assertIn(words, lines[0])
+        row = json.loads(self.run_main("list", "--json")[1])["apps"][0]
+        self.assertEqual((row["installed_version"], row["update"]), ("1.0.0", "2.0.0"))
+
+    def test_install_over_a_running_app_is_refused_before_it_asks(self):
+        """The app may run from another terminal: installing over it would replace files under it."""
+        self.old_install()
+        with mock.patch.object(external_apps, "probe_installer", return_value={"found": "/x/uv"}), \
+                mock.patch.object(external_apps.subprocess, "run") as run, \
+                mock.patch.object(external_apps, "port_in_use", return_value=True) as busy:
+            for argv in (("install", "demo"), ("install", "demo", "--yes")):
+                with self.subTest(argv=argv):
+                    code, out = self.run_main(*argv, stdin="y\n")
+                    self.assertEqual(code, 1)
+                    for words in ("3000", "Stop", "Demo app"):
+                        self.assertIn(words, out)
+                    self.assertNotIn("[y/N]", out)
+        busy.assert_called_with(3000)
+        run.assert_not_called()
+
+    def test_a_first_install_from_the_command_line_ignores_the_port(self):
+        self.recipe()
+        with mock.patch.object(external_apps, "probe_installer", return_value={"found": "/x/uv"}), \
+                mock.patch.object(external_apps.subprocess, "run",
+                                  return_value=subprocess.CompletedProcess([], 0)) as run, \
+                mock.patch.object(external_apps, "port_in_use", return_value=True):
+            self.assertEqual(self.run_main("install", "demo", "--yes")[0], 0)
+        run.assert_called_once()
 
     def test_json(self):
         self.recipe()
@@ -1009,8 +1131,12 @@ class TestInstaller(Base):
             "if args[:1] == ['venv']:\n"
             "    env = Path(args[-1]); py = env / ('Scripts/python.exe' if win else 'bin/python')\n"
             "    py.parent.mkdir(parents=True, exist_ok=True); py.write_text('')\n"
-            "if args[:2] == ['pip', 'install']:\n"
-            "    py = Path(args[args.index('--python') + 1]); name = args[-1].split('==')[0]\n"
+            "if args[:2] in (['pip', 'install'], ['pip', 'sync']):\n"
+            "    py = Path(args[args.index('--python') + 1]); wanted = args[-1]\n"
+            "    if args[1] == 'sync':\n"
+            "        lines = Path(wanted).read_text(encoding='utf-8').splitlines()\n"
+            "        wanted = [x for x in lines if '==' in x and not x.startswith('#')][0].split()[0]\n"
+            "    name = wanted.split('==')[0]\n"
             "    (py.parent / (name + ('.exe' if win else ''))).write_text('')\n",
             encoding="utf-8")
         if os.name == "nt":
@@ -1062,7 +1188,8 @@ class TestInstaller(Base):
         self.assertEqual(len({key, secret, admin}), 3)
         self.assertTrue((self.apps / "demo" / "data").is_dir())
 
-    def test_a_recipe_with_a_lock_installs_from_it_with_hashes_required(self):
+    def test_a_recipe_with_a_lock_is_synced_to_it_with_hashes_required(self):
+        """`pip sync`, not `pip install`: on an update, the packages only the old version needed leave env/."""
         folder = self.recipes / "locked"
         folder.mkdir()
         (folder / "app.json").write_text(json.dumps(dict(GOOD, name="locked", lock="requirements.lock")), encoding="utf-8")
@@ -1070,9 +1197,9 @@ class TestInstaller(Base):
         done = self.run_installer("locked", "--apps-dir", str(self.apps))
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         install = self.calls()[2]["args"]
-        self.assertEqual(install[:2], ["pip", "install"])
+        self.assertEqual(install[:2], ["pip", "sync"])
         self.assertIn("--require-hashes", install)
-        self.assertEqual(Path(install[install.index("-r") + 1]), folder / "requirements.lock")
+        self.assertEqual(Path(install[-1]), folder / "requirements.lock")
         self.assertNotIn("demo-app==1.0.0", install, "the lock is installed, not the bare package")
 
     def test_a_recipe_without_a_lock_still_installs_the_one_package(self):

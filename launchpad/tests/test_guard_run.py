@@ -624,7 +624,7 @@ class TestRealRun(unittest.TestCase):
 
             def do_GET(self):
                 seen.append(self.path)
-                self.answer(b"OK" if self.path == "/health" else b"3.18.1" if self.path == "/version" else
+                self.answer(b"OK" if self.path == "/health" else b"3.19.0" if self.path == "/version" else
                             b'{"experiment": {"experiment_id": "4", "name": "launchpad", "lifecycle_stage": "active"}}')
 
             def do_POST(self):

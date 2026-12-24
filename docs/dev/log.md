@@ -32,3 +32,4 @@ Read the last lines with `python launchpad/tools/orient.py`. Never edit an old l
 - [2026-12-24] restructure | PR 1 of the release plan ([spec](specs/release-foundation.md)): removed the agent queue, the starter file, the method page, the reports, the finished MLflow experiment and the file organizer (73b8f08 keeps them). B-01 to B-04 moved to the roadmap.
 - [2026-12-24] ingest | Open WebUI 0.14.3; CI's audit job says when an app has a newer version. Functions that only tests called left the program. Updated the test-harness page; checked the guard page, no text changed.
 - [2026-12-24] ingest | Test servers get their port from `fakes.free_port()`, after a port race failed Windows CI. Updated the test-harness page.
+- [2026-12-24] ingest | The setup page and the terminal say when an installed Open WebUI or MLflow is older than its recipe, and offer the update; MLflow 3.19.0. Checked the guard page, no text changed.

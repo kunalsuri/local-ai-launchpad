@@ -1789,7 +1789,7 @@ class Guard:
 
 # --- Traces: each exchange as an OpenTelemetry trace for a local MLflow server --------------------------------------
 # The exchange the Guard reviewed (its log line's fields, plus time, path and the tool calls the model asked for) is
-# turned into one OTLP/HTTP JSON trace and POSTed to MLflow's /v1/traces route on this computer. Read in MLflow 3.18.1:
+# turned into one OTLP/HTTP JSON trace and POSTed to MLflow's /v1/traces route on this computer. Read in MLflow 3.19.0:
 # the route needs the header x-mlflow-experiment-id (mlflow.server.otel_api), JSON ids are hex (32 and 16 characters),
 # gen_ai.* attributes give the span type, model and token counts (mlflow.tracing.otel.translation.genai_semconv), and
 # mlflow.spanInputs / mlflow.spanOutputs / mlflow.spanType are MLflow's own attribute names (mlflow.tracing.constant).

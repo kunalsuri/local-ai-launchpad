@@ -31,7 +31,7 @@ what ships on `main`; open work is in [backlog.md](backlog.md), proposals in the
 | --- | --- | --- |
 | `serve` from a terminal, with three chat interfaces (llama.cpp's own, Translation, Tasks) | `launchpad/utils/serve.py`, `launchpad/ui/tasks/index.html`, `launchpad/ui/translation/index.html` | [serve](../guides/serve.md), [Tasks](../guides/tasks.md), [Translation](../guides/translation.md) |
 | The values to paste into other programs (OpenAI API clients, Continue, aider, OpenCode) | `launchpad/utils/clients.py` | [Other programs](../guides/other-programs.md) |
-| External apps installed on demand: Open WebUI, MLflow | `launchpad/utils/external_apps.py`, `launchpad/external-apps/` | [External apps](../guides/external-apps.md) |
+| External apps installed on demand: Open WebUI, MLflow, with an update when the recipe names a newer version | `launchpad/utils/external_apps.py`, `launchpad/external-apps/` | [External apps](../guides/external-apps.md) |
 
 ## Labs
 
