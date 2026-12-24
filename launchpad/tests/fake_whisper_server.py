@@ -255,4 +255,6 @@ def main(argv=None) -> int:
 
 
 if __name__ == "__main__":
+    import faults
+    faults.watch_program()
     sys.exit(main())

@@ -33,18 +33,18 @@ import os
 import platform
 import random
 import socket
-import socketserver
 import subprocess
 import sys
 import tempfile
-import threading
 import time
-import traceback
 import unittest
 import warnings
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+if str(HERE) not in sys.path:                                   # python -I and the push hook leave it out
+    sys.path.insert(0, str(HERE))
+import faults  # noqa: E402
 ROOT = HERE.parent
 REPO = ROOT.parent
 RECORD = "launchpad-tested.json"
@@ -74,31 +74,11 @@ def _no_internet(event: str, args: tuple) -> None:
         raise OSError(f"tests may not reach {host}")
 
 
-def _note_thread(args) -> None:
-    if args.exc_type is not SystemExit:
-        name = args.thread.name if args.thread else "?"
-        _silent.append(f"thread {name} raised\n" + "".join(traceback.format_exception(args.exc_type, args.exc_value, args.exc_traceback)))
-
-
-def _note_unraisable(args) -> None:
-    _silent.append(f"an exception that Python could not raise, in {args.object!r}\n"
-                   + "".join(traceback.format_exception(args.exc_type, args.exc_value, args.exc_traceback)))
-
-
-_handle_error = socketserver.BaseServer.handle_error
-
-
-def _note_handler(server, request, client_address) -> None:
-    """A handler that raises closes the connection without an answer. A client that went away or went quiet is no fault."""
-    if not isinstance(sys.exc_info()[1], (ConnectionError, TimeoutError)):
-        _silent.append("a server's handler raised\n" + traceback.format_exc())
-    _handle_error(server, request, client_address)
-
-
 class WatchedResult(unittest.TextTestResult):
     """Times each test, and fails it for what it did not see: an exception in a background thread, in a server's handler or
     in a finalizer, a way out to the internet, a changed environment variable or working folder. A test that hangs ends
-    the process with a traceback of every thread. Only this process is watched, not the programs a test starts.
+    the process with a traceback of every thread. The stand-in servers a test starts report their own faults through a file
+    (faults.watch_program); no other program is watched.
 
     A fault between two tests (setUpClass, a thread or a finalizer that is late) is put on the next one, whose message says
     that it can come from before it. What a class leaves in the environment is known only at the end of the run."""
@@ -108,24 +88,37 @@ class WatchedResult(unittest.TextTestResult):
         self.timings = []
         self._at_start = dict(os.environ)
         _silent.clear()
+        self._programs = os.environ.get(faults.VARIABLE)
+        self._read_to = os.path.getsize(self._programs) if self._programs and os.path.exists(self._programs) else 0
         self._limit_time()
         if not getattr(sys, "_lp_no_internet", False):          # an audit hook cannot be removed: one per process
             sys.addaudithook(_no_internet)
             sys._lp_no_internet = True
-        self._hooks = threading.excepthook, sys.unraisablehook, socketserver.BaseServer.handle_error
-        threading.excepthook, sys.unraisablehook = _note_thread, _note_unraisable
-        socketserver.BaseServer.handle_error = _note_handler
+        self._unwatch = faults.watch(_silent.append)
 
     def stopTestRun(self):
         faulthandler.cancel_dump_traceback_later()
         if left := self._changed(self._at_start):
             _silent.append(f"a test class left these environment variables changed: {left}")
+        self._read_programs()
         if _silent:
             self._setupStdout()                                 # as unittest does for a setUpClass that fails (--quiet)
             self._fail(unittest.suite._ErrorHolder("the_end_of_the_run"))
             self._restoreStdout()
-        threading.excepthook, sys.unraisablehook, socketserver.BaseServer.handle_error = self._hooks
+        self._unwatch()
         super().stopTestRun()
+
+    def _read_programs(self) -> None:
+        """What the stand-in servers wrote since the last look. The file is only read on: one of them can be writing."""
+        try:
+            with open(self._programs or "", "rb") as f:
+                f.seek(self._read_to)
+                new = f.read()
+        except FileNotFoundError:                               # no fault yet
+            return
+        self._read_to += len(new)
+        if new:
+            _silent.append("a program that a test started had a fault: " + new.decode("utf-8", "replace"))
 
     @staticmethod
     def _limit_time() -> None:
@@ -163,6 +156,7 @@ class WatchedResult(unittest.TextTestResult):
         if moved:
             _silent.append("left another working folder for the next test")
             os.chdir(folder)
+        self._read_programs()
         if _silent:
             self._fail(test)
         super().stopTest(test)
@@ -451,7 +445,7 @@ def apply_persona(name: str):
 # LP_TRACE_URL is off: a test's chat must never reach the developer's own MLflow on 5055 (a test that wants traces
 # points it at its own stand-in), and LP_TRACE_CONTENT is 0: a developer's own setting must not change what a test sees.
 ISOLATED_VARS = ("STATE_FILE", "MODELS_DIR", "LP_RADAR_DIR", "LP_GUARD_LOG", "LP_APPS_DIR", "LP_TRACE_URL",
-                 "LP_TRACE_CONTENT")
+                 "LP_TRACE_CONTENT", faults.VARIABLE)
 PROXY_VARS = ("http_proxy", "https_proxy", "all_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY")
 NO_PROXY_VARS = ("no_proxy", "NO_PROXY")
 
@@ -469,6 +463,7 @@ def isolate_user_state():
     os.environ.update({"STATE_FILE": str(tmp / "state"), "MODELS_DIR": str(tmp / "models"),
                        "LP_RADAR_DIR": str(tmp / "radar"), "LP_GUARD_LOG": str(tmp / "guard.log"),
                        "LP_APPS_DIR": str(tmp / "apps"), "LP_TRACE_URL": "off", "LP_TRACE_CONTENT": "0",
+                       faults.VARIABLE: str(tmp / "faults"),
                        "no_proxy": "127.0.0.1,localhost", "NO_PROXY": "127.0.0.1,localhost"})
 
     def undo() -> None:

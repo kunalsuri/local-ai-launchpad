@@ -1972,6 +1972,82 @@ class WholeClass(unittest.TestCase):
         self.assertIn("in test_hangs", done.stderr)
 
 
+    PROGRAM = """
+import sys, threading, http.server
+sys.path.insert(0, sys.argv[1])
+import faults
+faults.watch_program()
+class Quit(http.server.BaseHTTPRequestHandler):
+    def handle(self): raise {error}("in a handler")
+if "{where}" == "main":
+    raise {error}("in the program")
+if "{where}" == "thread":
+    t = threading.Thread(target=lambda: [][0], name="inner-worker")
+    t.start(); t.join()
+if "{where}" == "handler":
+    import socket
+    server = http.server.HTTPServer(("127.0.0.1", 0), Quit)
+    socket.create_connection(server.server_address, timeout=5)
+    server.handle_request()
+"""
+
+    def program_run(self, tests: str) -> dict:
+        """Run these tests under WatchedResult, with a file of their own for the programs they start."""
+        with tempfile.TemporaryDirectory() as tmp:
+            code = (f"import sys\nsys.path.insert(0, {str(HERE)!r})\nimport run, subprocess, unittest\n"
+                    f"PROGRAM = {self.PROGRAM!r}\n"
+                    "def program(where, error='KeyError'):\n"
+                    "    code = PROGRAM.replace('{where}', where).replace('{error}', error)\n"
+                    f"    return subprocess.run([sys.executable, '-c', code, {str(HERE)!r}], capture_output=True, text=True)\n"
+                    f"class T(unittest.TestCase):\n{tests}\n"
+                    "unittest.TextTestRunner(buffer=True, resultclass=run.WatchedResult).run("
+                    "unittest.TestLoader().loadTestsFromTestCase(T))\n")
+            done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60,
+                                  env=dict(os.environ, LP_TEST_FAULTS=str(Path(tmp) / "faults")))
+        return {re.search(r"ERROR: (\w+)", b).group(1): b for b in done.stderr.split("=" * 70)[1:]} or {"": done.stderr}
+
+    def test_a_fault_in_a_program_that_a_test_starts_fails_that_test(self):
+        said = self.program_run("    def test_a_main(self): program('main')\n"
+                                "    def test_b_quiet(self): program('nothing')\n"
+                                "    def test_c_thread(self): program('thread')\n"
+                                "    def test_d_handler(self): program('handler')\n"
+                                "    def test_e_client_left(self): program('handler', 'ConnectionResetError')\n"
+                                "    def test_f_stopped(self): program('main', 'KeyboardInterrupt')\n"
+                                "    def test_g_exit(self): program('main', 'SystemExit')\n")
+        self.assertEqual(sorted(said), ["test_a_main", "test_c_thread", "test_d_handler"], said)
+        for name, words in (("test_a_main", "KeyError: 'in the program'"), ("test_c_thread", "thread inner-worker raised"),
+                            ("test_d_handler", "KeyError: 'in a handler'")):
+            self.assertIn(words, said[name])
+            self.assertIn("a program that a test started", said[name])
+
+    def test_a_program_keeps_printing_its_own_fault(self):
+        """Its output is what the app under test shows, so the watch may not take the traceback away."""
+        with tempfile.TemporaryDirectory() as tmp:
+            for where in ("main", "thread", "handler"):
+                code = self.PROGRAM.replace("{where}", where).replace("{error}", "KeyError")
+                done = subprocess.run([sys.executable, "-c", code, str(HERE)], capture_output=True, text=True, timeout=60,
+                                      env=dict(os.environ, LP_TEST_FAULTS=str(Path(tmp) / "faults")))
+                self.assertIn("Traceback", done.stderr, where)
+
+    def test_every_stand_in_server_reports_its_faults(self):
+        """Each one is run as the tests run it, as a program, with a server that breaks as soon as it serves."""
+        scripts = sorted(p for p in HERE.glob("fake_*.py") if "serve_forever()" in source(p))
+        self.assertGreaterEqual(len(scripts), 5)
+        code = ("import runpy, socketserver, sys\n"
+                "def broken(*a, **k): raise RuntimeError('the stand-in broke')\n"
+                "socketserver.BaseServer.serve_forever = broken\n"
+                "sys.path.insert(0, sys.argv[1])\nsys.argv = sys.argv[2:]\n"
+                "runpy.run_path(sys.argv[0], run_name='__main__')\n")
+        for script in scripts:
+            with self.subTest(script.name), tempfile.TemporaryDirectory() as tmp:
+                faults = Path(tmp) / "faults"
+                more = ["-m", "x.gguf"] if "llama" in script.name else []
+                done = subprocess.run([sys.executable, "-c", code, str(HERE), str(script), "--port", "0", *more],
+                                      capture_output=True, text=True, timeout=60, env=dict(os.environ, LP_TEST_FAULTS=str(faults)))
+                self.assertTrue(faults.exists(), done.stdout + done.stderr)
+                self.assertIn("the stand-in broke", faults.read_text(encoding="utf-8"))
+                self.assertIn(script.name, faults.read_text(encoding="utf-8"))
+
     def test_a_part_of_a_parallel_run_ends_with_its_process_not_with_the_programs_it_left(self):
         """A server that a hanging test started keeps the part's output open: waiting for the output waited for the server."""
         code = ("import subprocess, sys\n"

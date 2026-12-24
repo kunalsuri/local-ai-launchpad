@@ -199,6 +199,7 @@ local-ai-launchpad/
         ├── test_network_faults.py # Broken HTTP answers over a real local socket against every function that reads one
         ├── test_mutate.py         # tools/mutate.py: the changes it makes, the same pick every time, a tiny checkout measured
         ├── conftest.py            # Pytest safety net reusing run.isolate_user_state()
+        ├── faults.py              # Notes faults that Python only prints (threads, finalizers, server handlers), for run.py and the stand-in servers
         ├── fakes.py               # FakeProbe virtual machine for cross-OS testing without executing host tools
         ├── fake_llama_server.py   # Real localhost subprocess stand-in for llama-server
         ├── fake_ocr_engine.py     # Real localhost subprocess stand-in for the OCR engine (health, /v1/ocr, failure knobs)

@@ -639,10 +639,12 @@ def _event_parts(data, texts: list, calls: dict) -> bool:
     return carries
 
 
-def read_reply(body: bytes, streamed: bool) -> tuple:
+def read_reply(body: bytes, streamed: bool, stopped: bool = False) -> tuple:
     """A reply, JSON or streamed -> (text, [tool calls], unreadable). unreadable: the reply has a tool-call word in
     it (CALL_WORDS) that could not be read as JSON, or is in a shape that could not be walked. Block mode holds and
-    refuses such a reply: what cannot be read cannot be shown to be safe."""
+    refuses such a reply: what cannot be read cannot be shown to be safe.
+    stopped: the reply may end anywhere (a user pressed Stop), so a cut end is not called unreadable: the whole JSON
+    reply, or a stream's last line when it has no line end."""
     body = body or b""
     texts, calls, unreadable = [], {}, False
     if not streamed:
@@ -650,17 +652,18 @@ def read_reply(body: bytes, streamed: bool) -> tuple:
             texts, found = _reply_parts(json.loads(body or b"null"))
             calls = dict(enumerate(found))
         except (ValueError, AttributeError, TypeError, RecursionError):
-            unreadable = _mentions_call(body.decode("utf-8", "replace"))
+            unreadable = not stopped and _mentions_call(body.decode("utf-8", "replace"))
             texts, calls = [], {}
         return "\n".join(texts), list(calls.values()), unreadable
-    for line in _sse_lines(body):
+    lines = _sse_lines(body)
+    for n, line in enumerate(lines, 1):
         payload = line[5:].strip() if line.startswith("data:") else "[DONE]"
         if payload == "[DONE]":
             continue
         try:
             _event_parts(json.loads(payload), texts, calls)
         except (ValueError, AttributeError, TypeError, RecursionError):
-            unreadable = unreadable or _mentions_call(payload)
+            unreadable = unreadable or (_mentions_call(payload) and not (stopped and n == len(lines)))
     return "".join(texts), list(calls.values()), unreadable
 
 
@@ -1680,16 +1683,17 @@ class Guard:
         return hits
 
     def review(self, path: str, request: bytes, reply: bytes, streamed: bool, truncated: bool = False,
-               blocked=None, client: str = "other", status: int = 0, started=None) -> dict:
+               blocked=None, client: str = "other", status: int = 0, started=None, partial: bool = False) -> dict:
         """Check one exchange that went through the audit proxy. -> the activity entry (also kept for the page).
         client: who sent the request (client_of); anything that is not a known client is kept as "other".
         truncated: the reply was longer than the guard keeps, so only its start was checked (said, rule 5).
+        partial: the reply stopped before its end (the program or llama-server went away).
         blocked: block mode stopped this reply's tool call(s): a list of {id, what, tool} (a "blocked" event each).
         status, started (time.monotonic() when the request came in): for the exchange's one metadata line."""
         # Names and the path come from a client or a model: cut, so no log line nears TIP_BYTES (the chain would break)
         model, path = _model_of(request)[:NAME_CHARS], path[:PATH_CHARS]
-        text, calls = (parse_stream if streamed else parse_reply)(reply)
-        findings = []
+        text, calls, unreadable = read_reply(reply, streamed, stopped=streamed or truncated or partial)
+        findings = [dict(UNREADABLE, severity="warn", **{"in": "reply"})] if unreadable and not blocked else []
         for c in calls:
             call_text, name = _call_text(c), c["name"][:NAME_CHARS]
             if len(call_text) > MAX_SCAN:   # its end is not read (scan): said, as block mode says it (rule 5)
@@ -2383,19 +2387,20 @@ def _proxy_handler(proxy: AuditProxy):
                 conn.close()
                 return self.fail(502, f"llama-server did not answer on port {proxy.upstream} (it may have stopped).")
             kept, streamed = bytearray(), "text/event-stream" in (reply.getheader("Content-Type") or "")
-            cut, blocked = [False], []
+            cut, blocked, partial = [False], [], True
             try:
                 if self.command == "POST" and proxy.guard.mode == "block":
                     self.relay_checked(reply, kept, cut, streamed, blocked, _model_of(body))
                 else:
                     self.relay(reply, kept, cut)
+                partial = bool(reply.length)                # bytes that Content-Length promised and that never came
             except (OSError, http.client.HTTPException):
                 pass                                        # the client went away: check what came so far
             finally:
                 conn.close()
             if self.command == "POST":
                 proxy.guard.review(self.path, body, bytes(kept), streamed, truncated=cut[0] and not blocked,
-                                   blocked=blocked, status=reply.status, started=began,
+                                   blocked=blocked, status=reply.status, started=began, partial=partial,
                                    client=client_of(self.headers.get("Authorization"), self.headers.get("User-Agent"),
                                                     proxy.guard.app_keys))
 

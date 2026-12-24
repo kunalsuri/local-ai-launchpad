@@ -45,7 +45,12 @@ that ran, in every run on every OS (not under pytest):
 - an environment variable or a working folder left changed for the next test;
 - a test that runs longer than `HANG_SECONDS`: the process ends and prints where every thread is.
 
-Only the test process is watched, not the programs a test starts. A thread or a finalizer can be late, so a fault can be
+The stand-in servers (`fake_*.py`) are programs of their own. Each one writes the same faults, and an exception that ends
+it, to a file that `run.py` reads after each test (`faults.py`, `LP_TEST_FAULTS`). A new stand-in server calls
+`faults.watch_program()` when it starts; a test fails if it does not. No other program is watched: not Node, not the
+browser, not the project's own scripts when a test starts them.
+
+A thread or a finalizer can be late, so a fault can be
 put on the next test: the message says so. What a `setUpClass` leaves in the environment is reported at the end of the run. `test_harness.TestRunnerNoticesSilentFaults` shows
 each one failing.
 
@@ -171,6 +176,7 @@ two headers) between `LP-SHARED` markers; `launchpad/tools/ui_sync.py` writes th
 - `fakes.py`: `FakeProbe`, a whole fake computer (virtual files, PATH, program output, record of programs run) so
   Windows, macOS and Linux paths are tested on any host and nothing real is executed. `make_fake_program(folder, name,
   script, *args)` writes a shim (`.cmd` on Windows) that runs a fake on the project's Python, so a program is "found on PATH".
+- `faults.py`: watches a process for faults that Python only prints, for `run.py` and for the stand-in servers below.
 - `fake_llama_server.py`: a stand-in llama-server, run as a real process: `--version`, `--list-devices`, and
   `-m FILE --port N` with a `/health` that answers 503 while "loading", then 200. Start the Model is tested against it
   on every OS (real ports, real start and stop). Failure knobs: `FAKE_LLAMA_EXIT`, `FAKE_LLAMA_VERSION_FAIL`.
