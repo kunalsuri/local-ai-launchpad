@@ -27,13 +27,10 @@ sys.path.insert(0, str(HERE.parent / "utils"))
 import chat_server  # noqa: E402
 import guard  # noqa: E402
 import guard_run  # noqa: E402
+from fakes import free_port  # noqa: E402
 
 FAKE = str(HERE / "fake_llama_server.py")
 GUARD_RUN = str(HERE.parent / "utils" / "guard_run.py")
-
-
-def free_port():
-    return chat_server.free_port()
 
 
 class TestArguments(unittest.TestCase):

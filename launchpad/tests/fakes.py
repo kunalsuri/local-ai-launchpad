@@ -2,9 +2,11 @@
 a virtual PATH, canned program output and a record of every program it was asked to run (`.ran`).
 It lets the Windows, macOS and Linux code paths be tested on any host, with nothing real executed.
 """
+import atexit
 import contextlib
 import fnmatch
 import os
+import socket
 import sys
 import threading
 import time
@@ -83,6 +85,58 @@ def parse_stream(body: bytes) -> tuple:
     """A streamed reply (server-sent events, "data: {...}" lines) put back together -> (text, [tool calls])."""
     import guard
     return guard.read_reply(body, True)[:2]
+
+
+# Below every automatic range (Linux from 32768, Windows and macOS from 49152): no connection or port-0 bind takes one.
+FREE_PORTS = range(20000, 32000)
+_BLOCK = 100
+_reserved = []                      # one UDP socket per block of ports taken, open until this process ends
+_blocks = iter(FREE_PORTS[::_BLOCK])
+_ports = iter(())                   # what is left of this process's newest block
+_ports_lock = threading.Lock()
+
+
+def _bind_alone(kind: int, port: int) -> socket.socket:
+    """A socket bound to 127.0.0.1:port that shares it with nobody; OSError if the port is taken."""
+    s = socket.socket(socket.AF_INET, kind)
+    try:
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):      # Windows: else SO_REUSEADDR lets another program bind it too
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        s.bind(("127.0.0.1", port))
+    except OSError:
+        s.close()
+        raise
+    return s
+
+
+def free_port() -> int:
+    """A TCP port for a test server, never given twice and never to another test process. Asking for port 0 and
+    letting it go let a parallel process take the port before the server started. A process reserves a block of
+    ports with a UDP socket at its first number, which stops no TCP server and every other free_port(). One socket
+    for each port would use up the open files (macOS allows 256)."""
+    global _ports
+    with _ports_lock:
+        while True:
+            for port in _ports:
+                try:
+                    _bind_alone(socket.SOCK_STREAM, port).close()
+                except OSError:
+                    continue
+                return port
+            start = next(_blocks, None)
+            if start is None:
+                raise RuntimeError(f"no free port left from {FREE_PORTS[0]} to {FREE_PORTS[-1]} for a test server")
+            try:
+                _reserved.append(_bind_alone(socket.SOCK_DGRAM, start))
+            except OSError:
+                continue                    # another test process has this block
+            _ports = iter(range(start, start + _BLOCK))
+
+
+@atexit.register
+def _release_ports() -> None:
+    while _reserved:
+        _reserved.pop().close()
 
 
 class PublishesAny(dict):
