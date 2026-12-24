@@ -74,7 +74,8 @@ advisories become 22. The audit job reports newer app versions, because Dependab
 - B-23: no two models in memory. Cover `serve`, `compare.py` and `launchpad setup --test`.
 - B-17: do not rate IQ2 files, or files at 97 to 99 percent of the memory budget, as "ok". Propose the limits, with
   results before and after from the test fixtures.
-- B-07: remove the timing and port races. Do not raise time limits.
+- B-07: remove the timing and port races. Do not raise time limits. PR 1 added `fakes.free_port()`; tests that use
+  `chat_server.free_port()` (setup server, whisper, OCR, transcribe) still have the race, and so has the program.
 - B-12: log GET requests at the guarded address, with a limit per path.
 - B-06: fix the small parts. Leave the rest as separate rows.
 
