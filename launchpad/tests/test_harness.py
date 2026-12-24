@@ -1838,7 +1838,9 @@ class TestParallelRunner(unittest.TestCase):
     def test_jobs_auto_and_the_options_it_cannot_combine_with(self):
         run = load_runner()
         self.assertEqual(run.parse_args([]).jobs, 1)
-        self.assertGreaterEqual(run.parse_args(["--jobs", "auto"]).jobs, 1)
+        for cpus, jobs in ((None, 2), (1, 2), (2, 4), (3, 6), (4, 8), (64, 8)):      # most tests wait: two processes per CPU
+            with unittest.mock.patch.object(run.os, "cpu_count", return_value=cpus):
+                self.assertEqual(run.parse_args(["--jobs", "auto"]).jobs, jobs, cpus)
         self.assertEqual(run.parse_args(["--jobs=3"]).jobs, 3)
         for bad in (["--jobs", "0"], ["--jobs", "2", "--cov"]):
             with self.subTest(bad=bad), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):

@@ -346,7 +346,9 @@ def parse_args(argv: list | None = None) -> argparse.Namespace:
 
 
 def jobs_value(text: str) -> int:
-    return min(os.cpu_count() or 1, 8) if text == "auto" else int(text)
+    """auto: two processes per CPU, at most 8. Most tests wait for a server or a browser: on a 4-core Linux
+    container the full run took 102 s with eight processes and 203 s with four, and the CPU was about 61 % busy with eight."""
+    return min(2 * (os.cpu_count() or 1), 8) if text == "auto" else int(text)
 
 
 def git(root: Path, *args: str) -> str | None:

@@ -109,6 +109,7 @@ class TestMeasuring(unittest.TestCase):
         for name, text in (("utils/tiny.py", self.APP), ("tests/test_tiny.py", self.TEST),
                            ("utils/term.py", (HERE.parent / "utils" / "term.py").read_text(encoding="utf-8")),
                            ("tests/run.py", (HERE / "run.py").read_text(encoding="utf-8")),
+                           ("tests/faults.py", (HERE / "faults.py").read_text(encoding="utf-8")),
                            ("tools/mutate.py", Path(mutate.__file__).read_text(encoding="utf-8"))):
             path = self.repo / "launchpad" / name
             path.parent.mkdir(parents=True, exist_ok=True)

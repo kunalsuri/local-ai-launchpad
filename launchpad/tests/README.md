@@ -19,7 +19,7 @@ python launchpad/tests/run.py --shuffle s1    # another order, always the same f
 python launchpad/tests/run.py --as mac        # pretend to be another machine: mac, mac-intel, linux, linux-arm
 python launchpad/tests/run.py --list          # what would run
 python launchpad/tests/run.py --cov --min 90  # line + branch coverage of utils/ (needs the packages in Coverage, below)
-python launchpad/tests/run.py --jobs auto     # test classes in parallel processes (one per CPU, at most 8); also --jobs N
+python launchpad/tests/run.py --jobs auto     # test classes in parallel processes (two per CPU, at most 8); also --jobs N
 ```
 
 `python` is the project's own Python (`.venv/bin/python`, on Windows `.venv\Scripts\python.exe`, built by the first
