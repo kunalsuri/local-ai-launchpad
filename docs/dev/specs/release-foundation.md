@@ -90,17 +90,18 @@ advisories become 22. The audit job reports newer app versions, because Dependab
 **Rollback.** Revert the PR. Each one stands alone.
 
 ## Acceptance criteria
-A test that does not exist yet has the name its PR must give it.
+A test that does not exist yet has the name its PR must give it. Never name a test here that passes before the work:
+`wiki.py spec --write` would tick it.
 
 PR 1
-- [ ] No page links to a deleted file (test: test_docs.TestLinks.test_every_relative_link_and_anchor_resolves)
-- [ ] The layout map names every file and no deleted one (test: test_docs.TestAgentGuide.test_every_path_in_the_layout_tree_exists_or_says_it_is_git_ignored)
-- [ ] The shipped Open WebUI recipe is 0.14.3 and keeps its contract (test: test_external_apps.TestRecipeContract.test_the_shipped_open_webui_recipe_keeps_the_contract)
-- [ ] Deleting models through the one remaining function keeps every check (test: test_local_models.TestDelete)
-- [ ] The audit job names an app with a newer version, and a failed lookup is said, not hidden (test: test_app_updates)
+- [x] No page links to a deleted file (test: test_docs.TestLinks.test_every_relative_link_and_anchor_resolves)
+- [x] The layout map names every file and no deleted one (test: test_docs.TestAgentGuide.test_every_path_in_the_layout_tree_exists_or_says_it_is_git_ignored)
+- [x] The shipped Open WebUI recipe is 0.14.3 and keeps its contract (test: test_external_apps.TestRecipeContract.test_the_shipped_open_webui_recipe_keeps_the_contract)
+- [x] Deleting models through the one remaining function keeps every check (test: test_local_models.TestDelete)
+- [x] The audit job names an app with a newer version, and a failed lookup is said, not hidden (test: test_app_updates)
 
 PR 2
-- [ ] In a cloud session the start hook prepares Python; elsewhere it does nothing (test: test_harness.TestSessionStart)
+- [ ] In a cloud session the start hook prepares Python; elsewhere it does nothing (test: test_harness.TestCloudSessionStart)
 - [ ] `.claude/skills/` equals `.agents/skills/` (test: test_harness.TestSkillsSync)
 - [ ] A real llama-server starts, answers one chat through the Guard and stops (test: test_real_llama_server)
 - [ ] Each workflow file pins its actions (test: test_harness.TestWorkflowPins)
@@ -113,18 +114,20 @@ PR 3
 PR 4
 - [ ] `serve`, `compare.py` and `setup --test` refuse a second model (test: test_serve.TestOneModelInMemory)
 - [ ] An IQ2 file or a file at 97 percent of the budget is not "ok" (test: test_hf_discover.TestTightFits)
-- [ ] The engine start has no gap between finding a port and using it (test: test_ocr_engine.TestStartStop)
+- [ ] The engine start has no gap between finding a port and using it (test: test_ocr_engine.TestPortHandover)
 - [ ] GET requests at the guarded address are logged, within a limit per path (test: test_guard.TestGetLog)
 
 PR 5
-- [ ] The two engines use one host, and the audit still checks it (test: test_source_audit)
-- [ ] The setup server's tests pass after the split (test: test_ui_server)
+- [ ] The two engines use one host, and the audit still checks it (test: test_source_audit.TestSharedEngineHost)
+- [ ] No topic of the setup server is over the size limit the PR sets, and the old tests pass (test: test_ui_server.TestTopicModules)
 
 PR 6
 - [ ] `--version` prints the one version, and the changelog names it (test: test_release.TestVersion)
 
 ## Progress
-- [2026-12-24] PR 1 started on claude/serene-newton-6zciyj.
+- [2026-12-24] PR 1 is ready on claude/serene-newton-6zciyj. Open WebUI 0.14.3 was installed and started on Linux with a
+  fake model: health, login and the model list work. Not tried: Windows, macOS, a document upload. The ruleset list is
+  empty, so `loop-evidence.md` stays. Next: the owner merges PR 1, then PR 2.
 
 ## Tried and failed
 - The four merged branches were confirmed to be in `main`, but this session's GitHub access refuses to delete a branch
