@@ -58,7 +58,7 @@ mlflow server --host 127.0.0.1 --port 5055 --backend-store-uri sqlite:///mlflow.
 | `--backend-store-uri sqlite:///mlflow.db` | Runs, experiments and traces go into `data/mlflow.db` (a relative path, so in the folder it is started in) |
 | `--artifacts-destination artifacts` | Files the agents send (trace data included) are uploaded through the server into `data/artifacts/`. A `--default-artifact-root` folder instead would make each agent write into a folder relative to wherever it runs |
 | `--workers 1` | One uvicorn web worker is enough for one person; MLflow's default is 4. MLflow still starts more processes: on Linux a running server was 11 (the `mlflow` command, uvicorn, a job runner and 8 `huey_consumer` workers). Windows and macOS were not counted |
-| `MLFLOW_DISABLE_TELEMETRY=true` | MLflow otherwise sends usage data: the server fetched its settings from `config.mlflow-telemetry.io` when this was not set (seen in the lab experiment and again here), and its pages ask the server for theirs. Read in its `mlflow.telemetry.utils` and `mlflow.server.handlers` modules |
+| `MLFLOW_DISABLE_TELEMETRY=true` | MLflow otherwise sends usage data: the server fetched its settings from `config.mlflow-telemetry.io` when this was not set (seen twice while the recipe was written), and its pages ask the server for theirs. Read in its `mlflow.telemetry.utils` and `mlflow.server.handlers` modules |
 | `MLFLOW_DISABLE_AGENT_HINT=1` | Stops a log line that tells coding agents to load a skill bundled with MLflow (its `mlflow.agent.hint` module) |
 
 It does not inherit your environment. It gets only `PATH`, the language (`LANG`, `LANGUAGE`, `LC_*`), `TZ`, the temp
@@ -105,7 +105,7 @@ export MLFLOW_TRACKING_URI=http://127.0.0.1:5055 MLFLOW_DISABLE_TELEMETRY=true
 
 Then in its code, `mlflow.set_experiment("my-agent")` and the `@mlflow.trace` decorator on the functions to record. A
 complete example that sends one agent run (agent, tool and model-call steps) is
-[launchpad/lab/mlflow-traces/agent/send_trace.py](../../lab/mlflow-traces/agent/send_trace.py). Open the experiment in
+[send_trace.py](send_trace.py). Open the experiment in
 MLflow and choose **Traces**.
 
 ## Chats traced by the Guard

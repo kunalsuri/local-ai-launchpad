@@ -52,7 +52,7 @@ PROGRAM = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 ARG = re.compile(r"[A-Za-z0-9{}._:/=-]+")
 ENV_NAME = re.compile(r"[A-Z][A-Z0-9_]*")
 # Set by start_env() on every start, after the recipe, never by a recipe: where the app's data and model connection
-# are, and its login. Login stays on (security): Open WebUI 0.14.0 answers any web origin by default
+# are, and its login. Login stays on (security): Open WebUI 0.14.3 answers any web origin by default
 # (CORS_ALLOW_ORIGIN "*", config.py) and does not check Host, so with login off any page open in the browser could
 # drive it, admin features that run Python included. Sign-up is off and the one account is made at first start
 # (WEBUI_ADMIN_EMAIL / _PASSWORD, env.py; main.py creates it when no user exists).

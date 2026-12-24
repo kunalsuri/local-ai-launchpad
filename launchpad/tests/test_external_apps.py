@@ -97,13 +97,13 @@ class TestRecipeContract(Base):
     def test_the_shipped_open_webui_recipe_keeps_the_contract(self):
         data, found = external_apps.load(OPEN_WEBUI)
         self.assertEqual(found, [])
-        self.assertEqual(data["package"], "open-webui==0.14.0")
-        self.assertEqual(data["python"], "3.12", "Open WebUI 0.14.0 requires Python >=3.11,<3.13 (PyPI)")
+        self.assertEqual(data["package"], "open-webui==0.14.3")
+        self.assertEqual(data["python"], "3.12", "Open WebUI 0.14.3 requires Python >=3.11,<3.13 (PyPI)")
         self.assertEqual(data["port"], 3000, "llama-server uses 8080")
         self.assertTrue((OPEN_WEBUI / "README.md").is_file())
 
     def test_the_shipped_recipe_listens_on_loopback_only(self):
-        """open-webui serve defaults to 0.0.0.0:8080 (v0.14.0 __init__.py): the args must say 127.0.0.1."""
+        """open-webui serve defaults to 0.0.0.0:8080 (v0.14.3 __init__.py): the args must say 127.0.0.1."""
         data, _ = external_apps.load(OPEN_WEBUI)
         args = data["args"]
         self.assertEqual(args[args.index("--host") + 1], "127.0.0.1")
@@ -254,7 +254,7 @@ class TestPlaces(Base):
 
 
 class TestStartEnvironment(Base):
-    """The environment Open WebUI starts with (verified against Open WebUI v0.14.0 source)."""
+    """The environment Open WebUI starts with (verified against Open WebUI v0.14.3 source)."""
 
     def env(self, base=None, data=None, port=8081):
         data = data or json.loads((OPEN_WEBUI / "app.json").read_text(encoding="utf-8"))
@@ -294,7 +294,7 @@ class TestStartEnvironment(Base):
         self.assertEqual({k: env[k] for k in want}, want)
 
     def test_login_is_always_on_whatever_the_recipe_says(self):
-        """Security: Open WebUI 0.14.0 answers any web origin (CORS_ALLOW_ORIGIN defaults to *, config.py) and does
+        """Security: Open WebUI 0.14.3 answers any web origin (CORS_ALLOW_ORIGIN defaults to *, config.py) and does
         not check Host, so with login off any page in the browser could drive it, admin features included. Login,
         sign-up and CORS are set by the launchpad last, after the recipe's env, so no recipe can loosen them."""
         recipe = dict(json.loads((OPEN_WEBUI / "app.json").read_text(encoding="utf-8")),
@@ -311,7 +311,7 @@ def mlflow_recipe() -> dict:
 
 class TestMlflowRecipe(Base):
     """MLflow, the second app: a local trace server for agents. Read in the mlflow 3.18.1 wheel and run on
-    CPython 3.14 (launchpad/lab/mlflow-traces/README.md): `mlflow server` serves the UI at / and answers /health,
+    CPython 3.14: `mlflow server` serves the UI at / and answers /health,
     and mlflow-skinny cannot serve (no Flask, no UI), so the package is the full `mlflow`."""
 
     def test_the_shipped_mlflow_recipe_keeps_the_contract(self):

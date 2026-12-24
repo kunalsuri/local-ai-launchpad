@@ -2,8 +2,8 @@
   "name": "open-webui",
   "title": "Open WebUI",
   "summary": "A chat app in your browser with conversation history and document upload, pointed at the model the launchpad runs, through the Guard. Installed into this project folder from PyPI; its code is not part of this project.",
-  "version": "0.14.0",
-  "package": "open-webui==0.14.0",
+  "version": "0.14.3",
+  "package": "open-webui==0.14.3",
   "python": "3.12",
   "lock": "requirements.lock",
   "port": 3000,
@@ -17,7 +17,7 @@
   ],
   "licence": {
     "name": "Open WebUI License (BSD-3-Clause with a branding clause)",
-    "url": "https://github.com/open-webui/open-webui/blob/v0.14.0/LICENSE",
+    "url": "https://github.com/open-webui/open-webui/blob/v0.14.3/LICENSE",
     "summary": "Free to use, change and share, like BSD-3-Clause. You may not remove or change the \"Open WebUI\" name and logo unless your deployment has 50 or fewer users in any 30 days, you have written permission, or you hold an enterprise licence.",
     "branding": "The launchpad never changes Open WebUI's branding."
   },

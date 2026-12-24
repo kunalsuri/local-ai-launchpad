@@ -1,7 +1,7 @@
 """Send one agent-shaped trace (plan -> tool -> LLM call) to a local MLflow server.
 
 Uses only the mlflow-tracing package. No model is called: the LLM span is faked so the
-experiment needs nothing but the server.
+example needs nothing but the server.
 """
 
 import sys
@@ -11,7 +11,7 @@ from mlflow.entities import SpanType
 
 uri = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:5055"
 mlflow.set_tracking_uri(uri)
-mlflow.set_experiment("lab-agent-traces")
+mlflow.set_experiment("agent-traces")
 
 
 @mlflow.trace(span_type=SpanType.TOOL)

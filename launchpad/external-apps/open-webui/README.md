@@ -1,7 +1,7 @@
 # Open WebUI
 
 [Open WebUI](https://github.com/open-webui/open-webui) is a chat app in your browser with conversation history and
-document upload. The launchpad installs version 0.14.0 into `.external-apps/open-webui/`, starts it on
+document upload. The launchpad installs version 0.14.3 into `.external-apps/open-webui/`, starts it on
 `http://127.0.0.1:3000` and points it at your local model through the Guard. The code is downloaded from PyPI on your
 computer; it is not part of this project. The recipe is [app.json](app.json); the rules for recipes are in
 [the external apps README](../README.md). The steps for users are in
@@ -12,7 +12,7 @@ computer; it is not part of this project. The recipe is [app.json](app.json); th
 Open WebUI uses the **Open WebUI License**: BSD-3-Clause plus a branding clause. You may use, change and share it. You
 may not remove or change the "Open WebUI" name and logo unless your deployment has 50 or fewer users in any rolling 30
 days, you have written permission, or you hold an enterprise licence. The launchpad never changes its branding. Read the
-licence yourself: [LICENSE at v0.14.0](https://github.com/open-webui/open-webui/blob/v0.14.0/LICENSE). Not legal advice.
+licence yourself: [LICENSE at v0.14.3](https://github.com/open-webui/open-webui/blob/v0.14.3/LICENSE). Not legal advice.
 
 ## Install, start, stop, open
 
@@ -24,14 +24,14 @@ licence yourself: [LICENSE at v0.14.0](https://github.com/open-webui/open-webui/
 | Open | **Open WebUI** on the page, or `http://127.0.0.1:3000` |
 
 The install is large (it includes a machine-learning stack); size not measured yet. It installs Python 3.12 into
-`.python/` (Open WebUI 0.14.0 needs Python 3.11 or 3.12; the project itself runs on 3.14), creates
-`.external-apps/open-webui/env` and installs `open-webui==0.14.0`. The install contacts `pypi.org`,
+`.python/` (Open WebUI 0.14.3 needs Python 3.11 or 3.12; the project itself runs on 3.14), creates
+`.external-apps/open-webui/env` and installs `open-webui==0.14.3`. The install contacts `pypi.org`,
 `files.pythonhosted.org` and `github.com` (uv's Python download; unchecked).
 
 ## How it is started
 
 The command is `open-webui serve --host 127.0.0.1 --port 3000`. Open WebUI's own default would be `0.0.0.0:8080`: the
-whole network, and the port llama-server uses. This was read in the Open WebUI v0.14.0 source (tag `v0.14.0`).
+whole network, and the port llama-server uses. This was read in the Open WebUI 0.14.3 wheel from PyPI.
 
 | Environment | Why |
 | --- | --- |
