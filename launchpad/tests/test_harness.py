@@ -1975,11 +1975,11 @@ class WholeClass(unittest.TestCase):
 
 
     PROGRAM = """
-import sys, threading, http.server
+import sys, threading, socketserver
 sys.path.insert(0, sys.argv[1])
 import faults
 faults.watch_program()
-class Quit(http.server.BaseHTTPRequestHandler):
+class Quit(socketserver.BaseRequestHandler):
     def handle(self): raise {error}("in a handler")
 if "{where}" == "main":
     raise {error}("in the program")
@@ -1988,7 +1988,7 @@ if "{where}" == "thread":
     t.start(); t.join()
 if "{where}" == "handler":
     import socket
-    server = http.server.HTTPServer(("127.0.0.1", 0), Quit)
+    server = socketserver.TCPServer(("127.0.0.1", 0), Quit)         # HTTPServer asks for this computer's name: 35 s on macOS CI
     socket.create_connection(server.server_address, timeout=5)
     server.handle_request()
 """
