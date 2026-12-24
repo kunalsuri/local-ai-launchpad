@@ -51,6 +51,11 @@ Simple Technical English, at most 15 lines: result, checks not run, decisions fo
 program (only tests used them). `send_trace.py` moves to the MLflow recipe. Open WebUI 0.14.0 to 0.14.3: 54 unique
 advisories become 22. The audit job reports newer app versions, because Dependabot does not read `.lock` files.
 
+**App updates (added by the owner in chat on 2026-12-24, own PR after PR 1).** The user is told when an installed app is
+older than its recipe, on every visit of the page, and can update it. The check reads files on the computer. It never
+offers the newest PyPI version, because the lock and the security claims are checked per version; CI tells the
+maintainer about new ones every Monday. MLflow 3.18.1 to 3.19.0.
+
 **PR 2, agent setup and a real llama-server test**
 - SessionStart hook: when `CLAUDE_CODE_REMOTE` is "true", run the bootstrap. Allow
   `.venv/bin/python launchpad/tests/run.py` in `.claude/settings.json`.
@@ -101,6 +106,10 @@ PR 1
 - [x] Deleting models through the one remaining function keeps every check (test: test_local_models.TestDelete)
 - [x] The audit job names an app with a newer version, and a failed lookup is said, not hidden (test: test_app_updates)
 
+App updates
+- [x] An older installed app is named with both versions, on the page and in the terminal (test: test_external_apps.TestUpdates)
+- [x] An update is refused while the app's port is in use (test: test_external_apps.TestRunner.test_an_update_is_refused_while_the_apps_port_is_in_use)
+
 PR 2
 - [ ] In a cloud session the start hook prepares Python; elsewhere it does nothing (test: test_harness.TestCloudSessionStart)
 - [ ] `.claude/skills/` equals `.agents/skills/` (test: test_harness.TestSkillsSync)
@@ -129,6 +138,8 @@ PR 6
 - [2026-12-24] PR 1 is ready on claude/serene-newton-6zciyj. Open WebUI 0.14.3 was installed and started on Linux with a
   fake model: health, login and the model list work. Not tried: Windows, macOS, a document upload. The ruleset list is
   empty, so `loop-evidence.md` stays. Next: the owner merges PR 1, then PR 2.
+- [2026-12-24] PR 1 is merged (PR 57), CI on main is green. App updates are ready in their own PR: a real update of Open
+  WebUI and of MLflow on Linux kept the data. Next: PR 2.
 
 ## Tried and failed
 - The four merged branches were confirmed to be in `main`, but this session's GitHub access refuses to delete a branch

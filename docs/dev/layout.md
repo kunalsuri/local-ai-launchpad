@@ -138,10 +138,10 @@ local-ai-launchpad/
     │       └── README.md          # Licence in plain words, setup by hand on Windows and Linux, use, what is unchecked
     ├── external-apps/             # Recipes of programs that use the model, installed on demand into .external-apps/
     │   ├── README.md              # What an external app is, the app.json fields, how to add one
-    │   ├── mlflow/                # MLflow 3.18.1 from PyPI: a local trace server for agents (does not use the model)
+    │   ├── mlflow/                # MLflow 3.19.0 from PyPI: a local trace server for agents (does not use the model)
     │   │   ├── app.json           # The recipe: package, lock, Python 3.14, port 5055, licence, hosts, telemetry off
     │   │   ├── constraints.txt    # Used only to make the lock: cryptography below 49, the last with an Intel Mac wheel
-    │   │   ├── requirements.in    # The one package a person names (mlflow==3.18.1)
+    │   │   ├── requirements.in    # The one package a person names (mlflow==3.19.0)
     │   │   ├── requirements.lock  # Made from requirements.in by uv pip compile: every package it needs, pinned with hashes
     │   │   ├── send_trace.py      # Example: sends one agent run (agent, tool and model-call steps) with mlflow-tracing
     │   │   └── README.md          # Licence in plain words, how it is started, sending a trace, what it may connect to, what is not checked
