@@ -53,7 +53,7 @@ def watch_program() -> None:
     name = os.path.basename(sys.argv[0])
 
     def note(text: str) -> None:
-        with open(path, "ab", buffering=0) as f:                # one write: two programs cannot mix their lines
+        with open(path, "ab", buffering=0) as f:                # one write, so that two programs rarely mix their text
             f.write(f"{name} (pid {os.getpid()}): {text}\n".encode("utf-8", "backslashreplace"))
 
     def ended(kind, value, trace) -> None:

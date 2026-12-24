@@ -2393,7 +2393,9 @@ def _proxy_handler(proxy: AuditProxy):
                     self.relay_checked(reply, kept, cut, streamed, blocked, _model_of(body))
                 else:
                     self.relay(reply, kept, cut)
-                partial = bool(reply.length)                # bytes that Content-Length promised and that never came
+                # Bytes that Content-Length promised and that never came. Without a length or chunks nobody can tell a cut
+                # reply from a whole one: a damaged call in it is a warning.
+                partial = bool(reply.length)
             except (OSError, http.client.HTTPException):
                 pass                                        # the client went away: check what came so far
             finally:
@@ -2477,7 +2479,7 @@ def _proxy_handler(proxy: AuditProxy):
                 if len(held) + len(pending) > cap:          # held or not: never let one unfinished event grow unbounded
                     blocked.append(TOO_LONG)
                     break
-            if not blocked and holding:
+            if not blocked and (holding or _has_tool_call(bytes(pending))):     # pending: no blank line came after it
                 held += pending
                 _, calls, unreadable = read_reply(bytes(held), True)
                 blocked += proxy.guard.blocking(calls) + ([UNREADABLE] if unreadable else [])

@@ -2015,8 +2015,11 @@ if "{where}" == "handler":
                                 "    def test_d_handler(self): program('handler')\n"
                                 "    def test_e_client_left(self): program('handler', 'ConnectionResetError')\n"
                                 "    def test_f_stopped(self): program('main', 'KeyboardInterrupt')\n"
-                                "    def test_g_exit(self): program('main', 'SystemExit')\n")
-        self.assertEqual(sorted(said), ["test_a_main", "test_c_thread", "test_d_handler"], said)
+                                "    def test_g_exit(self): program('main', 'SystemExit')\n"
+                                "    @classmethod\n"
+                                "    def tearDownClass(cls): program('main', 'OSError')\n")
+        self.assertEqual(sorted(said), ["test_a_main", "test_c_thread", "test_d_handler", "the_end_of_the_run"], said)
+        self.assertIn("OSError: in the program", said["the_end_of_the_run"], "after the last test")
         for name, words in (("test_a_main", "KeyError: 'in the program'"), ("test_c_thread", "thread inner-worker raised"),
                             ("test_d_handler", "KeyError: 'in a handler'")):
             self.assertIn(words, said[name])

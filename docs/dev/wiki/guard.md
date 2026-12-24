@@ -35,6 +35,7 @@ Watches what the local AI does and reports it on the Guard page (`/guard`). Full
   may hold unescaped, such as U+2028: a tool call with one in it was cut in two and log mode did not report it.
 - A tool call that cannot be read (`UNREADABLE`) is refused in block mode and a warning in log mode. Only log mode forgives a
   cut end (`read_reply(stopped=True)`): a user who presses Stop leaves half an event.
+- Block mode also judges what follows the last blank line of a stream (`relay_stream_checked`): it once passed that on unchecked.
 - Whoever can read the log key can write a log that passes: the log is not proof against the user's own account.
 - The Guard page asks nothing while its tab is hidden (`whileVisible`). The server checks on a thread of its own.
 - `serve` prints Guard alerts through `Announcer` in `launchpad/utils/guard_run.py`.
