@@ -24,7 +24,6 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "utils"))
 import external_apps  # noqa: E402
 from engines import lock_problems  # noqa: E402
-from fakes import free_port  # noqa: E402
 
 REPO = HERE.parents[1]
 INSTALLER = HERE.parent / "scripts" / "lib" / "app_install.py"
