@@ -187,12 +187,17 @@ local-ai-launchpad/
     │   ├── agent_metrics.py       # Local call measurements and usage totals
     │   ├── agent_provider.py      # Run the two configured commands and validate responses
     │   ├── ui_sync.py             # Copies ui/_shared/ into the seven pages between LP-SHARED markers (--check fails on drift)
+    │   ├── mutate.py              # Breaks one line at a time and lists the changes no test notices (a report, never a gate)
     │   ├── wiki.py                # The docs/dev wiki: about <file>, lint, stale, graph, spec (ticks criteria whose tests pass)
     │   ├── orient.py              # Session start: branch, commit, test record, next criterion, wiki pages for changed files (test_orient.py)
     │   └── docs-media/            # Real-program screenshot/GIF/video capture & manifest validation (capture.py); README.md: how the pictures are made
     └── tests/                     # Offline test suite, AST source audit, harness checks, fakes, and JS harnesses
         ├── README.md              # Test runner flags, doubles, harnesses, what each test file guards
         ├── run.py                 # Canonical test runner on every OS and CI (isolates state, models, radar, proxies; refuses Python < 3.14; --jobs runs classes in parallel; records the git tree a passing whole run tested, for the push hook)
+        ├── props.py               # Property tests with the standard library: odd inputs from a fixed seed, a failing one made small
+        ├── test_properties.py     # Rules that hold for any input: state file, GGUF, web answers, tool output, the Guard, setup requests
+        ├── test_network_faults.py # Broken HTTP answers over a real local socket against every function that reads one
+        ├── test_mutate.py         # tools/mutate.py: the changes it makes, the same pick every time, a tiny checkout measured
         ├── conftest.py            # Pytest safety net reusing run.isolate_user_state()
         ├── fakes.py               # FakeProbe virtual machine for cross-OS testing without executing host tools
         ├── fake_llama_server.py   # Real localhost subprocess stand-in for llama-server

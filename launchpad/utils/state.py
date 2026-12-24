@@ -155,11 +155,17 @@ def progress() -> dict:
     return st
 
 
+def _lines(target: Path) -> list:
+    """The file's lines. A byte that is not UTF-8 (a damaged file) becomes U+FFFD: only its own line is lost, where an
+    error here would stop every start of the program."""
+    return target.read_text(encoding="utf-8", errors="replace").splitlines()
+
+
 def all() -> dict:
     """Every key in the state file -> its value (one read). A missing file gives {}; of a repeated key the last
     line wins; a line without "=" is ignored; a value is the text after the first "="."""
     try:
-        lines = path().read_text(encoding="utf-8").splitlines()
+        lines = _lines(path())
     except OSError:
         return {}
     out = {}
@@ -188,12 +194,13 @@ def update(mapping: dict) -> None:
     target = path()
     with _lock, _file_lock(target):
         try:
-            lines = target.read_text(encoding="utf-8").splitlines()
+            lines = _lines(target)
         except FileNotFoundError:
             lines = []
         # One line each: drop every character splitlines() splits on (not only \n and \r: \x0b, \x85, U+2028, ...),
         # so a value from outside (a Hugging Face file name) cannot add a key such as guard_mode; a key holds no "=".
-        cleaned = {"".join(str(k).splitlines()).replace("=", ""): "".join(str(v).splitlines())
+        # A character that UTF-8 cannot hold (from a Linux file name in another encoding) becomes "?".
+        cleaned = {"".join(str(k).splitlines()).replace("=", ""): "".join(str(v).splitlines()).encode("utf-8", "replace").decode()
                    for k, v in mapping.items()}
         lines = [ln for ln in lines if ln.partition("=")[0] not in cleaned] + [f"{k}={v}" for k, v in cleaned.items()]
         write_atomic(target, "\n".join(lines) + "\n")

@@ -5,15 +5,18 @@
   python tests/run.py -k ollama        only tests whose name contains 'ollama' (repeatable)
   python tests/run.py --fast           skip slow browser and launcher subprocess suites (fast TDD loop)
   python tests/run.py --repeat 5       run the whole suite 5 times; any failure fails (finds flaky tests)
+  python tests/run.py --shuffle SEED   run in another order, the same for the same SEED (finds tests that need each other)
   python tests/run.py --failfast       stop at the first failure
   python tests/run.py --list           print the tests that would run, run nothing
   python tests/run.py --as mac         pretend to be an Apple Silicon Mac (also: mac-intel, linux, linux-arm)
   python tests/run.py --cov            measure line+branch coverage of utils/ (needs the packages in tests/README.md, Coverage)
-  python tests/run.py --cov --min 85   ... and fail if coverage is below 85 %
+  python tests/run.py --cov --min 90   ... and fail if coverage is below 90 %
   python tests/run.py --jobs auto      run the test classes in parallel processes (or --jobs N)
 
 Exit code: 0 all passed, 1 a test failed, 2 nothing ran or bad usage (zero tests is never a pass).
 Syntax warnings, invalid escape sequences and FutureWarnings are errors here: they can hide real bugs.
+A test also fails for what it did not see (WatchedResult): an exception in a background thread or in a server's handler, a
+way out to the internet, a changed environment variable. One that hangs ends the run and shows every thread.
 It refuses a Python older than utils/term.py MIN_PYTHON before running anything.
 
 A passing run of the whole suite (or of --fast) on this machine, started and ended on a checkout with nothing
@@ -24,13 +27,19 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import faulthandler
 import json
 import os
 import platform
+import random
+import socket
+import socketserver
 import subprocess
 import sys
 import tempfile
+import threading
 import time
+import traceback
 import unittest
 import warnings
 from pathlib import Path
@@ -45,14 +54,88 @@ PERSONAS = {"mac": ("Darwin", "arm64"), "mac-intel": ("Darwin", "x86_64"),
             "linux": ("Linux", "x86_64"), "linux-arm": ("Linux", "aarch64")}
 
 
-class TimedResult(unittest.TextTestResult):
+# What went wrong out of a test's sight since it started. The hooks below write here; WatchedResult reads it.
+_silent: list = []
+HANG_SECONDS = 900      # one test, far above the slowest one (the real browser on CI), far below the CI job's limit
+
+
+def _no_internet(event: str, args: tuple) -> None:
+    """An audit hook: a TCP connection or a name lookup that leaves this computer is refused, and noted, because code
+    under test may swallow the error. A UDP connect sends nothing (it asks the system for a route)."""
+    if event == "socket.connect":
+        sock, address = args
+        host = address[0] if isinstance(address, tuple) and sock.type != socket.SOCK_DGRAM else ""
+    elif event == "socket.getaddrinfo":
+        host = args[0].decode("ascii", "replace") if isinstance(args[0], bytes) else args[0] or ""
+    else:
+        return
+    if host and host not in ("localhost", "::1", "0.0.0.0", "::") and not host.startswith("127."):
+        _silent.append(f"tried to reach {host}: a test may not leave this computer")
+        raise OSError(f"tests may not reach {host}")
+
+
+def _note_thread(args) -> None:
+    if args.exc_type is not SystemExit:
+        name = args.thread.name if args.thread else "?"
+        _silent.append(f"thread {name} raised\n" + "".join(traceback.format_exception(args.exc_type, args.exc_value, args.exc_traceback)))
+
+
+def _note_unraisable(args) -> None:
+    _silent.append(f"an exception that Python could not raise, in {args.object!r}\n"
+                   + "".join(traceback.format_exception(args.exc_type, args.exc_value, args.exc_traceback)))
+
+
+_handle_error = socketserver.BaseServer.handle_error
+
+
+def _note_handler(server, request, client_address) -> None:
+    """A handler that raises closes the connection without an answer. A client that went away (OSError) is no fault."""
+    if not isinstance(sys.exc_info()[1], OSError):
+        _silent.append("a server's handler raised\n" + traceback.format_exc())
+    _handle_error(server, request, client_address)
+
+
+class WatchedResult(unittest.TextTestResult):
+    """Times each test, and fails it for what it did not see: an exception in a background thread, in a server's handler or
+    in a finalizer, a way out to the internet, a changed environment variable or working folder. A test that hangs ends
+    the process with a traceback of every thread. Only this process is watched, not the programs a test starts."""
+
+    def startTestRun(self):
+        super().startTestRun()
+        self.timings = []
+        if not getattr(sys, "_lp_no_internet", False):          # an audit hook cannot be removed: one per process
+            sys.addaudithook(_no_internet)
+            sys._lp_no_internet = True
+        self._hooks = threading.excepthook, sys.unraisablehook, socketserver.BaseServer.handle_error
+        threading.excepthook, sys.unraisablehook = _note_thread, _note_unraisable
+        socketserver.BaseServer.handle_error = _note_handler
+
+    def stopTestRun(self):
+        threading.excepthook, sys.unraisablehook, socketserver.BaseServer.handle_error = self._hooks
+        super().stopTestRun()
+
     def startTest(self, test):
-        self._t0 = time.perf_counter()
+        _silent.clear()
+        self._before = dict(os.environ), os.getcwd()
+        faulthandler.dump_traceback_later(HANG_SECONDS, exit=True, file=sys.__stderr__)
         super().startTest(test)
+        self._t0 = time.perf_counter()
 
     def stopTest(self, test):
-        self.timings = getattr(self, "timings", [])
         self.timings.append((time.perf_counter() - self._t0, test.id()))
+        faulthandler.cancel_dump_traceback_later()
+        faults = [*_silent]
+        env, folder = self._before
+        changed = sorted(k for k in env.keys() | os.environ.keys() if env.get(k) != os.environ.get(k))
+        if changed:
+            faults.append(f"left these environment variables changed for the next test: {', '.join(changed)}")
+            os.environ.clear()
+            os.environ.update(env)
+        if os.getcwd() != folder:
+            faults.append("left another working folder for the next test")
+            os.chdir(folder)
+        if faults:
+            self.addError(test, (AssertionError, AssertionError("out of the test's sight:\n" + "\n".join(faults)), None))
         super().stopTest(test)
 
 
@@ -77,6 +160,27 @@ def flatten(suite) -> list:
     for item in suite:
         out.extend(flatten(item) if isinstance(item, unittest.TestSuite) else [item])
     return out
+
+
+def shuffled(suite, seed: str) -> unittest.TestSuite:
+    """The tests in the order this seed gives (no seed: as they are): the classes, and the tests in each. A class stays
+    whole, so its setUpClass runs once."""
+    if not seed:
+        return suite
+    classes: dict = {}
+    for test in flatten(suite):
+        classes.setdefault(test.id().rsplit(".", 1)[0], []).append(test)
+    rng, names = random.Random(seed), sorted(classes)
+    rng.shuffle(names)
+    for name in names:
+        classes[name].sort(key=lambda t: t.id())
+        rng.shuffle(classes[name])
+    return unittest.TestSuite(test for name in names for test in classes[name])
+
+
+def order_seed(seed: str, run: int) -> str:
+    """Each run of --repeat has an order of its own; `--shuffle SEED/3` gives that of the third one again."""
+    return f"{seed}/{run}" if seed and run > 1 else seed
 
 
 def load_classes(path: str, patterns: list) -> unittest.TestSuite:
@@ -114,7 +218,7 @@ def worst(codes: list) -> int:
     return max(codes, default=0)
 
 
-def run_parallel(args: argparse.Namespace) -> tuple:
+def run_parallel(args: argparse.Namespace, seed: str = "") -> tuple:
     """Run the selected tests in args.jobs processes, one chunk of whole classes each (chunks()). Each process isolates
     its own state (main() -> isolate_user_state). A passing part prints one line; a failing one prints its output."""
     ids = [t.id() for t in flatten(collect(args.k, fast=args.fast))]
@@ -126,7 +230,7 @@ def run_parallel(args: argparse.Namespace) -> tuple:
     for text in args.k:
         base += ["-k", text]
     base += (["--as", args.persona] if args.persona else []) + (["--failfast"] if args.failfast else [])
-    base += ["--quiet"] if args.quiet else []
+    base += (["--quiet"] if args.quiet else []) + (["--shuffle", seed] if seed else [])
     env = dict(os.environ, PYTHONUTF8="1")
 
     def one(i: int) -> tuple:
@@ -155,13 +259,13 @@ def run_parallel(args: argparse.Namespace) -> tuple:
     return worst(codes), len(ids)
 
 
-def run_once(patterns: list, failfast: bool, quiet: bool, fast: bool = False, classes: str = "") -> tuple:
-    suite = load_classes(classes, patterns) if classes else collect(patterns, fast=fast)
+def run_once(patterns: list, failfast: bool, quiet: bool, fast: bool = False, classes: str = "", seed: str = "") -> tuple:
+    suite = shuffled(load_classes(classes, patterns) if classes else collect(patterns, fast=fast), seed)
     count = suite.countTestCases()
     if count == 0:
         return 2, 0
     runner = unittest.TextTestRunner(verbosity=1 if quiet else 2, failfast=failfast, buffer=quiet,
-                                     resultclass=TimedResult, stream=sys.stdout)
+                                     resultclass=WatchedResult, stream=sys.stdout)
     result = runner.run(suite)
     slow = sorted(getattr(result, "timings", []), reverse=True)[:5]
     print("\nslowest: " + ", ".join(f"{t:.1f}s {i.rsplit('.', 2)[-2]}.{i.rsplit('.', 1)[-1]}" for t, i in slow))
@@ -198,6 +302,8 @@ def parse_args(argv: list | None = None) -> argparse.Namespace:
     ap.add_argument("--min", type=int, default=0, metavar="PCT", help="with --cov: fail below this percentage")
     ap.add_argument("--jobs", type=jobs_value, default=1, metavar="N",
                     help="run the test classes in N processes; auto: one per CPU, at most 8")
+    ap.add_argument("--shuffle", default="", metavar="SEED",
+                    help="run the tests in the order this seed gives (finds a test that needs another one to run first)")
     ap.add_argument("--classes", default="", metavar="FILE", help=argparse.SUPPRESS)  # one part of a --jobs run
     args = ap.parse_args(argv)
     if args.repeat < 1:
@@ -278,6 +384,8 @@ def child_args(args: argparse.Namespace) -> list:
         out += ["-k", text]
     if args.repeat != 1:
         out += ["--repeat", str(args.repeat)]
+    if args.shuffle:
+        out += ["--shuffle", args.shuffle]
     for flag, on in (("--failfast", args.failfast), ("--fast", args.fast), ("--list", args.list),
                      ("--quiet", args.quiet)):
         if on:
@@ -370,17 +478,18 @@ def run_selected(args: argparse.Namespace) -> int:
     sys.path.insert(0, str(ROOT / "utils"))
 
     if args.list:
-        names = [t.id() for t in flatten(collect(args.k, fast=args.fast))]
+        names = [t.id() for t in flatten(shuffled(collect(args.k, fast=args.fast), args.shuffle))]
         print("\n".join(names))
         return 0 if names else 2
     worst, total = 0, 0
     for n in range(1, args.repeat + 1):
         if args.repeat > 1:
             print(f"\n=== run {n} of {args.repeat} ===")
+        seed = order_seed(args.shuffle, n)
         if args.jobs > 1 and not args.classes:
-            rc, count = run_parallel(args)
+            rc, count = run_parallel(args, seed)
         else:
-            rc, count = run_once(args.k, args.failfast, args.quiet, fast=args.fast, classes=args.classes)
+            rc, count = run_once(args.k, args.failfast, args.quiet, fast=args.fast, classes=args.classes, seed=seed)
         total += count
         worst = max(worst, rc)
         if rc and args.failfast:

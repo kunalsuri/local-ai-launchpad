@@ -277,7 +277,7 @@ def remote_header(repo: str, file: str):
     Asks for the first HEADER_BYTES only (HTTP Range), and stops reading at the vocabulary."""
     url = hub.hf_resolve_url(repo, file)
     try:
-        with hub.http_open(url, {"Range": f"bytes=0-{hub.HEADER_BYTES - 1}"}) as resp:
+        with hub.broken_answers(), hub.http_open(url, {"Range": f"bytes=0-{hub.HEADER_BYTES - 1}"}) as resp:
             return gguf.read_header(resp, hub.HEADER_BYTES, stop_at_tokenizer=True), ""
     except (urllib.error.URLError, OSError) as e:
         return None, f"could not read the start of {file} ({e})"

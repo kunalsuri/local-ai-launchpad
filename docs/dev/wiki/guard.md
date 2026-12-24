@@ -31,6 +31,8 @@ Watches what the local AI does and reports it on the Guard page (`/guard`). Full
 - Write in 64 KB chunks (`CHUNK`, rule 9); read a request body before you refuse it (rule 8).
 - Three limits stop a client from holding a thread for good. `IDLE_TIMEOUT` and `REQUEST_TIMEOUT` are for the request
   (`_RequestReader`); `forward` then sets `ANSWER_TIMEOUT`, which is long, because a program may read slowly.
+- Lines of a streamed reply end at CR LF, LF or CR only (`_sse_lines`). `str.splitlines()` also splits at characters that JSON
+  may hold unescaped, such as U+2028: a tool call with one in it was cut in two and log mode did not report it.
 - Whoever can read the log key can write a log that passes: the log is not proof against the user's own account.
 - The Guard page asks nothing while its tab is hidden (`whileVisible`). The server checks on a thread of its own.
 - `serve` prints Guard alerts through `Announcer` in `launchpad/utils/guard_run.py`.

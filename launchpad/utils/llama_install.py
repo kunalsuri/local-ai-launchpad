@@ -16,7 +16,7 @@ is installed and only the pinned values count; an asset the pin does not list is
 llama-server must answer `--version` before anything is moved into bin/. Archives that would write outside bin/ are
 refused. Work happens in bin/.launchpad-install, which is removed afterwards.
 
-Python standard library only.
+Python standard library plus hub.broken_answers (what a cut-off answer raises).
 """
 from __future__ import annotations
 
@@ -35,6 +35,8 @@ import urllib.request
 import zipfile
 from pathlib import Path, PurePosixPath
 from urllib.parse import urlparse
+
+import hub
 
 REPO = "ggml-org/llama.cpp"
 LATEST_RELEASE = f"https://api.github.com/repos/{REPO}/releases/latest"
@@ -89,6 +91,14 @@ def _version_key(v: str) -> tuple:
     return tuple(int(x) for x in v.split("."))
 
 
+def _assets(release, prefix: str = "") -> list:
+    """The files of a GitHub release answer that have a name and an address in the official project; [] for anything
+    that is not a release."""
+    listed = release.get("assets") if isinstance(release, dict) else None
+    return [a for a in listed if isinstance(a, dict) and isinstance(a.get("name"), str)
+            and download_url_ok(str(a.get("browser_download_url", "")), prefix or DOWNLOAD_PREFIX)] if isinstance(listed, list) else []
+
+
 def plan(release: dict, system: str, machine: str, gpu_kind: str, variant: str = "auto", cuda_max: str = "") -> dict:
     """The archive(s) for this machine -> {"kind", "tag", "assets", "why"} or {"error": text}.
     cuda_max: the newest CUDA the NVIDIA driver runs (nvidia-smi's "CUDA Version"), "" if unknown. A CUDA build newer
@@ -98,8 +108,7 @@ def plan(release: dict, system: str, machine: str, gpu_kind: str, variant: str =
         return {"error": "Release downloads are used on Windows and Linux only."}
     if not arch:
         return {"error": f"There is no llama.cpp release build for this processor ({machine})."}
-    assets = [a for a in release.get("assets") or [] if isinstance(a, dict) and download_url_ok(str(a.get("browser_download_url", "")))]
-    by_name = {a["name"]: a for a in assets if isinstance(a.get("name"), str)}
+    by_name = {a["name"]: a for a in _assets(release)}
     tag = str(release.get("tag_name") or "")
     plat, ext = ("win", r"\.zip") if system == "Windows" else ("ubuntu", r"\.tar\.gz")
     t = re.escape(tag)
@@ -160,7 +169,8 @@ def load_pin(path=None):
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
         return None, f"The llama.cpp pin file {path.name} could not be read ({e}). Nothing was installed."
-    assets = data.get("assets") if isinstance(data, dict) else None
+    data = data if isinstance(data, dict) else {}
+    assets = data.get("assets")
     if (not isinstance(data.get("tag"), str) or not tag_number(data["tag"]) or not isinstance(assets, dict) or not assets
             or not all(isinstance(k, str) and isinstance(v, str) and re.fullmatch(r"[0-9a-f]{64}", v) for k, v in assets.items())):
         return None, (f"The llama.cpp pin file {path.name} is not valid (it needs a bNNNN \"tag\" and, for every asset, "
@@ -200,7 +210,7 @@ def _open(url: str, accept: str = "*/*", timeout: float = 60):
 
 
 def http_json(url: str, timeout: float = 60):
-    with _open(url, "application/vnd.github+json", timeout) as r:
+    with hub.broken_answers(), _open(url, "application/vnd.github+json", timeout) as r:
         return json.loads(r.read().decode("utf-8"))
 
 
@@ -208,7 +218,7 @@ def http_text(url: str, timeout: float = 60) -> str:
     """A small text asset of the official release (nightly-tag.txt): at most 1 KB is read."""
     if not download_url_ok(url):
         raise urllib.error.URLError(f"not an official llama.cpp release download: {url}")
-    with _open(url, timeout=timeout) as r:
+    with hub.broken_answers(), _open(url, timeout=timeout) as r:
         return r.read(1024).decode("utf-8", "replace")
 
 
@@ -240,14 +250,14 @@ def find_release(fetch_json, fetch_text, system, machine, gpu_kind, variant="aut
 
     say(f"Looking up the latest release: {LATEST_RELEASE}")
     latest = fetch_json(LATEST_RELEASE)
-    first = try_release(latest, str((latest or {}).get("tag_name") or "latest"))
+    latest = latest if isinstance(latest, dict) else {}
+    first = try_release(latest, str(latest.get("tag_name") or "latest"))
     if "error" not in first:
         return first
-    latest = latest if isinstance(latest, dict) else {}
     stable = str(latest.get("tag_name") or "")
     tag_asset = None
-    for a in latest.get("assets") or []:
-        if isinstance(a, dict) and a.get("name") == NIGHTLY_TAG_FILE and download_url_ok(str(a.get("browser_download_url", ""))):
+    for a in _assets(latest):
+        if a["name"] == NIGHTLY_TAG_FILE:
             tag_asset = a
     if tag_asset:
         try:
@@ -293,9 +303,7 @@ def whisper_plan(release: dict, system: str, machine: str, gpu_kind: str, varian
     arch = arch_of(machine)
     if not arch:
         return {"error": f"There is no whisper.cpp release build for this processor ({machine})."}
-    by_name = {a["name"]: a for a in release.get("assets") or []
-               if isinstance(a, dict) and isinstance(a.get("name"), str)
-               and download_url_ok(str(a.get("browser_download_url", "")), WHISPER_DOWNLOAD_PREFIX)}
+    by_name = {a["name"]: a for a in _assets(release, WHISPER_DOWNLOAD_PREFIX)}
     tag = str(release.get("tag_name") or "")
     win = system == "Windows"
     wanted = {"cpu": ["cpu"], "blas": ["blas", "cpu"], "cuda": ["cuda", "cpu"]}.get(
@@ -373,7 +381,7 @@ def fetch_file(url: str, dest: Path, on_progress=None, prefix: str = DOWNLOAD_PR
     if not download_url_ok(url, prefix):
         what = "whisper.cpp" if prefix == WHISPER_DOWNLOAD_PREFIX else "llama.cpp"
         raise urllib.error.URLError(f"not an official {what} release download: {url}")
-    with _open(url) as r, open(dest, "wb") as out:
+    with hub.broken_answers(), _open(url) as r, open(dest, "wb") as out:
         done = 0
         while True:
             chunk = r.read(1 << 16)
@@ -533,8 +541,8 @@ class LatestBuild:
             return stable, ""
         if stable:
             say(f"{LATEST_RELEASE}: {stable} is not a bNNNN build")
-        for a in latest.get("assets") or []:
-            if isinstance(a, dict) and a.get("name") == NIGHTLY_TAG_FILE and download_url_ok(str(a.get("browser_download_url", ""))):
+        for a in _assets(latest):
+            if a["name"] == NIGHTLY_TAG_FILE:
                 try:
                     nightly = g.fetch_text(a["browser_download_url"]).strip()
                 except (OSError, ValueError) as e:

@@ -1861,6 +1861,118 @@ class TestParallelRunner(unittest.TestCase):
         self.assertEqual(run.worst([2, 0]), 2)
 
 
+class TestRunnerNoticesSilentFaults(unittest.TestCase):
+    """A test can pass while the program it drives fails out of its sight: in a background thread, in the handler of a
+    server, in a request to the internet whose error the code swallows, or in the environment it leaves behind for the next
+    test. The runner makes each of these a failure of the test that ran. The tests below run in a process of their own: this
+    one is watched too."""
+    INNER = '''
+import contextlib, os, socket, socketserver, sys, tempfile, threading, unittest
+
+def serve_once(error):
+    class Handler(socketserver.BaseRequestHandler):
+        def handle(self):
+            raise error
+    with socketserver.TCPServer(("127.0.0.1", 0), Handler) as server:
+        socket.create_connection(server.server_address, timeout=10).close()
+        server.handle_request()
+
+class Inner(unittest.TestCase):
+    def test_quiet(self):
+        with socket.create_server(("127.0.0.1", 0)) as server:
+            socket.create_connection(server.getsockname(), timeout=10).close()
+        socket.getaddrinfo("localhost", 80)
+        t = threading.Thread(target=sys.exit)                   # how a thread may end itself
+        t.start()
+        t.join()
+        with unittest.mock.patch.dict(os.environ, {"LP_X": "1"}):
+            pass
+    def test_a_client_that_left(self):
+        serve_once(ConnectionResetError("gone"))
+    def test_thread(self):
+        t = threading.Thread(target=lambda: {}["lost"], name="worker")
+        t.start()
+        t.join()
+    def test_handler(self):
+        serve_once(TypeError("oops"))
+    def test_finalizer(self):
+        class Bad:
+            def __del__(self):
+                raise ValueError("late")
+        Bad()
+    def test_internet(self):
+        with contextlib.suppress(OSError):
+            socket.create_connection(("192.0.2.1", 443), timeout=1)
+        with contextlib.suppress(OSError):
+            socket.getaddrinfo("huggingface.co", 443)
+    def test_environment(self):
+        os.environ["LP_LEFT"] = "secret value"
+    def test_folder(self):
+        os.chdir(os.path.dirname(os.getcwd()))
+    def test_after_the_folder_changed(self):
+        pass
+'''
+
+    @classmethod
+    def setUpClass(cls):
+        code = (f"import sys\nsys.path.insert(0, {str(HERE)!r})\nimport run, unittest, unittest.mock\n{cls.INNER}\n"
+                "suite = unittest.TestLoader().loadTestsFromTestCase(Inner)\n"
+                "unittest.TextTestRunner(buffer=True, resultclass=run.WatchedResult).run(suite)\n")
+        done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60)
+        cls.output = done.stderr
+        cls.said = {}                                           # test name -> what its error says
+        for block in done.stderr.split("=" * 70)[1:]:
+            cls.said[re.search(r"ERROR: (\w+)", block).group(1)] = block
+
+    def test_only_the_tests_with_a_silent_fault_fail(self):
+        self.assertEqual(sorted(self.said), ["test_environment", "test_finalizer", "test_folder", "test_handler", "test_internet",
+                                             "test_thread"], self.output)
+
+    def test_the_error_names_the_fault(self):
+        for name, words in (("test_thread", ["thread worker raised", "KeyError: 'lost'"]), ("test_handler", ["TypeError: oops"]),
+                            ("test_finalizer", ["ValueError: late"]), ("test_internet", ["192.0.2.1", "huggingface.co"]),
+                            ("test_environment", ["LP_LEFT"]), ("test_folder", ["working folder"])):
+            for word in words:
+                self.assertIn(word, self.said.get(name, ""), name)
+        self.assertNotIn("secret value", self.output, "a variable is named, its value is not shown")
+
+    def test_a_test_that_hangs_ends_the_run_and_shows_where_each_thread_is(self):
+        """Without this a hang only shows as the CI job's time limit, with no word about where."""
+        code = (f"import sys\nsys.path.insert(0, {str(HERE)!r})\nimport run, time, unittest\n"
+                "class T(unittest.TestCase):\n"
+                "    def test_hangs(self): time.sleep(60)\n"
+                "run.HANG_SECONDS = 1\n"
+                "unittest.TextTestRunner(buffer=True, resultclass=run.WatchedResult).run(T('test_hangs'))\n")
+        done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=50)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("in test_hangs", done.stderr)
+
+
+class TestShuffledRuns(unittest.TestCase):
+    """--shuffle SEED: another order of the classes, and of the tests in each class, always the same for the same seed. A test
+    that only passes after another one is found; a class stays whole, so its setUpClass runs once."""
+
+    def order(self, *args) -> list:
+        done = subprocess.run([sys.executable, "-I", str(HERE / "run.py"), "--list", "-k", "test_props.", "-k", "test_state.", *args],
+                              capture_output=True, text=True, timeout=60)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout.split()
+
+    def test_a_seed_gives_one_order_of_the_same_tests_with_whole_classes(self):
+        plain, a, again, b = (self.order(*x) for x in ((), ("--shuffle", "a"), ("--shuffle=a",), ("--shuffle", "b")))
+        self.assertEqual(a, again)
+        self.assertEqual(sorted(a), sorted(plain))
+        self.assertEqual(len({tuple(plain), tuple(a), tuple(b)}), 3)
+        classes = [t.rsplit(".", 1)[0] for t in a]
+        self.assertEqual(sum(x != y for x, y in zip(classes, classes[1:])) + 1, len(set(classes)))
+
+    def test_every_repeat_has_an_order_of_its_own_and_children_get_the_seed(self):
+        run = load_runner()
+        self.assertEqual([run.order_seed("s", n) for n in (1, 2, 3)], ["s", "s/2", "s/3"])
+        self.assertEqual(run.order_seed("", 2), "")
+        self.assertEqual(run.child_args(run.parse_args(["--shuffle=s", "--cov"])), ["--shuffle", "s"])
+
+
 class TestPushGate(unittest.TestCase):
     """The Claude Code hook in .claude/hooks/ blocks `git push` unless the fast suite passes. The Claude Code hooks
     reference (code.claude.com/docs/en/hooks, "Timeouts", read 2026-12-12) says a PreToolUse hook that times out or
@@ -1964,9 +2076,9 @@ class TestCiSpendsNoTimeOnStaleRuns(unittest.TestCase):
         """Seven jobs are seven full runs: --jobs auto cut a full run from 341 s to about 100 s on a 4-core Linux
         machine. The coverage job stays on one process: run.py measures one process and refuses --cov with --jobs."""
         text = source(REPO / ".github" / "workflows" / "ci.yml")
-        self.assertIn("run: python launchpad/tests/run.py --quiet --as ${{ matrix.persona }} --jobs auto\n", text)
+        self.assertIn("run: python launchpad/tests/run.py --quiet --as ${{ matrix.persona }} --shuffle ${{ matrix.persona }} --jobs auto\n", text)
         self.assertIn("run: python launchpad/tests/run.py --quiet --jobs auto\n", text)
-        self.assertIn("run: python launchpad/tests/run.py --quiet --cov --min 85\n", text)
+        self.assertIn("run: python launchpad/tests/run.py --quiet --cov --min 90\n", text)
 
     def test_every_job_has_a_time_limit(self):
         text = source(REPO / ".github" / "workflows" / "ci.yml")

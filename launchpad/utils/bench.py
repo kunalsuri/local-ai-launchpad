@@ -230,7 +230,7 @@ def parse_bench_csv(text: str):
         try:
             if int(row.get("n_gen") or 0) > 0:
                 speed = int(float(row["avg_ts"]) + 0.5)
-        except (ValueError, OverflowError, KeyError):
+        except (ValueError, OverflowError, KeyError, TypeError):    # TypeError: a row cut off before its last column
             continue
     return speed
 

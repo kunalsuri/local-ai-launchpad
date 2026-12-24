@@ -520,6 +520,13 @@ def _tool(fn) -> dict:
 CALL_WORDS = ("tool_calls", "function_call", "tool_use", "input_json_delta")
 
 
+def _sse_lines(body) -> list:
+    """The lines of a server-sent-events reply. They end at CR LF, LF or CR and at nothing else (the WHATWG rule).
+    str.splitlines() also splits at U+2028, U+0085 and others, which JSON may hold unescaped inside a string: one such
+    character in a tool call cut its line in two, and in log mode the call was not reported."""
+    return re.split(r"\r\n|\n|\r", (body or b"").decode("utf-8", "replace"))
+
+
 def _mentions_call(text: str) -> bool:
     return any(w in text for w in CALL_WORDS)
 
@@ -646,7 +653,7 @@ def read_reply(body: bytes, streamed: bool) -> tuple:
             unreadable = _mentions_call(body.decode("utf-8", "replace"))
             texts, calls = [], {}
         return "\n".join(texts), list(calls.values()), unreadable
-    for line in body.decode("utf-8", "replace").splitlines():
+    for line in _sse_lines(body):
         payload = line[5:].strip() if line.startswith("data:") else "[DONE]"
         if payload == "[DONE]":
             continue
@@ -699,7 +706,7 @@ SSE_END = re.compile(rb"\r?\n\r?\n")        # what ends one server-sent event
 def _has_tool_call(event: bytes) -> bool:
     """Does this server-sent event carry (a piece of) a tool call, in any format read above? One that mentions a
     tool-call word (CALL_WORDS) but cannot be read counts as yes: block mode holds what it cannot judge."""
-    for line in event.decode("utf-8", "replace").splitlines():
+    for line in _sse_lines(event):
         payload = line[5:].strip() if line.startswith("data:") else ""
         if not _mentions_call(payload):
             continue
@@ -816,7 +823,7 @@ def _usage_of(data) -> tuple:
 
 def parse_usage(body: bytes, streamed: bool) -> tuple:
     """(prompt tokens, generated tokens) a reply reports; a streamed reply reports them in its last chunk that has any."""
-    pieces = [line[5:].strip() for line in (body or b"").decode("utf-8", "replace").splitlines() if line.startswith("data:")] \
+    pieces = [line[5:].strip() for line in _sse_lines(body) if line.startswith("data:")] \
         if streamed else [(body or b"").decode("utf-8", "replace")]
     found = (None, None)
     for piece in pieces:
@@ -832,7 +839,7 @@ def parse_speed(body: bytes, streamed: bool):
     """Tokens per second of a reply, as llama-server itself measured it (timings.predicted_per_second; in a streamed
     reply, the last chunk that has it), rounded to one decimal. None when the reply does not say or says something that
     is not a positive finite number: the guard never works a speed out itself."""
-    pieces = [line[5:].strip() for line in (body or b"").decode("utf-8", "replace").splitlines() if line.startswith("data:")] \
+    pieces = [line[5:].strip() for line in _sse_lines(body) if line.startswith("data:")] \
         if streamed else [(body or b"").decode("utf-8", "replace")]
     found = None
     for piece in pieces:

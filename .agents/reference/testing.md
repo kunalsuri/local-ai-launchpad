@@ -20,6 +20,9 @@ spent about two hours on tests. So:
 - **Not locally:** the `--as` personas and `--cov`, unless the owner asks. CI runs every OS, the personas and coverage
   in parallel. CI starts only on a pull request or a push to `main` (`ci.yml`), so a pushed branch alone is not tested;
   a new push to a pull request cancels the run before it.
+- **Is a changed line really tested?** `python launchpad/tools/mutate.py` breaks each line of `launchpad/utils/` that the branch
+  changed and lists what no test noticed ([how to read it](../../launchpad/tests/README.md#would-a-test-notice)). Use it for
+  the modules that guard something. It is optional and never a gate.
 - **Know the known failures** before you run: a failure the branch did not cause is checked against `main` once (with
   `-k`, not a full run) and reported as a finding.
 

@@ -42,6 +42,13 @@ class TestRead(Base):
         self.file.write_text("garbage line\nk=v\n", encoding="utf-8")
         self.assertEqual(state.all(), {"k": "v"})
 
+    def test_a_byte_that_is_not_utf_8_loses_only_its_own_line(self):
+        """A damaged file raised UnicodeDecodeError at every start, and the only way out was to delete it by hand."""
+        self.file.write_bytes(b"guard_mode=block\nmodel=\xff\xfe\n")
+        self.assertEqual(state.get("guard_mode"), "block")
+        state.set("model", "m.gguf")
+        self.assertEqual(state.all(), {"guard_mode": "block", "model": "m.gguf"})
+
     def test_the_value_is_the_text_after_the_first_equals(self):
         self.file.write_text("c=x=y\nb=two words\n", encoding="utf-8")
         self.assertEqual(state.get("c"), "x=y")

@@ -1138,7 +1138,7 @@ class App:
         port, preset, ctx = body.get("port"), body.get("preset"), body.get("ctx")
         if port is not None and (type(port) is not int or not 1024 <= port <= 65535):
             return 400, {"error": "The port must be a number from 1024 to 65535."}
-        if preset is not None and preset not in chat_server.PRESETS:
+        if preset is not None and (not isinstance(preset, str) or preset not in chat_server.PRESETS):
             return 400, {"error": "Unknown setting. Reload the page."}
         if ctx is not None and (type(ctx) is not int or not chat_server.CTX_MIN <= ctx <= chat_server.CTX_MAX):
             return 400, {"error": f"The context length must be a whole number from {chat_server.CTX_MIN} to "
@@ -1796,6 +1796,16 @@ with <img src>. Every POST needs the token and says so with token=True; tests/te
 Raw = namedtuple("Raw", "body ctype csp extra", defaults=(CSP, None))      # a reply that is not JSON
 
 
+def address(text: str):
+    """urlparse, except that a path or an Origin that is no address (an opening bracket for a host) reads as empty: it
+    matches no route and no host, so it is refused with an answer. urlparse raises ValueError, which closed the
+    connection without one."""
+    try:
+        return urlparse(text)
+    except ValueError:
+        return urlparse("")
+
+
 def _flag(q: dict, name: str) -> bool:
     return (q.get(name) or ["0"])[0] == "1"
 
@@ -2018,7 +2028,7 @@ def make_handler(app: App):
         def do_GET(self):
             if not self.host_ok():
                 return self.reply(403, {"error": "forbidden"})
-            url = urlparse(self.path)
+            url = address(self.path)
             q = parse_qs(url.query)
             route = ROUTES.get(("GET", url.path))
             if route is None:
@@ -2031,7 +2041,7 @@ def make_handler(app: App):
         def refused(self) -> bool:
             """Host, Origin and token, the checks every POST passes, from the headers alone: True when one fails."""
             origin = self.headers.get("Origin")
-            return (not self.host_ok() or bool(origin and urlparse(origin).netloc != self.headers.get("Host"))
+            return (not self.host_ok() or bool(origin and address(origin).netloc != self.headers.get("Host"))
                     or not self.token_ok())
 
         def refusal(self) -> bool:
@@ -2073,10 +2083,10 @@ def make_handler(app: App):
                 return self.reply(400, {"error": "Content-Length is not a number."})
             if length > cap:
                 return self.reply(413, {"error": too_large})
-            self.answer(route, parse_qs(urlparse(self.path).query), b"".join(parts))
+            self.answer(route, parse_qs(address(self.path).query), b"".join(parts))
 
         def do_POST(self):
-            route = ROUTES.get(("POST", urlparse(self.path).path))
+            route = ROUTES.get(("POST", address(self.path).path))
             if route is not None and route.raw:
                 return self.post_raw(route)
             cap, too_large = route.limit if route is not None and route.limit else (MAX_BODY, "Request too large.")
@@ -2105,10 +2115,10 @@ def make_handler(app: App):
                 return self.reply(400, {"error": "bad request"})
             if not isinstance(body, dict):
                 return self.reply(400, {"error": "bad request"})
-            route = ROUTES.get(("POST", urlparse(self.path).path))
+            route = ROUTES.get(("POST", address(self.path).path))
             if route is None:
                 return self.reply(404, {"error": "not found"})
-            self.answer(route, parse_qs(urlparse(self.path).query), body)      # ?stream=ID of the speech routes
+            self.answer(route, parse_qs(address(self.path).query), body)      # ?stream=ID of the speech routes
 
     return Handler
 

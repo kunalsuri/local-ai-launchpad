@@ -1607,6 +1607,17 @@ class TestReplySpeed(GuardBase):
         body = "".join(f"data: {json.dumps(c)}\n\n" for c in chunks) + "data: [DONE]\n\n"
         self.assertEqual(guard.parse_speed(body.encode(), True), 8.0)
 
+    def test_a_stream_without_a_space_after_data_reads_the_same(self):
+        """The space is optional in server-sent events, and other servers leave it out."""
+        body = b'data:{"choices":[{"delta":{"content":"h"}}],"usage":{"prompt_tokens":3,"completion_tokens":2},"timings":{"predicted_per_second":8.0}}\n\n'
+        self.assertEqual((guard.parse_speed(body, True), guard.parse_usage(body, True), guard.parse_stream(body)[0]), (8.0, (3, 2), "h"))
+
+    def test_a_stream_of_llama_servers_own_completion_endpoint_is_read(self):
+        """/completion streams {"content": "..."} with no "choices" around it."""
+        body = b'data: {"content": "rm "}\n\ndata: {"content": "-rf", "stop": true, "tokens_predicted": 2}\n\n'
+        self.assertEqual(guard.parse_stream(body), ("rm -rf", []))
+        self.assertEqual(guard.parse_usage(body, True), (None, 2))
+
     def test_no_figure_or_a_strange_one_is_none_never_a_guess(self):
         for timings in ({}, {"predicted_per_second": "fast"}, {"predicted_per_second": -1}, {"predicted_per_second": True},
                         {"predicted_per_second": float("inf")}, {"predicted_per_second": 0}):
@@ -2832,6 +2843,7 @@ class TestBlockMode(GuardBase):
         self.patch_scan(16)                          # keeps (and holds) at most 64 bytes
         status, _, body = self.ask(x_noblank=True, stream=True)
         self.assertNotIn(b"aaaa", body, "the oversized line is not passed on")
+        self.assertIn(b"longer than the guard can check", body, "the client is told why the stream ends here")
         self.assertEqual([e["finding"]["id"] for e in self.events("blocked")], ["too-long"])
 
     def test_a_streamed_text_reply_longer_than_the_guard_keeps_is_said_to_be_cut(self):
@@ -2901,6 +2913,20 @@ class TestBlockMode(GuardBase):
         status, _, body = self.ask(x_raw=said, x_ctype="text/event-stream", stream=True)
         self.assertEqual(body, said.encode())
         self.assertEqual(self.events("blocked"), [])
+
+    def test_a_line_separator_inside_a_tool_call_does_not_hide_it(self):
+        """U+2028 and U+0085 may stand unescaped in JSON and end no line of an event stream. str.splitlines() split there:
+        log mode then said nothing about the call, and block mode blocked a harmless one."""
+        for mark in ("\u2028", "\u2029", "\x85", "\x1e"):
+            for command, found in ((f"echo {mark}\n{self.DANGER}", True), (f"echo {mark}", False)):
+                event = {"choices": [{"index": 0, "delta": {"tool_calls": [{"index": 0, "function": {
+                    "name": "bash", "arguments": json.dumps({"command": command}, ensure_ascii=False)}}]}}]}
+                body = f"data: {json.dumps(event, ensure_ascii=False)}\n\ndata: [DONE]\n\n"
+                with self.subTest(mark=ascii(mark), found=found):
+                    act = self.g.review("/v1/chat/completions", b"{}", body.encode(), True)
+                    self.assertEqual("pipe-to-shell" in [f["id"] for f in act["findings"]], found)
+                    status, _, got = self.ask(x_raw=body, x_ctype="text/event-stream", stream=True)
+                    self.assertEqual(got == body.encode(), not found, "block mode passes the harmless one on unchanged")
 
     def test_log_mode_still_relays_a_dangerous_tool_call(self):
         self.g.mode = "log"
