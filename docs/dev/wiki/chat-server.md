@@ -2,7 +2,7 @@
 sources: [launchpad/utils/chat_server.py, launchpad/scripts/lib/linux_parent.py]
 tests: [launchpad/tests/test_chat_server.py, launchpad/tests/fake_llama_server.py]
 decisions: []
-checked_at: 22c21b1
+checked_at: b28fb6a
 ---
 # The chat server ("Start the Model")
 
