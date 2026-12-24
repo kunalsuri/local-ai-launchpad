@@ -29,6 +29,25 @@ file in the recipe. The lock names each package's exact version and the hash of 
 that does not match. It contacts `pypi.org`,
 `files.pythonhosted.org` and `github.com` (uv's Python download; unchecked).
 
+## Update
+
+A new launchpad version can name a newer version of an app. The launchpad compares the installed version with the
+recipe on your computer; it does not ask the internet. Home shows a short notice, the app's card shows **Installed
+version** and **Update to X**, and `launchpad app list` and `launchpad app start` print one line.
+
+1. Stop the app.
+2. Copy its data folder, `.external-apps/<name>/data/` (under `LP_APPS_DIR` when that is set). A newer version may
+   change the data, and the old version may not read it.
+   MLflow 3.19.0 changes a 3.18.1 database in place at its first start and logs that older versions cannot use it
+   afterwards (seen on Linux; the old traces were still there).
+3. Press **Update to X** on the card, or run `launchpad app install <name>`.
+
+While something listens on the app's port (3000 or 5055), for example the app started in another terminal, the install
+of an app you already have is refused and says so.
+
+Your chats, traces, key and sign-in password are kept. Packages that only the old version needed are removed. This works
+the same for Open WebUI and MLflow.
+
 ## Start, open and stop
 
 On the page: start a chat first, because Open WebUI reaches the model through the guarded address. Then press **Start**,
@@ -108,7 +127,7 @@ on this computer into a trace.
 MLflow's settings, including its **Assistant** panel, and can ask the Assistant to work. The Assistant can run a
 coding-agent program it finds on your PATH (`claude` or `codex`, which MLflow starts with their permission prompts
 turned off), or call a model server that is set up in it, and it has a tool that runs commands on this computer. MLflow
-3.18.1 has no setting that turns the Assistant off, and none that refuses local pages. What the launchpad does about it:
+3.19.0 has no setting that turns the Assistant off, and none that refuses local pages. What the launchpad does about it:
 
 - MLflow gets only the basics of your environment (PATH, language, temp folders, proxy and certificate settings): no
   API key or token you set in your shell reaches it or the programs it starts.
@@ -137,9 +156,9 @@ shows the licence and what it may connect to first; pressing **Install** is your
 On Windows: `launchpad.bat app install mlflow` and `launchpad.bat app start mlflow`.
 
 The install uses the Python 3.14 the launchpad already runs on, builds `.external-apps/mlflow/env` and installs
-`mlflow==3.18.1` and every package it needs from a lock file with a hash for every file. On a Linux test machine with a
-fast connection the install command took about 5 seconds, both with uv's download cache empty and with it full (timed
-around the command, one run each); the environment is about 670 MB (`du`). It contacts `pypi.org`,
+`mlflow==3.19.0` and every package it needs from a lock file with a hash for every file. On a Linux test machine with a
+fast connection the install command took about 4 seconds with uv's download cache empty and under 1 second with it full
+(timed around the command, one run each); the environment is about 640 MB, and 700 MB after the first start (`du`). It contacts `pypi.org`,
 `files.pythonhosted.org` and `github.com` (uv's Python download, only when Python 3.14 is missing; unchecked). Intel
 Macs: the lock picks versions that have wheels for them, but an install there was not tried.
 
@@ -187,7 +206,7 @@ were not tried.
 Your agent needs only the small `mlflow-tracing` package (25 packages, about 40 to 55 MB), in its own environment:
 
 ```bash
-pip install mlflow-tracing==3.18.1
+pip install mlflow-tracing==3.19.0
 export MLFLOW_TRACKING_URI=http://127.0.0.1:5055 MLFLOW_DISABLE_TELEMETRY=true
 ```
 

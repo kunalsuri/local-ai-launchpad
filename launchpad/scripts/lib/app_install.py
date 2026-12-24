@@ -9,7 +9,8 @@ Usage (run with the project's own Python; utils/external_apps.py starts it as an
         2. uv venv --managed-python --python <python> D/<name>/env     only when env/ has no Python yet
         3. uv pip install --python D/<name>/env/... <package==version>
            or, when the recipe has a `lock` (a requirements file with every package at one version and its hashes,
-           next to app.json): uv pip install --python D/<name>/env/... --require-hashes -r <lock>
+           next to app.json): uv pip sync --python D/<name>/env/... --require-hashes <lock>, so that on an update
+           the packages only the old version needed leave env/
         4. D/<name>/data/, and D/<name>/key, secret and admin (its sign-in password) when they do not exist yet
            (kept on a reinstall); none of the three for a recipe with "uses_model": false (MLflow)
       Each step's exit status ends the install when it is not 0, and is returned (rule 7).
@@ -129,7 +130,7 @@ def install(name: str, apps: Path, recipes: Path) -> int:
         steps.append((data["package"], [uv, "pip", "install", "--python", str(py), data["package"]]))
     else:
         steps.append((f"{data['package']} and its dependencies, each checked against its hash",
-                      [uv, "pip", "install", "--python", str(py), "--require-hashes", "-r", str(recipes / name / lock)]))
+                      [uv, "pip", "sync", "--python", str(py), "--require-hashes", str(recipes / name / lock)]))
     for step, argv in steps:
         if code := run(step, argv):
             return code

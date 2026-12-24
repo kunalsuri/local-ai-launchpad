@@ -899,10 +899,6 @@ idna==3.22 \
     #   anyio
     #   requests
     #   yarl
-importlib-metadata==10.2.0 \
-    --hash=sha256:9413a2029fd9ca5669d27f1386071bbfe3c7ebca0545692ec975088241fe1d79 \
-    --hash=sha256:c7a4bf1c7479601f6b8e437cfc14f4f77028ba62a8f34ae95cd93d9774dfba51
-    # via mlflow-skinny
 itsdangerous==2.2.0 \
     --hash=sha256:c6242fc49e35958c8b15141343aa660db5fc54d4f13a1db01a3f5891b98700ef \
     --hash=sha256:e0050c0b7da1eea53ffaf149c0cfbb5c6e2e2b69c4bef22c81fa6eb73e5f6173
@@ -1058,10 +1054,6 @@ kiwisolver==1.5.1 \
     --hash=sha256:fc271a6f0a2126958f4090e5507b9da5848927dae331f8f763bd4aa642b3d2cd \
     --hash=sha256:febcce10f2bcdbb80b4ea919238a6a4ac13dbc4c7cadbe8d5d75c3682f8b5404
     # via matplotlib
-lazy-importer==0.1.0 ; python_full_version < '3.15' \
-    --hash=sha256:b2e296716ce015c0cd80e57b940e52727c5b934b34b8656d5ce06bdd0ee5fbdd \
-    --hash=sha256:bd93fab7bef18e842eea02b839410954d37889140dc64ca4d9680aec6880c739
-    # via importlib-metadata
 mako==1.4.3 \
     --hash=sha256:723296007c870bfd6b3f0c3230dba7198096e5269297ebf5e4eff9e7ffa39d4f \
     --hash=sha256:cd6537fe88d5fec315c55c2f8529bc4ce7a9a352ad7db3eeaa6a66e2dd4ec37a
@@ -1278,17 +1270,17 @@ matplotlib==3.11.2 \
     --hash=sha256:f2ac30cf5eb5dff1b584627ae0b0e1186551a4f69ae3c75073911da497a29170 \
     --hash=sha256:fea03cf56568cc1cba08b470be6a0559e71c3a5b688d54b7179bb35ba23d0821
     # via mlflow
-mlflow==3.18.1 \
-    --hash=sha256:09b6c15f4f0eee4e293d42bfe4a3cfe7e6aa3ea32ee474b625a5d7653fe50edb \
-    --hash=sha256:3bbd0d2b63cbbc53bd629c5983235814c0507e7108dc71808bccc340505753d5
+mlflow==3.19.0 \
+    --hash=sha256:3eb6abdb3e56723086f7ddf9f0e0718c0f2d97ce1ffc2ab7ac30bcfb3d4c0bde \
+    --hash=sha256:d2886a303ba9b3d6c1704fbe20c79b78f3fc0bf1653b4d87cdb0250f5a0a2f71
     # via -r requirements.in
-mlflow-skinny==3.18.1 \
-    --hash=sha256:41165c6d2c631931928f36b696a9ce784de499c17c381b0ee1fde9db7fec957a \
-    --hash=sha256:a1ee1382a4e49b032f3df6dda4ac7f858482df7eab845b081bcdb371d50c61bd
+mlflow-skinny==3.19.0 \
+    --hash=sha256:50f6fbe95475e5acf617c4bb87950300e827872f1391acc644c743fa60fcd939 \
+    --hash=sha256:6c4995a16fabb466c76af5d2343f2b79719e352ce708fadff3f4d9066f012c70
     # via mlflow
-mlflow-tracing==3.18.1 \
-    --hash=sha256:4a2ddbf0dd5633bde3ccca3d872db4c80b7e1306476d529af1af738fb5ac5ba4 \
-    --hash=sha256:57508ea57bda2bcfdffeb6c4597cd9d1109ecefea6746db6f9210e0fe8a39c5f
+mlflow-tracing==3.19.0 \
+    --hash=sha256:591867e2d28867c10511e73defc78585457fe1a409891ab0aede9e0b09cb5be1 \
+    --hash=sha256:d5b409d825bfa7132806656addacefae4e46911cdf7fdd9bf6a627a82004fc4a
     # via mlflow
 multidict==7.2.1 \
     --hash=sha256:02009b402129a73e1f3da68f48eb999afbacd29f25aef0d5052b84ff5c2786a2 \
@@ -2628,7 +2620,3 @@ yarl==1.25.1 \
     --hash=sha256:f61964f235a43738bfac50da46fc4254943a7eea3051aeb0b6fc7c992c29fadc \
     --hash=sha256:fe01645169a2112aa1d4ebc3e4c5f029c5c8f97adfc32e5d37c993b39a994d75
     # via aiohttp
-zipp==4.1.2 \
-    --hash=sha256:b30cb6cd253122169c47de245ca24a86bac2a5d3802ba15bf7ba6414eb9e144d \
-    --hash=sha256:cf474b90b07ea932637e17c6b9479de2b2882900b0d311bdaf4f5c000a15a97f
-    # via importlib-metadata

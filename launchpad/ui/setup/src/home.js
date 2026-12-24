@@ -89,6 +89,14 @@ function showChooser(on) {
   $("#home-error").textContent = "";
 }
 
+// An installed app that is older than its recipe: one short line each, with a link to its card in Settings.
+function renderAppUpdates(d) {
+  $("#home-updates").replaceChildren(...((d && d.apps) || []).filter((a) => a.update && ["installed", "running", "failed"].includes(a.state))
+    .map((a) => h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" },
+      a.title + " " + a.update + " is available. You have " + a.installed_version + ". ",
+      h("a", { class: "link", href: "#settings", onclick: () => { appToShow = a.name; } }, "Open Settings to update")))));
+}
+
 // The file list is authoritative. A previous download may have been removed or replaced.
 async function loadHome(refreshChat = booted) {
   const version = ++homeVersion;
@@ -96,6 +104,7 @@ async function loadHome(refreshChat = booted) {
   clearTimeout(nowTimer);
   const local = apiSoft("/api/models?inventory=1").catch(() => null);
   const nowSoft = apiSoft("/api/now").catch(() => null);   // the Guard page's live readings; read again every NOW_MS while Home is open
+  apiSoft("/api/apps").catch(() => null).then((d) => { if (version === homeVersion) renderAppUpdates(d); });
   if (refreshChat) {
     try {
       const current = await apiSoft("/api/chat");

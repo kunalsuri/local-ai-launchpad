@@ -67,7 +67,7 @@ class QuickServer(ThreadingHTTPServer):
 
 
 class FakeMlflow(BaseHTTPRequestHandler):
-    """Plays MLflow 3.18.1's routes the exporter uses. server.cfg changes how it answers; server.seen lists
+    """Plays MLflow 3.19.0's routes the exporter uses. server.cfg changes how it answers; server.seen lists
     (method, path, headers, body) of every request."""
 
     def log_message(self, *_a):
@@ -96,7 +96,7 @@ class FakeMlflow(BaseHTTPRequestHandler):
                 return self.reply(503, b"starting", "text/plain")
             return self.reply(cfg.get("health_code", 200), cfg.get("health", b"OK"), "text/plain")
         if self.path == "/version":                              # MLflow answers its version as plain text
-            return self.reply(200, cfg.get("version", b"3.18.1"), "text/html; charset=utf-8")
+            return self.reply(200, cfg.get("version", b"3.19.0"), "text/html; charset=utf-8")
         if self.path.startswith("/api/2.0/mlflow/experiments/get-by-name?experiment_name=launchpad"):
             if "lookup" in cfg:
                 return self.reply(200, cfg["lookup"])
