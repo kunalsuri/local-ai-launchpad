@@ -13,6 +13,7 @@ import os
 import shutil
 import shlex
 import socket
+import subprocess
 import sys
 import tempfile
 import threading
@@ -323,6 +324,8 @@ class TestSetupPageRequests(tus.UiBase):
         self.app.apps = mock.Mock(**{f"{name}.return_value": (200, {}) for name in ("install", "stop", "credentials")},
                                   **{"status.return_value": {}, "root": self.tmp})
         self.enterContext(mock.patch.object(hub, "http_open", side_effect=OSError("no network in tests")))
+        # A route that starts a program belongs in LEFT_OUT, or needs a stand-in here.
+        self.enterContext(mock.patch.object(subprocess, "Popen", side_effect=AssertionError("a made-up request started a program")))
         self.enterContext(contextlib.redirect_stderr(io.StringIO()))
         self.raised = []
         self.server.handle_error = lambda *_: self.raised.append(sys.exc_info()[1])

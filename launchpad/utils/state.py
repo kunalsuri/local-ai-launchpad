@@ -156,8 +156,8 @@ def progress() -> dict:
 
 
 def _lines(target: Path) -> list:
-    """The file's lines. A byte that is not UTF-8 (a damaged file) becomes U+FFFD: only its own line is lost, where an
-    error here would stop every start of the program."""
+    """The file's lines. A byte that is not UTF-8 (a damaged file) becomes U+FFFD: that one value is wrong, where an error
+    here would stop every start of the program."""
     return target.read_text(encoding="utf-8", errors="replace").splitlines()
 
 

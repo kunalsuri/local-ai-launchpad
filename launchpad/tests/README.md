@@ -36,7 +36,7 @@ module, a class or a method name each work. `pytest tests -q` also works with th
 ## What fails a test although its assertions pass
 
 A test can be green while the program fails out of its sight. `run.py` (`WatchedResult`) makes these an error of the test
-that ran, in every run on every OS:
+that ran, in every run on every OS (not under pytest):
 
 - an exception in a background thread, in a finalizer, or in the handler of a local server (a client that went away is
   no fault);
@@ -45,7 +45,8 @@ that ran, in every run on every OS:
 - an environment variable or a working folder left changed for the next test;
 - a test that runs longer than `HANG_SECONDS`: the process ends and prints where every thread is.
 
-Only the test process is watched, not the programs a test starts. `test_harness.TestRunnerNoticesSilentFaults` shows
+Only the test process is watched, not the programs a test starts. A thread or a finalizer can be late, so a fault can be
+put on the next test: the message says so. What a `setUpClass` leaves in the environment is reported at the end of the run. `test_harness.TestRunnerNoticesSilentFaults` shows
 each one failing.
 
 `--shuffle SEED` changes the order of the classes and of the tests in each. CI's persona jobs use the persona's name as the

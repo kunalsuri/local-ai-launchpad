@@ -125,5 +125,5 @@ def check(test, make, holds, cases: int = 200) -> None:
         error = _fails(holds, value)
         if error is not None:
             value, error = shrink(holds, value, error)
-            raise test.failureException(f"seed {seed}, case {n}: {type(error).__name__}: {error}\n"
+            raise test.failureException(f"seed {seed}, case {n}: {type(error).__name__}: {ascii(str(error))[1:-1]}\n"
                                         f"  smallest input found: {ascii(value)[:1500]}") from error

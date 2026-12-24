@@ -106,25 +106,27 @@ def _skipped(node) -> bool:
 
 
 def mutants(source: str, lines=None, seed: int = 0) -> list:
-    """At most one change per line -> [{line, before, after, source}], in line order. lines: only these."""
+    """At most one change per line -> [{line, statement, before, after, source}], in line order. lines: only these.
+    statement: the line where the statement around it starts (a table over many lines runs as its first line)."""
     raw = source.encode()
     starts = [0]
     for row in raw.split(b"\n"):
         starts.append(starts[-1] + len(row) + 1)
     found: dict = {}
 
-    def visit(node):
+    def visit(node, statement=0):
         if _skipped(node):
             return
+        statement = node.lineno if isinstance(node, ast.stmt) else statement
         for old, new in variants(node):
             if lines is None or old.lineno in lines:
-                found.setdefault(old.lineno, []).append((old, new))
+                found.setdefault(old.lineno, []).append((old, new, statement))
         for name, value in ast.iter_fields(node):
             if name in ("annotation", "returns", "decorator_list"):
                 continue
             for child in value if isinstance(value, list) else [value]:
                 if isinstance(child, ast.AST):
-                    visit(child)
+                    visit(child, statement)
     visit(ast.parse(source))
     out = []
     rows = [row.decode() for row in raw.split(b"\n")]
@@ -133,7 +135,7 @@ def mutants(source: str, lines=None, seed: int = 0) -> list:
         # off comes last: it is often the same program (a buffer size, a cap).
         order = sorted(found[line], key=lambda pair: (_number(pair[0]), hashlib.sha256(
             f"{seed}|{rows[line - 1].strip()}|{ast.dump(pair[0])}|{ast.dump(pair[1])}".encode()).hexdigest()))
-        for old, new in order:
+        for old, new, statement in order:
             a = starts[old.lineno - 1] + old.col_offset
             b = starts[old.end_lineno - 1] + old.end_col_offset
             text = ast.unparse(ast.fix_missing_locations(new))
@@ -145,7 +147,7 @@ def mutants(source: str, lines=None, seed: int = 0) -> list:
             except (SyntaxError, ValueError):
                 continue
             before = " ".join(raw[a:b].decode().split())
-            out.append({"line": line, "before": before, "after": text, "source": changed})
+            out.append({"line": line, "statement": statement, "before": before, "after": text, "source": changed})
             break
     return out
 
@@ -269,10 +271,11 @@ def measure(module: str, copies: "queue.Queue", pool, picked: list) -> dict:
     lines_of = {name: set(rows) for name, (_, _, rows) in ran.items()}
 
     def one(m):
-        if m["line"] in at_import:                          # a constant or a table: any test can depend on it
-            chosen = list(ran)
-        else:
-            chosen = [name for name in ran if m["line"] in lines_of[name]]
+        for line in (m["line"], m["statement"]):
+            # Run while importing: a constant or a table, so any test can depend on it.
+            chosen = list(ran) if line in at_import else [name for name in ran if line in lines_of[name]]
+            if chosen:
+                break
         if not chosen:
             return "unseen", m
         chosen.sort(key=lambda name: ran[name][0])
@@ -312,6 +315,8 @@ def main(argv: list | None = None) -> int:
     ap.add_argument("--jobs", type=int, default=min(os.cpu_count() or 1, 8), metavar="N")
     ap.add_argument("--trace", default="", help=argparse.SUPPRESS)          # inside a copy: modules are test classes
     args = ap.parse_args(argv)
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="backslashreplace")       # a line may hold a character this terminal cannot show
     if args.trace:
         print(json.dumps(trace(args.trace, args.modules)))
         return 0

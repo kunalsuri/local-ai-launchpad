@@ -82,6 +82,10 @@ class TestMeasuring(unittest.TestCase):
             return a > 3
         def never(a):
             return a > 3
+        TABLE = (
+            1,
+            2,
+        )
         '''
     TEST = '''\
         import sys, unittest
@@ -92,6 +96,7 @@ class TestMeasuring(unittest.TestCase):
             def test_it(self):
                 self.assertIs(tiny.tested(4), True)
                 self.assertIs(tiny.tested(3), False)
+                self.assertEqual(tiny.TABLE, (1, 2))
                 tiny.only_run(4)
         '''
 
@@ -131,7 +136,8 @@ class TestMeasuring(unittest.TestCase):
         self.assertRegex(said, r"survived  launchpad/utils/tiny\.py:4 ")
         self.assertRegex(said, r"not run  launchpad/utils/tiny\.py:6 ")
         self.assertNotIn("tiny.py:2 ", said)
-        self.assertIn("tiny: 1 of 2 changes noticed, 1 not run", said)
+        self.assertNotRegex(said, r"tiny\.py:(8|9) ", "Python reports no event for a line inside a table: it is run with the table")
+        self.assertIn("tiny: 3 of 4 changes noticed, 1 not run", said)
         self.assertEqual(self.git("status", "--porcelain"), "")
 
     def test_with_no_module_only_changed_lines_are_measured(self):
@@ -140,7 +146,7 @@ class TestMeasuring(unittest.TestCase):
         path.write_text(path.read_text(encoding="utf-8") + "def new(a):\n    return a < 9\n", encoding="utf-8")
         code, said = self.measure("--since", "HEAD")
         self.assertEqual(code, 0)
-        self.assertRegex(said, r"not run  launchpad/utils/tiny\.py:8 ")
+        self.assertRegex(said, r"not run  launchpad/utils/tiny\.py:12 ")
         self.assertIn("tiny: 0 of 0 changes noticed, 1 not run", said)
 
     def test_tests_that_fail_without_a_change_are_no_measurement(self):

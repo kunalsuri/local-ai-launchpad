@@ -56,7 +56,7 @@ PERSONAS = {"mac": ("Darwin", "arm64"), "mac-intel": ("Darwin", "x86_64"),
 
 # What went wrong out of a test's sight since it started. The hooks below write here; WatchedResult reads it.
 _silent: list = []
-HANG_SECONDS = 900      # one test, far above the slowest one (the real browser on CI), far below the CI job's limit
+HANG_SECONDS = 300      # one test: the slowest took 51 s on CI (a real browser), and a CI job may take 20 or 30 minutes
 
 
 def _no_internet(event: str, args: tuple) -> None:
@@ -65,11 +65,11 @@ def _no_internet(event: str, args: tuple) -> None:
     if event == "socket.connect":
         sock, address = args
         host = address[0] if isinstance(address, tuple) and sock.type != socket.SOCK_DGRAM else ""
-    elif event == "socket.getaddrinfo":
+    elif event in ("socket.getaddrinfo", "socket.gethostbyname", "socket.gethostbyaddr"):
         host = args[0].decode("ascii", "replace") if isinstance(args[0], bytes) else args[0] or ""
     else:
         return
-    if host and host not in ("localhost", "::1", "0.0.0.0", "::") and not host.startswith("127."):
+    if host and host not in ("localhost", "::1", "0.0.0.0", "::", socket.gethostname()) and not host.startswith("127."):
         _silent.append(f"tried to reach {host}: a test may not leave this computer")
         raise OSError(f"tests may not reach {host}")
 
@@ -89,8 +89,8 @@ _handle_error = socketserver.BaseServer.handle_error
 
 
 def _note_handler(server, request, client_address) -> None:
-    """A handler that raises closes the connection without an answer. A client that went away (OSError) is no fault."""
-    if not isinstance(sys.exc_info()[1], OSError):
+    """A handler that raises closes the connection without an answer. A client that went away or went quiet is no fault."""
+    if not isinstance(sys.exc_info()[1], (ConnectionError, TimeoutError)):
         _silent.append("a server's handler raised\n" + traceback.format_exc())
     _handle_error(server, request, client_address)
 
@@ -98,11 +98,17 @@ def _note_handler(server, request, client_address) -> None:
 class WatchedResult(unittest.TextTestResult):
     """Times each test, and fails it for what it did not see: an exception in a background thread, in a server's handler or
     in a finalizer, a way out to the internet, a changed environment variable or working folder. A test that hangs ends
-    the process with a traceback of every thread. Only this process is watched, not the programs a test starts."""
+    the process with a traceback of every thread. Only this process is watched, not the programs a test starts.
+
+    A fault between two tests (setUpClass, a thread or a finalizer that is late) is put on the next one, whose message says
+    that it can come from before it. What a class leaves in the environment is known only at the end of the run."""
 
     def startTestRun(self):
         super().startTestRun()
         self.timings = []
+        self._at_start = dict(os.environ)
+        _silent.clear()
+        self._limit_time()
         if not getattr(sys, "_lp_no_internet", False):          # an audit hook cannot be removed: one per process
             sys.addaudithook(_no_internet)
             sys._lp_no_internet = True
@@ -111,31 +117,54 @@ class WatchedResult(unittest.TextTestResult):
         socketserver.BaseServer.handle_error = _note_handler
 
     def stopTestRun(self):
+        faulthandler.cancel_dump_traceback_later()
+        if left := self._changed(self._at_start):
+            _silent.append(f"a test class left these environment variables changed: {left}")
+        if _silent:
+            self._setupStdout()                                 # as unittest does for a setUpClass that fails (--quiet)
+            self._fail(unittest.suite._ErrorHolder("the_end_of_the_run"))
+            self._restoreStdout()
         threading.excepthook, sys.unraisablehook, socketserver.BaseServer.handle_error = self._hooks
         super().stopTestRun()
 
-    def startTest(self, test):
-        _silent.clear()
-        self._before = dict(os.environ), os.getcwd()
+    @staticmethod
+    def _limit_time() -> None:
+        """Start the count again: at the start of the run and of each test, and after each test (for the next setUpClass)."""
         faulthandler.dump_traceback_later(HANG_SECONDS, exit=True, file=sys.__stderr__)
+
+    @staticmethod
+    def _changed(before: dict) -> str:
+        """The names only: a value can be a secret."""
+        return ", ".join(sorted(k for k in before.keys() | os.environ.keys() if before.get(k) != os.environ.get(k)))
+
+    def _fail(self, test) -> None:
+        said = "not seen by the test itself, in it or just before it:\n" + "\n".join(_silent)
+        _silent.clear()
+        self.addError(test, (AssertionError, AssertionError(said), None))
+
+    def startTest(self, test):
+        self._before = dict(os.environ), os.getcwd()
+        self._limit_time()
         super().startTest(test)
         self._t0 = time.perf_counter()
 
     def stopTest(self, test):
         self.timings.append((time.perf_counter() - self._t0, test.id()))
-        faulthandler.cancel_dump_traceback_later()
-        faults = [*_silent]
+        self._limit_time()
         env, folder = self._before
-        changed = sorted(k for k in env.keys() | os.environ.keys() if env.get(k) != os.environ.get(k))
-        if changed:
-            faults.append(f"left these environment variables changed for the next test: {', '.join(changed)}")
+        if left := self._changed(env):
+            _silent.append(f"left these environment variables changed for the next test: {left}")
             os.environ.clear()
             os.environ.update(env)
-        if os.getcwd() != folder:
-            faults.append("left another working folder for the next test")
+        try:
+            moved = os.getcwd() != folder
+        except OSError:                                         # the folder it went to is deleted
+            moved = True
+        if moved:
+            _silent.append("left another working folder for the next test")
             os.chdir(folder)
-        if faults:
-            self.addError(test, (AssertionError, AssertionError("out of the test's sight:\n" + "\n".join(faults)), None))
+        if _silent:
+            self._fail(test)
         super().stopTest(test)
 
 
@@ -218,6 +247,14 @@ def worst(codes: list) -> int:
     return max(codes, default=0)
 
 
+def run_part(cmd: list, output: Path, env: dict) -> tuple:
+    """-> (exit code, what it printed). Into a file, not a pipe: a server that a hanging test left behind holds the pipe
+    open, and waiting for its end is waiting for that server."""
+    with open(output, "wb") as out:
+        status = subprocess.run(cmd, stdout=out, stderr=subprocess.STDOUT, env=env).returncode
+    return status, output.read_text(encoding="utf-8", errors="replace")
+
+
 def run_parallel(args: argparse.Namespace, seed: str = "") -> tuple:
     """Run the selected tests in args.jobs processes, one chunk of whole classes each (chunks()). Each process isolates
     its own state (main() -> isolate_user_state). A passing part prints one line; a failing one prints its output."""
@@ -237,9 +274,8 @@ def run_parallel(args: argparse.Namespace, seed: str = "") -> tuple:
         path = tmp / f"part{i}.txt"
         path.write_text("\n".join(parts[i]) + "\n", encoding="utf-8")
         t0 = time.perf_counter()
-        done = subprocess.run(base + ["--classes", str(path)], capture_output=True, text=True, encoding="utf-8",
-                              errors="replace", env=env)
-        return done.returncode, done.stdout + done.stderr, time.perf_counter() - t0
+        status, output = run_part(base + ["--classes", str(path)], tmp / f"part{i}.out", env)
+        return status, output, time.perf_counter() - t0
 
     codes = []
     try:
@@ -450,6 +486,8 @@ def main(argv: list | None = None) -> int:
     import term
     term.require_python()   # a pass on an unsupported Python means nothing
     args = parse_args(argv)
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="backslashreplace")       # a failure may name a character this terminal cannot show
     if args.cov:
         return run_with_coverage(child_args(args), args.min)
     mode = record_mode(args)
