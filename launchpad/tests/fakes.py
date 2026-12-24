@@ -73,6 +73,18 @@ HOST_CASES = [
 ANY_SHA = "0" * 64
 
 
+def parse_reply(body: bytes) -> tuple:
+    """A JSON reply (/v1/chat/completions, /v1/messages, /v1/responses, /v1/completions, /completion) -> (text, [tool calls])."""
+    import guard        # here, not at the top: only the Guard's tests need it
+    return guard.read_reply(body, False)[:2]
+
+
+def parse_stream(body: bytes) -> tuple:
+    """A streamed reply (server-sent events, "data: {...}" lines) put back together -> (text, [tool calls])."""
+    import guard
+    return guard.read_reply(body, True)[:2]
+
+
 class PublishesAny(dict):
     """hub.published_hashes' answer for a test that is not about checksums: every file has ANY_SHA published
     (pair it with fake_fetch, whose digest is ANY_SHA too)."""

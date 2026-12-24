@@ -104,15 +104,17 @@ class TestDelete(Base):
     def test_deletes_the_model_and_its_record(self):
         self.put("a.gguf", source="o/A-GGUF")
         self.put("b.gguf")
-        removed, error = lm.delete(self.dir, "a.gguf")
-        self.assertEqual(error, "")
-        self.assertEqual(sorted(removed), ["a.gguf", "a.gguf.source"])
+        out = lm.delete_many(self.dir, ["a.gguf"])
+        self.assertEqual(out["errors"], {})
+        self.assertEqual(sorted(out["removed"]), ["a.gguf", "a.gguf.source"])
         self.assertEqual(sorted(p.name for p in self.dir.iterdir()), ["b.gguf"])
 
     def test_deletes_every_part_of_a_split_model(self):
         for i in (1, 2, 3):
             self.put(f"s-{i:05d}-of-00003.gguf")
-        lm.delete(self.dir, "s-00001-of-00003.gguf")
+        out = lm.delete_many(self.dir, ["s-00001-of-00003.gguf"])
+        self.assertEqual(out["errors"], {})
+        self.assertEqual(sorted(out["removed"]), [f"s-{i:05d}-of-00003.gguf" for i in (1, 2, 3)])
         self.assertEqual(list(self.dir.iterdir()), [])
 
     def test_only_names_it_listed_itself(self):
@@ -120,11 +122,11 @@ class TestDelete(Base):
         self.put("a.gguf")
         for bad in ("../outside.gguf", str(outside), "a.gguf/../../outside.gguf", "", "nope.gguf", "a.gguf.source"):
             with self.subTest(id=bad):
-                removed, error = lm.delete(self.dir, bad)
-                self.assertEqual(removed, [])
-                self.assertIn("not in the models folder", error)
+                out = lm.delete_many(self.dir, [bad])
+                self.assertEqual((out["removed"], out["freed"], list(out["errors"])), ([], 0, [bad]))
+                self.assertIn("not in the models folder", out["errors"][bad])
         self.assertTrue(outside.exists())
-        self.assertTrue((self.dir / "a.gguf").exists())
+        self.assertEqual([p.name for p in self.dir.iterdir()], ["a.gguf"])
 
     def test_a_link_to_a_file_elsewhere_removes_the_link_not_the_file(self):
         target = self.tmp / "elsewhere.gguf"
@@ -133,8 +135,8 @@ class TestDelete(Base):
             os.symlink(target, self.dir / "linked.gguf")
         except OSError as e:                 # Windows without Developer Mode refuses to create links
             self.skipTest(f"this OS user cannot create symbolic links ({e})")
-        removed, error = lm.delete(self.dir, "linked.gguf")
-        self.assertEqual((removed, error), (["linked.gguf"], ""))
+        out = lm.delete_many(self.dir, ["linked.gguf"])
+        self.assertEqual((out["removed"], out["errors"]), (["linked.gguf"], {}))
         self.assertTrue(target.exists())
 
 
