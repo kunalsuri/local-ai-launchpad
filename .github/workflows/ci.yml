@@ -61,7 +61,7 @@ jobs:
           version: "0.11.32"
       - run: python -m pip install --require-hashes -r launchpad/requirements.txt   # coverage, pinned with its hash
       - name: Coverage of utils/ (line + branch)
-        run: python launchpad/tests/run.py --quiet --cov --min 85
+        run: python launchpad/tests/run.py --quiet --cov --min 90
 
   # The setup page in a real browser (launchpad/tests/test_browser.py -> launchpad/tests/browser_check.js): layout at phone, tablet and
   # desktop widths, light and dark, script errors, the clipboard and browser history. On every OS, because each one
@@ -118,7 +118,8 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.11.32"
-      - run: python launchpad/tests/run.py --quiet --as ${{ matrix.persona }} --jobs auto
+      # --shuffle: each persona also runs the tests in another order, always the same one, so a test that needs another fails here
+      - run: python launchpad/tests/run.py --quiet --as ${{ matrix.persona }} --shuffle ${{ matrix.persona }} --jobs auto
 
   # Published vulnerabilities in the pinned packages (pip-audit, PyPI's advisory data). The launchpad's own developer
   # packages and the engines' fail the run. The external apps' locks are reported only: Open WebUI and MLflow pin those

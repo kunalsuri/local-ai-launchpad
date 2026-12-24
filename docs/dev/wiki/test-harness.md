@@ -1,8 +1,8 @@
 ---
-sources: [launchpad/tests/run.py, launchpad/tests/fakes.py, .claude/hooks/pre_push_gate.py, .github/workflows/ci.yml]
-tests: [launchpad/tests/test_harness.py]
+sources: [launchpad/tests/run.py, launchpad/tests/fakes.py, launchpad/tests/faults.py, launchpad/tests/props.py, launchpad/tools/mutate.py, .claude/hooks/pre_push_gate.py, .github/workflows/ci.yml]
+tests: [launchpad/tests/test_harness.py, launchpad/tests/test_properties.py, launchpad/tests/test_network_faults.py, launchpad/tests/test_mutate.py]
 decisions: []
-checked_at: dbd61cd
+checked_at: e6dbc01
 ---
 # The test harness
 
@@ -15,6 +15,11 @@ docstring of `launchpad/tests/run.py`. Rules: [testing reference](../../../.agen
 - `--fast` skips the slow browser and launcher classes (`SLOW_CLASSES`). `--jobs auto` runs classes in parallel.
 - A passing full or `--fast` run on a clean checkout writes `.git/launchpad-tested.json`. The push hook
   (`.claude/hooks/pre_push_gate.py`) then pushes that exact tree without a second run.
+- `WatchedResult` in `run.py` fails a test for what it did not see: an exception in a background thread or in a server's
+  handler, a way out to the internet, a changed environment. A test that hangs ends the run and shows every thread.
+- `--shuffle SEED` runs another order, the same for the same seed. The persona jobs use it.
+- `test_properties.py` and `test_network_faults.py` try made-up inputs from a fixed seed on every edge where the program
+  reads something it did not write. `launchpad/tools/mutate.py` lists changed lines that no test notices; it is a report.
 - `--as mac` (and `mac-intel`, `linux`, `linux-arm`) pretends to be another machine. `fakes.py` pins the platform, PATH
   and programs (rule 2).
 - CI runs every OS, the personas and coverage (`.github/workflows/ci.yml`). The OS and persona jobs use `--jobs auto`;
@@ -24,6 +29,8 @@ docstring of `launchpad/tests/run.py`. Rules: [testing reference](../../../.agen
 
 ## What must stay true
 - While you work: only `-k` runs. At the end: commit, then one full run with `--quiet --jobs auto` (the owner's rule).
+- Every run is the same: made-up inputs and orders come from a fixed seed, never from the time or the machine.
+- The coverage floor in CI is just under what the suite reaches. Raise it when coverage grows; never lower it.
 - The runner refuses a Python older than 3.14.
 - A normal start installs no packages, so `--cov` needs the developer packages first (command: the tests README, "Coverage").
 - Page state machines get scenario tests in the Node harnesses, not string checks (rule 4).
@@ -32,4 +39,7 @@ docstring of `launchpad/tests/run.py`. Rules: [testing reference](../../../.agen
 - A run on uncommitted work records nothing, so the hook runs `--fast` itself.
 - Timing-sensitive tests can fail on slow CI runners: see the backlog row that names `launchpad/tests/browser_check.js`.
   Compare two timings from the same run, never a time with a fixed limit.
+- `WatchedResult` watches the test process and the stand-in servers (`launchpad/tests/faults.py`), not the other programs
+  that a test starts. A test that gives a stand-in a new, empty environment drops `LP_TEST_FAULTS`, and its faults are not seen.
+- A failing made-up input is a bug report: fix the code and add an example test. Do not take the input out of `props.py`.
 - The push hook reads only the text of the command. `bash -c "git push"` passes it.

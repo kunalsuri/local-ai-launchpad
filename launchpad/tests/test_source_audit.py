@@ -245,7 +245,9 @@ class TestSourceAudit(unittest.TestCase):
             text = path.read_text(encoding="utf-8")
             self.assertNotRegex(text, r"(urlopen\(|urllib\.request|from urllib import|build_opener|HTTPSConnection)",
                                 f"{path.name} may not open a connection: go through hub.py")
-        with_client = [p.name for p in SOURCES if "http.client" in p.read_text(encoding="utf-8")]
+        # hub.py needs the name of http.client's exception to catch it. That line, and only that one, opens nothing.
+        with_client = [p.name for p in SOURCES if "http.client" in
+                       p.read_text(encoding="utf-8").replace("\nfrom http.client import HTTPException\n", "\n")]
         self.assertEqual(with_client, ["chat_server.py", "guard.py", "ocr_engine.py", "transcribe_engine.py", "whisper_server.py"],
                          "loopback servers only, on purpose")
         for name in with_client:
@@ -271,7 +273,7 @@ class TestSourceAudit(unittest.TestCase):
         self.assertEqual(re.findall(r"(?<![\w.])open\(([^)]*)\)", text), ['dest_part, "rb"', 'dest_part, "ab" if have else "wb"'],
                          "the one file it opens is the part file of a download: read once to hash a resume's old bytes, then appended")
         self.assertNotRegex(text, r"(write_text|write_bytes|os\.replace|shutil|unlink|os\.remove|rmtree|rmdir|subprocess"
-                                  r"|run_cmd|socket|os\.system|http\.client)")
+                                  r"|run_cmd|socket|os\.system|HTTPConnection|http\.client(?! import HTTPException\n))")
         self.assertEqual(not_get_only(text), [], "every request is a plain GET: no body, no method override")
 
     def test_the_write_finder_finds_every_way_to_write_or_delete(self):

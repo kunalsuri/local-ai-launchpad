@@ -20,7 +20,7 @@ one. Commit first: a passing run on a checkout with nothing uncommitted or untra
 (`.git/launchpad-tested.json`), and the push hook then pushes exactly that commit without testing it again. A run on
 uncommitted work records nothing, and the hook runs `--fast` itself.
 
-The `--as` personas (`mac`, `mac-intel`, `linux`, `linux-arm`) and coverage (`--cov --min 85`) are each another full
+The `--as` personas (`mac`, `mac-intel`, `linux`, `linux-arm`) and coverage (`--cov --min 90`) are each another full
 run: do not run them locally unless the owner asks. CI runs them, with real macOS, Linux and Windows. Coverage needs the
 developer packages: see [Coverage in launchpad/tests/README.md](../../../launchpad/tests/README.md#coverage). Exit code
 0 = passed, 1 = a test failed, 2 = nothing ran (never a pass). All flags: [launchpad/tests/README.md](../../../launchpad/tests/README.md).

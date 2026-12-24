@@ -650,7 +650,7 @@ class TestPin(InstallBase):
         self.assertIn("b9999", s["error"])
 
     def test_a_damaged_pin_file_is_refused_not_ignored(self):
-        for text in ("not json", json.dumps({"tag": "b7777", "assets": {}}), json.dumps({"tag": "v1", "assets": {self.NAME: "a" * 64}}),
+        for text in ("not json", "[]", json.dumps({"tag": "b7777", "assets": {}}), json.dumps({"tag": "v1", "assets": {self.NAME: "a" * 64}}),
                      json.dumps({"tag": "b7777", "assets": {self.NAME: "XYZ"}})):
             with self.subTest(text=text[:30]):
                 self.pin_path.write_text(text, encoding="utf-8")

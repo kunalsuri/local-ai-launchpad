@@ -405,7 +405,7 @@ def parse_list(data) -> list:
     """Hub list JSON -> [{id, downloads, likes}] for public repos."""
     out = []
     for m in data if isinstance(data, list) else []:
-        if isinstance(m, dict) and m.get("id") and not m.get("private"):
+        if isinstance(m, dict) and isinstance(m.get("id"), str) and m["id"] and not m.get("private"):
             out.append({"id": m["id"], "downloads": as_int(m.get("downloads")), "likes": as_int(m.get("likes"))})
     return out
 

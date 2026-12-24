@@ -16,6 +16,7 @@ import os
 import platform
 import re
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -1837,7 +1838,9 @@ class TestParallelRunner(unittest.TestCase):
     def test_jobs_auto_and_the_options_it_cannot_combine_with(self):
         run = load_runner()
         self.assertEqual(run.parse_args([]).jobs, 1)
-        self.assertGreaterEqual(run.parse_args(["--jobs", "auto"]).jobs, 1)
+        for cpus, jobs in ((None, 2), (1, 2), (2, 4), (3, 6), (4, 8), (64, 8)):      # most tests wait: two processes per CPU
+            with unittest.mock.patch.object(run.os, "cpu_count", return_value=cpus):
+                self.assertEqual(run.parse_args(["--jobs", "auto"]).jobs, jobs, cpus)
         self.assertEqual(run.parse_args(["--jobs=3"]).jobs, 3)
         for bad in (["--jobs", "0"], ["--jobs", "2", "--cov"]):
             with self.subTest(bad=bad), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
@@ -1859,6 +1862,234 @@ class TestParallelRunner(unittest.TestCase):
         self.assertEqual(run.worst([0, 0]), 0)
         self.assertEqual(run.worst([0, 1, 0]), 1)
         self.assertEqual(run.worst([2, 0]), 2)
+
+
+class TestRunnerNoticesSilentFaults(unittest.TestCase):
+    """A test can pass while the program it drives fails out of its sight: in a background thread, in the handler of a
+    server, in a request to the internet whose error the code swallows, or in the environment it leaves behind for the next
+    test. The runner makes each of these a failure of the test that ran. The tests below run in a process of their own: this
+    one is watched too."""
+    INNER = '''
+import contextlib, os, socket, socketserver, sys, tempfile, threading, unittest
+
+def serve_once(error):
+    class Handler(socketserver.BaseRequestHandler):
+        def handle(self):
+            raise error
+    with socketserver.TCPServer(("127.0.0.1", 0), Handler) as server:
+        socket.create_connection(server.server_address, timeout=10).close()
+        server.handle_request()
+
+class Inner(unittest.TestCase):
+    def test_quiet(self):
+        with socket.create_server(("127.0.0.1", 0)) as server:
+            socket.create_connection(server.getsockname(), timeout=10).close()
+        socket.getaddrinfo("localhost", 80)
+        t = threading.Thread(target=sys.exit)                   # how a thread may end itself
+        t.start()
+        t.join()
+        with unittest.mock.patch.dict(os.environ, {"LP_X": "1"}):
+            pass
+    def test_a_client_that_left(self):
+        serve_once(ConnectionResetError("gone"))
+        serve_once(TimeoutError("quiet"))
+    def test_thread(self):
+        t = threading.Thread(target=lambda: {}["lost"], name="worker")
+        t.start()
+        t.join()
+    def test_handler(self):
+        serve_once(TypeError("oops"))
+    def test_handler_without_its_file(self):
+        serve_once(FileNotFoundError("page.html"))              # an OSError too, and no fault of the client
+    def test_finalizer(self):
+        class Bad:
+            def __del__(self):
+                raise ValueError("late")
+        Bad()
+    def test_internet(self):
+        with contextlib.suppress(OSError):
+            socket.create_connection(("192.0.2.1", 443), timeout=1)
+        with contextlib.suppress(OSError):
+            socket.getaddrinfo("huggingface.co", 443)
+        with contextlib.suppress(OSError):
+            socket.gethostbyname("api.github.com")
+    def test_environment(self):
+        os.environ["LP_LEFT"] = "secret value"
+    def test_folder(self):
+        os.chdir(os.path.dirname(os.getcwd()))
+    def test_folder_that_is_gone(self):                         # Windows removes no folder that is in use
+        gone = tempfile.mkdtemp()
+        os.chdir(gone)
+        os.rmdir(gone) if os.name != "nt" else None
+    def test_after_the_folder_changed(self):
+        pass
+
+class WholeClass(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        t = threading.Thread(target=lambda: [][0], name="class-worker")
+        t.start()
+        t.join()
+        os.environ["LP_CLASS_LEFT"] = "1"
+    def test_of_a_class_with_a_fault_before_it(self):
+        pass
+'''
+
+    @classmethod
+    def setUpClass(cls):
+        code = (f"import sys\nsys.path.insert(0, {str(HERE)!r})\nimport run, unittest, unittest.mock\n{cls.INNER}\n"
+                "load = unittest.TestLoader().loadTestsFromTestCase\n"
+                "suite = unittest.TestSuite([load(Inner), load(WholeClass)])\n"
+                "unittest.TextTestRunner(buffer=True, resultclass=run.WatchedResult).run(suite)\n")
+        done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60)
+        cls.output = done.stderr
+        cls.said = {}                                           # test name -> what its error says
+        for block in done.stderr.split("=" * 70)[1:]:
+            cls.said[re.search(r"ERROR: (\w+)", block).group(1)] = block
+
+    def test_only_the_tests_with_a_silent_fault_fail(self):
+        self.assertEqual(sorted(self.said), ["test_environment", "test_finalizer", "test_folder", "test_folder_that_is_gone",
+                                             "test_handler", "test_handler_without_its_file", "test_internet",
+                                             "test_of_a_class_with_a_fault_before_it", "test_thread", "the_end_of_the_run"], self.output)
+
+    def test_the_error_names_the_fault(self):
+        for name, words in (("test_thread", ["thread worker raised", "KeyError: 'lost'"]), ("test_handler", ["TypeError: oops"]),
+                            ("test_finalizer", ["ValueError: late"]), ("test_internet", ["192.0.2.1", "huggingface.co", "api.github.com"]),
+                            ("test_of_a_class_with_a_fault_before_it", ["thread class-worker raised", "or just before it"]),
+                            ("the_end_of_the_run", ["LP_CLASS_LEFT"]),
+                            ("test_environment", ["LP_LEFT"]), ("test_folder", ["working folder"])):
+            for word in words:
+                self.assertIn(word, self.said.get(name, ""), name)
+        self.assertNotIn("secret value", self.output, "a variable is named, its value is not shown")
+
+    def test_a_test_that_hangs_ends_the_run_and_shows_where_each_thread_is(self):
+        """Without this a hang only shows as the CI job's time limit, with no word about where."""
+        code = (f"import sys\nsys.path.insert(0, {str(HERE)!r})\nimport run, time, unittest\n"
+                "class T(unittest.TestCase):\n"
+                "    def test_hangs(self): time.sleep(60)\n"
+                "run.HANG_SECONDS = 1\n"
+                "unittest.TextTestRunner(buffer=True, resultclass=run.WatchedResult).run(T('test_hangs'))\n")
+        done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=50)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("in test_hangs", done.stderr)
+
+
+    PROGRAM = """
+import sys, threading, socketserver
+sys.path.insert(0, sys.argv[1])
+import faults
+faults.watch_program()
+class Quit(socketserver.BaseRequestHandler):
+    def handle(self): raise {error}("in a handler")
+if "{where}" == "main":
+    raise {error}("in the program")
+if "{where}" == "thread":
+    t = threading.Thread(target=lambda: [][0], name="inner-worker")
+    t.start(); t.join()
+if "{where}" == "handler":
+    import socket
+    server = socketserver.TCPServer(("127.0.0.1", 0), Quit)         # HTTPServer asks for this computer's name: 35 s on macOS CI
+    socket.create_connection(server.server_address, timeout=5)
+    server.handle_request()
+"""
+
+    def program_run(self, tests: str) -> dict:
+        """Run these tests under WatchedResult, with a file of their own for the programs they start."""
+        with tempfile.TemporaryDirectory() as tmp:
+            code = (f"import sys\nsys.path.insert(0, {str(HERE)!r})\nimport run, subprocess, unittest\n"
+                    f"PROGRAM = {self.PROGRAM!r}\n"
+                    "def program(where, error='KeyError'):\n"
+                    "    code = PROGRAM.replace('{where}', where).replace('{error}', error)\n"
+                    f"    return subprocess.run([sys.executable, '-c', code, {str(HERE)!r}], capture_output=True, text=True)\n"
+                    f"class T(unittest.TestCase):\n{tests}\n"
+                    "unittest.TextTestRunner(buffer=True, resultclass=run.WatchedResult).run("
+                    "unittest.TestLoader().loadTestsFromTestCase(T))\n")
+            done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60,
+                                  env=dict(os.environ, LP_TEST_FAULTS=str(Path(tmp) / "faults")))
+        return {re.search(r"ERROR: (\w+)", b).group(1): b for b in done.stderr.split("=" * 70)[1:]} or {"": done.stderr}
+
+    def test_a_fault_in_a_program_that_a_test_starts_fails_that_test(self):
+        said = self.program_run("    def test_a_main(self): program('main')\n"
+                                "    def test_b_quiet(self): program('nothing')\n"
+                                "    def test_c_thread(self): program('thread')\n"
+                                "    def test_d_handler(self): program('handler')\n"
+                                "    def test_e_client_left(self): program('handler', 'ConnectionResetError')\n"
+                                "    def test_f_stopped(self): program('main', 'KeyboardInterrupt')\n"
+                                "    def test_g_exit(self): program('main', 'SystemExit')\n"
+                                "    @classmethod\n"
+                                "    def tearDownClass(cls): program('main', 'OSError')\n")
+        self.assertEqual(sorted(said), ["test_a_main", "test_c_thread", "test_d_handler", "the_end_of_the_run"], said)
+        self.assertIn("OSError: in the program", said["the_end_of_the_run"], "after the last test")
+        for name, words in (("test_a_main", "KeyError: 'in the program'"), ("test_c_thread", "thread inner-worker raised"),
+                            ("test_d_handler", "KeyError: 'in a handler'")):
+            self.assertIn(words, said[name])
+            self.assertIn("a program that a test started", said[name])
+
+    def test_a_program_keeps_printing_its_own_fault(self):
+        """Its output is what the app under test shows, so the watch may not take the traceback away."""
+        with tempfile.TemporaryDirectory() as tmp:
+            for where in ("main", "thread", "handler"):
+                code = self.PROGRAM.replace("{where}", where).replace("{error}", "KeyError")
+                done = subprocess.run([sys.executable, "-c", code, str(HERE)], capture_output=True, text=True, timeout=60,
+                                      env=dict(os.environ, LP_TEST_FAULTS=str(Path(tmp) / "faults")))
+                self.assertIn("Traceback", done.stderr, where)
+
+    def test_every_stand_in_server_reports_its_faults(self):
+        """Each one is run as the tests run it, as a program, with a server that breaks as soon as it serves."""
+        scripts = sorted(p for p in HERE.glob("fake_*.py") if "serve_forever()" in source(p))
+        self.assertGreaterEqual(len(scripts), 5)
+        code = ("import runpy, socketserver, sys\n"
+                "def broken(*a, **k): raise RuntimeError('the stand-in broke')\n"
+                "socketserver.BaseServer.serve_forever = broken\n"
+                "sys.path.insert(0, sys.argv[1])\nsys.argv = sys.argv[2:]\n"
+                "runpy.run_path(sys.argv[0], run_name='__main__')\n")
+        for script in scripts:
+            with self.subTest(script.name), tempfile.TemporaryDirectory() as tmp:
+                faults = Path(tmp) / "faults"
+                more = ["-m", "x.gguf"] if "llama" in script.name else []
+                done = subprocess.run([sys.executable, "-c", code, str(HERE), str(script), "--port", "0", *more],
+                                      capture_output=True, text=True, timeout=60, env=dict(os.environ, LP_TEST_FAULTS=str(faults)))
+                self.assertTrue(faults.exists(), done.stdout + done.stderr)
+                self.assertIn("the stand-in broke", faults.read_text(encoding="utf-8"))
+                self.assertIn(script.name, faults.read_text(encoding="utf-8"))
+
+    def test_a_part_of_a_parallel_run_ends_with_its_process_not_with_the_programs_it_left(self):
+        """A server that a hanging test started keeps the part's output open: waiting for the output waited for the server."""
+        code = ("import subprocess, sys\n"
+                "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+                "print(child.pid, flush=True)\nsys.exit(1)\n")
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            t0 = time.monotonic()
+            status, output = load_runner().run_part([sys.executable, "-c", code], Path(tmp) / "out.txt", dict(os.environ))
+            took = time.monotonic() - t0
+            os.kill(int(output), signal.SIGTERM)
+        self.assertEqual(status, 1)
+        self.assertLess(took, 40)
+
+
+class TestShuffledRuns(unittest.TestCase):
+    """--shuffle SEED: another order of the classes, and of the tests in each class, always the same for the same seed. A test
+    that only passes after another one is found; a class stays whole, so its setUpClass runs once."""
+
+    def order(self, *args) -> list:
+        done = subprocess.run([sys.executable, "-I", str(HERE / "run.py"), "--list", "-k", "test_network_faults.", "-k", "test_state.", *args],
+                              capture_output=True, text=True, timeout=60)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout.split()
+
+    def test_a_seed_gives_one_order_of_the_same_tests_with_whole_classes(self):
+        plain, a, again, b = (self.order(*x) for x in ((), ("--shuffle", "a"), ("--shuffle=a",), ("--shuffle", "b")))
+        self.assertEqual(a, again)
+        self.assertEqual(sorted(a), sorted(plain))
+        self.assertEqual(len({tuple(plain), tuple(a), tuple(b)}), 3)
+        classes = [t.rsplit(".", 1)[0] for t in a]
+        self.assertEqual(sum(x != y for x, y in zip(classes, classes[1:])) + 1, len(set(classes)))
+
+    def test_every_repeat_has_an_order_of_its_own_and_children_get_the_seed(self):
+        run = load_runner()
+        self.assertEqual([run.order_seed("s", n) for n in (1, 2, 3)], ["s", "s/2", "s/3"])
+        self.assertEqual(run.order_seed("", 2), "")
+        self.assertEqual(run.child_args(run.parse_args(["--shuffle=s", "--cov"])), ["--shuffle", "s"])
 
 
 class TestPushGate(unittest.TestCase):
@@ -1964,9 +2195,9 @@ class TestCiSpendsNoTimeOnStaleRuns(unittest.TestCase):
         """Seven jobs are seven full runs: --jobs auto cut a full run from 341 s to about 100 s on a 4-core Linux
         machine. The coverage job stays on one process: run.py measures one process and refuses --cov with --jobs."""
         text = source(REPO / ".github" / "workflows" / "ci.yml")
-        self.assertIn("run: python launchpad/tests/run.py --quiet --as ${{ matrix.persona }} --jobs auto\n", text)
+        self.assertIn("run: python launchpad/tests/run.py --quiet --as ${{ matrix.persona }} --shuffle ${{ matrix.persona }} --jobs auto\n", text)
         self.assertIn("run: python launchpad/tests/run.py --quiet --jobs auto\n", text)
-        self.assertIn("run: python launchpad/tests/run.py --quiet --cov --min 85\n", text)
+        self.assertIn("run: python launchpad/tests/run.py --quiet --cov --min 90\n", text)
 
     def test_every_job_has_a_time_limit(self):
         text = source(REPO / ".github" / "workflows" / "ci.yml")

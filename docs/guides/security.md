@@ -301,7 +301,8 @@ What block mode does, for chats that go through the guarded address:
   `function_call_arguments`), as one JSON reply or as a stream.
 - **A tool call the guard cannot read is blocked.** If a reply or a streamed event has one of those tool-call words but
   is not valid JSON, the guard holds it and refuses it, as a call it cannot show to be safe. Plain text that only
-  mentions such a word is passed on.
+  mentions such a word is passed on. In log mode the reply is passed on and the Guard page shows a warning. The cut end
+  of a reply that stopped half-way (you pressed Stop) gives no warning.
 - **If a tool call breaks a rule of the highest severity** (`alert` in
   [`launchpad/utils/guard_rules.json`](../../launchpad/utils/guard_rules.json)), the tool call is **not passed on**. The program gets an
   ordinary assistant message in its place, in the form it asked for (one JSON reply, or a stream), saying that the guard

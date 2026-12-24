@@ -978,7 +978,7 @@ class TestAgentGuide(unittest.TestCase):
         self.assertNotRegex(head, r"(?i)repeat", "the body runs no --repeat: AGENTS.md section 4 says only for a flaky test")
         self.assertIn("../../../AGENTS.md", skill, "the skill points back at the entry point")
         self.assertRegex(skill, r"\bnot run\b", "an unrun check is reported as 'not run', never as passed")
-        for step in ("python launchpad/tests/run.py --quiet", "mac-intel", "linux-arm", "--cov --min 85", "git status",
+        for step in ("python launchpad/tests/run.py --quiet", "mac-intel", "linux-arm", "--cov --min 90", "git status",
                      "docs/dev/README.md", "CI"):
             self.assertIn(step, skill)
         # The owner's rule (AGENTS.md "Spend test time once"): one full run on the host OS; the personas and

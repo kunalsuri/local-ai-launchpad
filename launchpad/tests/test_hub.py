@@ -12,6 +12,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import unittest
@@ -281,6 +282,44 @@ class TestFetchMany(unittest.TestCase):
         self.assertEqual(hub.fetch_many(lambda x: 1 / 0, []), [])
 
 
+class TestLocalDigest(unittest.TestCase):
+    """A model of many gigabytes is hashed once, and again as soon as the file is another one."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.file = Path(tmp.name) / "m.gguf"
+        self.file.write_bytes(b"one")
+        self.enterContext(mock.patch.dict(hub._digests, clear=True))
+        self.read = self.enterContext(mock.patch.object(hub.hashlib, "file_digest", wraps=hashlib.file_digest))
+
+    def test_an_unchanged_file_is_read_once_and_a_changed_one_again(self):
+        want = hashlib.sha256(b"one").hexdigest()
+        self.assertEqual([hub.local_digest(self.file), hub.local_digest(self.file)], [want, want])
+        self.assertEqual(self.read.call_count, 1)
+        self.file.write_bytes(b"other")
+        self.assertEqual(hub.local_digest(self.file), hashlib.sha256(b"other").hexdigest())
+
+    def test_the_checksum_of_a_download_is_not_worked_out_again(self):
+        hub.remember_digest(self.file, "d" * 64)
+        self.assertEqual(hub.local_digest(self.file), "d" * 64)
+        self.assertEqual(self.read.call_count, 0)
+
+    def test_a_file_that_changes_while_it_is_read_has_no_checksum(self):
+        def swap(stream, name):
+            self.file.write_bytes(b"swapped")
+            return hashlib.sha256(b"one")
+        self.read.side_effect = swap
+        with self.assertRaises(OSError):
+            hub.local_digest(self.file)
+        self.assertEqual(hub._digests, {})
+
+    def test_the_memory_of_checksums_does_not_grow_without_end(self):
+        for i in range(300):
+            hub._cache_digest(i, "x")
+        self.assertEqual((len(hub._digests), 299 in hub._digests, 0 in hub._digests), (256, True, False))
+
+
 class TestChecksumLookups(unittest.TestCase):
     """hub.published_hashes and hash_session: one checksum-list request per download job, per thread."""
 
@@ -310,8 +349,9 @@ class TestChecksumLookups(unittest.TestCase):
     def test_a_session_asks_once_and_outside_one_every_call_asks(self):
         asked = self.hub_says()
         with hub.hash_session():
-            hub.published_hashes("o/r-GGUF")
-            hub.published_hashes("o/r-GGUF")
+            first = hub.published_hashes("o/r-GGUF")
+            self.assertEqual(sorted(hub.published_hashes("o/r-GGUF")), sorted(self.PARTS), "the remembered answer, not None")
+            self.assertEqual(hub.published_hashes("o/r-GGUF"), first)
         self.assertEqual(len(asked), 1)
         hub.published_hashes("o/r-GGUF")
         hub.published_hashes("o/r-GGUF")

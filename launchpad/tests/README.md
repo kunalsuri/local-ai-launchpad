@@ -15,10 +15,11 @@ python launchpad/tests/run.py --fast --quiet  # fast TDD loop (skips slow browse
 python launchpad/tests/run.py -k ollama       # tests whose full id contains "ollama"
 python launchpad/tests/run.py -k TestLinks    # a class: -k matches the full test id (module.Class.method)
 python launchpad/tests/run.py --repeat 5      # run the suite 5 times: any random failure fails (only to hunt a flaky test)
+python launchpad/tests/run.py --shuffle s1    # another order, always the same for the same seed: finds a test that needs another one
 python launchpad/tests/run.py --as mac        # pretend to be another machine: mac, mac-intel, linux, linux-arm
 python launchpad/tests/run.py --list          # what would run
-python launchpad/tests/run.py --cov --min 85  # line + branch coverage of utils/ (needs the packages in Coverage, below)
-python launchpad/tests/run.py --jobs auto     # test classes in parallel processes (one per CPU, at most 8); also --jobs N
+python launchpad/tests/run.py --cov --min 90  # line + branch coverage of utils/ (needs the packages in Coverage, below)
+python launchpad/tests/run.py --jobs auto     # test classes in parallel processes (two per CPU, at most 8); also --jobs N
 ```
 
 `python` is the project's own Python (`.venv/bin/python`, on Windows `.venv\Scripts\python.exe`, built by the first
@@ -31,6 +32,65 @@ and does not test that exact tree again.
 `-k` matches the full test id (`module.Class.method`, for example `test_docs.TestLinks.test_slug_matches_github`), so a
 module, a class or a method name each work. `pytest tests -q` also works with the packages in [Coverage](#coverage) (IDEs, `-x`). Exit code 0 = all passed,
 1 = a test failed, 2 = nothing ran (zero tests is never a pass).
+
+## What fails a test although its assertions pass
+
+A test can be green while the program fails out of its sight. `run.py` (`WatchedResult`) makes these an error of the test
+that ran, in every run on every OS (not under pytest):
+
+- an exception in a background thread, in a finalizer, or in the handler of a local server (a client that went away is
+  no fault);
+- a TCP connection or a name lookup that leaves this computer. It is also refused, and it counts when the code swallows
+  the error: use a stand-in on 127.0.0.1;
+- an environment variable or a working folder left changed for the next test;
+- a test that runs longer than `HANG_SECONDS`: the process ends and prints where every thread is.
+
+The stand-in servers (`fake_*.py`) are programs of their own. Each one writes the same faults, and an exception that ends
+it, to a file that `run.py` reads after each test (`faults.py`, `LP_TEST_FAULTS`). A new stand-in server calls
+`faults.watch_program()` when it starts; a test fails if it does not. No other program is watched: not Node, not the
+browser, not the project's own scripts when a test starts them.
+
+A thread or a finalizer can be late, so a fault can be
+put on the next test: the message says so. What a `setUpClass` leaves in the environment is reported at the end of the run. `test_harness.TestRunnerNoticesSilentFaults` shows
+each one failing.
+
+`--shuffle SEED` changes the order of the classes and of the tests in each. CI's persona jobs use the persona's name as the
+seed, so four other orders run on every pull request, always the same four. With `--repeat`, each run has its own order.
+
+## Inputs nobody thought of
+
+An example test checks the case its author had in mind. Two files check rules for many made-up inputs, the same ones in
+every run:
+
+- `test_properties.py` states what holds for any input: a damaged model file is described with an error, a changed Hugging
+  Face or GitHub answer is read or skipped, a tool call is found however the reply is cut up, any request to the setup page
+  gets an answer. `props.py` makes the inputs from a fixed seed and makes a failing one small. It prints the seed, the
+  case and the input.
+- `test_network_faults.py` sends broken HTTP answers (cut off, not HTTP, no end) over a real local socket to every function
+  that reads one. A patched function that raises `OSError` only shows what its author expected.
+
+To look further than the fixed inputs, by hand:
+
+```
+LP_TEST_SEED=7 LP_TEST_CASES=20 python launchpad/tests/run.py -k test_properties
+```
+
+A failure found that way gets an example test in the module's own test file. Add a property where the program reads
+something it did not write, and only a rule that is true for any input.
+
+## Would a test notice?
+
+Coverage says that a line ran, not that a test would fail if it were wrong. `launchpad/tools/mutate.py` breaks one line at
+a time in a copy of the checkout, runs the tests that execute it and lists the changes no test noticed:
+
+```
+python launchpad/tools/mutate.py                    # the lines of launchpad/utils/ this branch changed
+python launchpad/tools/mutate.py guard --sample 60  # 60 lines of one module, the same ones every time
+```
+
+Use it after a change in a module that guards something (`guard.py`, `hub.py`, `downloads.py`, `llama_install.py`). A change
+that survives is a question: a missing test, a line nobody needs, or a change that means the same. So it is a report, not a
+gate, and CI does not run it.
 
 ## Linter
 
@@ -116,6 +176,7 @@ two headers) between `LP-SHARED` markers; `launchpad/tools/ui_sync.py` writes th
 - `fakes.py`: `FakeProbe`, a whole fake computer (virtual files, PATH, program output, record of programs run) so
   Windows, macOS and Linux paths are tested on any host and nothing real is executed. `make_fake_program(folder, name,
   script, *args)` writes a shim (`.cmd` on Windows) that runs a fake on the project's Python, so a program is "found on PATH".
+- `faults.py`: watches a process for faults that Python only prints, for `run.py` and for the stand-in servers below.
 - `fake_llama_server.py`: a stand-in llama-server, run as a real process: `--version`, `--list-devices`, and
   `-m FILE --port N` with a `/health` that answers 503 while "loading", then 200. Start the Model is tested against it
   on every OS (real ports, real start and stop). Failure knobs: `FAKE_LLAMA_EXIT`, `FAKE_LLAMA_VERSION_FAIL`.
@@ -145,7 +206,8 @@ two headers) between `LP-SHARED` markers; `launchpad/tools/ui_sync.py` writes th
   manifests, README and NOTICE all say Apache-2.0.
 - `run.py` (and `conftest.py` for pytest) point `STATE_FILE`, `MODELS_DIR` and `LP_RADAR_DIR` at a temp dir for the
   whole run, so no test can overwrite your own setup in the checkout.
-- Tests that start the real server use a random localhost port; none needs network, GPU or llama.cpp.
+- Tests that start the real server use a random localhost port; none needs network, GPU or llama.cpp, and the runner
+  stops one that tries to leave this computer.
 
 CI (`.github/workflows/ci.yml`) runs the suite once on {ubuntu, macos, windows} with Python 3.14, plus coverage,
 the four `--as` personas, and the real-browser check on all three OSes.

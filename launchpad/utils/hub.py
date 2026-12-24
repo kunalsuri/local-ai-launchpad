@@ -18,6 +18,8 @@ import threading
 import urllib.error
 import urllib.parse
 import urllib.request
+from contextlib import contextmanager
+from http.client import HTTPException
 from pathlib import Path
 
 import hf_discover
@@ -64,6 +66,19 @@ class _HttpsOnly(urllib.request.HTTPRedirectHandler):
 _HTTPS = urllib.request.build_opener(_HttpsOnly)
 
 
+@contextmanager
+def broken_answers():
+    """Around opening and reading an answer from the internet: one that is cut off or is not HTTP raises an OSError here,
+    and JSON nested without end a ValueError. The HTTP library's own errors (IncompleteRead, BadStatusLine, LineTooLong) and
+    json's RecursionError are neither, so they went past every `except (OSError, ValueError)` as a traceback."""
+    try:
+        yield
+    except HTTPException as e:
+        raise ConnectionError(f"the answer was cut off or is not HTTP: {type(e).__name__}") from e
+    except RecursionError as e:
+        raise ValueError("the answer is nested too deeply") from e
+
+
 def urlopen(req, timeout):
     """urllib's urlopen, except that a redirect may not leave https (a model is never fetched over plain http)."""
     return _HTTPS.open(req, timeout=timeout)
@@ -76,7 +91,7 @@ def http_get(url: str, timeout: int = 25, limit: int | None = None) -> str:
     """A GET answer as text. With a limit, at most that many bytes are read (a cut character becomes U+FFFD).
     Without one, an answer over JSON_LIMIT bytes raises ValueError instead of filling memory."""
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urlopen(req, timeout=timeout) as resp:
+    with broken_answers(), urlopen(req, timeout=timeout) as resp:
         if limit is None:
             body = resp.read(JSON_LIMIT + 1)
             if len(body) > JSON_LIMIT:
@@ -160,7 +175,8 @@ def http_json(url: str):
     """The JSON answer, or None when there is none (the reason is then in last_failure())."""
     _failure.text = ""
     try:
-        return json.loads(http_get(url, int(os.environ.get("LP_HTTP_TIMEOUT", "25"))))
+        with broken_answers():
+            return json.loads(http_get(url, int(os.environ.get("LP_HTTP_TIMEOUT", "25"))))
     except (urllib.error.URLError, OSError, ValueError) as e:
         _note_failure(e, url)
         return None
@@ -232,7 +248,8 @@ HEADER_BYTES = 8 * 1048576      # a model's metadata, read before its vocabulary
 
 
 def http_open(url: str, headers: dict):
-    """An open binary response (a context manager). Used to read the first megabytes of a model file."""
+    """An open binary response (a context manager). Used to read the first megabytes of a model file. The caller reads
+    it inside broken_answers()."""
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Range": headers.get("Range", "")})
     return urlopen(req, timeout=int(os.environ.get("LP_HTTP_TIMEOUT", "25")))
 
@@ -304,7 +321,7 @@ def fetch_file(url: str, dest_part: Path, size: int, on_progress=None, free_byte
                     break
                 digest.update(block)
                 left -= len(block)
-    with urlopen(urllib.request.Request(url, headers=headers), timeout=60) as resp:
+    with broken_answers(), urlopen(urllib.request.Request(url, headers=headers), timeout=60) as resp:
         if have and resp.status != 206:      # server ignored Range: start over
             have, digest = 0, hashlib.sha256()
         with open(dest_part, "ab" if have else "wb") as out:
@@ -374,9 +391,9 @@ def published_hashes(repo: str):
 def hashes_of(data) -> dict:
     """{file name: SHA-256} in a Hub model answer that was fetched with ?blobs=true (siblings[].lfs.sha256).
     Anything that is not a 64-digit hex string is left out, so a file is only listed when it can be checked."""
-    siblings = (data.get("siblings") or []) if isinstance(data, dict) else []
+    siblings = data.get("siblings") if isinstance(data, dict) else None
     out = {}
-    for s in siblings:
+    for s in siblings if isinstance(siblings, list) else []:
         if not isinstance(s, dict) or not isinstance(s.get("rfilename"), str):
             continue
         lfs = s.get("lfs")
