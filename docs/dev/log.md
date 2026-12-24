@@ -6,13 +6,13 @@ Read the last lines with `python launchpad/tools/orient.py`. Never edit an old l
 
 - [2026-12-21] restructure | docs/dev is a wiki: index.md, log.md, wiki/ (guard, chat-server, test-harness); tools wiki.py and orient.py
 - [2026-12-21] restructure | Shorter agent guide, two stages for documentation checks and an agent workflow study in docs/reports/.
-- [2026-12-21] ingest | orient.py shows the short commit ID. Updated the layout and linked the [experiment](../reports/2026-12-21-orient.md).
-- [2026-12-21] ingest | Added the optional [agent queue](../guides/agent-queue.md), offline checks and layout entries.
-- [2026-12-21] ingest | Added local system JSON export in Settings and the [experiment report](../reports/2026-12-21-autonomous-development-experiment-03.md).
-- [2026-12-21] ingest | Updated the [queue guide](../guides/agent-queue.md), recovery, review and local measurements. See [Experiment 04](../reports/2026-12-21-autonomous-development-experiment-04.md).
-- [2026-12-21] wip | Better evidence for the [agent queue](../guides/agent-queue.md): failed test names, hidden checks, a Guard timing test by growth, finished specs, a ruleset for `main`. Branch claude/beautiful-dijkstra-x3gv30. Next: the owner imports the ruleset.
+- [2026-12-21] ingest | orient.py shows the short commit ID. Updated the layout and linked the experiment.
+- [2026-12-21] ingest | Added the optional agent queue, offline checks and layout entries.
+- [2026-12-21] ingest | Added local system JSON export in Settings and the experiment report.
+- [2026-12-21] ingest | Updated the queue guide, recovery, review and local measurements. See Experiment 04.
+- [2026-12-21] wip | Better evidence for the agent queue: failed test names, hidden checks, a Guard timing test by growth, finished specs, a ruleset for `main`. Branch claude/beautiful-dijkstra-x3gv30. Next: the owner imports the ruleset.
 - [2026-12-21] ingest | Added [Blind Test](../guides/blind-test.md) in Labs: two local models, votes without names, a scoreboard. Checked the chat-server, guard and test-harness pages; no text changed.
-- [2026-12-22] ingest | Added [experiment 05](../reports/2026-12-22-autonomous-development-experiment-05.md): Blind Test from one request to green CI, and which check found which defect.
+- [2026-12-22] ingest | Added experiment 05: Blind Test from one request to green CI, and which check found which defect.
 - [2026-12-22] ledger | The owner approved two backlog rows (B-20, B-21) and two decisions (D-18, D-19) for Blind Test.
 - [2026-12-22] ingest | Fixed stale llama-server flags after an install, jobs that could start together, and stalled clients of the guarded address. Updated the chat-server and guard pages.
 - [2026-12-22] ingest | The guarded address limits slow requests and clients that stop reading; the release lookup and --help run outside the shared lock. Updated the chat-server and guard pages.
@@ -29,3 +29,6 @@ Read the last lines with `python launchpad/tools/orient.py`. Never edit an old l
 - [2026-12-23] ledger | The owner approved closing B-13 (PR 53), B-15 (PR 54), B-21 and B-22 (PR 55), a longer B-07 (the OCR engine's port) and two new rows, B-23 and B-24.
 - [2026-12-24] ingest | A stricter test harness: a test fails for what it did not see (background threads, server handlers, the internet), made-up inputs from a fixed seed, broken web answers over a real socket, `--shuffle`, a coverage floor of 90 and `launchpad/tools/mutate.py`. The faults it found are fixed, one of them in the Guard's log mode. Updated the test-harness and guard pages.
 - [2026-12-24] ingest | Log mode warns about a tool call that cannot be read, as block mode refuses it. Block mode also checks a last streamed event with no blank line after it. `--jobs auto` starts two processes per CPU. The stand-in servers report their hidden faults to the test run (`launchpad/tests/faults.py`). Updated the guard and test-harness pages.
+- [2026-12-24] restructure | PR 1 of the release plan ([spec](specs/release-foundation.md)): removed the agent queue, the starter file, the method page, the reports, the finished MLflow experiment and the file organizer (73b8f08 keeps them). B-01 to B-04 moved to the roadmap.
+- [2026-12-24] ingest | Open WebUI 0.14.3; CI's audit job says when an app has a newer version. Functions that only tests called left the program. Updated the test-harness page; checked the guard page, no text changed.
+- [2026-12-24] ingest | Test servers get their port from `fakes.free_port()`, after a port race failed Windows CI. Updated the test-harness page.

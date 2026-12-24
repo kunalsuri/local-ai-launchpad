@@ -26,7 +26,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "utils"))
 import guard  # noqa: E402
-from fakes import HOST_CASES  # noqa: E402
+from fakes import HOST_CASES, parse_reply, parse_stream  # noqa: E402
 
 class TestGuardFolder(unittest.TestCase):
     def test_keep_an_existing_log_even_when_only_its_tip_remains(self):
@@ -1532,7 +1532,7 @@ class TestOtherReplyFormats(GuardBase):
             for stream in (False, True):
                 with self.subTest(shape=shape, stream=stream):
                     body = shape_reply(shape, self.CMD, stream)[1]
-                    text, calls = (guard.parse_stream if stream else guard.parse_reply)(body)
+                    text, calls = (parse_stream if stream else parse_reply)(body)
                     self.assertEqual([c["name"] for c in calls], ["bash"])
                     self.assertEqual(json.loads(calls[0]["args"]), {"command": self.CMD})
                     self.assertEqual(text, "Running it.")
@@ -1541,7 +1541,7 @@ class TestOtherReplyFormats(GuardBase):
     def test_a_streamed_response_that_only_completes_with_a_call_is_read(self):
         item = {"type": "function_call", "name": "bash", "arguments": json.dumps({"command": self.CMD})}
         body = f'data: {json.dumps({"type": "response.completed", "response": {"output": [item]}})}\n\n'.encode()
-        self.assertEqual([c["name"] for c in guard.parse_stream(body)[1]], ["bash"])
+        self.assertEqual([c["name"] for c in parse_stream(body)[1]], ["bash"])
 
     def test_two_anthropic_calls_are_kept_apart_by_index(self):
         events = [{"type": "content_block_start", "index": i, "content_block": {"type": "tool_use", "name": n, "input": {}}}
@@ -1549,7 +1549,7 @@ class TestOtherReplyFormats(GuardBase):
         events += [{"type": "content_block_delta", "index": i, "delta": {"type": "input_json_delta", "partial_json": p}}
                    for i, p in ((1, '{"x":'), (0, '{"y":1}'), (1, ' 2}'))]
         body = "".join(f"data: {json.dumps(e)}\n\n" for e in events).encode()
-        self.assertEqual(guard.parse_stream(body)[1], [{"name": "a", "args": '{"y":1}'}, {"name": "b", "args": '{"x": 2}'}])
+        self.assertEqual(parse_stream(body)[1], [{"name": "a", "args": '{"y":1}'}, {"name": "b", "args": '{"x": 2}'}])
 
     def test_unreadable_is_said_when_a_tool_call_key_cannot_be_parsed(self):
         self.assertTrue(guard.read_reply(b'{"output": [{"type": "function_call", "arguments": ', False)[2])
@@ -1584,7 +1584,7 @@ class TestOtherReplyFormats(GuardBase):
                 with self.subTest(shape=shape, stream=stream):
                     body = self.big_body(shape, stream)
                     self.assertGreater(len(body), 90_000)
-                    parse = guard.parse_stream if stream else guard.parse_reply
+                    parse = parse_stream if stream else parse_reply
                     best = min(self.timed(parse, body) for _ in range(5))
                     self.assertLess(best, 0.05, f"{shape} stream={stream}: {best * 1000:.1f} ms")
                     self.assertEqual(len(parse(body)[1]), 1)
@@ -1611,12 +1611,12 @@ class TestReplySpeed(GuardBase):
     def test_a_stream_without_a_space_after_data_reads_the_same(self):
         """The space is optional in server-sent events, and other servers leave it out."""
         body = b'data:{"choices":[{"delta":{"content":"h"}}],"usage":{"prompt_tokens":3,"completion_tokens":2},"timings":{"predicted_per_second":8.0}}\n\n'
-        self.assertEqual((guard.parse_speed(body, True), guard.parse_usage(body, True), guard.parse_stream(body)[0]), (8.0, (3, 2), "h"))
+        self.assertEqual((guard.parse_speed(body, True), guard.parse_usage(body, True), parse_stream(body)[0]), (8.0, (3, 2), "h"))
 
     def test_a_stream_of_llama_servers_own_completion_endpoint_is_read(self):
         """/completion streams {"content": "..."} with no "choices" around it."""
         body = b'data: {"content": "rm "}\n\ndata: {"content": "-rf", "stop": true, "tokens_predicted": 2}\n\n'
-        self.assertEqual(guard.parse_stream(body), ("rm -rf", []))
+        self.assertEqual(parse_stream(body), ("rm -rf", []))
         self.assertEqual(guard.parse_usage(body, True), (None, 2))
 
     def test_no_figure_or_a_strange_one_is_none_never_a_guess(self):
@@ -2843,7 +2843,7 @@ class TestBlockMode(GuardBase):
         self.assertNotIn(b"curl", body, "no piece of the command reaches the client")
         self.assertNotIn(b"tool_calls", body)
         self.assertTrue(body.rstrip().endswith(b"data: [DONE]"))
-        text, calls = guard.parse_stream(body)
+        text, calls = parse_stream(body)
         self.assertEqual(calls, [])
         self.assert_blocked_message(text)
         self.assertIn('"finish_reason": "stop"', body.decode())
@@ -2859,7 +2859,7 @@ class TestBlockMode(GuardBase):
         status, _, body = self.ask(x_command="ls -la")
         self.assertEqual(json.loads(body)["choices"][0]["message"]["tool_calls"][0]["function"]["name"], "bash")
         status, _, body = self.ask(x_command="ls -la", stream=True)
-        text, calls = guard.parse_stream(body)
+        text, calls = parse_stream(body)
         self.assertEqual(calls, [{"name": "bash", "args": json.dumps({"command": "ls -la"})}])
         self.assertTrue(body.rstrip().endswith(b"data: [DONE]"))
         self.assertEqual(self.events("blocked"), [])
@@ -2946,7 +2946,7 @@ class TestBlockMode(GuardBase):
                     status, ctype, body = self.ask(x_shape=shape, x_command=self.DANGER, stream=stream)
                     self.assertEqual(ctype, "text/event-stream" if stream else "application/json")
                     self.assertNotIn(b"curl", body, "no piece of the command reaches the client")
-                    text = guard.parse_stream(body)[0] if stream else guard.parse_reply(body)[0]
+                    text = parse_stream(body)[0] if stream else parse_reply(body)[0]
                     self.assert_blocked_message(text)
                     self.assertEqual(len(self.events("blocked")), before + 1)
 

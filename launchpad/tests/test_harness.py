@@ -1819,6 +1819,37 @@ class TestTestedRecord(unittest.TestCase):
             self.assertIsNone(run.record_mode(run.parse_args(partial)), partial)
 
 
+class TestFreePort(unittest.TestCase):
+    """fakes.free_port(): a port no other test process is given. CI once failed (409, not 202): a parallel process
+    took a port-0 answer before the server started."""
+
+    def test_ports_are_below_the_automatic_ranges_and_never_repeat(self):
+        import fakes
+        ports = [fakes.free_port() for _ in range(20)]
+        self.assertEqual(len(set(ports)), 20)
+        for port in ports:
+            self.assertTrue(20000 <= port <= 31999, port)
+
+    def test_many_ports_do_not_use_up_the_open_files(self):
+        """macOS allows 256 open files by default, and one serial run asks for more ports than that."""
+        import fakes
+        held = len(fakes._reserved)
+        ports = {fakes.free_port() for _ in range(400)}
+        self.assertEqual(len(ports), 400)
+        self.assertLess(len(fakes._reserved) - held, 10)
+
+    def test_a_second_process_gets_different_ports(self):
+        import fakes
+        mine = {fakes.free_port() for _ in range(5)}
+        code = ("import sys; sys.path.insert(0, sys.argv[1]); import fakes\n"
+                "print(*[fakes.free_port() for _ in range(40)])")
+        out = subprocess.run([sys.executable, "-c", code, str(HERE)], capture_output=True, text=True, timeout=60)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        theirs = {int(p) for p in out.stdout.split()}
+        self.assertEqual(len(theirs), 40)
+        self.assertEqual(mine & theirs, set())
+
+
 class TestParallelRunner(unittest.TestCase):
     """`run.py --jobs N` runs the selected test classes in N processes (measured: 341 s one process, 182 s with four
     on a 4-core Linux machine). A class stays whole in one process (its setUpClass), every selected test runs exactly

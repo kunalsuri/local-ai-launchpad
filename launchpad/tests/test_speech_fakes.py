@@ -34,18 +34,12 @@ import fake_realtime_server as frs  # noqa: E402
 import fake_transcribe_cpp as ftc  # noqa: E402
 import fake_whisper_server as fws  # noqa: E402
 import fakes  # noqa: E402
+from fakes import free_port  # noqa: E402
 import speech_audio as sa  # noqa: E402
 
 WHISPER_SCRIPT = HERE / "fake_whisper_server.py"
 REALTIME_SCRIPT = HERE / "fake_realtime_server.py"
 FIXTURE = HERE / "fixtures" / "whisper_release_reconstructed.json"
-
-
-def free_port() -> int:
-    import socket
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
 
 
 def start_process(case: unittest.TestCase, script: Path, *args, expect_ready=True):

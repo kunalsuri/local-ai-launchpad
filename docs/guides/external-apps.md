@@ -23,8 +23,8 @@ pressing **Install** is your consent. Or in a terminal:
 
 On Windows: `launchpad.bat app install open-webui`. It shows the same text and asks y/N.
 
-The install gets Python 3.12 (Open WebUI 0.14.0 needs 3.11 or 3.12; the launchpad itself runs on 3.14), builds an
-environment in `.external-apps/open-webui/env` and installs `open-webui==0.14.0` and every package it needs from a lock
+The install gets Python 3.12 (Open WebUI 0.14.3 needs 3.11 or 3.12; the launchpad itself runs on 3.14), builds an
+environment in `.external-apps/open-webui/env` and installs `open-webui==0.14.3` and every package it needs from a lock
 file in the recipe. The lock names each package's exact version and the hash of each file, and the install refuses a file
 that does not match. It contacts `pypi.org`,
 `files.pythonhosted.org` and `github.com` (uv's Python download; unchecked).
@@ -70,7 +70,7 @@ start, so a moved guarded address is picked up. Your chats are kept.
 
 The Open WebUI License is BSD-3-Clause plus a branding clause: you may not remove or change the "Open WebUI" name and
 logo unless your deployment has 50 or fewer users in any rolling 30 days, you have written permission, or you hold an
-enterprise licence. The launchpad never changes its branding. [Read it](https://github.com/open-webui/open-webui/blob/v0.14.0/LICENSE).
+enterprise licence. The launchpad never changes its branding. [Read it](https://github.com/open-webui/open-webui/blob/v0.14.3/LICENSE).
 
 ## Where your data is, and remove it
 
@@ -192,8 +192,8 @@ export MLFLOW_TRACKING_URI=http://127.0.0.1:5055 MLFLOW_DISABLE_TELEMETRY=true
 ```
 
 In its code, choose an experiment with `mlflow.set_experiment("my-agent")` and put `@mlflow.trace` on the functions to
-record. [send_trace.py](../../launchpad/lab/mlflow-traces/agent/send_trace.py) is a complete example (an agent, a tool and a
-model-call step), from the [MLflow experiment](../../launchpad/lab/mlflow-traces/README.md). In MLflow, open the experiment and
+record. [send_trace.py](../../launchpad/external-apps/mlflow/send_trace.py) is a complete example (an agent, a tool and a
+model-call step). In MLflow, open the experiment and
 choose **Traces**, then a trace to see its steps. (The Traces list and a trace's steps were seen once, in headless
 Chromium on Linux; other browsers were not tried.)
 

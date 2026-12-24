@@ -667,16 +667,6 @@ def read_reply(body: bytes, streamed: bool, stopped: bool = False) -> tuple:
     return "".join(texts), list(calls.values()), unreadable
 
 
-def parse_reply(body: bytes) -> tuple:
-    """A JSON reply (/v1/chat/completions, /v1/messages, /v1/responses, /v1/completions, /completion) -> (text, [tool calls])."""
-    return read_reply(body, False)[:2]
-
-
-def parse_stream(body: bytes) -> tuple:
-    """A streamed reply (server-sent events, "data: {...}" lines) put back together -> (text, [tool calls])."""
-    return read_reply(body, True)[:2]
-
-
 TOO_LONG = {"id": "too-long", "tool": "", "what": "The reply is longer than the guard can check, so it cannot be shown to be safe"}
 TOO_LONG_CALL = {"id": "too-long", "tool": "", "what": "The tool call is too long to check, so it cannot be shown to be safe"}
 UNREADABLE = {"id": "unreadable", "tool": "", "what": "The reply has a tool call that cannot be read, so it cannot be shown to be safe"}

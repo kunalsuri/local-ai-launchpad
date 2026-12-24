@@ -117,7 +117,8 @@ Decided: 2026-12-16
 Why: The setup page's token is readable by every account on the computer (B-10): fixing it changes how the page
 starts. uv reads a uv.toml from the folder it is started in and its parents: `uv --no-config` would also ignore the
 user's own uv mirror settings, so the launchers do not pass it. The external apps' known advisories are reported by CI, not failing it, because Open WebUI and MLflow pin
-those versions themselves (B-11). Every app gets an allow-list of the user's environment.
+most of those versions themselves (B-11). Corrected on 2026-12-24: a new lock of a newer app version does remove some
+(Open WebUI 0.14.0 to 0.14.3: 54 to 22), so CI also reports newer app versions. Every app gets an allow-list of the user's environment.
 
 ## D-10: The official llama.cpp only: no PrismML fork for PQ2_0 files
 Status: accepted

@@ -2,7 +2,7 @@
 sources: [launchpad/tests/run.py, launchpad/tests/fakes.py, launchpad/tests/faults.py, launchpad/tests/props.py, launchpad/tools/mutate.py, .claude/hooks/pre_push_gate.py, .github/workflows/ci.yml]
 tests: [launchpad/tests/test_harness.py, launchpad/tests/test_properties.py, launchpad/tests/test_network_faults.py, launchpad/tests/test_mutate.py]
 decisions: []
-checked_at: e6dbc01
+checked_at: b28fb6a
 ---
 # The test harness
 
@@ -24,7 +24,8 @@ docstring of `launchpad/tests/run.py`. Rules: [testing reference](../../../.agen
   and programs (rule 2).
 - CI runs every OS, the personas and coverage (`.github/workflows/ci.yml`). The OS and persona jobs use `--jobs auto`;
   coverage runs in one process, because `run.py` refuses `--cov` with `--jobs`. The `audit` job also runs ruff, F rules
-  only (command: the tests README, "Linter"). `.github/rulesets/main.json` makes them
+  only (command: the tests README, "Linter"), and names optional apps with a newer version (`launchpad/tools/app_updates.py`,
+  a report only). `.github/rulesets/main.json` makes them
   required for `main` once the owner imports it ([CI rules](../../../.agents/reference/ci.md)).
 
 ## What must stay true
@@ -39,6 +40,8 @@ docstring of `launchpad/tests/run.py`. Rules: [testing reference](../../../.agen
 - A run on uncommitted work records nothing, so the hook runs `--fast` itself.
 - Timing-sensitive tests can fail on slow CI runners: see the backlog row that names `launchpad/tests/browser_check.js`.
   Compare two timings from the same run, never a time with a fixed limit.
+- Get a port for a test server from `fakes.free_port()`. Port 0, asked for and let go, can go to a parallel test process.
+  Tests that use `chat_server.free_port()` can still meet this.
 - `WatchedResult` watches the test process and the stand-in servers (`launchpad/tests/faults.py`), not the other programs
   that a test starts. A test that gives a stand-in a new, empty environment drops `LP_TEST_FAULTS`, and its faults are not seen.
 - A failing made-up input is a bug report: fix the code and add an example test. Do not take the input out of `props.py`.

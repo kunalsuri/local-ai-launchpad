@@ -35,20 +35,7 @@ Each guide does one thing, from start to finish.
 Pictures here are made by a script from the real program, never mocked up:
 [the rules and how to make them](../launchpad/tools/docs-media/README.md).
 
-## Learn agentic software development
-
-- [Starter file](learn/starter.md) sets up your own project so that a coding agent can take an approved plan to a tested
-  pull request. Give it to any coding agent. This is a first draft for trial use.
-
 ## For contributors
-
-- [Run an agent queue](guides/agent-queue.md) covers assignment, correction, review and recovery.
-
-- [Agent workflow review](reports/agent-workflow.md) covers the evidence and experiment design.
-- [Session summary experiment](reports/2026-12-21-orient.md) tests a change to the first command an agent runs.
-- [Experiment 03](reports/2026-12-21-autonomous-development-experiment-03.md) tests the agent queue and a local system export.
-- [Experiment 04](reports/2026-12-21-autonomous-development-experiment-04.md) tests recovery, independent review and CI corrections.
-- [Experiment 05](reports/2026-12-22-autonomous-development-experiment-05.md) follows one feature from a single request to green CI and records which check found which defect.
 
 - [Development guide](dev/README.md) covers the project map, decisions, open work and feature plans.
 - [AGENTS.md](../AGENTS.md) (referenced by [CLAUDE.md](../CLAUDE.md)): the rules for code in this project, and the map of

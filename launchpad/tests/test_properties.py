@@ -38,6 +38,7 @@ import state  # noqa: E402
 import test_guard as tg  # noqa: E402  (module imports: their test classes are not collected twice)
 import test_ui_server as tus  # noqa: E402
 import ui_server  # noqa: E402
+from fakes import parse_stream  # noqa: E402
 
 FIX = HERE / "fixtures"
 GB = 1 << 30
@@ -301,7 +302,7 @@ class TestGuardReadsEveryReply(tg.GuardBase):
                 finally:
                     conn.close()
             if self.DANGER in reply[2]:
-                self.assertEqual(guard.parse_stream(got)[1], [])
+                self.assertEqual(parse_stream(got)[1], [])
                 self.assertNotIn(b"curl", got.partition(b"The guard blocked")[0])
                 self.assertIn(b"pipe-to-shell", got)
             else:

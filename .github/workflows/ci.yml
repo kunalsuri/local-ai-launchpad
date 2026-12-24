@@ -122,8 +122,9 @@ jobs:
       - run: python launchpad/tests/run.py --quiet --as ${{ matrix.persona }} --shuffle ${{ matrix.persona }} --jobs auto
 
   # Published vulnerabilities in the pinned packages (pip-audit, PyPI's advisory data). The launchpad's own developer
-  # packages and the engines' fail the run. The external apps' locks are reported only: Open WebUI and MLflow pin those
-  # versions themselves (re-locking changes nothing), so what to do about them is the owner's call, kept in docs/dev/backlog.md.
+  # packages and the engines' fail the run. The external apps' locks are reported only. A new lock can help (of Open WebUI
+  # 0.14.3 it cut 54 unique advisories to 22); the rest are versions the apps pin themselves, and what to do about them
+  # is the owner's call, kept in docs/dev/backlog.md.
   audit:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -152,6 +153,12 @@ jobs:
         run: >-
           uvx pip-audit==2.10.1 --disable-pip --no-deps --progress-spinner off
           -r launchpad/external-apps/open-webui/requirements.lock
+      # Dependabot does not read the apps' locks: this says when an app's pin is behind PyPI. Report only, on the
+      # runner's own Python (standard library only).
+      - name: Newer versions of the optional apps (report only)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: python3 launchpad/tools/app_updates.py
       # Only the F rules (unused or undefined names), no style rules. A step here and not a job: .github/rulesets/main.json
       # names the jobs. The same command is in launchpad/tests/README.md. It runs also when a new advisory failed a step above.
       - name: Unused or undefined names (ruff)

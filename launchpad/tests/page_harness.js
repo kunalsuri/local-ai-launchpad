@@ -2514,7 +2514,7 @@ Object.assign(scenarios, {
 
 // One Open WebUI as /api/apps describes it, and a page whose server answers for it (state changes through p.set).
 function app(over) {
-  return { name: "open-webui", title: "Open WebUI", version: "0.14.0", summary: "A chat page for local models.",
+  return { name: "open-webui", title: "Open WebUI", version: "0.14.3", summary: "A chat page for local models.",
     licence: { name: "Open WebUI License", url: "https://licence.example/ow", summary: "Free to use; changes need a licence.", branding: "Keep the name Open WebUI visible." },
     network: [{ what: "version checks", host: "api.openwebui.com" }], install_hosts: ["pypi.org", "files.pythonhosted.org"],
     state: "not_installed", missing: "", blocked: "", url: "http://127.0.0.1:3000", log: [], error: "", ...over };

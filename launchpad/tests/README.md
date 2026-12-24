@@ -1,9 +1,5 @@
 # Tests
 
-Run `python launchpad/tests/run.py -k test_agent_` to check the [agent queue](../../docs/guides/agent-queue.md)
-offline. The tests use fake GitHub responses, temporary SQLite files and local command doubles.
-They cover authorization, retries, separate review, usage, interruptions and competing workers.
-
 Entry point for agents: [AGENTS.md](../../AGENTS.md). What to run before you say "done": the
 [pre-push skill](../../.agents/skills/pre-push/SKILL.md).
 

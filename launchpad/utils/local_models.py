@@ -214,14 +214,8 @@ def _inside(models_dir: Path, name: str) -> bool:
     return (models_dir / name).parent.resolve() == models_dir.resolve()
 
 
-def delete(models_dir, entry_id: str) -> tuple:
-    """Delete one entry that scan() lists -> (names removed, "" or why nothing was removed)."""
-    d = Path(models_dir)
-    return _remove(d, next((e for e in scan(d) if e["id"] == entry_id), None) if isinstance(entry_id, str) else None)
-
-
 def _remove(d: Path, entry) -> tuple:
-    """delete() for an entry of scan(d), or None when it lists none."""
+    """Delete one entry of scan(d), or None when it lists none -> (names removed, "" or why nothing was removed)."""
     if entry is None or not all(_inside(d, f) for f in entry["files"]):
         return [], NOT_HERE
     removed = []
@@ -266,7 +260,7 @@ def plan_delete(models_dir, ids) -> dict:
 
 
 def delete_many(models_dir, ids) -> dict:
-    """Delete each id as delete() does -> {removed: [name], freed: bytes, errors: {id: why}}. One failure never stops
+    """Delete each id that scan() lists -> {removed: [name], freed: bytes, errors: {id: why}}. One failure never stops
     the others; freed counts only files that were actually removed (sizes are read before they go). The folder is read
     once: reading it again for each id took most of the time."""
     d = Path(models_dir)

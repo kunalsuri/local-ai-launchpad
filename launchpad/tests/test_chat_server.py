@@ -21,6 +21,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "utils"))
 import chat_server  # noqa: E402
+from fakes import free_port  # noqa: E402
 
 FAKE = str(HERE / "fake_llama_server.py")
 SERVER = [sys.executable, FAKE]
@@ -32,13 +33,6 @@ class QuickServer(ThreadingHTTPServer):
     def server_bind(self):
         super(HTTPServer, self).server_bind()           # socketserver.TCPServer.server_bind: bind only
         self.server_name, self.server_port = "127.0.0.1", self.server_address[1]
-
-
-def free_port():
-    s = QuickServer(("127.0.0.1", 0), BaseHTTPRequestHandler)
-    port = s.server_address[1]
-    s.server_close()
-    return port
 
 
 class Occupied:
@@ -1344,8 +1338,8 @@ class TestOnlyItsOwnServer(Base):
     """Never copy serve.sh's KILL_EXISTING (it stops every llama-server on the machine)."""
 
     def other_port(self) -> int:
-        """A free port that is not ours. Two free_port() calls can return the same number (it is only free until
-        something binds it): CI once gave both servers one port, ours bound it first and the other exited 1."""
+        """A free port that is not ours, even when a test set ours by hand: CI once gave both servers one port,
+        ours bound it first and the other exited 1."""
         port = free_port()
         while str(port) == self.env["PORT"]:
             port = free_port()

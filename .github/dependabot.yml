@@ -4,8 +4,9 @@
 #   launchpad/package.json (Playwright, xterm.js). utils/ has no runtime dependencies (AGENTS.md rule 12), so these
 #   PRs touch test tooling only. Not checked: whether Dependabot re-compiles a uv-made requirements.txt with its
 #   hashes; if it cannot, its log says so and nothing changes.
-# The external apps' locks (launchpad/external-apps/*/requirements.lock) are not here: their versions are those the app
-# pins itself; CI's audit job reports their advisories, on every push and every Monday (the schedule in ci.yml).
+# The external apps' locks (launchpad/external-apps/*/requirements.lock) are not here: GitHub's docs name .txt files for
+# pip. CI's audit job reports their advisories and a newer release of each app (launchpad/tools/app_updates.py), on every
+# push and every Monday (the schedule in ci.yml).
 version: 2
 updates:
   - package-ecosystem: github-actions

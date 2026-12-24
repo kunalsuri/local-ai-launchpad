@@ -58,11 +58,7 @@ New checkouts use `config/` for saved choices, the generated router preset and t
 reports. Guard logs, rotations, alerts, the signing key and the signed end marker share `logs/`. Both directories
 are private to the checkout and ignored by Git. Keep the key private.
 
-Existing root-level profiles and Guard logs stay in use until moved. To organize them, stop every Launchpad session
-and download. From the project root, preview the moves with `.venv/bin/python launchpad/tools/organize_local.py`
-(Windows PowerShell uses `.\.venv\Scripts\python.exe launchpad\tools\organize_local.py`). Run the same command with
-`--apply` to move the files together. The tool refuses conflicts and custom `STATE_FILE` or `LP_GUARD_LOG` locations.
-Never combine two sets of signed logs. Keep a backup before moving an existing installation.
+Existing root-level profiles and Guard logs stay in use. Never combine two sets of signed logs.
 
 ## Configuration
 
