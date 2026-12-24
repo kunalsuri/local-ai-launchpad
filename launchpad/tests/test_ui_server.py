@@ -1055,6 +1055,8 @@ class TestInstall(UiBase):
         self.assertEqual(status, 202)
         j = self.wait_for("done", "error")
         self.assertEqual((j["state"], j["bench"], j["tps"]), ("done", "ok", 42))
+        self.assertEqual([state.get(k) for k in ("dl_active", "dl_state", "dl_bench")], ["0", "done", "ok"],
+                         "the state file says the same: a terminal and the next start read that")
         self.assertEqual(j["done"], j["total"])
         self.assertEqual(self.get_json("/api/progress")["state"], "done")
         self.assertTrue(any(ms.models_dir().glob("*.gguf")))
@@ -1946,9 +1948,18 @@ class TestChatApi(UiBase):
     def test_check_now_needs_the_page_token(self):
         self.start_and_guard()
         self.assertEqual(self.post("/api/guard/check", {}, token=False)[0], 403)
-        status, body = self.post("/api/guard/check", {})
+        with unittest.mock.patch.object(self.app, "guard_tick", wraps=self.app.guard_tick) as tick:
+            status, body = self.post("/api/guard/check", {})
         self.assertEqual(status, 200)
+        self.assertEqual(tick.call_count, 1, "Check now checks; it does not show the last answer again")
         self.assertIn("network", body["guard"])
+
+    def test_a_failed_checksum_lookup_says_why_and_another_failure_does_not_borrow_its_words(self):
+        said = {(e, why): ui_server.download_error(unittest.mock.Mock(error=e, why=why))
+                for e in ("hub-unreachable", "disk") for why in ("", "No answer from the proxy.")}
+        self.assertIn("No answer from the proxy.", said["hub-unreachable", "No answer from the proxy."])
+        self.assertEqual(said["disk", ""], said["disk", "No answer from the proxy."])
+        self.assertNotIn("checksum", said["disk", ""])
 
     def test_unsafe_extra_args_are_explained_before_anything_starts(self):
         self.download()
