@@ -1,0 +1,131 @@
+# A clean repository, ready for release 0.1.0
+
+## Objective
+The owner wants Launchpad clean and ready for release 0.1.0, with no new features. A review of commit 73b8f08 is done:
+trust its facts here and check only the lines you change.
+
+## User experience
+A user installs current apps, cannot be driven by another account's setup page, and finds one version, a changelog and
+a draft release. An agent starts in a cloud container with Python ready and one spec that says what is next.
+
+## Scope
+Six pull requests, one per session, in order. After each one: open a draft PR, read CI, update this spec, stop.
+
+**Approved by the owner in chat on 2026-12-24**
+- Delete the agent queue (`agent_*.py` in tools, `test_agent_*.py`, its guide), the starter file, the method page, the
+  reports folder, and the local file organizer with its test and its text in `docs/reference.md`. Commit 73b8f08 keeps them.
+- In `docs/dev/log.md`, turn links to deleted files into plain text. Change nothing else there.
+- Allow `.claude/skills/` in `.gitignore` and in test_docs (CLAUDE_CONFIG), only for copies made from `.agents/skills/`.
+- Fix B-10, with a new decision that supersedes that part of D-09.
+- Rewrite the OCR engine's literal-text audit test (B-05), with equal or stronger checks.
+- Move B-01 to B-04 to the roadmap. Split B-06. Close a row when its fix is merged.
+- Delete the merged remote branches claude/apple-speed, claude/mac-cpu-meter, claude/memory-conflicts and
+  claude/peaceful-gauss-x8upea.
+
+**Not approved: ask first.** Merging, weakening a test, a new runtime package.
+
+**Out of scope.** B-08, B-09, B-14, B-16, B-19 and B-24 (they need real machines, models or sources). No type checker,
+new agents or new rules.
+
+## Technical approach
+
+**Roles.** Opus plans, writes briefs, reviews diffs, commits, pushes and opens the PR. It writes code only when an
+implementer failed twice. Sonnet does code, tests and CI. Haiku does deletions, links, version text and docs. The owner
+approves subagents. Always set `model`.
+
+**Token rules**
+1. One PR per session, then stop. This spec carries the state.
+2. A brief has at most 250 words: goal, files it owns, facts, the `-k` tests, stop condition.
+3. An implementer reads only its files. It does not commit, push, edit docs/dev/ or run the full suite. It reports in at
+   most 10 lines: files changed, tests run, result, open problems. No code, diffs or logs.
+4. At most 3 implementers in parallel, only when their files do not overlap.
+5. For corrections, continue the same agent. Do not start a new one.
+6. After two equal failures, stop retrying. Haiku goes to Sonnet, Sonnet goes to Opus.
+7. Review with `git diff`, without lock files. Do not read whole files over 500 lines.
+8. Send long output to a file and read only its end. Run the full suite once per PR.
+
+**End of each session.** The pre-push skill. Opus is the fresh reviewer, because it did not write the code. Report in
+Simple Technical English, at most 15 lines: result, checks not run, decisions for the owner, tokens per subagent.
+
+**PR 1, clean up and Open WebUI.** The deletions. `parse_reply`, `parse_stream` and `local_models.delete` leave the
+program (only tests used them). `send_trace.py` moves to the MLflow recipe. Open WebUI 0.14.0 to 0.14.3: 54 unique
+advisories become 22. The audit job reports newer app versions, because Dependabot does not read `.lock` files.
+
+**PR 2, agent setup and a real llama-server test**
+- SessionStart hook: when `CLAUDE_CODE_REMOTE` is "true", run the bootstrap. Allow
+  `.venv/bin/python launchpad/tests/run.py` in `.claude/settings.json`.
+- Generate `.claude/skills/` from `.agents/skills/`, with a drift test like the one for `ui_sync.py`. No symbolic links.
+- Start llama-server through the program's own code, send one chat through the Guard, stop it. Model:
+  ggml-org/test-model-stories260K, stories260K-f32.gguf, 1185376 bytes, SHA-256
+  270cba1bd5109f42d03350f60406024560464db173c0e387d91f0426d3bd256d. Download it in CI. Do not commit it: its page shows
+  no licence.
+- On PRs: a pinned llama.cpp build, as a step in an existing `ci.yml` job (a new job needs a new ruleset). Weekly: the
+  latest stable build, in a separate workflow file. Extend the action-pin tests to that file. If the container cannot
+  download llama.cpp, test it in CI and say so.
+
+**PR 3, the setup page token (B-10, security)**
+- `GET /api/state` gives the page token to every account on the computer. Opus plans the design first. Pattern: a
+  one-time code opens the browser, then the page gets a session. Other users must not see the code in the process list.
+- Must still work: page reload, a second start that finds a running server, `--no-browser` (print the link), all pages in
+  `launchpad/ui/`. Cover the guarded address and the log export named in B-10, or give the owner the choices.
+- Before the push, one fresh Opus subagent reviews security, with only the diff and this spec.
+
+**PR 4, reliability**
+- B-23: no two models in memory. Cover `serve`, `compare.py` and `launchpad setup --test`.
+- B-17: do not rate IQ2 files, or files at 97 to 99 percent of the memory budget, as "ok". Propose the limits, with
+  results before and after from the test fixtures.
+- B-07: remove the timing and port races. Do not raise time limits.
+- B-12: log GET requests at the guarded address, with a limit per path.
+- B-06: fix the small parts. Leave the rest as separate rows.
+
+**PR 5, structure, no change in behaviour, in sequence**
+- `ui_server.py`: split class App by topic (speech and OCR, models, chat, Guard). Tests stay unchanged, except imports.
+- One shared host for `ocr_engine.py` and `transcribe_engine.py` (they share about 70 percent of their lines).
+- A wiki page for ui_server. Measure coverage of child processes, then test the real gaps in `serve.py` (62 percent).
+
+**PR 6, release 0.1.0**
+- One source for the version, a `--version` option, a changelog, a short release checklist, "Supported versions" in
+  `SECURITY.md`. README screenshots with `capture.py`, if it runs. A draft release: the owner publishes it.
+
+**Rollback.** Revert the PR. Each one stands alone.
+
+## Acceptance criteria
+A test that does not exist yet has the name its PR must give it.
+
+PR 1
+- [ ] No page links to a deleted file (test: test_docs.TestLinks.test_every_relative_link_and_anchor_resolves)
+- [ ] The layout map names every file and no deleted one (test: test_docs.TestAgentGuide.test_every_path_in_the_layout_tree_exists_or_says_it_is_git_ignored)
+- [ ] The shipped Open WebUI recipe is 0.14.3 and keeps its contract (test: test_external_apps.TestRecipeContract.test_the_shipped_open_webui_recipe_keeps_the_contract)
+- [ ] Deleting models through the one remaining function keeps every check (test: test_local_models.TestDelete)
+- [ ] The audit job names an app with a newer version, and a failed lookup is said, not hidden (test: test_app_updates)
+
+PR 2
+- [ ] In a cloud session the start hook prepares Python; elsewhere it does nothing (test: test_harness.TestSessionStart)
+- [ ] `.claude/skills/` equals `.agents/skills/` (test: test_harness.TestSkillsSync)
+- [ ] A real llama-server starts, answers one chat through the Guard and stops (test: test_real_llama_server)
+- [ ] Each workflow file pins its actions (test: test_harness.TestWorkflowPins)
+
+PR 3
+- [ ] Another account's request to `/api/state` gets no token (test: test_ui_server.TestPageSession.test_state_gives_no_token)
+- [ ] A one-time code works once, and never appears in a command line (test: test_ui_server.TestPageSession.test_the_code_works_once_and_is_not_in_a_command_line)
+- [ ] Reload, a second start, `--no-browser` and every page still work (test: test_ui_server.TestPageSession.test_every_way_in)
+
+PR 4
+- [ ] `serve`, `compare.py` and `setup --test` refuse a second model (test: test_serve.TestOneModelInMemory)
+- [ ] An IQ2 file or a file at 97 percent of the budget is not "ok" (test: test_hf_discover.TestTightFits)
+- [ ] The engine start has no gap between finding a port and using it (test: test_ocr_engine.TestStartStop)
+- [ ] GET requests at the guarded address are logged, within a limit per path (test: test_guard.TestGetLog)
+
+PR 5
+- [ ] The two engines use one host, and the audit still checks it (test: test_source_audit)
+- [ ] The setup server's tests pass after the split (test: test_ui_server)
+
+PR 6
+- [ ] `--version` prints the one version, and the changelog names it (test: test_release.TestVersion)
+
+## Progress
+- [2026-12-24] PR 1 started on claude/serene-newton-6zciyj.
+
+## Tried and failed
+- The four merged branches were confirmed to be in `main`, but this session's GitHub access refuses to delete a branch
+  (HTTP 403). The owner deletes them on GitHub.

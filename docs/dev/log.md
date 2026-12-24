@@ -6,13 +6,13 @@ Read the last lines with `python launchpad/tools/orient.py`. Never edit an old l
 
 - [2026-12-21] restructure | docs/dev is a wiki: index.md, log.md, wiki/ (guard, chat-server, test-harness); tools wiki.py and orient.py
 - [2026-12-21] restructure | Shorter agent guide, two stages for documentation checks and an agent workflow study in docs/reports/.
-- [2026-12-21] ingest | orient.py shows the short commit ID. Updated the layout and linked the [experiment](../reports/2026-12-21-orient.md).
-- [2026-12-21] ingest | Added the optional [agent queue](../guides/agent-queue.md), offline checks and layout entries.
-- [2026-12-21] ingest | Added local system JSON export in Settings and the [experiment report](../reports/2026-12-21-autonomous-development-experiment-03.md).
-- [2026-12-21] ingest | Updated the [queue guide](../guides/agent-queue.md), recovery, review and local measurements. See [Experiment 04](../reports/2026-12-21-autonomous-development-experiment-04.md).
-- [2026-12-21] wip | Better evidence for the [agent queue](../guides/agent-queue.md): failed test names, hidden checks, a Guard timing test by growth, finished specs, a ruleset for `main`. Branch claude/beautiful-dijkstra-x3gv30. Next: the owner imports the ruleset.
+- [2026-12-21] ingest | orient.py shows the short commit ID. Updated the layout and linked the experiment.
+- [2026-12-21] ingest | Added the optional agent queue, offline checks and layout entries.
+- [2026-12-21] ingest | Added local system JSON export in Settings and the experiment report.
+- [2026-12-21] ingest | Updated the queue guide, recovery, review and local measurements. See Experiment 04.
+- [2026-12-21] wip | Better evidence for the agent queue: failed test names, hidden checks, a Guard timing test by growth, finished specs, a ruleset for `main`. Branch claude/beautiful-dijkstra-x3gv30. Next: the owner imports the ruleset.
 - [2026-12-21] ingest | Added [Blind Test](../guides/blind-test.md) in Labs: two local models, votes without names, a scoreboard. Checked the chat-server, guard and test-harness pages; no text changed.
-- [2026-12-22] ingest | Added [experiment 05](../reports/2026-12-22-autonomous-development-experiment-05.md): Blind Test from one request to green CI, and which check found which defect.
+- [2026-12-22] ingest | Added experiment 05: Blind Test from one request to green CI, and which check found which defect.
 - [2026-12-22] ledger | The owner approved two backlog rows (B-20, B-21) and two decisions (D-18, D-19) for Blind Test.
 - [2026-12-22] ingest | Fixed stale llama-server flags after an install, jobs that could start together, and stalled clients of the guarded address. Updated the chat-server and guard pages.
 - [2026-12-22] ingest | The guarded address limits slow requests and clients that stop reading; the release lookup and --help run outside the shared lock. Updated the chat-server and guard pages.

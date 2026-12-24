@@ -227,63 +227,6 @@ class TestServeLock(Base):
         self.assertEqual(len(list(Path(self._dir.name).glob("state.serve.*.lock"))), state.SERVE_SLOTS)
 
 
-class TestOrganize(Base):
-    def setUp(self):
-        super().setUp()
-        import importlib.util
-        spec = importlib.util.spec_from_file_location("organize", HERE.parent / "tools" / "organize_local.py")
-        self.organize = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(self.organize)
-        self.root = Path(self._dir.name)
-        self.names = [".system.env", ".hardware.env", ".launchpad-models.ini", ".launchpad-state",
-                      ".launchpad-state.lock", ".launchpad-state.download.lock",
-                      ".launchpad-state.compare.lock", ".launchpad-state.votes.json",
-                      ".launchpad-state.serve.0.lock", ".launchpad-state.serve.15.lock", ".launchpad-guard.log",
-                      ".launchpad-guard.log.1", ".launchpad-guard.log.tip", ".launchpad-guard.log.key",
-                      ".launchpad-guard.log.alerts.1"]
-        for name in self.names + [".env", "private.log"]:
-            (self.root / name).write_text(name)
-
-    def test_move_only_known_files_and_keep_sidecars(self):
-        plan = self.organize.plan(self.root)
-        self.assertEqual(len(plan), len(self.names))
-        self.assertTrue(all(src.exists() and not dst.exists() for src, dst in plan))
-        self.organize.move(plan)
-        self.assertEqual(self.organize.plan(self.root), [])
-        for name in self.names:
-            folder = "logs" if "guard" in name else "config"
-            self.assertEqual((self.root / folder / name).read_text(), name)
-        self.assertTrue((self.root / ".env").exists())
-        self.assertTrue((self.root / "private.log").exists())
-
-    def test_every_serve_lock_is_moved(self):
-        """The tool names the lock files itself (it imports nothing from utils/): it must name as many as there are."""
-        for slot in range(state.SERVE_SLOTS + 1):
-            (self.root / f".launchpad-state.serve.{slot}.lock").touch()
-        moved = {src.name for src, _ in self.organize.plan(self.root) if ".serve." in src.name}
-        self.assertEqual(moved, {f".launchpad-state.serve.{slot}.lock" for slot in range(state.SERVE_SLOTS)})
-
-    def test_refuse_to_merge_two_chains(self):
-        (self.root / "logs").mkdir()
-        (self.root / "logs" / ".launchpad-guard.log.2").touch()
-        with self.assertRaises(FileExistsError):
-            self.organize.plan(self.root)
-
-    def test_rollback_on_error(self):
-        plan = self.organize.plan(self.root)
-        rename = Path.rename
-
-        def fail_second(src, dst):
-            if src == plan[1][0]:
-                raise PermissionError
-            return rename(src, dst)
-
-        with mock.patch.object(Path, "rename", fail_second):
-            with self.assertRaises(PermissionError):
-                self.organize.move(plan)
-        self.assertEqual(self.organize.plan(self.root), plan)
-
-
 class TestPath(Base):
     def test_path_follows_state_file_at_call_time(self):
         self.assertEqual(state.path(), self.file)

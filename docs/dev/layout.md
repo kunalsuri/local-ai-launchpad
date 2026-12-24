@@ -20,7 +20,6 @@ local-ai-launchpad/
 │   ├── setup-page.md          # What every screen of the setup page does and checks
 │   ├── reference.md           # Commands, every setting (Configuration), fixes
 │   ├── guides/                # One task each
-│   │   ├── agent-queue.md     # Configure and supervise a local agent queue
 │   │   ├── serve.md           # Run a model from the terminal
 │   │   ├── decision-models.md # The Decisions page: ask a decision model typed questions
 │   │   ├── tasks.md           # The Tasks interface
@@ -32,14 +31,6 @@ local-ai-launchpad/
 │   │   ├── other-programs.md  # Use the model from OpenAI-API programs, Open WebUI, Continue, aider, OpenCode
 │   │   ├── external-apps.md   # Install, start, open and remove Open WebUI and MLflow; sending a trace; what each may connect to
 │   │   └── security.md        # The Guard page, how to check it yourself, what it cannot do
-│   ├── learn/                     # Teaching material for other projects, not needed to run or change Launchpad
-│   │   └── starter.md             # Give this to a coding agent: it sets up an agentic workflow in another project
-│   ├── reports/                   # Research and evaluations
-│   │   ├── 2026-12-22-autonomous-development-experiment-05.md  # One feature from request to green CI: which check found what
-│   │   ├── 2026-12-21-autonomous-development-experiment-04.md  # Queue recovery and independent review
-│   │   ├── 2026-12-21-autonomous-development-experiment-03.md  # System export and agent queue trials
-│   │   ├── 2026-12-21-orient.md  # Session summary experiment
-│   │   └── agent-workflow.md      # Agent workflow review and experiment
 │   ├── dev/                       # The wiki and ledger that survive sessions (rule 16); tools/wiki.py reads and checks it
 │   │   ├── README.md              # The procedure and the formats
 │   │   ├── index.md               # The catalogue an agent reads first: how the parts fit, one line per page
@@ -71,7 +62,7 @@ local-ai-launchpad/
 │   ├── skills/ledger-pass/SKILL.md # The final pass: wiki pages and the log without asking, backlog and decisions with the owner
 │   ├── skills/wiki-lint/SKILL.md # Check the wiki: broken pages, pages older than their code
 │   ├── rules/                 # Rules per area, read before editing it: utils.md, ui-and-tests.md, launchers.md
-│   └── reference/             # The full text: golden-rules.md, project.md, testing.md, ci.md, ai-native-method.md
+│   └── reference/             # The full text: golden-rules.md, project.md, testing.md, ci.md
 ├── .claude/                   # Claude Code's own settings only: settings.json (permissions, the push hook, orient.py at session start) and hooks/pre_push_gate.py
 ├── .python-version            # 3.14, for uv and pyenv
 ├── .python/                   # Managed Python runtimes installed by uv; its contents are git-ignored
@@ -152,17 +143,15 @@ local-ai-launchpad/
     │   │   ├── constraints.txt    # Used only to make the lock: cryptography below 49, the last with an Intel Mac wheel
     │   │   ├── requirements.in    # The one package a person names (mlflow==3.18.1)
     │   │   ├── requirements.lock  # Made from requirements.in by uv pip compile: every package it needs, pinned with hashes
+    │   │   ├── send_trace.py      # Example: sends one agent run (agent, tool and model-call steps) with mlflow-tracing
     │   │   └── README.md          # Licence in plain words, how it is started, sending a trace, what it may connect to, what is not checked
-    │   └── open-webui/            # Open WebUI 0.14.0 from PyPI
+    │   └── open-webui/            # Open WebUI 0.14.3 from PyPI
     │       ├── app.json           # The recipe: package, lock, Python, port, licence, hosts, environment
-    │       ├── requirements.in    # The one package a person names (open-webui==0.14.0)
+    │       ├── requirements.in    # The one package a person names (open-webui==0.14.3)
     │       ├── requirements.lock  # Made from requirements.in by uv pip compile: every package it needs, pinned with hashes
     │       └── README.md          # Licence in plain words, install and start, environment, what it may connect to, what is not checked
     ├── lab/                       # Experiments: never shipped or started by the launchers
-    │   ├── README.md              # The lab's rules, and how an experiment becomes an engine
-    │   └── mlflow-traces/         # Can MLflow store and show agent traces? (it became the mlflow recipe)
-    │       ├── README.md          # How to run it, what was measured, what was not tried
-    │       └── agent/send_trace.py # Sends one agent run (agent, tool and model-call steps) with mlflow-tracing
+    │   └── README.md              # The lab's rules, and how an experiment becomes an engine
     ├── ui/                        # Single-file vanilla HTML/CSS/JS interfaces (no build step, no external CDNs)
     │   ├── _shared/               # THE source of the common look and code: design.css, core.js, history.js (tasks, translation), header-app.html, header-solo.html. Pages hold marker-delimited copies; edit here, then run python tools/ui_sync.py
     │   ├── DESIGN.md              # The written spec of the look: rules and the token block, checked against _shared/design.css by test_harness.TestDesignSpec
@@ -181,12 +170,8 @@ local-ai-launchpad/
     │   │   └── dispatch.py        # launchpad.bat's dispatcher: gets every argument whole (%*), picks the tool from the first word
     │   └── dev-setup.ps1          # Windows developer setup: runs the bootstrap, installs requirements.txt, then checks llama.cpp, Ollama and LM Studio
     ├── tools/                     # Developer tools, not part of the app
-    │   ├── agent_queue.py         # Poll approved issues or inspect local status
-    │   ├── agent_github.py        # Verify issue approval and CI through gh
-    │   ├── agent_worker.py        # Persist dispatch, receipts, retries and review
-    │   ├── agent_metrics.py       # Local call measurements and usage totals
-    │   ├── agent_provider.py      # Run the two configured commands and validate responses
     │   ├── ui_sync.py             # Copies ui/_shared/ into the seven pages between LP-SHARED markers (--check fails on drift)
+    │   ├── app_updates.py         # Says when an optional app has a newer version on PyPI (CI's audit job; a report, never a gate)
     │   ├── mutate.py              # Breaks one line at a time and lists the changes no test notices (a report, never a gate)
     │   ├── wiki.py                # The docs/dev wiki: about <file>, lint, stale, graph, spec (ticks criteria whose tests pass)
     │   ├── orient.py              # Session start: branch, commit, test record, next criterion, wiki pages for changed files (test_orient.py)
@@ -233,15 +218,12 @@ local-ai-launchpad/
         ├── speech_harness.js      # Node fake-DOM scenario harness for ui/speech/index.html: engine cards, recording with the fake microphone, results, polling
         ├── speech_check.js        # Playwright with a fake microphone: the Speech lab on the real setup server and the real fake engines; secure context, getUserMedia, layout
         ├── test_external_apps.py  # External apps: recipe checks, install, start, Guard key (fakes stand in for uv and the app)
+        ├── test_app_updates.py    # tools/app_updates.py: version order, pre-releases, a failed lookup, with fake PyPI answers
         ├── test_guard_traces.py   # The Guard's traces to MLflow (guard.py TraceExporter, build_otlp, LP_TRACE_URL) against a stand-in MLflow
         ├── test_source_audit.py   # Static AST security and sandbox audit over utils/*.py; its rules are its docstrings
         ├── test_harness.py        # Mechanical enforcement of repo/TDD/launcher/CI invariants
         ├── test_docs.py           # The docs: links, named files, claims, and this layout tree
         ├── test_wiki.py           # tools/wiki.py: about, lint, stale, graph, spec, on a small repository in a temporary folder
-        ├── test_agent_queue.py    # Queue CLI and offline process scenarios
-        ├── test_agent_github.py   # Approval and CI with fake GitHub responses
-        ├── test_agent_worker.py   # Durable state, gates, retries and measurements
-        ├── test_agent_provider.py # Command protocol and errors
         ├── test_orient.py         # tools/orient.py: the session summary, and that it never fails
         └── test_*.py              # Module and browser test suites (one test_<name>.py per utils/<name>.py)
 ```
