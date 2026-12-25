@@ -15,6 +15,8 @@ can load it on the project's Python and pass a fake (launchpad/tests/test_engine
 from __future__ import annotations
 
 import json
+import os
+import socket
 import sys
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
@@ -22,6 +24,23 @@ from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 HOST = "127.0.0.1"
 CHUNK = 64 * 1024
 DEFAULT_MAX_BODY = 32 * 1024 * 1024
+ASK = "[launchpad] listen-socket wanted by process "     # chat_server.LISTEN_ASK reads this line
+
+
+def listen_socket(spec: str | None):
+    """The socket the launcher bound for this engine (--listen-socket): "fd:N" (inherited) or "stdin" (Windows: say
+    this process's id, then read what socket.share() made for it). None without the option."""
+    if not spec:
+        return None
+    if spec.startswith("fd:"):
+        return socket.socket(fileno=int(spec[3:]))
+    if spec != "stdin":
+        raise ValueError(f"--listen-socket takes fd:N or stdin, not {spec!r}")
+    print(f"{ASK}{os.getpid()}", flush=True)
+    data = sys.stdin.buffer.read()
+    if not data:
+        raise OSError("the launcher closed stdin without handing over the port")
+    return socket.fromshare(data)
 
 
 class LocalServer(ThreadingHTTPServer):
@@ -36,8 +55,9 @@ class LocalServer(ThreadingHTTPServer):
         self.server_name, self.server_port = "127.0.0.1", self.server_address[1]
 
 
-def make_server(port: int, *, name: str, health, post_routes: dict, max_body: int = DEFAULT_MAX_BODY) -> LocalServer:
-    """A server on 127.0.0.1:port (0 = any free port). health() -> dict; post_routes maps a path to
+def make_server(port: int, *, name: str, health, post_routes: dict, max_body: int = DEFAULT_MAX_BODY, sock=None) -> LocalServer:
+    """A server on 127.0.0.1:port (0 = any free port), or on sock, a socket already bound (port is then not used).
+    health() -> dict; post_routes maps a path to
     handler(body: bytes) -> (status, dict). A handler that
     sets `wants_query = True` is called handler(body, query) instead, query being the parsed query string
     ({"stream": ["abc"]}), for routes that name what they work on in the URL."""
@@ -126,7 +146,14 @@ def make_server(port: int, *, name: str, health, post_routes: dict, max_body: in
                 status, data = 500, {"error": f"The engine failed: {type(e).__name__}: {e}"}
             self.send_json(status, data)
 
-    return LocalServer((HOST, port), Handler)
+    if sock is None:
+        return LocalServer((HOST, port), Handler)
+    server = LocalServer((HOST, port), Handler, bind_and_activate=False)
+    server.socket.close()
+    server.socket, server.server_address = sock, sock.getsockname()
+    server.server_name, server.server_port = HOST, server.server_address[1]
+    server.server_activate()
+    return server
 
 
 def run(server: LocalServer, title: str) -> None:

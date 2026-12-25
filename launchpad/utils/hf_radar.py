@@ -24,6 +24,7 @@ import hardware
 import hf_discover
 import hub
 import model_setup
+import one_model
 import state
 import term
 import ui_server
@@ -31,7 +32,7 @@ import ui_server
 HF_API = f"{hub.HF_API}/models"        # the HF_API setting, as for setup and the barometer
 
 # The words for each label, as the page writes them (ui/barometer/index.html LABELS).
-LABEL_WORDS = {"ok": "Runs well", "slow": "Slow", "big": "Too big", "nogguf": "No GGUF yet", "gated": "Licence first",
+LABEL_WORDS = {"ok": "Runs well", "tight": "Tight fit", "slow": "Slow", "big": "Too big", "nogguf": "No GGUF yet", "gated": "Licence first",
                "newer": "Needs newer llama.cpp", "unknown": "Size not listed"}
 VIEW_TITLES = {"runs": "Runs on this computer", "makers": "Newest from the makers",
                "trending": "Trending GGUF models on Hugging Face", "europe": "Made in Europe"}
@@ -128,8 +129,8 @@ def evaluate_repo(repo_meta: dict, siblings: list, hw: hardware.Hw, ctx: int = 4
         return None
     f = ev.get("file") or (ev.get("files")[0][0] if ev.get("files") else f"{ev['name']}.gguf")
     return {"repo": repo_id, "name": ev["name"], "file": f, "files": ev.get("files") or [(f, ev["size"])],
-            "quant": ev["quant"], "size_bytes": ev["size"], "fit": reason or "ok", "fit_mode": ev["mode"],
-            "tps": ev["tps"], "need_mb": ev["need_mb"]}
+            "quant": ev["quant"], "size_bytes": ev["size"], "fit": reason or ev["rating"], "fit_mode": ev["mode"],
+            "tps": ev["tps"], "need_mb": ev["need_mb"], "note": ev["rating_note"]}
 
 
 def download_model_cli(repo_or_url: str, custom_file: str | None = None) -> int:
@@ -179,13 +180,16 @@ def download_model_cli(repo_or_url: str, custom_file: str | None = None) -> int:
         return 1
 
     fit = match.get("fit", "ok")
-    if fit != "ok":                      # a miss is kept so it can be explained; it is never downloaded here
+    if fit not in hf_discover.RATINGS:    # a miss is kept so it can be explained; it is never downloaded here
         need = match.get("need_mb") or 0
         target = f"{repo} / {custom_file}" if custom_file is not None else repo
         print(f"Not downloaded: {target} does not fit this machine ({fit}). It needs about {need} MB of memory; "
               f"this machine can offer about {hf_discover.budget_mb(hw)} MB"
               + (" and it would run too slowly." if fit == "too-slow" else "."))
         return 1
+
+    if match.get("note"):
+        print(match["note"])
 
     fname = match["file"]
     size = match["size_bytes"]
@@ -229,12 +233,15 @@ def download_model_cli(repo_or_url: str, custom_file: str | None = None) -> int:
             return 1
         paths = got.paths
         bench.record_installed(match.get("name") or repo.split("/")[-1], repo, size)
-        state.update({"dl_active": "0", "dl_state": "testing", "dl_done": size, "dl_total": size})
-        print("\nDownload complete! Benchmarking speed with llama-bench...")
-        rc = bench.check_model_speed(paths[0], size, hw)
+
+        def testing():
+            state.update({"dl_active": "0", "dl_state": "testing", "dl_done": size, "dl_total": size})
+            print("\nDownload complete! Benchmarking speed with llama-bench...")
+        rc, word = one_model.speed_test(bench.check_model_speed, testing, paths[0], size, hw)
         tps = state.get_int("measured_tps") if rc == 0 else 0
-        state.update({"dl_state": "done", "dl_bench": "ok" if rc == 0 else "skipped" if rc == 2 else "failed"})
-    print(f"Speed test result: ~{tps} tokens/s")
+        state.update({"dl_active": "0", "dl_state": "done", "dl_bench": word})
+    if rc is not None:
+        print(f"Speed test result: ~{tps} tokens/s")
     srv = term.launchpad_launcher(platform.system(), "serve")
     print(f"Launch your server now with:\n  {srv}")
     return 0

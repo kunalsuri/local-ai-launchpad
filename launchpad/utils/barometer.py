@@ -351,6 +351,7 @@ def _guess_detail(item: dict, largest_b: float = 0.0):
 
 
 _TIER = {"": 0, "too-slow": 1, "too-big": 2}
+_RUNS = ("ok", "tight", "slow")          # the labels of a model that runs here, in the order "Runs here" lists them
 
 
 def _trusted(author: str) -> bool:
@@ -361,11 +362,11 @@ def _trusted(author: str) -> bool:
 
 def _preference(entry: tuple):
     """Sort key: runs well first (real file sizes before guessed ones, then a copy from a built-in source or a listed
-    maker before one from any other account, then the best quality), then the fastest of the slow, then the smallest
+    maker before one from any other account, then the better rating, then the best quality), then the fastest of the slow, then the smallest
     of those too big."""
     item, res, reason, guessed = entry
     tier = _TIER[reason]
-    return (tier, guessed, not _trusted(item.get("author", "")),
+    return (tier, guessed, not _trusted(item.get("author", "")), hf_discover.RATINGS.index(res["rating"]) if res else 0,
             (-min(res["bits"], 8.5), res["size"]) if tier == 0 else (-res["tps"], res["need_mb"]) if tier == 1
             else (res["need_mb"], 0))
 
@@ -394,7 +395,7 @@ def _too_big_text(need_mb: int, hw) -> str:
 
 
 def _label(entries: list, hw):
-    """-> (code, icon, text, chosen entry or None). code: ok slow big nogguf gated newer unknown; None = not a chat model."""
+    """-> (code, icon, text, chosen entry or None). code: ok tight slow big nogguf gated newer unknown; None = not a chat model."""
     usable = [e for e in entries if e[2] in _TIER]
     if not usable:
         reasons = {e[2] for e in entries}
@@ -414,12 +415,14 @@ def _label(entries: list, hw):
         return "newer", "🔄", "Needs a newer llama.cpp (a kind of model it may not know yet)", entry
     if reason == "too-slow":
         return "slow", "⚠️", f"Runs, but slowly: about {res['tps']} tokens/s ({basis})", entry
+    if res["rating"] != "ok":
+        return "tight", "⚠️", f"Tight fit: about {res['tps']} tokens/s ({basis}). {res['rating_note']}", entry
     return "ok", "✅", f"Runs well: about {res['tps']} tokens/s ({basis})", entry
 
 
 def _downloadable(code: str, entry, details: dict) -> bool:
     """Offered only for a model that runs, from real file data, with a plain name and a published SHA-256 for every part."""
-    if code not in ("ok", "slow") or entry is None or entry[3]:
+    if code not in _RUNS or entry is None or entry[3]:
         return False
     item, res = entry[0], entry[1]
     hashes = hub.hashes_of(details.get(item["id"].lower()))
@@ -578,12 +581,12 @@ def _view_keys(snap: dict, view: str) -> list:
     elif view == "makers":
         keys = [k for lid, ks in lists.items() if lid.startswith("maker:") for k in ks]
     else:
-        chosen = [r for r in rows.values() if (r.get("label") in ("ok", "slow") if view == "runs" else r.get("europe"))]
-        # Newest first (same day: the more popular); for "runs", what runs well before what runs slowly.
+        chosen = [r for r in rows.values() if (r.get("label") in _RUNS if view == "runs" else r.get("europe"))]
+        # Newest first (same day: the more popular); for "runs", what runs well, then the tight fits, then what runs slowly.
         chosen.sort(key=lambda r: facts(r)["popularity"], reverse=True)
         chosen.sort(key=lambda r: str(r.get("created") or ""), reverse=True)
         if view == "runs":
-            chosen.sort(key=lambda r: r.get("label") != "ok")
+            chosen.sort(key=lambda r: _RUNS.index(r["label"]))
         keys = [r["key"] for r in chosen]
     return [k for i, k in enumerate(keys) if k in rows and k not in keys[:i]]
 
@@ -591,7 +594,7 @@ def _view_keys(snap: dict, view: str) -> list:
 def select(snap: dict, view: str = "runs", search: str = "", family: str = "", good_for: str = "", moe: bool = False,
            gpu_only: bool = False, sort: str = "list") -> list:
     """The rows of one view, filtered, in the view's order or sorted (ties keep the view's order).
-    runs: what runs well (newest first), then what runs slowly. makers: each maker's newest. trending: every GGUF repo
+    runs: what runs well (newest first), then the tight fits, then what runs slowly. makers: each maker's newest. trending: every GGUF repo
     on the Hub, trending first, then the quantizers' own trending lists. europe: made in Europe or based on a European model, newest first.
     Sorts: list (the view's order), popular, newest, fastest, smallest (a row with no file last), name."""
     if view not in VIEWS:
@@ -698,7 +701,7 @@ def _maker_info(maker: dict, items, key_of: dict, all_rows: dict) -> dict:
 
 def _overview(rows: list) -> dict:
     """Counts of the makers' newest models by label; they always add up to `new`."""
-    ov = {k: 0 for k in ("ok", "slow", "big", "nogguf", "gated", "newer", "unknown")}
+    ov = {k: 0 for k in ("ok", "tight", "slow", "big", "nogguf", "gated", "newer", "unknown")}
     for r in rows:
         ov[r["label"]] += 1
     return dict(ov, new=len(rows), by_label={k: v for k, v in ov.items() if v}, europe=sum(1 for r in rows if r["europe"]))
@@ -710,7 +713,7 @@ SEARCH_BUDGET = 12                   # Hub requests per search: the listings, th
 SEARCH_ROWS = 20                     # rows answered
 SEARCH_MAX = 100                     # characters in a query
 _SEARCH_WORD = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,95}(?:/[A-Za-z0-9][A-Za-z0-9._-]{0,95})?")
-_LABEL_ORDER = {"ok": 0, "slow": 1, "newer": 2, "big": 3, "gated": 4, "unknown": 5, "nogguf": 6}
+_LABEL_ORDER = {"ok": 0, "tight": 1, "slow": 2, "newer": 3, "big": 4, "gated": 5, "unknown": 6, "nogguf": 7}
 
 
 def search_plan(query) -> tuple:

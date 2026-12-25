@@ -25,6 +25,7 @@ OVERHEAD_MB = gguf.OVERHEAD_MB   # compute buffers and runtime: one rule for bot
 overhead_mb = gguf.overhead_mb
 DEFAULT_CTX = 4096               # context length the memory estimate assumes
 USABLE_TPS = 5                   # at or above this is "usable"
+FIT_LIMIT = 95                   # percent of its run mode's memory budget above which a fit is rated "close", not "ok"
 
 # Architectures (general.architecture) llama-server can load as a text or decision model. The list follows llama.cpp's
 # src/llama-arch.cpp at ggml-org/llama.cpp fdbe493 (LLM_ARCH_NAMES), minus the names in NOT_CHAT_ARCHS and minus a few
@@ -165,6 +166,38 @@ def quant_bits(quant: str) -> float:
     if m.group(1) == "IQ":
         return d + 0.3
     return d + (0.9 if "_K" in q else 0.5)
+
+
+def is_squeezed(quant: str) -> bool:
+    """IQ1_* and IQ2_*: the file of a model made for 4 or more bits, cut down to 1 or 2. A type a model is made in at
+    low bits (Q1_0, Q2_0, TQ, PTQ) is not."""
+    return (quant or "").upper().startswith(("IQ1", "IQ2"))
+
+
+SQUEEZED_NOTE = ("Every file that fits here and runs well enough is cut to about 2 bits. "
+                 "Try a smaller model at 4 bits too and compare.")
+SQUEEZED_FILE_NOTE = "This file is cut to about 2 bits. Try a smaller model at 4 bits too and compare."
+CLOSE_NOTE = ("It uses almost all the memory a model may use here: close other programs first, "
+              "or take a smaller file.")
+RATINGS = ("ok", "close", "squeezed")     # best first
+
+
+def is_close(need_mb: int, mode: str, hw) -> bool:
+    """True when need_mb is above FIT_LIMIT percent of the budget of the mode it runs in (the budgets of place())."""
+    if mode == "gpu":
+        budget = hw.ram_mb * 65 // 100 if hw.gpu_kind == "apple" else hw.vram_mb * 90 // 100
+    else:
+        budget = hw.ram_mb * 60 // 100
+    return need_mb > budget * FIT_LIMIT // 100
+
+
+def rate(quant: str, need_mb: int, mode: str, hw, named: bool = False) -> tuple:
+    """-> (rating, note) of a file that runs here: the worst of "squeezed" and "close" that applies, else ("ok", "").
+    The note gives every reason. named: the user chose this file, so the note speaks of it alone."""
+    squeezed, close = is_squeezed(quant), is_close(need_mb, mode, hw)
+    notes = [(SQUEEZED_FILE_NOTE if named else SQUEEZED_NOTE)] if squeezed else []
+    notes += [CLOSE_NOTE] if close else []
+    return "squeezed" if squeezed else "close" if close else "ok", " ".join(notes)
 
 
 # --- Files ---------------------------------------------------------------------------------------
@@ -324,7 +357,7 @@ def compat(arch: str) -> str:
     return "ok" if arch in KNOWN_ARCHS else "unknown" if not arch else "unverified"
 
 
-def _row(repo, detail, arch, best, a, ctx, train_ctx, n_quants):
+def _row(repo, detail, arch, best, a, ctx, train_ctx, n_quants, hw):
     """The result dict for one chosen file set (best) and its assessment (a)."""
     return {
         "repo": repo, "file": best["files"][0][0], "files": best["files"], "name": best["name"],
@@ -335,6 +368,7 @@ def _row(repo, detail, arch, best, a, ctx, train_ctx, n_quants):
         "params_b": round(a["params_b"], 1),
         "moe": a["moe"], "moe_ratio": a["moe_ratio"],
         "dynamic": bool(best.get("dynamic")), "other_quants": n_quants,
+        "rating": rate(best["quant"], a["need_mb"], a["mode"], hw)[0], "rating_note": "",
         "downloads": as_int(detail.get("downloads")), "likes": as_int(detail.get("likes")),
         "updated": (detail.get("lastModified") or "")[:10], "created": (detail.get("createdAt") or "")[:10],
     }
@@ -345,6 +379,8 @@ def evaluate_repo(repo: str, detail, hw, tps_fn, ctx: int = DEFAULT_CTX, min_tps
     """Hub model JSON (fetched with ?blobs=true) -> (result, reason).
     result is the best quantization that runs here (dict), or None, in which case reason says why:
     unreadable | gated | not-chat | no-gguf | too-big | too-slow.
+    "rating" is one of RATINGS (rate()), and a file with a better one is chosen first: "close" nearly fills the memory,
+    "squeezed" is cut down to 1 or 2 bits. "rating_note" says why in words.
     With requested_file, assess only the complete file set containing that exact path. If it is absent or
     has an unknown part size, the result is None with no-gguf.
     With keep_misses, a too-big or too-slow repo still returns a result (the smallest, or the fastest, file set,
@@ -381,10 +417,14 @@ def evaluate_repo(repo: str, detail, hw, tps_fn, ctx: int = DEFAULT_CTX, min_tps
         if not keep_misses:
             return None, "too-slow" if slow else "too-big"
         g, a = max(slow, key=lambda p: p[1]["tps"]) if slow else min(all_rows, key=lambda p: p[1]["need_mb"])
-        return _row(repo, detail, arch, g, a, ctx, train_ctx, 0), "too-slow" if slow else "too-big"
-    # Highest quality that still runs well; beyond 8-bit extra size buys nothing, so the smaller file wins.
-    g, a = max(fits, key=lambda p: (min(quant_bits(p[0]["quant"]), 8.5), -p[0]["size"]))
-    return _row(repo, detail, arch, g, a, ctx, train_ctx, len(fits) - 1), ""
+        return _row(repo, detail, arch, g, a, ctx, train_ctx, 0, hw), "too-slow" if slow else "too-big"
+    # The best rating first, then the highest quality that still runs well; beyond 8-bit extra size buys nothing, so the
+    # smaller file wins.
+    g, a = max(fits, key=lambda p: (-RATINGS.index(rate(p[0]["quant"], p[1]["need_mb"], p[1]["mode"], hw)[0]),
+                                    min(quant_bits(p[0]["quant"]), 8.5), -p[0]["size"]))
+    row = _row(repo, detail, arch, g, a, ctx, train_ctx, len(fits) - 1, hw)
+    row["rating_note"] = rate(g["quant"], a["need_mb"], a["mode"], hw, named=requested_file is not None)[1]
+    return row, ""
 
 
 # --- Candidate lists and ranking ------------------------------------------------------------------------
@@ -417,10 +457,14 @@ def popularity(row: dict) -> int:
 def rank(results: list, sort: str = "new") -> list:
     """Usable models (>= 5 t/s) first, then newest first (same day: most popular; no date: last), or by
     popularity, size (bigger = more capable) or speed. In the default order popularity only breaks ties between
-    models of the same day. This function applies no download floor: a caller that wants one (setup's MIN_DL, the
+    models of the same day. In every order, the ratings come as in RATINGS (among the usable ones).
+    This function applies no download floor: a caller that wants one (setup's MIN_DL, the
     radar's newest-models list) must filter before ranking."""
-    keys = {"size": lambda r: (r["tps"] >= USABLE_TPS, r["size"]),
-            "speed": lambda r: (r["tps"], r["size"]),
-            "popular": lambda r: (r["tps"] >= USABLE_TPS, popularity(r))}
-    key = keys.get(sort, lambda r: (r["tps"] >= USABLE_TPS, r.get("created") or r.get("created_at") or "", popularity(r)))
+    def good(r):
+        return -RATINGS.index(r.get("rating") or "ok")
+    keys = {"size": lambda r: (r["tps"] >= USABLE_TPS, good(r), r["size"]),
+            "speed": lambda r: (good(r), r["tps"], r["size"]),
+            "popular": lambda r: (r["tps"] >= USABLE_TPS, good(r), popularity(r))}
+    key = keys.get(sort, lambda r: (r["tps"] >= USABLE_TPS, good(r), r.get("created") or r.get("created_at") or "",
+                                    popularity(r)))
     return sorted(results, key=key, reverse=True)

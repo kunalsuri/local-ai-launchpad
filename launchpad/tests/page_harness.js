@@ -888,6 +888,15 @@ const scenarios = {
     }
   },
 
+  async "download completion says the speed test was skipped for another model"() {
+    const model = { state: "done", title: "Qwen", id: "q/Q-GGUF|q.gguf", tps: 0, bench: "busy" };
+    const p = makePage({ routes: finishing(STATE, model) });
+    await p.start();
+    await p.advance(600);
+    if (!p.text("d-text").includes("The speed test was skipped because another model was running.")) return "not said: " + p.text("d-text");
+    if (/llama-bench|tokens a second/.test(p.text("d-text"))) return "wrong benchmark message: " + p.text("d-text");
+  },
+
   async "download completion distinguishes an unavailable speed test from a failed one"() {
     const model = { state: "done", title: "Qwen", id: "q/Q-GGUF|q.gguf", tps: 0 };
     for (const bench of ["skipped", "failed"]) {
@@ -1587,6 +1596,20 @@ const scenarios = {
     if (!p.button("top", "Use this model") || !p.button("others", "Get")) return "one of the choices cannot be selected";
   },
 
+  async "a model that is not rated ok is a tight fit and says why, on the pick and in the list"() {
+    const note = "Close other programs first, or take a smaller file.";
+    const card = (id, title) => ({ id, title, repo: "a/" + title, quant: "Q4_K_M", verdict: "tight", where: "cpu",
+      size_h: "2 GB", tps: 9, have: false, note: "", rating_note: note, commands: [] });
+    const p = makePage({ routes: idle((path) => (path === "/api/recommend" ? { models: [card("a|m.gguf", "One"), card("b|m.gguf", "Two")] } : {})) });
+    await p.start();
+    p.button("tiles", "General chat").click(); await p.settle();
+    for (const id of ["top", "others"]) {
+      const text = p.text(id);
+      if (!text.includes("Tight fit") || !text.includes(note)) return id + ": no tight fit with its reason: " + text;
+      if (text.includes("may not load")) return id + ": it says it may not load: " + text;
+    }
+  },
+
   async "the recommended model explains its quantization, size and speed in plain words"() {
     const rec = (quant, tps) => ({ models: [{ id: "a|m.gguf", title: "Qwen3-4B", repo: "a/Qwen3-4B-GGUF", quant, verdict: "smooth",
       where: "gpu", size: 2.4e9, size_h: "2.4 GB", tps, have: false, note: "", commands: [] }] });
@@ -2072,6 +2095,22 @@ const scenarios = {
       if (!findEl(box, (e) => e.getAttribute && e.getAttribute("href") === base && /Open the chat/.test(e.text()))) return name + ": no chat link";
       if (/Decisions/.test(p.text("chat-box")) !== wantDecisions) return name + ": Decisions in the words: " + p.text("chat-box");
     }
+  },
+
+  async "a running model that only makes speech says so and offers no chat or page link"() {
+    const note = "This model makes speech: it has no chat.";
+    const SPEECH = { ...RUNNING, url: null, pages: [], output_modalities: ["audio"], speech_only: true, speech_note: note };
+    const p = makePage({ routes: chatRoutes({ chats: [IDLE_CHAT, SPEECH, SPEECH, SPEECH] }) });
+    await p.start();
+    await p.advance(1000);
+    p.button("done-next", "Start the Model").click(); await p.settle();
+    await p.advance(3000);
+    const box = p.el("chat-box");
+    if (findEl(box, (e) => e.getAttribute && e.getAttribute("href") && /Open the chat/.test(e.text()))) return "an Open the chat link was offered";
+    if (findEl(box, (e) => e.getAttribute && e.getAttribute("data-page"))) return "a page was offered";
+    if (!p.text("chat-box").includes("makes speech")) return "not said in words: " + p.text("chat-box");
+    if (p.text("chat-box").includes("has no address")) return "the guard-missing message was shown: " + p.text("chat-box");
+    if (!p.button("chat-box", "Stop")) return "no Stop";
   },
 
   async "a failed start shows why and llama-server's own output"() {

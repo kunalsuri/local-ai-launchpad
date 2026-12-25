@@ -144,10 +144,10 @@ PR 3
 - [x] Reload, a second start, `--no-browser` and every page still work (test: test_ui_server.TestPageSession.test_every_way_in)
 
 PR 4
-- [ ] `serve`, `compare.py` and `setup --test` refuse a second model (test: test_serve.TestOneModelInMemory)
-- [ ] An IQ2 file or a file at 97 percent of the budget is not "ok" (test: test_hf_discover.TestTightFits)
-- [ ] The engine start has no gap between finding a port and using it (test: test_ocr_engine.TestPortHandover)
-- [ ] GET requests at the guarded address are logged, within a limit per path (test: test_guard.TestGetLog)
+- [x] `serve`, `compare.py` and `setup --test` refuse a second model (test: test_serve.TestOneModelInMemory)
+- [x] An IQ2 file or a file at 97 percent of the budget is not "ok" (test: test_hf_discover.TestTightFits)
+- [x] The engine start has no gap between finding a port and using it (test: test_ocr_engine.TestPortHandover)
+- [x] GET requests at the guarded address are logged, within a limit per path (test: test_guard.TestGetLog)
 
 PR 5
 - [ ] The two engines use one host, and the audit still checks it (test: test_source_audit.TestSharedEngineHost)
@@ -174,6 +174,10 @@ PR 6
   for this in chat). A real Chromium on Linux passed: link through a file, reload, all pages, log export, second start,
   second browser, restart. A fresh reviewer tried the attacks: one limit stays (design, point 8). Not tried: Windows,
   macOS, Firefox, Safari, a snap browser, a real second account. Next: the owner merges PR 3; PR 5 needs PR 3 and PR 4.
+- [2026-12-25] PR 4 is ready on claude/project-thread-isbtxr. Limits proposed to the owner: above 95 percent of the memory
+  budget, and IQ1 and IQ2 files, are "Tight fit". A GET path gets one log line in 10 minutes. B-06: only the chat link of a
+  speech-only model is fixed. Still possible: the setup page's chat starts beside a `serve`. PR 3 is merged (PR 62).
+  Next: the owner merges PR 4 (PR 63), then PR 5.
 
 ## Tried and failed
 - The four merged branches were confirmed to be in `main`, but this session's GitHub access refuses to delete a branch

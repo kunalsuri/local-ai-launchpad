@@ -21,7 +21,7 @@ function modelFacts(m) {
   const memory = m.need_mb ? (m.memory_bound === "at_most" ? "Up to " : "About ") + (m.need_mb / 1024).toFixed(1) + " GB memory" : "";
   const context = m.ctx ? " at " + (m.ctx === 4096 ? "4K" : m.ctx.toLocaleString()) + " context" : "";
   return h("ul", { class: "facts" },
-    h("li", { class: "pill " + VERDICT_TONE[m.verdict] }, VERDICT[m.verdict] || ""),
+    h("li", { class: "pill " + VERDICT_TONE[m.verdict] }, m.rating_note && m.where !== "tight" ? "Tight fit" : VERDICT[m.verdict] || ""),
     h("li", { class: "pill" }, icon(m.where === "gpu" ? "gpu" : "monitor"), where(m)),
     m.size_h ? h("li", { class: "pill" }, icon(m.have ? "check" : "download"), m.have ? "Local file found · " + m.size_h : m.size_h + " download") : null,
     memory ? h("li", { class: "pill" }, memory + context) : null,
@@ -78,7 +78,7 @@ async function pick(u) {
     $("#top").append(h("div", { class: "card pick" },
       h("p", { class: "eyebrow" }, u === "fast" ? "Speed-focused suggestion" : "Suggested for " + label),
       h("h2", {}, m.title), modelSource(m), modelFacts(m),
-      reason || m.note ? h("p", { class: "note" }, [reason, m.note].filter(Boolean).join(" ")) : null,
+      reason || m.note || m.rating_note ? h("p", { class: "note" }, [reason, m.rating_note, m.note].filter(Boolean).join(" ")) : null,
       licenceNote(m),
       h("div", { class: "actions" },
         h("button", { class: "btn primary", onclick: () => install(m) }, icon(m.have ? "check" : "download"), m.have ? "Use this model" : "Get this model"),
@@ -135,6 +135,7 @@ function list(title, ms) {
   const rows = h("div", { class: "rows" });
   for (const m of ms)
     rows.append(h("div", { class: "row" }, h("div", { class: "t" }, h("b", {}, m.title), modelSource(m), modelFacts(m), licenceNote(m),
+      m.rating_note ? h("p", { class: "note" }, m.rating_note) : null,
       m.have ? h("p", { class: "muted" }, localCheck(m)) : null),
       h("button", { class: "btn small", "aria-label": (m.have ? "Use " : "Get ") + m.title, onclick: () => install(m) }, m.have ? "Use" : "Get")));
   return h("div", {}, h("p", { class: "rows-title" }, title), rows);

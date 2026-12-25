@@ -1691,6 +1691,15 @@ class TestDecisionModelStatus(Base):
         self.assertNotIn("decision_only", s)
         self.assertEqual(s["output_modalities"], ["text", "decisions"])
 
+    def test_a_model_that_only_makes_speech_is_marked(self):
+        self.assertTrue(self.run_with("audio")["speech_only"])
+
+    def test_speech_beside_text_or_decisions_is_not_speech_only(self):
+        for mods in ("text,audio", "decisions,audio"):
+            with self.subTest(mods):
+                self.assertNotIn("speech_only", self.run_with(mods))
+                self.cs.stop()
+
     def test_an_older_server_is_not_marked(self):
         s = self.run_with("")
         self.assertNotIn("decision_only", s)

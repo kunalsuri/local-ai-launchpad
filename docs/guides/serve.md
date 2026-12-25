@@ -90,6 +90,9 @@ In the terminal you see these lines before the model has loaded:
 - `Guard alert: ...` or `Guard warning: ...`, each text printed once, when the Guard finds something (for example in
   the model's chat template).
 
+`serve` refuses to start while another model is in memory (another `serve`, the setup page's chat, a model comparison, a
+blind test or a speed test), and says what to stop or wait for.
+
 If `PORT` is already in use, `serve` says what holds it and stops. `LP_GUARD=0` starts `llama-server` on `PORT` with
 no Guard, and `serve` says `The guard is OFF`; `LP_ALLOW_LAN=1` with a `--host` that is not this computer does the same,
 because the Guard listens on this computer only.

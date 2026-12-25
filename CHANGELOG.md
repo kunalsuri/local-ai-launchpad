@@ -13,12 +13,14 @@ What each release gives you. The guides linked here hold the details.
 
 ### Models
 - Discover: new and trending Hugging Face models, rated for your computer. See [the setup page guide](docs/setup-page.md).
+- "Tight fit" marks a file that needs almost all the memory a model may use, or that is cut down to 1 or 2 bits.
 - My models: the model files on disk, comparison of models on the same prompts, and several models at one address.
 - Model library: models from approved locations in one list. GGUF files run where they are.
 - Decisions: ask a decision model typed questions about a text. See [the Decisions guide](docs/guides/decision-models.md).
 
 ### Using the model
 - `serve` in a terminal starts a model with three chat pages: llama.cpp's own, Translation and Tasks.
+- `serve`, a model comparison and the speed test do not start while another model is in memory. They say what to stop.
 - Values to paste into other programs: OpenAI API clients, Continue, aider and OpenCode. See [other programs](docs/guides/other-programs.md).
 - Open WebUI and MLflow are installed when you ask for them. The page offers an update when the installed version is older than the one this release names.
 
@@ -30,7 +32,7 @@ What each release gives you. The guides linked here hold the details.
 - Dictation guide: dictate and keep your voice on your computer (Windows, VS Code, web pages).
 
 ### Safety
-- The Guard checks network use, the model file and agent requests. It logs them, or blocks them in block mode.
+- The Guard checks network use, the model file and agent requests. It logs them, or blocks them in block mode. Its log also lists GET requests, with a limit per path.
 - "This computer now" shows the memory, processor and graphics card in use, on the Guard page.
 - Traces go to a local MLflow, on by default. A switch on the Guard page turns them off.
 - The setup page opens with a link that works once. Other accounts that connect to its port cannot read it or use it. See [the setup page's token](docs/guides/security.md#the-setup-pages-token).

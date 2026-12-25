@@ -508,6 +508,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
         <summary class="rail-label">Model labels</summary>
         <div class="legend" id="legend" aria-label="What the labels mean">
           <span class="pill good"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14 M22 4 12 14.01l-3-3"/></svg>Runs well here</span>
+          <span class="pill warn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z M12 16v-4 M12 8h.01"/></svg>Tight fit: almost no memory to spare, or cut to about 2 bits</span>
           <span class="pill warn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg>Runs, but slowly</span>
           <span class="pill bad"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z M15 9l-6 6 M9 9l6 6"/></svg>Too big here</span>
           <span class="pill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 22h14 M5 2h14 M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22 M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/></svg>No GGUF yet</span>
@@ -839,7 +840,7 @@ const OLD_TABS = { overview: "runs", mine: "runs", sources: "trending" };   // a
 const LISTS = ["runs", "makers", "trending", "europe"];                       // the views the filter bar applies to
 const TAB_NAMES = Object.fromEntries(TABS.map((t) => [t, $("#tab-" + t).textContent.trim()]));   // the words in the markup
 const LABELS = {                                    // one table for the icon, the words and the colour of each label (the server sends the same code; the lock is only for "downloadable")
-  ok: ["checkCircle", "Runs well", "good"], slow: ["alert", "Slow", "warn"], big: ["xCircle", "Too big", "bad"], nogguf: ["hourglass", "No GGUF yet", ""],
+  ok: ["checkCircle", "Runs well", "good"], tight: ["info", "Tight fit", "warn"], slow: ["alert", "Slow", "warn"], big: ["xCircle", "Too big", "bad"], nogguf: ["hourglass", "No GGUF yet", ""],
   gated: ["key", "Licence first", ""], newer: ["refresh", "Needs newer llama.cpp", ""], unknown: ["help", "Size not listed", ""],
 };
 // The quantizers whose own trending lists follow the whole Hub's (barometer.SOURCES, in the same order).
@@ -900,13 +901,15 @@ function fileText(row) {
   const best = obj(row.best);
   return [str(best.quant), num(best.size) ? fmtSize(num(best.size)) + (row.estimated === true ? " (estimated)" : "") : ""].filter(Boolean).join(" · ");
 }
-// The words under the pill: the speed alone, since the pill already says "Runs well" or "Slow" ("Runs well: about
+const RUNS = ["ok", "tight", "slow"];           // the labels of a model that runs here, in the order "Runs here" lists them
+const runsHere = (row) => RUNS.includes(labelOf(row));
+// The words under the pill: the speed first, since the pill already says "Runs well" or "Slow" ("Runs well: about
 // 10 tokens/s" would say it twice). Other labels keep their whole text: it is the reason ("Needs about 22 GB ...").
 function hereText(row) {
   const t = str(row.text), at = t.indexOf(": ");
-  return (labelOf(row) === "ok" || labelOf(row) === "slow") && at > 0 ? t.slice(at + 2) : t;
+  return runsHere(row) && at > 0 ? t.slice(at + 2) : t;
 }
-const eligible = (row) => row.downloadable === true && (labelOf(row) === "ok" || labelOf(row) === "slow") && !!str(row.offer);
+const eligible = (row) => row.downloadable === true && runsHere(row) && !!str(row.offer);
 
 async function download(row, button) {
   button.disabled = true;
@@ -926,7 +929,7 @@ function actionOf(row) {
     b.onclick = () => download(row, b);
     return b;
   }
-  if (labelOf(row) === "ok" || labelOf(row) === "slow") {
+  if (runsHere(row)) {
     const link = h("span", { class: "link", role: "link", tabindex: "0" }, "Search for verified files");
     link.onkeydown = (e) => { if (e.key === "Enter") link.onclick(); };
     link.onclick = () => {
@@ -1017,7 +1020,7 @@ const NOT_YET = "Nothing to show yet. This page asks Hugging Face for nothing un
 const noData = () => h("div", { class: "card empty" }, NOT_YET);
 
 // --- the views, filters and sorts: the rules of barometer.select, rule for rule ---
-// runs: what runs well (newest first; same day, the more popular), then what runs slowly. makers: each maker's newest,
+// runs: what runs well (newest first; same day, the more popular), then the tight fits, then what runs slowly. makers: each maker's newest,
 // makers in order. trending: the whole Hub's trending list, then each quantizer's. europe: European rows, newest first.
 function viewKeys(view) {
   const rows = rowsOf(), lists = obj(snap().lists);
@@ -1026,8 +1029,8 @@ function viewKeys(view) {
   else if (view === "makers") keys = Object.entries(lists).filter(([id]) => id.startsWith("maker:")).flatMap(([, ks]) => arr(ks));
   else {
     const chosen = Object.entries(rows).filter(([, r]) => r && typeof r === "object" &&
-      (view === "runs" ? r.label === "ok" || r.label === "slow" : r.europe === true));
-    chosen.sort(([, a], [, b]) => (view === "runs" ? (a.label !== "ok") - (b.label !== "ok") : 0) ||
+      (view === "runs" ? RUNS.includes(r.label) : r.europe === true));
+    chosen.sort(([, a], [, b]) => (view === "runs" ? RUNS.indexOf(a.label) - RUNS.indexOf(b.label) : 0) ||
       cmp(str(b.created), str(a.created)) || num(b.popularity) - num(a.popularity));
     keys = chosen.map(([k]) => k);
   }

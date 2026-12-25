@@ -126,6 +126,7 @@ async function done(j, quick = false) {
     text += " This computer writes about " + j.tps + " tokens a second.";
     if (j.tps < 5) text += " A smaller model would reply faster.";
   } else if (!j.local && j.bench === "skipped") text += " The speed test was skipped because llama-bench was not found.";
+  else if (!j.local && j.bench === "busy") text += " The speed test was skipped because another model was running.";
   else if (!j.local && j.bench === "failed") text += " The speed test failed to measure a speed. If the model won’t load, try a smaller one.";
   $("#done-title").textContent = heading;
   $("#d-badge").hidden = true;
@@ -482,7 +483,7 @@ function renderChat(c) {
   } else if (c.state === "running") {
     fill(box, h("p", {}, h("b", {}, "The model is running. "), c.url ? c.model + " is loaded in llama.cpp and answers at " + c.url : c.model + " is loaded."),
       ...(c.note ? [h("div", { class: "notice" }, h("div", { class: "notice-body" }, c.note))] : []),
-      ...(c.decision_only ? [h("div", { class: "notice", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, h("b", {}, "A decision model, not a chat. "), c.decision_note || ""))] : c.url ? [] : [guardMissing(c)]),
+      ...(c.decision_only ? [h("div", { class: "notice", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, h("b", {}, "A decision model, not a chat. "), c.decision_note || ""))] : c.speech_only ? [h("div", { class: "notice", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, c.speech_note || ""))] : c.url ? [] : [guardMissing(c)]),
       ...(chatPages(c).length ? [nextSteps(c)] : []),
       h("div", { class: "actions" }, chatPages(c).length ? null : openChatLink(c, "btn primary"), stopButton(stopped)), clientsPanel(), chatLog(c, false), cmd);
   } else if (c.state === "failed") {

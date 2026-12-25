@@ -43,6 +43,7 @@ import downloads
 import gguf
 import hf_discover
 import hub
+import one_model
 import state
 import term
 from hardware import Hw, detect_hw, find_llama_server, gb, run_cmd
@@ -308,6 +309,7 @@ def refine_memory(row: dict, hw: Hw, ctx: int) -> dict:
     out = dict(row, kv_mb=e["kv_mb"], need_mb=e["need_mb"], ctx=e["ctx"], memory_from="header",
                memory_bound=e["bound"], memory_note=" ".join(gguf.NOTE_TEXT[n] for n in e["notes"]),
                moe=moe, moe_ratio=ratio)
+    out["rating"], out["rating_note"] = hf_discover.rate(row.get("quant", ""), e["need_mb"], mode, hw)
     if (mode, round(share, 2), ratio) != (row["mode"], row["gpu_share"], row.get("moe_ratio", 1.0)):
         tps = hf_discover.speed(row["size"], mode, share, lambda size, m: est_tps(size, m, hw),
                                 ratio, row.get("quant", "")) if mode not in ("no", "tight") else 0
@@ -486,12 +488,13 @@ def installed_and_tested(name: str, repo: str, size: int, path: Path, hw: Hw, tr
     wrote the dl_* state (downloads.run(track=...)), so say "testing", then "done", and the setup page shows a download
     started in a terminal through to its end."""
     record_installed(name, repo, size)
+    rc, word = one_model.speed_test(
+        check_model_speed,
+        lambda: tracked and state.update({"dl_active": "0", "dl_state": "testing", "dl_done": size, "dl_total": size}),
+        path, size, hw)
     if tracked:
-        state.update({"dl_active": "0", "dl_state": "testing", "dl_done": size, "dl_total": size})
-    rc = check_model_speed(path, size, hw)
-    if tracked:
-        state.update({"dl_state": "done", "dl_bench": "ok" if rc == 0 else "skipped" if rc == 2 else "failed"})
-    return rc
+        state.update({"dl_active": "0", "dl_state": "done", "dl_bench": word})
+    return 2 if rc is None else rc
 
 
 # --- Prompts ------------------------------------------------------------------------------------
@@ -770,6 +773,8 @@ def print_discovered(rows: list) -> None:
         if r["other_quants"]:
             bits.append(f"+{r['other_quants']} other quants fit")
         say(f"       {Style.D}{' · '.join(bits)}{Style.R}")
+        if r.get("rating_note"):
+            say(f"       {Style.YELLOW}▲ {r['rating_note']}{Style.R}")
         if r["compat"] != "ok":
             say(f"       {Style.YELLOW}▲ {r['compat_note']}{Style.R}")
 
@@ -839,8 +844,13 @@ def test_cmd(file: str | None) -> int:
     if not path or not path.is_file():
         say(f"No model to test. Put a .gguf in {models_dir()} or run model-setup.")
         return 1
-    say(f"Testing {path.name}...")
-    return 1 if check_model_speed(path, path.stat().st_size, detect_hw()) == 1 else 0
+    with state.compare_lock() as free:          # held first, then checked: the test loads the model
+        why = one_model.refusal_beside_compare_lock() if free else one_model.MEMORY_BUSY
+        if why:
+            say(why)
+            return 1
+        say(f"Testing {path.name}...")
+        return 1 if check_model_speed(path, path.stat().st_size, detect_hw()) == 1 else 0
 
 
 def main(argv: list | None = None) -> int:

@@ -500,6 +500,47 @@ class TestLists(Base):
                          ["mistralai/ministral-3-8b-instruct", "mistralai/mistral-small-4-24b-instruct", "qwen/qwen3.5-35b-a3b"])
         self.assertEqual(snap["lists"]["source:ggml-org"], ["mistralai/ministral-3-8b-instruct"])
 
+    def test_a_cut_down_file_is_labelled_tight_and_never_runs_well(self):
+        copies = [copy_of("unsloth/Cut-GGUF", "mistralai/Cut-8B"), copy_of("unsloth/A-GGUF", "mistralai/A-8B"),
+                  copy_of("unsloth/S-GGUF", "mistralai/S-24B")]
+        out = assemble({"source:unsloth": copies},
+                       {"unsloth/Cut-GGUF": detail([("C-IQ2_XXS.gguf", 3 * GB)]),
+                        "unsloth/A-GGUF": detail([("A-Q4_K_M.gguf", 5 * GB)]),
+                        "unsloth/S-GGUF": detail([("S-Q4_K_M.gguf", 14 * GB)], total=24 * GB)})
+        row = out["rows"]["mistralai/cut-8b"]
+        self.assertEqual(row["label"], "tight")
+        self.assertNotIn("Runs well", row["text"])
+        self.assertRegex(row["text"], r"^Tight fit: about \d+ tokens/s")
+        self.assertIn("4 bits", row["text"])
+        self.assertTrue(row["downloadable"])
+        keys = [r["key"] for r in b.select(out, view="runs")]
+        self.assertEqual(keys, ["mistralai/a-8b", "mistralai/cut-8b", "mistralai/s-24b"])
+        self.assertLess(b._LABEL_ORDER["ok"], b._LABEL_ORDER["tight"])
+        self.assertLess(b._LABEL_ORDER["tight"], b._LABEL_ORDER["slow"])
+
+    def test_a_file_that_nearly_fills_memory_is_labelled_tight_with_its_reason(self):
+        limit_mb = HW.ram_mb * 60 // 100 * 95 // 100
+        out = assemble({"source:unsloth": [copy_of("unsloth/Full-GGUF", "mistralai/Full-8B")]},
+                       {"unsloth/Full-GGUF": detail([("F-Q4_K_M.gguf", (limit_mb - 500) * 1048576)])},
+                       tps_fn=lambda size, mode: 20)
+        row = out["rows"]["mistralai/full-8b"]
+        self.assertEqual(row["label"], "tight", row)
+        self.assertIn("close other programs", row["text"])
+        self.assertNotIn("2 bits", row["text"])
+
+    def test_a_copy_that_is_not_cut_down_is_preferred(self):
+        base = "mistralai/M-8B"
+        out = assemble({"source:a": [copy_of("unsloth/M-GGUF", base)], "source:b": [copy_of("randomuser/M-GGUF", base)]},
+                       {"unsloth/M-GGUF": detail([("M-IQ2_M.gguf", 3 * GB)]),
+                        "randomuser/M-GGUF": detail([("M-Q4_K_M.gguf", 5 * GB)])})
+        row = out["rows"][base.lower()]
+        self.assertEqual((row["label"], row["best"]["repo"]), ("tight", "unsloth/M-GGUF"), "a rating never beats trust")
+        out = assemble({"source:a": [copy_of("unsloth/M-GGUF", base)], "source:b": [copy_of("ggml-org/M-GGUF", base)]},
+                       {"unsloth/M-GGUF": detail([("M-IQ2_M.gguf", 3 * GB)]),
+                        "ggml-org/M-GGUF": detail([("M-Q4_K_M.gguf", 5 * GB)])})
+        row = out["rows"][base.lower()]
+        self.assertEqual((row["label"], row["best"]["repo"]), ("ok", "ggml-org/M-GGUF"), "between trusted copies it does")
+
     def test_overview_counts_add_up(self):                                                       # B20
         data = [raw(f"amazon/N-{i}-B", createdAt=f"2026-12-0{i}T00:00:00Z") for i in range(1, 4)]
         copies = [copy_of("unsloth/A-GGUF", "mistralai/A-8B"), copy_of("unsloth/B-GGUF", "mistralai/B-24B"),

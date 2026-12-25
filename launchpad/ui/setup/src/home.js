@@ -10,7 +10,7 @@ let returnModel = null;
 const activeChat = (c) => c && ["starting", "running"].includes(c.state);
 function chatViewKey(c = {}) {
   return JSON.stringify([c.state, c.model, c.model_path, c.url, c.api_url, c.pages, c.router,
-    c.guard_error, c.decision_only, c.decision_note, c.error]);
+    c.guard_error, c.decision_only, c.decision_note, c.speech_only, c.speech_note, c.error]);
 }
 
 function show(id) {
@@ -308,7 +308,8 @@ function renderWarn() {
       h("h2", {}, runningTitle(c)),
       c.model_path && h("p", { class: "muted" }, "Keep storage connected until you stop the model. It may still need its files."),
       c.decision_only && c.decision_note ? h("p", { class: "muted" }, c.decision_note) : null,
-      running && !links.length ? guardMissing(c) : null,
+      c.speech_only && c.speech_note ? h("p", { class: "muted" }, c.speech_note) : null,
+      running && !links.length && !c.speech_only ? guardMissing(c) : null,
       h("div", { class: "actions" }, ...links, h("button", { class: "btn", onclick: stopHome }, "Stop")),
       running && c.api_url ? clientsPanel() : null));
   } else if (c.state === "failed") {

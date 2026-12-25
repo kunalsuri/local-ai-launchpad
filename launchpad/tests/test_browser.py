@@ -24,7 +24,7 @@ sys.path.insert(0, str(HERE))
 import hub  # noqa: E402
 import model_setup as ms  # noqa: E402
 import test_ui_server as tui  # noqa: E402  (module import: its test classes are not collected twice)
-from fakes import FakeProbe  # noqa: E402
+from fakes import free_port, FakeProbe  # noqa: E402
 
 
 def node_env() -> dict:
@@ -230,7 +230,7 @@ class TestOcrEndToEnd(tui.UiBase):
         (models / ocr_engine.MODEL_FOLDER).mkdir(parents=True)          # and its model
         self.app.ocr = ocr_engine.OcrEngine(
             system="Linux", environ=toe.pinned_environ(), env_root=env_root, model_dir=models,
-            base_port=tui.ui_server.chat_server.free_port(),
+            base_port=free_port(),
             command=lambda port: [sys.executable, str(toe.FAKE), "--port", str(port)])
         self.addCleanup(self.app.ocr.stop)
 
@@ -297,7 +297,7 @@ class TestSpeechPage(tui.UiBase):
         patcher = unittest.mock.patch.dict(os.environ, environ, clear=True)
         patcher.start()
         self.addCleanup(patcher.stop)
-        self.app.whisper.base_port = tui.ui_server.chat_server.free_port()
+        self.app.whisper.base_port = free_port()
         self.app.whisper.watch_every = 0.05
         self.addCleanup(self.app.whisper.stop)
         models = ms.models_dir()
@@ -309,7 +309,7 @@ class TestSpeechPage(tui.UiBase):
         python.write_bytes(b"")                                                          # "set up": the engine's own Python is there
         eng = self.app.transcribe
         eng._system, eng.environ, eng.env_root = "Linux", tte.pinned_environ(), env_root
-        eng.model_dir, eng.base_port = self.tmp / "models-engines", tui.ui_server.chat_server.free_port()
+        eng.model_dir, eng.base_port = self.tmp / "models-engines", free_port()
         eng.command = lambda port: [sys.executable, str(tte.FAKE), "--port", str(port)]
         self.addCleanup(eng.stop)
         manifest, _ = eng.manifest()

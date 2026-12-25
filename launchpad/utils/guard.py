@@ -88,6 +88,9 @@ ELSEWHERE_BYTES = 1 << 20         # the end of the log read to find them (a requ
 CONTENT_CHARS = 2000              # LP_GUARD_LOG_CONTENT=1: the start of the prompt and of the reply that is kept
 NAME_CHARS = 200                  # a model or tool name from a client or a model, as kept and logged (cut past this)
 PATH_CHARS = 2048                 # a request path, as kept and logged: a log line stays far under TIP_BYTES
+GET_EVERY = 600                   # seconds between the log lines of one (path, status) of GET requests (saw_get)
+GET_KEYS = 64                     # different (path, status) pairs counted on their own; the rest share OTHER_PATHS
+OTHER_PATHS = "other paths"
 STATES = {"ESTAB": "ESTABLISHED", "LISTENING": "LISTEN", "UNCONN": ""}
 
 
@@ -1211,7 +1214,9 @@ class Guard:
     """What the guard has seen. All state lives here and status() is safe to call at any time."""
 
     def __init__(self, log_file=None, rules=None, system="", which=None, run=None, mode=None, writer="",
-                 max_bytes=None, keep=None):
+                 max_bytes=None, keep=None, clock=time.monotonic):
+        self.clock = clock                  # seconds, for saw_get's GET_EVERY (a test gives its own)
+        self.gets = {}                      # {(path, status): [when its last line was written, GETs since, client]}
         self.writer = writer                # "guard_run" for the terminal's guard: stamped on every line it writes
         self.max_bytes = LOG_MAX_BYTES if max_bytes is None else max_bytes   # the log is cut before it passes this
         self.keep = max(1, LOG_KEEP if keep is None else keep)               # older files kept: .1 (newest) .. .keep
@@ -1541,7 +1546,7 @@ class Guard:
         serve runs its own guard), oldest first, without the chain's bookkeeping and without the prompt and reply
         text (the page shows neither). Lines of other writers, such as an earlier setup page, are not listed. Only the
         end of the log is read (ELSEWHERE_BYTES), so a big log costs nothing; a line that is not a log entry is
-        skipped."""
+        skipped, and so is a "get" line: polling must not push the requests out of the list."""
         try:
             with self.log_file.open("rb") as f:
                 f.seek(0, os.SEEK_END)
@@ -1557,7 +1562,7 @@ class Guard:
             except (ValueError, RecursionError):
                 continue
             if (isinstance(entry, dict) and entry.get("writer") == "guard_run" and type(entry.get("writer_pid")) is int
-                    and entry["writer_pid"] != os.getpid()):
+                    and entry["writer_pid"] != os.getpid() and entry.get("kind") != "get"):
                 found.append({k: v for k, v in entry.items() if k not in ("prev", "hash", "keyed", "prompt_text", "reply_text")})
         return found[-limit:]
 
@@ -1778,6 +1783,45 @@ class Guard:
         with self.lock:
             self._write(event)
         return {k: v for k, v in fields.items() if v is not None and v != ""}
+
+    def saw_get(self, path: str, status: int, client: str) -> None:
+        """A GET at the guarded address (status 0: nothing was sent back). The first one of a (path, status) is written
+        to the log at once, then at most one line per GET_EVERY seconds with the number that came since the last line
+        (flush_gets writes what is left), so a page that polls does not flood the log. The query is left out: it can
+        hold secrets. Only GET_KEYS pairs are kept, so a client cannot flood the log with new paths: every pair past
+        them counts as OTHER_PATHS. Like a request line it goes to the log, not to the page's list of events."""
+        path = path.partition("?")[0].partition("#")[0][:PATH_CHARS]
+        client = client if client in CLIENTS else "other"
+        with self.lock:
+            key = (path, status or None)
+            if key not in self.gets and len(self.gets) - ((OTHER_PATHS, None) in self.gets) >= GET_KEYS:
+                key = (OTHER_PATHS, None)
+            now, entry = self.clock(), self.gets.get(key)
+            if entry is None:
+                count, self.gets[key] = 1, [now, 0, client]
+            elif now - entry[0] >= GET_EVERY:
+                count, self.gets[key] = entry[1] + 1, [now, 0, client]
+            else:
+                entry[1], entry[2] = entry[1] + 1, client
+                return
+            self._write_get(key, count, client)
+
+    def flush_gets(self) -> None:
+        """Write the GETs counted since their last line (the proxy stops), and start afresh."""
+        with self.lock:
+            gets, self.gets = self.gets, {}
+            for key, (_, count, client) in gets.items():
+                if count:
+                    self._write_get(key, count, client)
+
+    def _write_get(self, key: tuple, count: int, client: str) -> None:
+        """One "get" line (the caller holds self.lock)."""
+        path, status = key
+        event = {"time": time.time(), "severity": "info", "kind": "get", "text": f"GET {path}", "path": path,
+                 "count": count, "client": client}
+        if status:
+            event["http.response.status_code"] = status
+        self._write(event)
 
     def status(self) -> dict:
         with self.lock:
@@ -2235,6 +2279,7 @@ class AuditProxy:
         if self.server is not None:
             self.server.shutdown()
             self.server.server_close()
+            self.guard.flush_gets()
         self.server, self.port = None, 0
 
 
@@ -2253,11 +2298,22 @@ def _proxy_handler(proxy: AuditProxy):
         def log_message(self, *_args):
             pass
 
+        def send_response(self, code, message=None):
+            self.sent = code
+            super().send_response(code, message)
+
         def do_GET(self):
-            name = page_name(self.path)
-            if name and name in proxy.pages:
-                return self.serve_page(proxy.pages[name])
-            self.forward()
+            self.sent = 0
+            try:
+                name = page_name(self.path)
+                if name and name in proxy.pages:
+                    return self.serve_page(proxy.pages[name])
+                self.forward()
+            finally:                    # after the answer, so the log never delays or changes it
+                proxy.guard.saw_get(self.path, self.sent, self.client_name())
+
+        def client_name(self) -> str:
+            return client_of(self.headers.get("Authorization"), self.headers.get("User-Agent"), proxy.guard.app_keys)
 
         def serve_page(self, path) -> None:
             """One of this project's pages, with the checks every request gets (rule 8: a GET has no body to read)."""
@@ -2393,8 +2449,7 @@ def _proxy_handler(proxy: AuditProxy):
             if self.command == "POST":
                 proxy.guard.review(self.path, body, bytes(kept), streamed, truncated=cut[0] and not blocked,
                                    blocked=blocked, status=reply.status, started=began, partial=partial,
-                                   client=client_of(self.headers.get("Authorization"), self.headers.get("User-Agent"),
-                                                    proxy.guard.app_keys))
+                                   client=self.client_name())
 
         def open_stream(self, reply) -> None:
             self.send_response(reply.status)

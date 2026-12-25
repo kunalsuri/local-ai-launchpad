@@ -5,6 +5,7 @@ command; its own Python is a placeholder file in a temporary folder. Rule 2: the
 LITEPARSE_MODEL_DIR from the host) and the folders are pinned in each test.
 """
 import hashlib
+import io
 import os
 import re
 import shutil
@@ -20,6 +21,9 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "utils"))
 import chat_server  # noqa: E402
 import engines  # noqa: E402
+sys.path.insert(0, str(HERE.parent / "engines"))
+import engine_server  # noqa: E402
+from fakes import free_port, wait_until  # noqa: E402
 import ocr_engine  # noqa: E402
 
 FAKE = HERE / "fake_ocr_engine.py"
@@ -50,7 +54,7 @@ class Base(unittest.TestCase):
             self.set_up_engine(system)
         eng = ocr_engine.OcrEngine(
             system=system, environ=pinned_environ() if environ is None else environ, env_root=self.env_root,
-            model_dir=self.model_dir, base_port=base_port or chat_server.free_port(),
+            model_dir=self.model_dir, base_port=base_port or free_port(),
             command=command or (lambda port: [sys.executable, str(FAKE), "--port", str(port), *knobs]))
         self.addCleanup(eng.stop)
         return eng
@@ -138,6 +142,91 @@ class TestStatus(Base):
             self.assertNotIn(name, env)
         self.assertEqual(env["KEEP"], "1")
         self.assertEqual(env["PYTHONUNBUFFERED"], "1")
+
+
+def take(port: int, taken: list) -> None:
+    """Another program tries to take the port, as politely and as greedily as it can; what it got goes into taken."""
+    for reuse in (False, True):
+        thief = socket.socket()
+        if reuse:
+            thief.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            thief.bind(("127.0.0.1", port))
+            thief.listen(1)
+        except OSError:
+            thief.close()
+        else:
+            taken.append(thief)
+
+
+class TestPortHandover(Base):
+    """No gap between finding a port and using it: the launcher binds it and hands the socket to the engine."""
+
+    def test_no_other_program_can_take_the_port_between_choice_and_use(self):
+        taken = []
+        self.addCleanup(lambda: [t.close() for t in taken])
+
+        def command(port):                    # called after the port is chosen, before the engine exists
+            take(port, taken)
+            return [sys.executable, str(FAKE), "--port", str(port)]
+        eng = self.make(command=command)
+        code, body = eng.start()
+        self.assertEqual(code, 202, body)
+        take(body["port"], taken)             # and while the engine is still coming up
+        self.assertEqual(taken, [], "another program took the port")
+        s = self.wait(eng, "running", "failed")
+        self.assertEqual((s["state"], s["port"]), ("running", eng.base_port), s)
+        self.assertEqual(eng.read(PNG)[0], 200)
+
+    def test_the_launchers_copy_of_the_socket_is_closed_on_every_path(self):
+        """At once after start(), or, where the engine has to ask for the port (handover() says stdin), by the reader."""
+        real, real_handover = chat_server.hold_port, chat_server.handover
+        for knobs, command in (((), None), (("--exit", "7"), None), ((), lambda port: [str(self.tmp / "no-such")])):
+            with self.subTest(knobs=knobs, command=command):
+                held, ways = [], []
+                eng = self.make(*knobs, command=command)
+                with unittest.mock.patch.object(chat_server, "hold_port",
+                                                lambda *a: held.append(real(*a)) or held[-1]), \
+                        unittest.mock.patch.object(chat_server, "handover",
+                                                   lambda s: ways.append(real_handover(s)) or ways[-1]):
+                    started = eng.start()[0]
+                sock = held[0][1]
+                if ways[0][0] == "stdin" and started == 202:
+                    self.wait(eng, "running", "failed")
+                    wait_until(sock.fileno, lambda fd: fd == -1)
+                self.assertEqual(sock.fileno(), -1, "the launcher still holds the engine's port")
+                if started == 202:
+                    self.wait(eng, "running", "failed")
+
+    def test_a_reader_that_ends_without_being_asked_closes_the_held_socket(self):
+        eng = ocr_engine.OcrEngine(system="Windows")
+        for current in (True, False):          # False: a later start replaced this process
+            with self.subTest(current=current):
+                proc, held = unittest.mock.Mock(stdout=io.StringIO("error: told to fail\n")), unittest.mock.Mock()
+                eng.proc = proc if current else None
+                eng._read(proc, held)
+                held.close.assert_called_once_with()
+                proc.stdin.close.assert_called_once_with()
+                held.share.assert_not_called()
+
+    def test_the_socket_is_given_to_the_process_that_asks_for_it(self):
+        """Windows: a venv's python.exe starts the interpreter as a child, so the pid Popen knows is not the engine's.
+        The engine says its pid, and the socket is shared with that one, through stdin, which is then closed."""
+        proc, sock = unittest.mock.Mock(), unittest.mock.Mock()
+        sock.share.return_value = b"shared"
+        self.assertEqual(chat_server.give_socket(proc, sock, engine_server.ASK + "4321\n"), "")
+        sock.share.assert_called_once_with(4321)
+        proc.stdin.buffer.write.assert_called_once_with(b"shared")
+        proc.stdin.close.assert_called_once_with()
+        sock.close.assert_called_once_with()
+        self.assertEqual(chat_server.LISTEN_ASK, engine_server.ASK)
+
+    def test_a_socket_that_cannot_be_shared_is_closed_and_said(self):
+        proc, sock = unittest.mock.Mock(), unittest.mock.Mock()
+        sock.share.side_effect = OSError("no such process")
+        self.assertIn("no such process", chat_server.give_socket(proc, sock, engine_server.ASK + "1"))
+        proc.stdin.close.assert_called_once_with()
+        sock.close.assert_called_once_with()
 
 
 class TestStartStop(Base):

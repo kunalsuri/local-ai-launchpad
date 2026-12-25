@@ -22,6 +22,7 @@ import time
 from pathlib import Path
 
 import chat_server
+import one_model
 import state
 from hardware import find_llama_server
 
@@ -111,6 +112,14 @@ class Comparison:
             if not free:
                 memory.__exit__(None, None, None)
                 return {"error": MEMORY_BUSY}
+            try:
+                why = one_model.refusal_beside_compare_lock(self.system)
+            except BaseException:
+                memory.__exit__(None, None, None)
+                raise
+            if why:
+                memory.__exit__(None, None, None)
+                return {"error": why}
             self.memory = memory
             self.state["state"] = "running"
             self.state["started"] = time.time()

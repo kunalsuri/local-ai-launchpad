@@ -27,7 +27,7 @@ Each engine is a folder `launchpad/engines/<name>/` (lower-case letters, digits,
 | --- | --- |
 | `engine.json` | `name` (the folder's), `title`, `kind` (`ocr`, `speech`, `embedding`, `image`, `other`), `summary`, `entry`, `requirements`, `setup` (the options of the setup step), `hosts` (every host setup contacts, bare names), `licence` (`name`, an `https://` `url`, a plain-words `summary`), `api` (`health` and `routes`; `page` when it serves one) |
 | `requirements.in`, `requirements.txt` | `requirements.in` names the packages. `requirements.txt` is made from it with `uv pip compile --universal --python-version 3.14 --generate-hashes`: every package, the ones they need too, is pinned to one version (`name==version`) with its sha256 hashes. Install it with `--require-hashes` |
-| `server.py` | Started with `--port N` it serves on 127.0.0.1 through `engine_server.make_server`; with the `setup` options it downloads what it needs, once. It imports its own packages only inside functions |
+| `server.py` | Started with `--port N` it serves on 127.0.0.1 through `engine_server.make_server`; with `--listen-socket` (the launcher adds it) it serves on the port the launcher already holds, passed to `make_server` as `sock=engine_server.listen_socket(...)`, so no other program can take that port first; with the `setup` options it downloads what it needs, once. It imports its own packages only inside functions |
 | `README.md` | What it does, its licence in plain words, how to set it up |
 
 And outside the folder:

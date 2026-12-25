@@ -33,7 +33,7 @@ ALLOWED_IMPORTS = {"__future__", "argparse", "contextlib", "csv", "ctypes", "dat
                                                      # decision, 2026-12-18; test_no_dynamic_code_or_shell bans it elsewhere)
                    "hardware", "bench", "hf_discover", "ui_server", "detect_tools", "hf_radar", "model_setup", "state", "hub", "downloads", "term",
                    "chat_server", "llama_install", "gguf", "local_models", "compare", "blind_test", "router",
-                   "clients", "guard", "guard_run",
+                   "clients", "guard", "guard_run", "one_model",    # one_model.py: may a model be started now
                    "live_stats",                     # ui_server.py: the Guard page's "This computer now" card (reads only)
                    "engines", "ocr_engine", "transcribe_engine", "speech_lab",   # the OCR page: ocr_engine.py reads the
                                                      # engines registry; ui_server.py runs the OCR engine through ocr_engine

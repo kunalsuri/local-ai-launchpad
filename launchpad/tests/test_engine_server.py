@@ -3,9 +3,13 @@
 The protections are the setup page's: this computer only, its own Host, no other web page, the body read before a
 refusal (rule 8), replies in small pieces (rule 9). Also checks that the template engine starts with them.
 """
+import contextlib
 import http.client
 import importlib.util
+import io
 import json
+import os
+import socket
 import sys
 import threading
 import unittest
@@ -155,6 +159,46 @@ class TestTemplate(unittest.TestCase):
         run = Running(self, template.make_server(0, work=lambda body: {"bytes": len(body)}))
         self.assertEqual(run.call("GET", "/health")[1]["engine"], "template")
         self.assertEqual(run.call("POST", "/v1/run", body=b"abcd")[1], {"bytes": 4})
+
+
+class TestHandedOverSocket(unittest.TestCase):
+    def test_serves_on_a_socket_that_was_bound_for_it(self):
+        held = socket.socket()
+        held.bind(("127.0.0.1", 0))
+        port = held.getsockname()[1]
+        server = engine_server.make_server(0, name="t", health=lambda: {"status": "ok"}, post_routes={}, sock=held)
+        self.addCleanup(server.server_close)
+        self.assertEqual((server.server_address[1], server.server_port), (port, port))
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(server.shutdown)
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        self.addCleanup(conn.close)
+        conn.request("GET", "/health")
+        self.assertEqual(conn.getresponse().status, 200)
+
+    def test_fd_names_an_inherited_socket(self):
+        held = socket.socket()
+        held.bind(("127.0.0.1", 0))
+        name = held.getsockname()
+        got = engine_server.listen_socket(f"fd:{held.detach()}")
+        self.addCleanup(got.close)
+        self.assertEqual(got.getsockname(), name)
+        self.assertIsNone(engine_server.listen_socket(None))
+
+    def test_stdin_says_the_pid_then_takes_the_shared_socket(self):
+        data = io.TextIOWrapper(io.BytesIO(b"shared"))
+        out = io.StringIO()
+        with unittest.mock.patch.object(sys, "stdin", data), contextlib.redirect_stdout(out), \
+                unittest.mock.patch.object(socket, "fromshare", create=True, return_value="sock") as fromshare:
+            self.assertEqual(engine_server.listen_socket("stdin"), "sock")
+        fromshare.assert_called_once_with(b"shared")
+        self.assertEqual(out.getvalue(), f"{engine_server.ASK}{os.getpid()}\n")
+
+    def test_every_engine_takes_the_handed_over_socket(self):
+        for folder in ("ocria", "transcribe", "_template"):
+            with self.subTest(engine=folder):
+                self.assertIn("--listen-socket", (ENGINES / folder / "server.py").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
