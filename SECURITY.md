@@ -21,4 +21,11 @@ command built from untrusted names, or a connection that leaves the computer whe
 
 ## Supported versions
 
-Only the latest commit on `main` is supported.
+Fixes go to two versions only:
+
+- The latest release. Its list of changes is in [CHANGELOG.md](CHANGELOG.md).
+- The latest commit on `main`.
+
+Older releases do not get fixes. Until 0.1.0 is published, only the latest commit on `main` is supported.
+
+To see the version you run, use `./launchpad.sh --version` on macOS or Linux, or `launchpad.bat --version` on Windows.

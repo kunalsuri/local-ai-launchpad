@@ -46,6 +46,14 @@ This project enables running open-weight models (LLM / VLM / SLM etc.) on your o
 
 <br>
 
+## 📸 What it looks like
+
+**My models**, in the real program on a Linux computer (4 CPU threads, 16 GB memory, no graphics card):
+
+![My models: one downloaded model, Qwen3 4B, marked Ready to run, with its source, size and memory needed](docs/media/views-models.png)
+
+<br>
+
 ## 💡 Why this project exists?
 
 | | The goal | What the code does about it | The honest limit |

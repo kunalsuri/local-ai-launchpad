@@ -18,6 +18,7 @@ Claude Code looks only there. Edit the source, then run `python launchpad/tools/
 | [reference/project.md](reference/project.md) | The mission, the runtime rules and the folders | When you start on the project |
 | [reference/testing.md](reference/testing.md) | Test time, its measurements, and the diagnostics commands | Before a long test run |
 | [reference/ci.md](reference/ci.md) | CI and dependency hygiene | When CI fails or you change an action pin |
+| [reference/release.md](reference/release.md) | The release checklist: version, changelog, draft release | When you prepare a release |
 
 Skills follow the Agent Skills specification: one folder per skill under `skills/`, with a `SKILL.md` whose `name`
 equals the folder's name. A link in a skill must also resolve from the copy. `.agents/skills/` is the place that tools share (agentskills.io, "Adding skills support").

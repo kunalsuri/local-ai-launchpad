@@ -4,7 +4,7 @@ Every screenshot, GIF, video and terminal recording in the documentation is made
 real program on a real machine, and listed in [`docs/media/manifest.json`](../../../docs/media/manifest.json) with how it
 was made. Back to the [documentation home](../../../docs/README.md).
 
-**Status:** no media has been captured yet, so no page shows a picture.
+**Status:** the project README shows one screenshot of the *views* scene; no other scene is published yet.
 
 ## The rules
 

@@ -3,7 +3,7 @@
 One row per thing found and not fixed, added in the pre-push ledger pass. Format and rules:
 [README.md](README.md). Decisions: [decisions.md](decisions.md).
 
-Next unused ID is B-25. Advance this counter when adding a row. Closed items stay in Git history.
+Next unused ID is B-27. Advance this counter when adding a row. Closed items stay in Git history.
 
 Status: `open`, `doing`, `done`, `wontfix`. Area: one word from the list in [README.md](README.md#formats). Where: a
 path, plus a function or heading, never a line number.
@@ -24,3 +24,5 @@ path, plus a function or heading, never a line number.
 | B-19 | open | speech | Verify recovery from a stalled speech engine beyond the cleanup deadline with real engines. | `launchpad/utils/speech_lab.py` Lab | agent, Linux review |  |
 | B-23 | open | models | Two models can still share the memory: `serve` starts during a comparison or a blind test; a llama-server left behind by a force-killed `serve` with `LP_GUARD=0` is not noticed; the `compare.py` command and `launchpad setup --test` do not check for a running `serve` | `launchpad/utils/serve.py` run_server, `launchpad/utils/compare.py`, `launchpad/utils/state.py` serve_lock | agent, code review |  |
 | B-24 | open | models | Check on a real Mac: the speed estimates that use the chip's own memory bandwidth, and whether the speed test's note "computers like this one usually manage about" now appears too often on Max and Ultra chips. Discover keeps the old estimates until its next refresh | `launchpad/utils/bench.py` apple_gbs, diagnose_speed, `launchpad/utils/hf_discover.py` | agent, code review |  |
+| B-25 | open | docs | The `setup` scene of the capture tool cannot finish with llama.cpp b13368: it waits for a `textarea` in llama.cpp's chat page and finds none, so the setup and chat pictures cannot be made | `launchpad/tools/docs-media/scenes.js` the setup scene | agent, capture run on Linux |  |
+| B-26 | open | docs | The capture tool looks for models in `launchpad/models`, but the program uses `models/` in the repository root: without `MODELS_DIR` it finds no model to chat with and leaves the model out of the manifest. The `views` scene never records the model its picture shows | `launchpad/tools/docs-media/capture.py` pick_model, main | agent, capture run on Linux |  |
