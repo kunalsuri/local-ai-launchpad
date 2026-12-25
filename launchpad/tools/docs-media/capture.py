@@ -511,6 +511,12 @@ def menu_keys(term: Terminal, title: str, label: str, after: int) -> str:
     return "\x1b[B" * hits[0] + "\r"
 
 
+def printed_link(text: str) -> str:
+    """The link the setup page printed, with its one-time code; '' when there is none yet."""
+    found = re.search(r"setup page: (http://127\.0\.0\.1:\d+/\?code=\S+)\n", text)
+    return found.group(1) if found else ""
+
+
 def capture(scenes: list, out: Path, work: Path, used_models: set, chosen: str = "") -> list:
     """Run the scenes; -> manifest entries. Raises RuntimeError naming what went wrong."""
     import model_setup
@@ -518,20 +524,28 @@ def capture(scenes: list, out: Path, work: Path, used_models: set, chosen: str =
     env = dict(os.environ, OPEN_BROWSER="0", KILL_EXISTING="0", CHECK_DAYS="0")
     if "setup" in scenes or "views" in scenes:
         port = free_port()
-        ui = subprocess.Popen([sys.executable, str(ROOT / "utils" / "model_setup.py"), "--ui", "--port", str(port),
-                               "--no-browser"], cwd=str(ROOT), env=env, stdout=subprocess.PIPE,
-                              stderr=subprocess.STDOUT, text=True)
+        command = [sys.executable, str(ROOT / "utils" / "model_setup.py"), "--ui", "--port", str(port), "--no-browser"]
+        log = work / "setup-page.log"
+        with open(log, "w", encoding="utf-8") as out_log:
+            ui = subprocess.Popen(command, cwd=str(ROOT), env=env, stdout=out_log, stderr=subprocess.STDOUT)
         try:
-            base = f"http://127.0.0.1:{port}/"
-            for _ in range(200):
-                try:
-                    socket.create_connection(("127.0.0.1", port), 0.2).close()
+            link = ""
+            for _ in range(600):
+                link = printed_link(log.read_text(encoding="utf-8", errors="replace"))
+                if link or ui.poll() is not None:
                     break
-                except OSError:
-                    time.sleep(0.1)
-            for item in node("scenes.js", "setup-page", base, work, out, ",".join(s for s in scenes
-                                                                                  if s in ("setup", "views"))):
-                entries += edit_video(item, work, out) if item.get("webm") else [item]
+                time.sleep(0.1)
+            # A link's code works once, and each browser context signs in by itself: every scene gets its own link.
+            # A second start finds the running page, prints a new one and ends.
+            for scene in (s for s in ("setup", "views") if s in scenes):
+                if not link:
+                    link = printed_link(subprocess.run(command, cwd=str(ROOT), env=env, capture_output=True, text=True,
+                                                       timeout=60).stdout)
+                if not link:
+                    raise RuntimeError(f"the setup page printed no link; see {log}")
+                for item in node("scenes.js", "setup-page", link, work, out, scene):
+                    entries += edit_video(item, work, out) if item.get("webm") else [item]
+                link = ""
             installed = model_setup.state_get("installed")
             if "setup" in scenes and installed:
                 used_models.add(installed)

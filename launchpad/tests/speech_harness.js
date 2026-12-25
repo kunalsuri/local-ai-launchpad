@@ -1,5 +1,5 @@
 // Runs the real <script> of ui/speech/index.html (the Speech lab, an app page of the setup server) against the fake DOM,
-// the fake microphone (fake_media.js), fake timers and a fake setup server: GET /api/state, GET /api/whisper,
+// the fake microphone (fake_media.js), fake timers and a fake setup server: GET /api/whisper,
 // GET /api/transcribe, POST /api/whisper/start|stop, POST /api/transcribe/start|stop and the lab's own POST
 // /api/speech/start, /api/speech/feed?session=ID (raw PCM16, 16 kHz, mono) and /api/speech/finish?session=ID.
 // Prints one JSON line per scenario: {"name", "ok", "detail"}. Every state of each engine's card, every refusal of the
@@ -79,10 +79,6 @@ function load(htmlPath, cfg = {}) {
     srv.calls.push(call);
     const route = url.split("?")[0];
     const token = call.headers["X-LP-Token"];
-    if (route === "/api/state") {
-      if (cfg.stateFails) throw new TypeError("Failed to fetch");
-      return answer(200, { token: "tok-7" });
-    }
     if (route === "/api/whisper" && call.method === "GET") {
       if (cfg.getFails) throw new TypeError("Failed to fetch");
       return answer(200, srv.whisper);
@@ -135,7 +131,7 @@ function load(htmlPath, cfg = {}) {
     AudioContext: m.ctx.AudioContext,
     AudioWorkletNode: m.ctx.AudioWorkletNode,
     isSecureContext: m.ctx.isSecureContext,
-    localStorage: { getItem() { return null; }, setItem() {} },
+    localStorage: fake.signIn({ token: "tok-7" }).localStorage,      // kept from an earlier visit
     Uint8Array, Int16Array, Float32Array, DataView, Math, JSON, Promise, Error, TypeError,
     setTimeout: clocks.setTimeout,
     clearTimeout: clocks.clearTimeout,
@@ -172,10 +168,10 @@ process.on("unhandledRejection", (e) => fake.results.push({ name: "the page thre
 (async () => {
   const page = process.argv[2];
 
-  await fake.check("opening the page asks for the token and for each engine's state, and says what the lab is", async () => {
+  await fake.check("opening the page asks for each engine's state with the kept token, and says what the lab is", async () => {
     const p = load(page);
     await fake.settle();
-    if (!p.srv.calls.find((c) => c.url === "/api/state")) return "/api/state was not asked for";
+    if (p.srv.calls.some((c) => c.headers["X-LP-Token"] !== "tok-7")) return "a request went without the token";
     if (p.gets("/api/whisper") !== 1 || p.gets("/api/transcribe") !== 1) return "status calls: " + p.gets("/api/whisper") + ", " + p.gets("/api/transcribe");
     const text = p.everything();
     const line = "A lab: the same microphone audio goes to each speech engine on this computer. Compare their text and speed. Nothing leaves this computer.";

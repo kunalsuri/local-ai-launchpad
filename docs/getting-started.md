@@ -27,6 +27,10 @@ Your browser opens the setup page, normally at `http://127.0.0.1:8765/` (if that
 used, and the terminal prints the address). The page is served only to this computer. The terminal window that opened
 keeps the page running: **Ctrl+C** in it stops the page.
 
+The printed link works once. Reload and new tabs work in the same browser until Launchpad stops. If a page says *This
+page is not signed in*, open the link from the terminal, or start Launchpad again: it prints a new link
+([why](guides/security.md#the-setup-pages-token)).
+
 *macOS: if the `.command` file will not open*, the ZIP download was quarantined. Right-click it, choose **Open** once,
 or run `xattr -dr com.apple.quarantine .` in the project folder.
 

@@ -274,7 +274,7 @@ def update_for(installed: str, recipe: str) -> str:
 
 
 def shown_data_folder(name: str, root: Path) -> str:
-    """The app's data folder for a person, without a full path (GET /api/apps answers without the token)."""
+    """The app's data folder for a person, without a full path (GET /api/apps needs the token; still no full path)."""
     try:
         return (Path(root).resolve() / name / "data").relative_to(ROOT).as_posix()
     except ValueError:
@@ -593,7 +593,7 @@ class Runner:
 
     def credentials(self) -> tuple:
         """The sign-in the installer made (POST /api/apps/credentials, which needs the page token). Never in status():
-        GET /api/apps answers without the token."""
+        GET /api/apps needs the token, but its answer carries no password."""
         if not uses_model(self.app):
             return 409, {"error": f"{self.app['title']} has no sign-in: the launchpad starts it without a login, "
                                   f"on 127.0.0.1 only."}

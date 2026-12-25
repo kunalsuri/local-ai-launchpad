@@ -1,5 +1,5 @@
 // The Speech lab in a real browser, with nothing stood in for the page: the real setup server (ui_server.py) serves
-// /speech under its Content-Security-Policy and the page gets its token from /api/state; the engines are the real
+// /speech under its Content-Security-Policy and the page has its token from an earlier visit; the engines are the real
 // processes of the test doubles (tests/fake_whisper_server.py behind a whisper-server shim, and
 // tests/fake_transcribe_engine.py as the engine). Chromium runs with a fake microphone
 // (--use-fake-ui-for-media-stream --use-fake-device-for-media-stream), so getUserMedia answers with a test tone.
@@ -11,6 +11,7 @@
 // Usage: node tests/speech_check.js PORT
 "use strict";
 const { chromium } = require("playwright");
+const { keepToken } = require("./fake_dom.js");
 
 const BASE = `http://127.0.0.1:${process.argv[2]}`;
 const results = [];
@@ -64,7 +65,7 @@ async function open(browser, { width = 1280, scheme = "light" } = {}) {
 const until = (page, id, words) => page.waitForFunction(([i, w]) => document.querySelector(i).textContent.includes(w), [id, words]);
 
 (async () => {
-  const browser = await chromium.launch({ args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] });
+  const browser = keepToken(await chromium.launch({ args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] }));
   try {
     for (const [width, scheme] of [[390, "light"], [390, "dark"], [768, "light"], [768, "dark"], [1280, "light"], [1280, "dark"]]) {
       const { page, ctx, errors } = await open(browser, { width, scheme });

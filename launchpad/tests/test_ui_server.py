@@ -2,6 +2,7 @@
 a fake Hugging Face, a fake downloader. No network, GPU or llama.cpp needed.
 Run: python3 -m unittest discover -s tests -v
 """
+import contextlib
 import hashlib
 import http.client
 import io
@@ -19,6 +20,7 @@ import unittest
 import unittest.mock
 import urllib.error
 import urllib.parse
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -148,6 +150,202 @@ class UiBase(tms.Base):
         return status, json.loads(raw)
 
 
+class TestPageSession(UiBase):
+    """Another account on the computer can read no token. A page gets it for a one-time code: the link the
+    terminal prints, or a file only this user can read that the browser is started with."""
+    LINK = re.compile(r"setup page: (http://127\.0\.0\.1:(\d+)/\?code=([^#\s]+)(#\S*)?)\s")
+    FILE_CODE = re.compile(r"url=http://127\.0\.0\.1:\d+/\?code=([^#\"]+)")
+
+    def setUp(self):
+        super().setUp()
+        self.home = self.tmp / "home"
+        self.home.mkdir()
+        self.enterContext(unittest.mock.patch.object(Path, "home", return_value=self.home))
+        self.app.guard_tick = lambda: None              # serve()'s watch thread keeps calling it after the test
+        self.opened = []
+        self.enterContext(unittest.mock.patch.object(ui_server.webbrowser, "open", self.opened.append))
+
+    @contextlib.contextmanager
+    def running(self, port=8765, open_browser=True, initial_hash=""):
+        """serve() on another thread, on a port of the system's choice. -> what it printed."""
+        up, servers, out, codes = threading.Event(), [], io.StringIO(), []
+
+        class Page(ui_server.Server):
+            def __init__(page, address, handler):
+                super().__init__((address[0], 0), handler)
+                servers.append(page)
+
+            def serve_forever(page):
+                up.set()
+                ThreadingHTTPServer.serve_forever(page)
+
+        with unittest.mock.patch.object(ui_server, "App", return_value=self.app), \
+                unittest.mock.patch.object(ui_server, "Server", Page), unittest.mock.patch("sys.stdout", out):
+            worker = threading.Thread(target=lambda: codes.append(ui_server.serve(None, port, open_browser, initial_hash)))
+            worker.start()
+            try:
+                self.assertTrue(up.wait(10), out.getvalue())
+                self.port = servers[0].server_port
+                yield out
+            finally:
+                if up.is_set():
+                    servers[0].shutdown()
+                worker.join(10)
+        self.assertEqual(codes, [0])
+
+    def printed_link(self, out):
+        """(link, port, code, hash) of the last link printed."""
+        found = self.LINK.findall(out.getvalue())
+        self.assertTrue(found, out.getvalue())
+        return found[-1]
+
+    def session(self, code, path="/api/session", **kw):
+        status, _, raw = self.call("GET", path, headers={} if code is None else {"X-LP-Code": code}, **kw)
+        return status, json.loads(raw).get("token")
+
+    def browser_file(self, count=1):
+        """The file the browser was started with, once `count` starts have opened it: (path, its code)."""
+        self.assertGreaterEqual(wait_until(lambda: len(self.opened), lambda n: n >= count, 10), count, "the browser was started")
+        url = urllib.parse.urlparse(self.opened[count - 1])
+        self.assertEqual(url.scheme, "file")
+        path = Path(urllib.request.url2pathname(url.path))
+        return path, self.FILE_CODE.search(path.read_text(encoding="utf-8")).group(1)
+
+    def files(self):
+        return sorted(p.name for p in self.home.glob("launchpad-open-*"))
+
+    def test_state_gives_no_token(self):
+        self.assertEqual(self.call("GET", "/api/state")[0], 403)
+        status, _, raw = self.call("GET", "/api/state", headers={"X-LP-Token": self.app.token})
+        self.assertEqual(status, 200)
+        self.assertNotIn("token", json.loads(raw))
+        self.assertNotIn(self.app.token.encode(), raw)
+        for (method, path), route in ui_server.ROUTES.items():
+            if method == "GET" and path.startswith("/api/"):
+                with self.subTest(path):
+                    open_to_all = path in ("/api/instance", "/api/session")
+                    self.assertIs(route.token, not open_to_all)
+                    if not open_to_all:
+                        self.assertEqual(self.call("GET", path)[0], 403)
+
+    def test_the_code_works_once_and_is_not_in_a_command_line(self):
+        with self.running() as out:
+            _, port, code, _ = self.printed_link(out)
+            path, file_code = self.browser_file()
+            self.assertNotEqual(code, file_code, "the printed link and the file have their own codes")
+            for secret in (code, file_code, *code.split("."), *file_code.split("."), self.app.token):
+                self.assertNotIn(secret, self.opened[0], "the browser's command line is public")
+            self.assertNotIn(self.app.token, out.getvalue() + path.read_text(encoding="utf-8"))
+            self.assertEqual(out.getvalue().count("?code="), 1, "the Guard line prints no code")
+
+            nonce, mac = code.split(".")
+            wrong_mac = nonce + "." + ("0" if mac[0] != "0" else "1") + mac[1:]
+            other_port = ui_server.make_code(self.app.launch_secret, int(port) + 1)
+            for bad in (None, "", "x", nonce, wrong_mac, other_port, code + "0", "é" + code[1:], "a" * 5000):
+                with self.subTest(bad=(bad or "")[:20]):
+                    self.assertEqual(self.session(bad), (403, None))
+            self.assertEqual(self.session(None, f"/api/session?code={code}"), (403, None), "never read from the address")
+            self.assertEqual(self.session(code, host="evil.example"), (403, None))
+
+            answers = []
+            threads = [threading.Thread(target=lambda: answers.append(self.session(code))) for _ in range(8)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join(10)
+            self.assertEqual(sorted(a[0] for a in answers), [200] + [403] * 7)
+            self.assertEqual([a[1] for a in answers if a[0] == 200], [self.app.token])
+            self.assertTrue(path.exists(), "using the printed link leaves the file for the browser")
+            self.assertEqual(self.session(file_code), (200, self.app.token))
+            self.assertFalse(path.exists(), "deleted when its code is used")
+            self.assertEqual(self.session(file_code), (403, None))
+
+    def test_stop_deletes_the_unused_files_of_its_own_port_only(self):
+        """Also the file a second start made; never one of another running Launchpad (another checkout or port)."""
+        with self.running(open_browser=False) as out:
+            other = self.home / f"launchpad-open-{self.port + 1}-{'c' * 32}.html"
+            other.write_text("x")
+            self.assertEqual(ui_server.serve(None, 8765, True), 0)
+            path, _ = self.browser_file()
+            self.assertTrue(path.exists())
+            self.assertTrue(path.name.startswith(f"launchpad-open-{self.port}-"), path.name)
+        self.assertEqual(self.files(), [other.name], out.getvalue())
+
+    def test_the_record_with_the_launch_secret_is_private_from_its_creation(self):
+        self.addCleanup(os.umask, os.umask(0o022))                  # rule 2: the mode must not come from the umask
+        modes, replace = [], os.replace
+
+        def watch(src, dst):
+            if Path(dst).parent.name == ".local-ai-launchpad-instances":
+                modes.append(Path(src).stat().st_mode & 0o777)
+            replace(src, dst)
+
+        with unittest.mock.patch.object(os, "replace", watch), self.running(open_browser=False):
+            record = ui_server._instance_path(8765)
+            if os.name != "nt":                                     # Windows has no such mode bits
+                self.assertEqual(record.stat().st_mode & 0o777, 0o600)
+                self.assertEqual(modes, [0o600], "the temporary file too")
+
+    def test_every_way_in(self):
+        old, young, other = (self.home / n for n in (f"launchpad-open-1-{'a' * 32}.html",
+                                                     f"launchpad-open-1-{'b' * 32}.html", "launchpad-open-notes.html"))
+        for f in (old, young, other):
+            f.write_text("x")
+        for f in (old, other):
+            os.utime(f, (time.time() - 3700,) * 2)
+
+        with self.subTest("--no-browser, then a second start"), self.running(open_browser=False) as out:
+            self.assertEqual((old.exists(), young.exists(), other.exists()), (False, True, True))
+            young.unlink()
+            other.unlink()
+            _, _, code, _ = self.printed_link(out)
+            self.assertEqual((self.opened, self.files()), ([], []))
+            self.assertEqual(self.session(code), (200, self.app.token))
+            for _ in range(2):                                   # a reload: the page keeps the token
+                self.assertEqual(self.call("GET", "/api/state", headers={"X-LP-Token": self.app.token})[0], 200)
+            record = ui_server._instance_path(8765).read_text()
+            self.assertNotIn(self.app.token, record)
+
+            self.assertEqual(ui_server.serve(None, 8765, False), 0)
+            _, port, second, _ = self.printed_link(out)
+            self.assertEqual((int(port), self.opened, self.files()), (self.port, [], []))
+            self.assertEqual(self.session(second), (200, self.app.token))
+
+            self.assertEqual(ui_server.serve(None, 8765, True, "#radar"), 0)
+            _, _, printed, fragment = self.printed_link(out)
+            self.assertEqual(fragment, "#radar")
+            path, file_code = self.browser_file()
+            self.assertIn(f"?code={file_code}#radar", path.read_text(encoding="utf-8"), "the hash is kept")
+            self.assertNotEqual(printed, file_code)
+            if os.name != "nt":
+                self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(self.session(file_code), (200, self.app.token))
+            self.assertEqual(self.files(), [], "the server deletes a file a second start made")
+            self.assertEqual(self.session(printed), (200, self.app.token))
+
+        self.opened.clear()
+        with self.subTest("an unused file goes when the server stops"):
+            with self.running(initial_hash="#models") as out:
+                path, _ = self.browser_file()
+                self.assertEqual(self.printed_link(out)[3], "#models")
+                self.assertIn("#models", path.read_text(encoding="utf-8"))
+            self.assertEqual(self.files(), [])
+
+        self.opened.clear()
+        with self.subTest("port 0"), self.running(port=0) as out:
+            self.assertEqual(self.session(self.printed_link(out)[2]), (200, self.app.token))
+            self.assertEqual(self.session(self.browser_file()[1]), (200, self.app.token))
+
+        self.opened.clear()
+        with self.subTest("the file cannot be written"), \
+                unittest.mock.patch.object(Path, "home", return_value=self.tmp / "no-such"), \
+                self.running(port=0) as out:
+            self.assertIn("Open the link above", out.getvalue())
+            self.assertEqual(self.session(self.printed_link(out)[2]), (200, self.app.token))
+            time.sleep(0.8)                                      # past the delay before a browser starts
+            self.assertEqual(self.opened, [], "never started with the link: its command line is public")
+
+
 class TestReliability(UiBase):
     def test_comparison_stops_when_setup_closes(self):
         self.app.compare = unittest.mock.Mock()
@@ -234,9 +432,9 @@ class TestExternalApps(UiBase):
             (self.apps_root / "demo" / name).write_text(text, encoding="utf-8")
         (self.apps_root / "demo" / "data").mkdir()
 
-    def test_the_list_needs_no_token_and_says_what_blocks_start(self):
+    def test_the_list_says_what_blocks_start(self):
         self.install_files()
-        d = self.get_json("/api/apps", token=False)
+        d = self.get_json("/api/apps")
         demo = d["apps"][0]
         self.assertEqual((demo["name"], demo["state"]), ("demo", "installed"))
         self.assertIn("Start a chat", demo["blocked"])
@@ -247,7 +445,7 @@ class TestExternalApps(UiBase):
         self.assertEqual(status, 403)
         status, body = self.post("/api/apps/credentials", {"name": "demo"})
         self.assertEqual((status, body["password"]), (200, "pw-1"))
-        self.assertNotIn("pw-1", json.dumps(self.get_json("/api/apps", token=False)))
+        self.assertNotIn("pw-1", json.dumps(self.get_json("/api/apps")))
         self.assertEqual(self.post("/api/apps/credentials", {"name": "nope"})[0], 404)
 
     def test_the_actions_need_the_token(self):
@@ -308,7 +506,7 @@ class TestPage(UiBase):
         text = ui_server.PAGE.read_text(encoding="utf-8")
         self.assertNotRegex(text, r'(src|href)\s*=\s*"https?://')
         self.assertNotRegex(text, r"@import|url\(\s*[\"']?https?:")
-        self.assertEqual(re.findall(r"fetch\(([^,)]*)", text), ["path"])        # one place talks to the server
+        self.assertEqual([m for m in re.findall(r"fetch\(([^,)]*)", text) if m], ['"/api/session"', "path"])
 
     def test_subpages_load_nothing_from_elsewhere(self):
         for folder in ("tasks", "translation", "decisions"):
@@ -351,7 +549,7 @@ class TestPage(UiBase):
         self.assertNotRegex(text, r'(src|href)\s*=\s*"https?://')
         self.assertNotRegex(text, r"@import|url\(\s*[\"']?https?:")
         self.assertNotIn("innerHTML", text, "what a model wrote is shown as text, never as HTML")
-        self.assertEqual(re.findall(r"fetch\(([^,)]*)", text), ["path"])
+        self.assertEqual([m for m in re.findall(r"fetch\(([^,)]*)", text) if m], ['"/api/session"', "path"])
 
     def test_the_setup_page_links_to_the_guard(self):
         self.assertIn('href="/guard"', ui_server.PAGE.read_text(encoding="utf-8"))
@@ -612,19 +810,20 @@ class TestGuards(UiBase):
 
     def test_the_full_guard_check_needs_the_token(self):
         """GET /api/guard?full=1 reads every kept log file (up to 64 MB): a page on another site must not be able to make
-        the setup page do that over and over with <img src>. The plain poll stays open, as before."""
+        the setup page do that over and over with <img src>. The plain poll needs the token too."""
         with unittest.mock.patch("guard.verify_chain", return_value=(True, 0, "", "")) as chain:
             for headers in ({}, {"X-LP-Token": "wrong"}):
                 self.assertEqual(self.call("GET", "/api/guard?full=1", headers=headers)[0], 403, headers)
             chain.assert_not_called()
-            self.assertEqual(self.call("GET", "/api/guard")[0], 200)
+            self.assertEqual(self.call("GET", "/api/guard", headers={"X-LP-Token": self.app.token})[0], 200)
             chain.assert_not_called()
             self.assertEqual(self.call("GET", "/api/guard?full=1", headers={"X-LP-Token": self.app.token})[0], 200)
             chain.assert_called_once()
 
-    def test_read_only_gets_need_no_token(self):
+    def test_read_only_gets_need_the_token_too(self):
         for path in ("/api/state", "/api/progress", "/api/barometer"):
-            self.assertEqual(self.call("GET", path)[0], 200, path)
+            self.assertEqual(self.call("GET", path)[0], 403, path)
+            self.assertEqual(self.call("GET", path, headers={"X-LP-Token": self.app.token})[0], 200, path)
 
     def test_the_retired_radar_routes_are_gone(self):
         """The Model radar's own list and history were merged into New models (/barometer, GET /api/barometer)."""
@@ -641,14 +840,14 @@ class TestGuards(UiBase):
             nonce = re.search(rb'<script nonce="([^"]+)"', raw).group(1).decode()
             nonces.add(nonce)
             self.assertEqual(scripts, [f"http://{host}{path}", f"'nonce-{nonce}'"])
-            status, resp, module = self.call("GET", path, host=host)
+            status, resp, module = self.call("GET", path, host=host, headers={"X-LP-Token": self.app.token})
             self.assertEqual(status, 200)
             self.assertEqual(resp.getheader("Content-Type").split(";")[0], "text/javascript")
             self.assertEqual(resp.getheader("X-Content-Type-Options"), "nosniff")
             self.assertEqual(module, (ui_server.SPEECH_PAGE.parent / "capture.js").read_bytes())
         self.assertEqual(len(nonces), 2)
         for url in (path, "/speech"):
-            self.assertEqual(self.call("GET", url, host=f"unrelated.example:{self.port}")[0], 403)
+            self.assertEqual(self.call("GET", url, host=f"unrelated.example:{self.port}", headers={"X-LP-Token": self.app.token})[0], 403)
         self.assertEqual(self.call("GET", path + ".other")[0], 404)
 
     def test_pages_get_a_fresh_script_nonce_each_time(self):
@@ -679,8 +878,8 @@ class TestGuards(UiBase):
 
     def test_wrong_host_is_refused(self):
         for host in ("evil.example", f"evil.example:{self.port}", f"127.0.0.1:{self.port + 1}", "127.0.0.1"):
-            self.assertEqual(self.call("GET", "/api/state", host=host)[0], 403, host)
-        self.assertEqual(self.call("GET", "/api/state", host=f"localhost:{self.port}")[0], 200)
+            self.assertEqual(self.call("GET", "/api/state", host=host, headers={"X-LP-Token": self.app.token})[0], 403, host)
+        self.assertEqual(self.call("GET", "/api/state", host=f"localhost:{self.port}", headers={"X-LP-Token": self.app.token})[0], 200)
 
     def test_host_header_table_shared_with_the_guard(self):
         """The same table of Host headers is run against the guard proxy (test_guard.py): both refuse the same ones."""
@@ -688,7 +887,7 @@ class TestGuards(UiBase):
             host = pattern.format(port=self.port, other=self.port + 1)
             if not host:
                 continue                    # http.client always sends a Host header; an empty one is covered in the guard test
-            self.assertEqual(self.call("GET", "/api/state", host=host)[0], 200 if ok else 403, host)
+            self.assertEqual(self.call("GET", "/api/state", host=host, headers={"X-LP-Token": self.app.token})[0], 200 if ok else 403, host)
 
     def test_post_needs_the_token(self):
         self.assertEqual(self.post("/api/install", {"id": "x"}, token=False)[0], 403)
@@ -802,7 +1001,7 @@ class TestToolsApi(UiBase):
     def test_tool_filter(self):
         data, by_id = self.tools("?tool=unsloth&tool=ollama")
         self.assertEqual([t["id"] for t in data["tools"]], ["unsloth", "ollama"])
-        self.assertEqual(self.call("GET", "/api/tools?tool=nope")[0], 400)
+        self.assertEqual(self.call("GET", "/api/tools?tool=nope", headers={"X-LP-Token": self.app.token})[0], 400)
 
     def test_hints_tell_the_user_what_to_do_next(self):
         _, by_id = self.tools()
@@ -885,16 +1084,16 @@ class TestToolsApi(UiBase):
         self.assertEqual(self.probe.ran, [])
 
     def test_wrong_host_is_refused(self):
-        self.assertEqual(self.call("GET", "/api/tools", host="evil.example")[0], 403)
+        self.assertEqual(self.call("GET", "/api/tools", host="evil.example", headers={"X-LP-Token": self.app.token})[0], 403)
 
     def test_a_crash_in_detection_is_a_clean_error_not_a_dead_page(self):
         def boom(name):
             raise RuntimeError("disk on fire")
         self.probe.which = boom
-        status, _, raw = self.call("GET", "/api/tools")
+        status, _, raw = self.call("GET", "/api/tools", headers={"X-LP-Token": self.app.token})
         self.assertEqual(status, 500)
         self.assertIn("error", json.loads(raw))
-        self.assertEqual(self.call("GET", "/api/state")[0], 200, "server still alive")
+        self.assertEqual(self.call("GET", "/api/state", headers={"X-LP-Token": self.app.token})[0], 200, "server still alive")
 
 
 class TestSetupPageAddress(unittest.TestCase):
@@ -957,12 +1156,12 @@ class TestApi(UiBase):
             def read(self):
                 return {"memory": {"total_mb": 16384, "used_mb": 8192}, "cpu": {"percent": 12}, "gpus": [], "looked": ["x"]}
         self.app.now = FakeSampler()
-        r = self.get_json("/api/now", token=False)
+        r = self.get_json("/api/now")
         self.assertEqual((r["memory"], r["cpu"], r["gpus"], r["looked"]), ({"total_mb": 16384, "used_mb": 8192}, {"percent": 12}, [], ["x"]))
         self.assertIsNone(r["speed"], "no reply yet: no speed, never a guess")
         self.app.guard.review("/v1/chat/completions", b"{}", json.dumps({"timings": {"predicted_per_second": 17.25}}).encode(), False)
         self.app.guard.review("/v1/chat/completions", b"{}", b"{}", False)       # a reply that does not say keeps the last figure
-        self.assertEqual(self.get_json("/api/now", token=False)["speed"], {"tps": 17.2, "model": ""})
+        self.assertEqual(self.get_json("/api/now")["speed"], {"tps": 17.2, "model": ""})
 
     def test_now_shares_one_reading_between_pages_that_poll_together(self):
         """Home and the Guard page both poll /api/now every 5 seconds, and a reading may run nvidia-smi: the server's
@@ -974,7 +1173,7 @@ class TestApi(UiBase):
     def test_state(self):
         s = self.get_json("/api/state")
         self.assertEqual((s["ram_gb"], s["vram_gb"], s["mode"]), (16, 8, "gpu"))
-        self.assertTrue(s["token"])
+        self.assertNotIn("token", s)
         self.assertIn("serve", s["serve_cmd"])
 
     def test_recommend_comes_from_the_catalog(self):
@@ -2982,12 +3181,12 @@ class TestBarometerApi(UiBase):
             raise AssertionError("the network was touched")
         with unittest.mock.patch.object(hub, "http_json", boom), unittest.mock.patch.object(hub, "http_get", boom), \
                 unittest.mock.patch("hub.http_json", boom):
-            d = self.get_json("/api/barometer", token=False)
+            d = self.get_json("/api/barometer")
         self.assertIsNone(d["snapshot"])
         self.assertEqual(d["refresh"]["state"], "idle")
         self.assertEqual(d["extra_accounts"], [])
         self.assertIn("Mistral AI", [m["name"] for m in d["makers"]])
-        self.assertEqual(self.call("GET", "/api/barometer", host="evil.example:80")[0], 403)
+        self.assertEqual(self.call("GET", "/api/barometer", host="evil.example:80", headers={"X-LP-Token": self.app.token})[0], 403)
 
     def test_barometer_refresh_needs_the_page_token(self):                                      # R2
         started = []
@@ -3124,7 +3323,7 @@ class TestNewRouteGuards(UiBase):
     def test_every_new_get_refuses_a_foreign_host(self):
         for route in NEW_GETS:
             with self.subTest(route=route):
-                self.assertEqual(self.call("GET", route, host="evil.example:80")[0], 403)
+                self.assertEqual(self.call("GET", route, host="evil.example:80", headers={"X-LP-Token": self.app.token})[0], 403)
 
     def test_new_routes_are_not_answered_for_the_wrong_method(self):
         self.assertEqual(self.post("/api/guard/export", {})[0], 404)
@@ -3135,9 +3334,6 @@ class TestNewRouteGuards(UiBase):
 
 class TestRouteTable(UiBase):
     """A4: every route answers by the rule its table entry declares. App is mocked, so no network or disk is touched."""
-
-    # The query that makes a query-dependent token rule apply, and one that leaves the route open.
-    GATED = {"/api/guard": ("full=1", ""), "/api/models": ("inventory=1", "")}
 
     def stub_app(self):
         for name in dir(self.app):
@@ -3159,14 +3355,7 @@ class TestRouteTable(UiBase):
         good = {"X-LP-Token": self.app.token}
         for (method, path), route in sorted(ui_server.ROUTES.items()):
             with self.subTest(route=f"{method} {path}"):
-                if callable(route.token):
-                    self.assertIn(path, self.GATED, "a query-dependent rule needs its queries listed in this test")
-                    closed, opened = (f"{path}?{q}" if q else path for q in self.GATED[path])
-                    self.assertEqual(self.call(method, closed)[0], 403)
-                    self.assertEqual(self.call(method, closed, headers={"X-LP-Token": "wrong"})[0], 403)
-                    self.assertNotEqual(self.call(method, closed, headers=good)[0], 403)
-                    self.assertNotEqual(self.call(method, opened)[0], 403)
-                elif method == "POST":
+                if method == "POST":
                     self.assertIs(route.token, True)
                     body = {"id": "x"}
                     self.assertEqual(self.call(method, path, body)[0], 403)
@@ -3180,17 +3369,11 @@ class TestRouteTable(UiBase):
                     self.assertNotEqual(self.call(method, path)[0], 403)
 
     def test_only_designated_get_routes_require_a_token(self):
-        """Include the extended inventory, which reads model names from other local tools."""
-        gated = {p for (m, p), r in ui_server.ROUTES.items() if m == "GET" and r.token}
-        self.assertEqual(gated, {"/api/more", "/api/llama", "/api/vision", "/api/guard", "/api/models", "/api/blind"})
-        always = {p for (m, p), r in ui_server.ROUTES.items() if m == "GET" and r.token is True}
-        self.assertEqual(always, {"/api/more", "/api/llama", "/api/vision", "/api/blind"})
-        for path, query in (("/api/guard", "full=1"), ("/api/models", "inventory=1")):
-            rule = ui_server.ROUTES[("GET", path)].token
-            self.assertTrue(rule(urllib.parse.parse_qs(query)), query)
-            name = query.split("=")[0]
-            for other in ("", f"{name}=0", f"{name}=2", "x=1"):
-                self.assertFalse(rule(urllib.parse.parse_qs(other)), other)
+        """Every GET under /api/ but the two open ones. The page files are open: they hold no data."""
+        gets = {p: r for (m, p), r in ui_server.ROUTES.items() if m == "GET"}
+        self.assertEqual({p for p, r in gets.items() if p.startswith("/api/") and not r.token},
+                         {"/api/instance", "/api/session"})
+        self.assertFalse([p for p, r in gets.items() if not p.startswith("/api/") and r.token])
 
     def test_an_unknown_path_is_404_and_a_wrong_method_is_404(self):
         self.assertEqual(self.call("GET", "/api/nope")[0], 404)
@@ -3227,7 +3410,7 @@ class TestModelsBulk(UiBase):
 
     # --- plan ---
     def test_plan_lists_what_would_go_and_touches_nothing(self):
-        d = self.get_json("/api/models/plan?ids=shape.gguf,other.gguf,nope.gguf", token=False)
+        d = self.get_json("/api/models/plan?ids=shape.gguf,other.gguf,nope.gguf")
         self.assertEqual(sorted(i["id"] for i in d["items"]), ["other.gguf", "shape.gguf"])
         shape = next(i for i in d["items"] if i["id"] == "shape.gguf")
         self.assertEqual(sorted(shape["files"]), ["shape.gguf", "shape.gguf.source"])
@@ -3239,7 +3422,7 @@ class TestModelsBulk(UiBase):
     def test_plan_needs_ids(self):
         for path in ("/api/models/plan", "/api/models/plan?ids=", "/api/models/plan?ids=,,"):
             with self.subTest(path=path):
-                self.assertEqual(self.call("GET", path)[0], 400)
+                self.assertEqual(self.call("GET", path, headers={"X-LP-Token": self.app.token})[0], 400)
 
     def test_plan_never_walks_out_of_the_folder(self):
         outside = self.tmp / "keep.gguf"
@@ -3624,9 +3807,9 @@ class TestGuardModeAndExport(UiBase):
         with unittest.mock.patch.dict("os.environ", {"LP_GUARD_MODE": "nonsense"}):
             self.assertEqual(ui_server.App(ms).guard.mode, "log")
 
-    def test_the_log_can_be_downloaded_without_the_token_like_the_events_it_holds(self):
+    def test_the_log_is_downloaded_with_the_token_like_the_events_it_holds(self):
         self.app.guard.record("info", "test", "a line for the export")
-        status, resp, raw = self.call("GET", "/api/guard/export")
+        status, resp, raw = self.call("GET", "/api/guard/export", headers={"X-LP-Token": self.app.token})
         self.assertEqual(status, 200)
         self.assertEqual(resp.getheader("Content-Type"), "text/plain; charset=utf-8")
         self.assertIn("attachment", resp.getheader("Content-Disposition"))
@@ -3636,11 +3819,11 @@ class TestGuardModeAndExport(UiBase):
         self.assertIn("default-src 'none'", resp.getheader("Content-Security-Policy"))
         self.assertEqual(raw.decode("utf-8"), self.app.guard.export_text())
         self.assertIn("a line for the export", raw.decode("utf-8"))
-        self.assertEqual(self.call("GET", "/api/guard")[0], 200, "GET /api/guard shows the same events, also without a token")
+        self.assertEqual(self.call("GET", "/api/guard", headers={"X-LP-Token": self.app.token})[0], 200, "GET /api/guard shows the same events")
 
     def test_the_export_says_when_there_is_no_log_yet(self):
         self.app.guard.log_file = self.tmp / "no-such" / "guard.log"
-        status, _, raw = self.call("GET", "/api/guard/export")
+        status, _, raw = self.call("GET", "/api/guard/export", headers={"X-LP-Token": self.app.token})
         self.assertEqual(status, 200)
         self.assertIn("no guard log yet", raw.decode("utf-8"))
 
@@ -3696,7 +3879,11 @@ class TestServe(unittest.TestCase):
                         self.assertEqual(ui_server.serve(None, 8765, False), 0)
                         browser.assert_not_called()
                         self.assertEqual(ui_server.serve(None, 8765, True, "#radar"), 0)
-                        browser.assert_called_once_with(f"http://127.0.0.1:{actual}/#radar")
+                        browser.assert_called_once()
+                        url = urllib.parse.urlparse(browser.call_args[0][0])
+                        self.assertEqual(url.scheme, "file")
+                        text = Path(urllib.request.url2pathname(url.path)).read_text(encoding="utf-8")
+                        self.assertRegex(text, rf'url=http://127\.0\.0\.1:{actual}/\?code=[^"#]+#radar"')
                 finally:
                     server.shutdown()
                     worker.join()
@@ -4277,7 +4464,7 @@ class TestOcrApi(UiBase):
 
     def wait_ocr(self, *states):
         for _ in range(300):
-            s = self.get_json("/api/ocr", token=False)
+            s = self.get_json("/api/ocr")
             if s["state"] in states:
                 return s
             time.sleep(0.05)
@@ -4295,12 +4482,12 @@ class TestOcrApi(UiBase):
         self.assertEqual(self.call("GET", "/ocr", host="evil.example:80")[0], 403)
 
     def test_the_status_needs_no_token_and_says_everything_the_page_shows(self):
-        s = self.get_json("/api/ocr", token=False)
+        s = self.get_json("/api/ocr")
         for key in ("engine", "title", "licence", "set_up", "setup_steps", "model_installed", "pull_command",
                     "state", "port", "log"):
             self.assertIn(key, s)
         self.assertEqual((s["engine"], s["state"], s["set_up"], s["model_installed"]), ("ocria", "idle", True, False))
-        self.assertEqual(self.call("GET", "/api/ocr", host="evil.example:80")[0], 403)
+        self.assertEqual(self.call("GET", "/api/ocr", host="evil.example:80", headers={"X-LP-Token": self.app.token})[0], 403)
 
     def test_every_ocr_post_needs_the_token_host_and_origin_and_reads_the_body_first(self):
         """Each route gets the body it takes: a file for read (200 KB, several pieces), a small JSON body under
@@ -4434,7 +4621,7 @@ class TestWhisperApi(UiBase):
 
     def wait_state(self, *states):
         for _ in range(400):
-            s = self.get_json("/api/whisper", token=False)
+            s = self.get_json("/api/whisper")
             if s["server"]["state"] in states:
                 return s
             time.sleep(0.05)
@@ -4450,7 +4637,7 @@ class TestWhisperApi(UiBase):
     # --- GET ---
     def test_the_status_with_nothing_found_lists_every_place_looked_and_the_offer(self):
         self.app.probe = FakeProbe("Linux")
-        s = self.get_json("/api/whisper", token=False)
+        s = self.get_json("/api/whisper")
         self.assertEqual(s["found"], "")
         self.assertEqual([p["where"] for p in s["looked"]],
                          ["the WHISPER_SERVER setting", "the PATH", "the project's bin/whisper folder"])
@@ -4465,16 +4652,16 @@ class TestWhisperApi(UiBase):
                 self.assertIn(key, m)
             self.assertFalse(m["local"])
         self.assertEqual(s["refused"], [])
-        self.assertEqual(self.call("GET", "/api/whisper", host="evil.example:80")[0], 403)
+        self.assertEqual(self.call("GET", "/api/whisper", host="evil.example:80", headers={"X-LP-Token": self.app.token})[0], 403)
 
     def test_the_offer_follows_the_pinned_computer(self):
         self.app.probe = FakeProbe("Darwin")
-        self.assertEqual(self.get_json("/api/whisper", token=False)["offer"]["how"], "manual")
+        self.assertEqual(self.get_json("/api/whisper")["offer"]["how"], "manual")
 
     def test_a_model_on_disk_is_local_and_a_gguf_named_bin_is_refused_with_its_reason(self):
         self.put_model("ggml-tiny.en.bin")
         self.put_model("ggml-base.bin", head=b"GGUF")
-        s = self.get_json("/api/whisper", token=False)
+        s = self.get_json("/api/whisper")
         local = {m["name"]: m["local"] for m in s["models"]}
         self.assertTrue(local["ggml-tiny.en.bin"])
         self.assertFalse(local["ggml-base.bin"])
@@ -4515,7 +4702,7 @@ class TestWhisperApi(UiBase):
         status, body = self.post("/api/whisper/install", {"variant": "cpu"})
         self.assertEqual(status, 202, body)
         for _ in range(400):
-            s = self.get_json("/api/whisper", token=False)["install"]
+            s = self.get_json("/api/whisper")["install"]
             if s["state"] in ("done", "failed"):
                 break
             time.sleep(0.02)
@@ -4568,7 +4755,7 @@ class TestWhisperApi(UiBase):
 
     def wait_download(self, *states):
         for _ in range(400):
-            s = self.get_json("/api/whisper", token=False)
+            s = self.get_json("/api/whisper")
             if s["download"]["state"] in states:
                 return s
             time.sleep(0.02)
@@ -4582,7 +4769,7 @@ class TestWhisperApi(UiBase):
             s = self.wait_download("downloading")
             self.assertEqual(s["download"]["name"], "ggml-tiny.en.bin")
             for _ in range(200):
-                s = self.get_json("/api/whisper", token=False)
+                s = self.get_json("/api/whisper")
                 if s["download"].get("done"):
                     break
                 time.sleep(0.02)
@@ -4741,7 +4928,7 @@ class TestTranscribeApi(UiBase):
 
     def wait_engine(self, *states):
         for _ in range(300):
-            s = self.get_json("/api/transcribe", token=False)
+            s = self.get_json("/api/transcribe")
             if s["state"] in states:
                 return s
             time.sleep(0.05)
@@ -4755,13 +4942,13 @@ class TestTranscribeApi(UiBase):
              "/api/transcribe/stream/feed?stream=fake1", "/api/transcribe/stream/finish?stream=fake1")
 
     def test_the_status_needs_no_token_and_says_what_the_page_shows(self):
-        s = self.get_json("/api/transcribe", token=False)
+        s = self.get_json("/api/transcribe")
         for key in ("engine", "title", "licence", "set_up", "setup_steps", "model_installed", "pull_command",
                     "state", "port", "log"):
             self.assertIn(key, s)
         self.assertEqual((s["engine"], s["state"], s["set_up"]), ("transcribe", "idle", True))
         self.assertTrue(s["licence"]["url"].startswith("https://"))
-        self.assertEqual(self.call("GET", "/api/transcribe", host="evil.example:80")[0], 403)
+        self.assertEqual(self.call("GET", "/api/transcribe", host="evil.example:80", headers={"X-LP-Token": self.app.token})[0], 403)
 
     def test_every_transcribe_post_needs_the_token_host_and_origin_and_reads_the_body_first(self):
         small = json.dumps({"pad": "x" * 3000}).encode()          # under MAX_BODY, as for the JSON routes of TestOcrApi
@@ -4779,7 +4966,7 @@ class TestTranscribeApi(UiBase):
         for path in self.POSTS:
             route = ui_server.ROUTES[("POST", path.split("?")[0])]
             self.assertIs(route.token, True, path)
-        self.assertIs(ui_server.ROUTES[("GET", "/api/transcribe")].token, False)
+        self.assertIs(ui_server.ROUTES[("GET", "/api/transcribe")].token, True)
         self.assertTrue(ui_server.ROUTES[("POST", "/api/transcribe/stream/feed")].raw)
 
     def test_the_stream_goes_through_the_setup_server_end_to_end(self):
@@ -4907,7 +5094,7 @@ class TestSpeechApi(UiBase):
         (self.models / "ggml-tiny.en.bin").write_bytes(b"lmgg" + bytes(range(256)) * 4)
         self.assertEqual(self.post("/api/whisper/start", {"model": "ggml-tiny.en.bin"})[0], 202)
         for _ in range(400):
-            if self.get_json("/api/whisper", token=False)["server"]["state"] in ("running", "failed"):
+            if self.get_json("/api/whisper")["server"]["state"] in ("running", "failed"):
                 break
             time.sleep(0.05)
         self.assertEqual(self.app.whisper.status()["state"], "running", self.app.whisper.status())
@@ -4915,7 +5102,7 @@ class TestSpeechApi(UiBase):
     def start_transcribe(self):
         self.assertEqual(self.post("/api/transcribe/start", {})[0], 202)
         for _ in range(300):
-            if self.get_json("/api/transcribe", token=False)["state"] in ("running", "failed"):
+            if self.get_json("/api/transcribe")["state"] in ("running", "failed"):
                 break
             time.sleep(0.05)
         self.assertEqual(self.app.transcribe.status()["state"], "running", self.app.transcribe.status())
@@ -4940,15 +5127,15 @@ class TestSpeechApi(UiBase):
 
     # --- the routes ---
     def test_the_status_needs_no_token_and_lists_the_engines(self):
-        s = self.get_json("/api/speech", token=False)
+        s = self.get_json("/api/speech")
         self.assertEqual({e["name"]: e["running"] for e in s["engines"]}, {"whisper.cpp": False, "transcribe.cpp": False})
         self.assertIsNone(s["session"])
-        self.assertEqual(self.call("GET", "/api/speech", host="evil.example:80")[0], 403)
+        self.assertEqual(self.call("GET", "/api/speech", host="evil.example:80", headers={"X-LP-Token": self.app.token})[0], 403)
 
     def test_every_speech_post_is_a_token_route_and_the_feed_is_raw_with_its_own_limit(self):
         for path in self.POSTS:
             self.assertIs(ui_server.ROUTES[("POST", path.split("?")[0])].token, True, path)
-        self.assertIs(ui_server.ROUTES[("GET", "/api/speech")].token, False)
+        self.assertIs(ui_server.ROUTES[("GET", "/api/speech")].token, True)
         route = ui_server.ROUTES[("POST", "/api/speech/feed")]
         self.assertTrue(route.raw)
         self.assertGreaterEqual(route.limit[0], 32000)
@@ -5021,7 +5208,7 @@ class TestSpeechApi(UiBase):
         self.assertTrue(final["final"])
         self.assertEqual(final["engines"]["transcribe.cpp"]["text"], last["transcribe.cpp"]["text"])
         self.assertEqual(len(self.whisper_windows()), 15, "one last pass")
-        self.assertIsNone(self.get_json("/api/speech", token=False)["session"])
+        self.assertIsNone(self.get_json("/api/speech")["session"])
         self.assertEqual(self.raw_post(f"/api/speech/feed?session={sid}", self.PART)[0], 404)
 
     def test_a_second_start_while_one_is_open_is_409(self):
@@ -5030,7 +5217,7 @@ class TestSpeechApi(UiBase):
         status, data = self.post("/api/speech/start", {"engines": ["whisper.cpp"]})
         self.assertEqual(status, 409)
         self.assertIn("already open", data["error"])
-        self.assertEqual(self.get_json("/api/speech", token=False)["session"]["session"], sid)
+        self.assertEqual(self.get_json("/api/speech")["session"]["session"], sid)
 
     def test_a_slow_whisper_is_busy_and_transcribe_text_still_comes(self):
         self.start_both("--delay", "1.5")
@@ -5061,7 +5248,7 @@ class TestSpeechApi(UiBase):
             status, data = self.raw_post(f"/api/speech/feed?session={sid}", bad)
             self.assertEqual(status, 400)
             self.assertIn("error", data)
-        self.assertEqual(self.get_json("/api/speech", token=False)["session"]["audio_ms"], 0)
+        self.assertEqual(self.get_json("/api/speech")["session"]["audio_ms"], 0)
 
     def test_stopping_whisper_ends_a_joint_recording_and_releases_transcribe(self):
         self.start_both()

@@ -14,9 +14,14 @@ places where a model can do something, shows it on one page in your browser, and
 Start the setup page as usual (see [Getting started](../getting-started.md)). The terminal prints two addresses:
 
 ```
-  local-ai-launchpad setup page: http://127.0.0.1:8765/
+  local-ai-launchpad setup page: http://127.0.0.1:8765/?code=CODE
+  The link works once, on this computer. Press Ctrl+C to stop.
+
   Guard (what the local AI does): http://127.0.0.1:8765/guard
 ```
+
+`CODE` is a long one-time code. The Guard address has no code: it works in a browser that is already signed in (see
+[The setup page's token](#the-setup-pages-token)).
 
 **Guard** is also in the setup page's top bar. The page updates by itself every 2 seconds while its tab is visible. When you start a chat, the
 guard starts watching that llama-server straight away.
@@ -36,7 +41,7 @@ It reads only (`launchpad/utils/live_stats.py`); nothing leaves this computer.
 The top of the page is the verdict: **All clear**, **Take a look** (warnings) or **Stop** (an alert, or a connection
 beyond this computer), or **Idle** when no model runs. Below it, **Who is using the model** counts the requests per
 program that went through the guarded address (Open WebUI, OpenCode, AnythingLLM, other programs); the program is told apart by the
-key it was given, or by the User-Agent of OpenCode and AnythingLLM. **Export the log** downloads the guard's signed log as text.
+key it was given, or by the User-Agent of OpenCode and AnythingLLM. **Export the log** downloads the guard's signed log as text; it needs the page's token.
 
 ## Models started from the terminal
 
@@ -75,7 +80,8 @@ same user can read it during startup. The path appears in `llama-server`'s comma
 can talk to the private port directly and skip the guard (its requests are not checked or logged there; the socket watch still runs). Such a program can also stop the guard
 process or rewrite its log, and write a log that passes the check, because it can read the log's key (see "The log"). The key keeps out other users of the computer and programs that simply use the
 address they were given, from the private port only: the guarded address asks for no key, so other accounts on the
-computer can use the model through it (checked and logged), and they can use the setup page too (see "The setup page's token"). It does not contain a program that is already running as you: the guard detects, it does not
+computer can use a running model through it (checked and logged). They cannot use the setup page by connecting to its port (see
+"The setup page's token", also for what stays open). The key does not contain a program that is already running as you: the guard detects, it does not
 contain. That is not built, and nothing here promises it. Running the agent as another user without administrator rights, or in a
 container or virtual machine that cannot see your files or processes, would normally keep it from the key file (with a
 `llama-server` that takes `--api-key-file`). That is your own set-up: the launchpad neither does it nor checks it, and
@@ -216,15 +222,40 @@ For repeat launches, the launcher keeps a lock and a temporary record in `.local
 in your home folder. Keep this folder private. The record holds the port and a random key for this run.
 Before reopening the page, the launcher checks a fresh challenge at `GET /api/instance` on loopback.
 The key stays on the computer. If verification fails, the second launcher stops and asks you to retry.
-This check identifies a running page. It does not restrict who can use the page.
+The same key makes the one-time codes of the links.
 
-Every action of the setup page that changes something (start or stop a chat, download or delete a model, install
-llama.cpp, switch the Guard between log and block) is a POST that needs the page's token. The token stops other web
-pages in your browser from using the page. It is not a barrier against a program on this computer: `GET /api/state`
-answers without a token and includes it, so a program running as you, or as **any other user account** on the same
-computer (`127.0.0.1` is shared by all of them), that can reach the page's port can read it and then do everything the
-page can, including switching the Guard to log and copying an external app's password. On a computer
-other people log in to, run the setup page only while you use it. Nothing here promises more than that.
+Every request of the setup page to `/api/` needs the page's token: to read something (the state, the Guard's events,
+the log export) and to change something (start or stop a chat, download or delete a model, install llama.cpp, switch
+the Guard between log and block). Only two addresses answer without it: `GET /api/instance` (the check above) and
+`GET /api/session` (it gives the token for a one-time code). The page files are open; they hold none of your data.
+
+**How your browser gets the token.**
+
+- The terminal prints a link with a one-time code. The link works once.
+- The launcher does not put the code on the browser's command line, because other accounts can read command lines. It
+  writes a file named `launchpad-open-*.html` in your home folder and starts the browser with that file. The file has
+  its own one-time code. It is deleted after use, or when Launchpad stops. On macOS and Linux only you can read it
+  (file mode 0600). On Windows the permissions of your home folder protect it, not a file mode.
+- The browser keeps the token. Reload and new tabs work in the same browser until Launchpad stops.
+- For another browser, start Launchpad again: it prints a new link. A page that is not signed in says so.
+
+**What the token stops.** It stops other web pages in your browser from using the setup page. **Other user accounts** on the
+same computer cannot read it or drive it by connecting to its port, although they can reach the port (`127.0.0.1` is
+shared by all of them).
+
+**What stays open on a shared computer.** When Launchpad is stopped, or uses another port, another account can put its
+own page on the port (normally 8765). If your browser opens that address then (an old tab, a bookmark), that page can
+leave a service worker, a cached page or an open tab in your browser. It can then take the token when you use Launchpad
+on the same port later. This is not fixed. Open Launchpad only with its launcher or the printed link. Do not open the
+address while Launchpad is stopped. Close old tabs.
+
+**What it does not stop.** It is not a barrier against a program running as you. Such a program can read the browser
+file, the browser's storage or the record above. Then it can do everything the page can, including switching the Guard
+to log and copying an external app's password. Someone who can read your terminal output can use a link that is not
+used yet.
+
+**The guarded address is different.** It asks for no key, so other accounts can use a running model through it. The
+Guard checks and logs those requests. Stop the model when you do not use it.
 
 ## What it checks
 

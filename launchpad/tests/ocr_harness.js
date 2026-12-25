@@ -1,5 +1,5 @@
 // Runs the real <script> of ui/ocr/index.html (an app page of the setup server) against the fake DOM, fake timers and a
-// fake setup server (GET /api/state, GET /api/ocr, POST /api/ocr/start|stop|read), printing one JSON line per scenario:
+// fake setup server (GET /api/ocr, POST /api/ocr/start|stop|read), printing one JSON line per scenario:
 // {"name", "ok", "detail"}. Every state of the engine panel and every failure message the page can show has a scenario.
 // Driven by tests/test_ui_server.py (TestPageScript.test_ocr_page_scenarios). Usage: node tests/ocr_harness.js ui/ocr/index.html
 "use strict";
@@ -26,7 +26,7 @@ function load(htmlPath, cfg = {}) {
   const doc = fake.makeDocument(html);
   // The top-bar Guard pill polls /api/guard on its own clock (fake.splitTimers): `timers` and `srv.calls` stay the page's.
   const clocks = fake.splitTimers(), timers = clocks.page;
-  const srv = { status: { ...BASE, ...(cfg.status || {}) }, calls: [], getFails: !!cfg.getFails, stateFails: !!cfg.stateFails };
+  const srv = { status: { ...BASE, ...(cfg.status || {}) }, calls: [], getFails: !!cfg.getFails };
   const copied = [], saved = [];
   const call = (url, opts) => srv.calls.find((c) => c.url === url && c.method === (opts.method || "GET"));
   const reply = (out) => {
@@ -39,10 +39,6 @@ function load(htmlPath, cfg = {}) {
   const fetch = async (url, opts = {}) => {
     if (url === "/api/guard") return answer(200, { chat: { state: "idle" }, guard: { counts: {}, network: {} } });
     srv.calls.push({ url, method: opts.method || "GET", headers: opts.headers || {}, body: opts.body, signal: opts.signal });
-    if (url === "/api/state") {
-      if (srv.stateFails) throw new TypeError("Failed to fetch");
-      return answer(200, { token: cfg.token === undefined ? "tok-7" : cfg.token });
-    }
     if (url === "/api/ocr") {
       if (srv.getFails) throw new TypeError("Failed to fetch");
       return answer(200, srv.status);
@@ -68,7 +64,7 @@ function load(htmlPath, cfg = {}) {
     URL: URLfake,
     Blob: class { constructor(parts, opts) { this.parts = parts; this.type = opts && opts.type; } },
     navigator: { clipboard: { writeText: async (t) => { copied.push(t); } }, platform: "Linux" },
-    localStorage: { getItem() { return null; }, setItem() {} },
+    localStorage: fake.signIn({ token: "tok-7" }).localStorage,      // kept from an earlier visit
     AbortController: global.AbortController,
     performance: { now: (() => { let t = 0; return () => (t += 1500); })() },
     setTimeout: clocks.setTimeout,
@@ -105,10 +101,10 @@ process.on("unhandledRejection", (e) => fake.results.push({ name: "the page thre
 (async () => {
   const page = process.argv[2];
 
-  await fake.check("opening the page asks the setup page for its token and for the engine's state", async () => {
+  await fake.check("opening the page asks for the engine's state with the kept token", async () => {
     const p = load(page);
     await fake.settle();
-    if (!p.call("/api/state", {})) return "/api/state was not asked for";
+    if ((p.call("/api/ocr", {}) || { headers: {} }).headers["X-LP-Token"] !== "tok-7") return "no GET /api/ocr with the token";
     if (p.gets() !== 1) return "GET /api/ocr calls: " + p.gets();
     if (p.el("engine").textContent !== "OCRia-nano") return "badge: " + p.el("engine").textContent;
   });

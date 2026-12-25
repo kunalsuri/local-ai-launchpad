@@ -147,7 +147,7 @@ async function done(j, quick = false) {
   let fresh;
   try { fresh = await apiSoft("/api/state"); } catch (e) {}    // llama.cpp may have been installed since startup
   if (!current()) return;
-  if (fresh && fresh.token) { S = fresh; LP.token = S.token; }
+  if (fresh && fresh.os) S = fresh;
   if (!S.llama_server) {
     const li = S.llama_install || {};
     const button = llamaButton("Install llama.cpp");

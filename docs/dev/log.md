@@ -35,4 +35,5 @@ Read the last lines with `python launchpad/tools/orient.py`. Never edit an old l
 - [2026-12-24] ingest | The setup page and the terminal say when an installed Open WebUI or MLflow is older than its recipe, and offer the update; MLflow 3.19.0. Checked the guard page, no text changed.
 - [2026-12-25] ingest | A cloud session prepares Python at its start; `.claude/skills/` holds copies of the skills; CI starts a real llama-server and sends it one chat through the Guard, and a weekly run does it with the latest stable release. Updated the test-harness page.
 - [2026-12-25] ingest | One version source (`term.VERSION`) with `--version`, a changelog, a release checklist and the first real README screenshot. No wiki page changed.
+- [2026-12-25] ingest | A page gets the setup page's token for a one-time code, and every `/api/` request needs it (D-20). The guarded address stays open. Updated the guard page.
 - [2026-12-25] ingest | One model in memory for serve, compare and the speed test; "Tight fit" ratings; our engines get a port that is already bound; the Guard logs GET requests with a limit per path. Updated the chat-server, guard and test-harness pages.

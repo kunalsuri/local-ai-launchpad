@@ -87,6 +87,7 @@ reading is not checked yet. The Guard does not watch the OCR engine yet.
 | *The OCR engine stopped unexpectedly* | The engine quit while running; its output is under *What the OCR engine printed*. Press **Start OCR model** again |
 | *No free port was found for the OCR engine* | Ports 8091 and the hundred above it are all taken: stop a program that uses one |
 | *The OCR engine is not running. Press Start first.* | The engine was stopped (by you, or it quit) before the file was sent: start it again |
+| *This page is not signed in* | Open the link from the terminal, or start the launcher again: it prints a new link |
 | *The setup page is not answering. Is the launchpad still running?* | The setup page's window was closed: start the launcher again |
 | *was not read: choose a PDF, PNG, JPEG or TIFF file* | Save the document as a PDF or a picture first |
 | *the limit is 32 MB*, or *The file is larger than 32 MB.* | Split the PDF, or save the picture at a lower resolution |

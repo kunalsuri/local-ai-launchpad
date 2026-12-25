@@ -556,7 +556,28 @@ select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor
 // Shared helpers for all nine pages. MASTER COPY: never served. `python tools/ui_sync.py` copies it into every
 // page between the LP-SHARED:core markers; edit it here, never inside a page. Text from a server or a model is only
 // ever inserted as text (createTextNode / textContent), never as HTML.
-const LP = { token: "" };                           // the page token from /api/state; api() sends it on every request
+// The page token. The server gives it once for the one-time code in the link from the terminal (?code=, traded at
+// /api/session) and it is kept for this address in localStorage, or only in memory when storage is blocked.
+function storedToken() { try { return localStorage.getItem("lp_token") || ""; } catch (e) { return ""; } }
+const LP = { token: storedToken() };                // lpFetch() and api() send it on every request
+
+async function signIn() {
+  let code = "";
+  try { code = decodeURIComponent((/[?&]code=([^&]*)/.exec(location.search) || ["", ""])[1]); } catch (e) { /* no address, or a broken code */ }
+  if (!code) return;
+  try {   // the code leaves the address bar at once; the rest of the address, the #hash too, stays
+    const rest = location.search.slice(1).split("&").filter((p) => !p.startsWith("code=")).join("&");
+    history.replaceState(null, "", location.pathname + (rest ? "?" + rest : "") + location.hash);
+  } catch (e) { /* the address stays; the code works only once */ }
+  try {
+    const r = await fetch("/api/session", { headers: { "X-LP-Code": code } });
+    const token = r.ok ? (await r.json()).token : "";
+    if (typeof token !== "string" || !token) return;
+    LP.token = token;
+    try { localStorage.setItem("lp_token", token); } catch (e) { /* kept in memory only */ }
+  } catch (e) { /* no answer: the stored token, if any, is used */ }
+}
+const signedIn = signIn();                          // every request with the token waits for this
 
 // A selector, or just "#id" (the fast path). All pages use "#id" so one helper serves them all.
 const $ = (s) => {
@@ -639,13 +660,51 @@ function timeAgo(day) {
   return plural(Math.floor(d / 30), "month") + " ago";
 }
 
-// Talk to the page's own server. The token goes on every request (GETs that ask the network need it too).
+// Storage that cannot keep the token: it lives in memory, so another page or a reload needs a new link.
+function storageBlocked() { try { localStorage.getItem("lp_token"); localStorage.setItem("lp_probe", ""); return false; } catch (e) { return true; } }
+if (document.addEventListener) document.addEventListener("input", () => { LP.typed = true; });   // unsaved input: never reload over it
+
+// One notice on the page while the server refuses the token.
+function signInNotice(refused) {
+  const old = $("#lp-signin"), main = $("#main");
+  if (!refused) {
+    // A page refused from the start never loaded, and most of it asks only once: start it again with the kept token.
+    // Only for a kept token other than the refused one, so blocked storage or one odd 403 cannot make a loop.
+    if (!LP.accepted && LP.refused !== undefined && LP.refused !== LP.token && storedToken() === LP.token) {
+      if (!LP.typed) return location.reload();
+      if (old) fill(old, icon("key"), h("div", { class: "notice-body" }, h("p", null, h("b", null, "Signed in. "), "Reload this page when you are ready.")));
+      return;
+    }
+    LP.accepted = true;
+    if (old) old.remove();
+    return;
+  }
+  LP.refused = LP.token;
+  if (old || !main) return;
+  main.prepend(h("div", { class: "notice warn", id: "lp-signin", role: "alert" }, icon("key"), h("div", { class: "notice-body" },
+    h("p", null, h("b", null, "This page is not signed in. "), "Open the link from the terminal, or start Launchpad again.",
+      storageBlocked() ? " This browser blocks storage, so a reload or another page needs a new link." : null))));
+}
+
+// fetch() with the page token. It waits for the sign-in. After a 403 it reads the stored token again (another tab may
+// have a newer one) and tries once more.
+async function lpFetch(path, init = {}) {
+  await signedIn;
+  const send = () => fetch(path, Object.assign({}, init, { headers: Object.assign({}, init.headers, { "X-LP-Token": LP.token }) }));
+  let r = await send();
+  const newer = r.status === 403 ? storedToken() : "";
+  if (newer && newer !== LP.token) { LP.token = newer; r = await send(); }
+  signInNotice(r.status === 403);
+  return r;
+}
+
+// Talk to the page's own server. The token goes on every request (every /api/ GET needs it too).
 // Answers with the JSON. Throws an Error (.status, .body) on a network failure, an answer that is not JSON, or
 // an HTTP error. With soft = true an HTTP error whose body is JSON is returned instead, so the caller reads its .error.
 async function api(path, body, soft) {
-  const opts = { headers: { "X-LP-Token": LP.token || "" } };
+  const opts = { headers: {} };
   if (body) { opts.method = "POST"; opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
-  const r = await fetch(path, opts);
+  const r = await lpFetch(path, opts);
   let out = null;
   try { out = await r.json(); } catch (e) { /* not JSON: reported below */ }
   const isObj = out !== null && typeof out === "object";
@@ -759,7 +818,10 @@ function initGuardPill() {
   const check = async () => {
     waiting = true;
     try { const v = guardVerdict(await api("/api/guard")); showGuardPill(v.level, guardDetail(v)); }
-    catch (e) { showGuardPill("lost", "The setup page did not answer (" + e.message + "): what the guard sees is unknown"); }
+    catch (e) {
+      showGuardPill("lost", (e.status === 403 ? "This page is not signed in" : "The setup page did not answer (" + e.message + ")")
+        + ": what the guard sees is unknown");
+    }
     waiting = false;
   };
   const guardPillTick = () => {               // named: the test harnesses keep this timer apart from the page's own
@@ -799,10 +861,6 @@ const num = (v) => (typeof v === "number" && isFinite(v) ? v : 0);
 const obj = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
 const arr = (v) => (Array.isArray(v) ? v : []);
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);   // code-point order, as Python compares strings
-
-async function ensureToken() {
-  if (!LP.token) LP.token = str((await api("/api/state")).token);
-}
 
 // Curated publishers in makers.json. Match the original maker, never a substring in a model name.
 const FEATURED = new Set(["Google", "Meta", "Qwen (Alibaba)", "Microsoft", "Mistral AI",
@@ -856,7 +914,6 @@ const eligible = (row) => row.downloadable === true && runsHere(row) && !!str(ro
 async function download(row, button) {
   button.disabled = true;
   try {
-    await ensureToken();
     await api("/api/install", { id: str(row.offer) });
     fill($("#progress"), "The download has started. Opening the setup page, which shows its progress and then lets you test it…");
     location.href = "/";
@@ -1064,7 +1121,7 @@ function makerForm() {
   const note = h("p", { class: "sub", id: "maker-note", role: "status" }, makerNote);
   const send = async (body, ok) => {
     makerNote = "";
-    try { await ensureToken(); await api("/api/barometer/makers", body); data = await api("/api/barometer"); makerNote = ok; }
+    try { await api("/api/barometer/makers", body); data = await api("/api/barometer"); makerNote = ok; }
     catch (e) { makerNote = e.message || "That did not work."; }
     renderAll();
   };
@@ -1318,7 +1375,6 @@ async function refresh() {
   const before = num(snap().updated_ts);
   setBusy(true, "Asking Hugging Face… this takes a minute at most.");
   try {
-    await ensureToken();
     try { await api("/api/barometer/refresh", {}); } catch (e) { if (e.status !== 409) throw e; }   // 409: one is already running; follow it
   } catch (e) {
     return setBusy(false, "The refresh could not be started: " + (e.message || "the setup page's server did not answer") + ".");
@@ -1385,7 +1441,7 @@ async function searchHf() {
   hf = { q, wait: true, kind: "done", message: "", rows: [] };
   renderSearch();
   let out;
-  try { await ensureToken(); out = await apiSoft("/api/barometer/search", { q }); }
+  try { out = await apiSoft("/api/barometer/search", { q }); }
   catch (e) { out = { error: e.message || "The setup page's server did not answer." }; }
   if (gen !== hfGen) return;                        // cleared or replaced meanwhile
   hfBusy = false;
@@ -1405,8 +1461,13 @@ initGuardPill();
   tab = routeTab();
   showTab();
   try { data = await api("/api/barometer"); }
-  catch (e) { renderHead(); fill($("#progress"), "Could not reach the setup page's server. Is its window still open? Start it again, then reload this page."); renderAll(); return; }
-  try { const s = await api("/api/state"); LP.token = str(s.token); machine = obj(s); } catch (e) { /* the hardware line stays empty; the token is asked for again when needed */ }
+  catch (e) {
+    renderHead();
+    fill($("#progress"), e.status === 403 ? "Nothing is loaded: this page is not signed in."
+      : "Could not reach the setup page's server. Is its window still open? Start it again, then reload this page.");
+    renderAll(); return;
+  }
+  try { machine = obj(await api("/api/state")); } catch (e) { /* the hardware line stays empty */ }
   renderAll();
 })();
 </script>

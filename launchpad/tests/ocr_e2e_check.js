@@ -1,5 +1,5 @@
 // The whole OCR flow in a real browser, with nothing stood in for the page: the real setup server (ui_server.py)
-// serves /ocr under its Content-Security-Policy, the page gets its token from /api/state, and Start runs a real
+// serves /ocr under its Content-Security-Policy, the page gets its token for the one-time code in the link, and Start runs a real
 // process (tests/fake_ocr_engine.py, in place of the OCR engine). Click the OCR tab on the setup page, Start, read a
 // picture through /api/ocr/read, Stop. Driven by tests/test_browser.py (TestOcrEndToEnd).
 // Prints one JSON line per check: {"name", "ok", "detail"}. Usage: node tests/ocr_e2e_check.js PORT
@@ -25,7 +25,7 @@ const visible = (page, sel) => page.evaluate((s) => { const e = document.querySe
     page.on("pageerror", (e) => errors.push(String(e)));
     page.on("console", (m) => { if (/Content Security Policy|Refused to/i.test(m.text())) errors.push(m.text()); });
 
-    await page.goto(BASE + "/");
+    await page.goto(BASE + "/?code=" + process.env.LP_PAGE_CODE);      // the link the terminal prints
     await scenario("Labs links to OCR and Speech and stays selected on OCR", async () => {
       await page.click("#labs-btn");
       await page.locator('#v-labs a[href="/speech"]').waitFor();

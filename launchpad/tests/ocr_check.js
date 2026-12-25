@@ -1,5 +1,5 @@
 // Opens ui/ocr/index.html in a real browser (Chromium via Playwright). Every request is answered by this script
-// (page.route), like tests/tasks_check.js: the page itself at /ocr, and the setup server's /api/state and /api/ocr*
+// (page.route), like tests/tasks_check.js: the page itself at /ocr, and the setup server's /api/session and /api/ocr*
 // (status, start, stop, read). What only a real browser shows: the page's script runs, the engine panel changes with the
 // engine's state, the browser's own POST of a File carries the token and the file's bytes, Save downloads a file, the OCR
 // tab of the shared header is marked as the current page, and the layout holds at phone, tablet and desktop widths in
@@ -12,6 +12,7 @@ const { chromium } = require("playwright");
 const HTML = fs.readFileSync(process.argv[2], "utf8");
 const BASE = "http://127.0.0.1:8080/";
 const TOKEN = "tok-browser-9";
+const CODE = "one.time";
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64)]);
 const LICENCE = { name: "Example Community Licence 1.0", url: "https://example.org/licence", summary: "Free for personal use. Read it before any commercial use." };
 const STATUS = {
@@ -46,7 +47,7 @@ async function open(browser, { width = 1280, scheme = "light", mode = "idle", st
     const url = new URL(req.url());
     const p = url.pathname;
     if (p === "/ocr") return route.fulfill({ contentType: "text/html", body: HTML });
-    if (p === "/api/state") return route.fulfill(json(200, { token: TOKEN }));
+    if (p === "/api/session") return req.headers()["x-lp-code"] === CODE ? route.fulfill(json(200, { token: TOKEN })) : route.fulfill(json(403, { error: "forbidden" }));
     if (p === "/api/ocr" && req.method() === "GET") {
       if (st.state === "starting") { st.state = "running"; st.port = 8801; }
       else if (st.state === "stopping") { st.state = "stopped"; st.port = null; }
@@ -67,7 +68,7 @@ async function open(browser, { width = 1280, scheme = "light", mode = "idle", st
     }
     return route.fulfill({ status: 404, body: "" });
   });
-  await page.goto(BASE + "ocr");
+  await page.goto(BASE + "ocr?code=" + CODE);        // as from the terminal's link
   await page.waitForFunction(() => document.querySelector("#engine-state").textContent.trim() !== "Checking the OCR model...");
   return { page, ctx, errors, seen, st };
 }

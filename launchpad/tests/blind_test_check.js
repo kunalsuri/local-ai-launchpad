@@ -6,6 +6,7 @@
 // Usage: node tests/blind_test_check.js PORT
 "use strict";
 const { chromium } = require("playwright");
+const { keepToken } = require("./fake_dom.js");
 
 const BASE = `http://127.0.0.1:${process.argv[2]}`;
 const WROTE = { "ANSWER-ONE": "alpha", "ANSWER-TWO": "beta" };
@@ -19,7 +20,7 @@ async function scenario(name, fn) {
 }
 
 (async () => {
-  const browser = await chromium.launch();
+  const browser = keepToken(await chromium.launch());
   const errors = [], told = [];
   try {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
