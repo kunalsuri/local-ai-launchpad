@@ -29,6 +29,7 @@ Read this index first, then open only the entry you need. A test keeps it equal 
 | D-17 | accepted | docs/dev is also a wiki that agents keep, read through two tools |
 | D-18 | accepted | Blind Test shows both answers only when both models have finished |
 | D-19 | accepted | Blind Test saves only vote counts and model names |
+| D-20 | accepted | A page gets the setup page's token for a one-time code; the guarded address stays open |
 
 ## D-01: Speech-to-text is a learning lab, not a daily dictation tool
 Status: accepted
@@ -119,6 +120,7 @@ starts. uv reads a uv.toml from the folder it is started in and its parents: `uv
 user's own uv mirror settings, so the launchers do not pass it. The external apps' known advisories are reported by CI, not failing it, because Open WebUI and MLflow pin
 most of those versions themselves (B-11). Corrected on 2026-12-24: a new lock of a newer app version does remove some
 (Open WebUI 0.14.0 to 0.14.3: 54 to 22), so CI also reports newer app versions. Every app gets an allow-list of the user's environment.
+The part about the setup page's token is superseded by D-20 on 2026-12-25.
 
 ## D-10: The official llama.cpp only: no PrismML fork for PQ2_0 files
 Status: accepted
@@ -198,3 +200,13 @@ Decided: 2026-12-22
 Why: Prompts can be private, and the scoreboard does not need them. The prompts and the answers stay in memory until the
 next test or until the setup page closes, so there is no history of past tests. Pinned by test_blind_test's
 test_prompts_and_answers_are_never_written_to_disk and test_source_audit's test_blind_test_writes_only_the_votes.
+
+## D-20: A page gets the setup page's token for a one-time code; the guarded address stays open
+Status: accepted
+Decided: 2026-12-25
+Why: Any account on the computer could read the token and drive the setup page (this supersedes that part of D-09). Now
+every `/api/` request needs the token, and a page gets it once for a one-time code. The code is in the link the terminal
+prints. The browser is started with a file that only the user can read, not with the link, because a command line is
+public. The token is in the page's localStorage, not in a cookie: cookies on 127.0.0.1 go to every port. The guarded
+address asks for no key (the owner's choice): a key would break programs that users have already set up, so other
+accounts can use a running model there, checked and logged. Pinned by test_ui_server's TestPageSession.
