@@ -44,6 +44,19 @@ jobs:
           version: "0.11.32"
       - name: Run the tests
         run: python launchpad/tests/run.py --quiet --jobs auto
+      # A real llama-server, the pinned build, behind the Guard. llama-latest.yml does the same with the latest release.
+      - name: Fetch llama.cpp (pinned) and the test model
+        if: runner.os == 'Linux'
+        run: python launchpad/tools/real_llama.py "$RUNNER_TEMP/llama"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: A real llama-server answers through the Guard (must run, not skip)
+        if: runner.os == 'Linux'
+        run: python launchpad/tests/run.py -k test_real_llama_server
+        env:
+          LP_REQUIRE_REAL_LLAMA: "1"
+          LP_REAL_LLAMA_SERVER: ${{ runner.temp }}/llama/bin/llama-server
+          LP_REAL_MODEL: ${{ runner.temp }}/llama/models/stories260K-f32.gguf
 
   coverage:
     if: github.event_name == 'push' || github.event_name == 'pull_request'

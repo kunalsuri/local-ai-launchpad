@@ -42,7 +42,7 @@ Then:
    check). CI starts only on a pull request or a push to `main`: a pushed branch needs a pull request (ask the owner
    before opening one). GitHub fills a new pull request's description from `.github/pull_request_template.md`: fill in
    every section. When the branch already has an open pull request, rewrite its title and description after the push so
-   they cover every commit, not only the first. Real macOS and Linux are only covered by CI. Say which step of a failed job failed ([CI rules](../../reference/ci.md)).
+   they cover every commit, not only the first. Real macOS and Linux are only covered by CI. Say which step of a failed job failed ([CI rules](../../../.agents/reference/ci.md)).
 4. Part 2 of the ledger pass (rule 16, procedure in [docs/dev/README.md](../../../docs/dev/README.md), steps in the
    [ledger-pass skill](../ledger-pass/SKILL.md)), once, after the tests pass and CI is green. The wiki pages and the log
    are already done (part 1, before the full run). For the ledger, list what you propose: new backlog rows (findings you did not fix), new decisions, rows to close with their PR or commit. Ask the owner: **write**, **edit** or **skip**. Only on write, commit the `docs/dev/` entries alone; on skip, write nothing and say so in the report.

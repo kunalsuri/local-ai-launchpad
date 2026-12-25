@@ -2,6 +2,7 @@
   "permissions": {
     "allow": [
       "Bash(python launchpad/tests/run.py:*)",
+      "Bash(.venv/bin/python launchpad/tests/run.py:*)",
       "Bash(git status:*)",
       "Bash(git diff:*)",
       "Bash(git log:*)",
@@ -35,6 +36,11 @@
             "type": "command",
             "command": "uv run --no-project --managed-python \"$CLAUDE_PROJECT_DIR/launchpad/tools/orient.py\"",
             "timeout": 60
+          },
+          {
+            "type": "command",
+            "command": "bash -c 'if [ \"$CLAUDE_CODE_REMOTE\" = \"true\" ]; then . \"$CLAUDE_PROJECT_DIR/launchpad/scripts/lib/bootstrap.sh\"; fi'",
+            "timeout": 600
           }
         ]
       }

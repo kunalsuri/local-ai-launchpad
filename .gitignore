@@ -33,11 +33,23 @@ _norton_/
 *.log.rotating
 *.log.new
 *.log.lock
-# .claude/: share settings.json and the push hook; keep personal settings and anything else local.
-# Instructions for agents live in AGENTS.md and .agents/, for every tool.
+# .claude/: share settings.json, the push hook and the skill copies; keep personal settings and anything else local.
+# Instructions for agents are written in AGENTS.md and .agents/, for every tool. .claude/skills/ holds only copies of
+# .agents/skills/ for Claude Code (launchpad/tools/skills_sync.py): one group of lines below for each skill.
 .claude/*
 !.claude/settings.json
 !.claude/hooks/
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/ledger-pass/
+.claude/skills/ledger-pass/*
+!.claude/skills/ledger-pass/SKILL.md
+!.claude/skills/pre-push/
+.claude/skills/pre-push/*
+!.claude/skills/pre-push/SKILL.md
+!.claude/skills/wiki-lint/
+.claude/skills/wiki-lint/*
+!.claude/skills/wiki-lint/SKILL.md
 .mypy_cache/
 .webui_secret_key
 

@@ -111,10 +111,10 @@ App updates
 - [x] An update is refused while the app's port is in use (test: test_external_apps.TestRunner.test_an_update_is_refused_while_the_apps_port_is_in_use)
 
 PR 2
-- [ ] In a cloud session the start hook prepares Python; elsewhere it does nothing (test: test_harness.TestCloudSessionStart)
-- [ ] `.claude/skills/` equals `.agents/skills/` (test: test_harness.TestSkillsSync)
-- [ ] A real llama-server starts, answers one chat through the Guard and stops (test: test_real_llama_server)
-- [ ] Each workflow file pins its actions (test: test_harness.TestWorkflowPins)
+- [x] In a cloud session the start hook prepares Python; elsewhere it does nothing (test: test_harness.TestCloudSessionStart)
+- [x] `.claude/skills/` equals `.agents/skills/` (test: test_harness.TestSkillsSync)
+- [x] A real llama-server starts, answers one chat through the Guard and stops (test: test_real_llama_server)
+- [x] Each workflow file pins its actions (test: test_harness.TestWorkflowPins)
 
 PR 3
 - [ ] Another account's request to `/api/state` gets no token (test: test_ui_server.TestPageSession.test_state_gives_no_token)
@@ -140,6 +140,10 @@ PR 6
   empty, so `loop-evidence.md` stays. Next: the owner merges PR 1, then PR 2.
 - [2026-12-24] PR 1 is merged (PR 57), CI on main is green. App updates are ready in their own PR: a real update of Open
   WebUI and of MLflow on Linux kept the data. Next: PR 2.
+- [2026-12-25] App updates are merged (PR 59). PR 2 is written on claude/project-thread-2mcmbe. The start hook built
+  Python in an empty copy of the project in a cloud container. The container cannot download llama.cpp (HTTP 403), so
+  only CI runs the real llama-server. In CI (PR 60, commit 0ca3871) build b13368 answered one chat through the Guard and stopped; all 12 jobs
+  passed. Not run: the weekly workflow (GitHub offers it only after the merge). Next: the owner merges PR 60, then PR 3.
 
 ## Tried and failed
 - The four merged branches were confirmed to be in `main`, but this session's GitHub access refuses to delete a branch
