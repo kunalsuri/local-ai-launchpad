@@ -51,6 +51,7 @@ local-ai-launchpad/
 ├── CONTRIBUTING.md, SECURITY.md # Contributions are not accepted for now; how to report a vulnerability privately
 ├── .gitattributes             # Line endings per file type (the launchers need LF or CRLF)
 ├── .github/workflows/ci.yml   # Matrix CI: {ubuntu, macos, windows} on 3.14, coverage, personas, real browser
+├── .github/workflows/llama-latest.yml # Every week: the real llama-server test with the latest stable llama.cpp
 ├── .github/rulesets/main.json # The rule for main, for the owner to import on GitHub: pull request, passing CI
 ├── .github/dependabot.yml     # Weekly update PRs for the pinned GitHub Actions
 ├── .github/pull_request_template.md # What every pull request's description holds; GitHub fills new ones from it
@@ -63,7 +64,7 @@ local-ai-launchpad/
 │   ├── skills/wiki-lint/SKILL.md # Check the wiki: broken pages, pages older than their code
 │   ├── rules/                 # Rules per area, read before editing it: utils.md, ui-and-tests.md, launchers.md
 │   └── reference/             # The full text: golden-rules.md, project.md, testing.md, ci.md
-├── .claude/                   # Claude Code's own settings only: settings.json (permissions, the push hook, orient.py at session start) and hooks/pre_push_gate.py
+├── .claude/                   # Claude Code's own settings: settings.json (permissions, the push hook, orient.py and, in a cloud session, the bootstrap at session start), hooks/pre_push_gate.py, and skills/ (copies of .agents/skills/, made by tools/skills_sync.py)
 ├── .python-version            # 3.14, for uv and pyenv
 ├── .python/                   # Managed Python runtimes installed by uv; its contents are git-ignored
 │   └── README.md              # What goes here
@@ -171,6 +172,8 @@ local-ai-launchpad/
     │   └── dev-setup.ps1          # Windows developer setup: runs the bootstrap, installs requirements.txt, then checks llama.cpp, Ollama and LM Studio
     ├── tools/                     # Developer tools, not part of the app
     │   ├── ui_sync.py             # Copies ui/_shared/ into the seven pages between LP-SHARED markers (--check fails on drift)
+    │   ├── skills_sync.py         # Copies .agents/skills/ to .claude/skills/ for Claude Code (--check fails on drift)
+    │   ├── real_llama.py          # Fetches a real llama-server and a tiny model for test_real_llama_server.py (CI, Linux)
     │   ├── app_updates.py         # Says when an optional app has a newer version on PyPI (CI's audit job; a report, never a gate)
     │   ├── mutate.py              # Breaks one line at a time and lists the changes no test notices (a report, never a gate)
     │   ├── wiki.py                # The docs/dev wiki: about <file>, lint, stale, graph, spec (ticks criteria whose tests pass)
@@ -219,6 +222,7 @@ local-ai-launchpad/
         ├── speech_check.js        # Playwright with a fake microphone: the Speech lab on the real setup server and the real fake engines; secure context, getUserMedia, layout
         ├── test_external_apps.py  # External apps: recipe checks, install, start, Guard key (fakes stand in for uv and the app)
         ├── test_app_updates.py    # tools/app_updates.py: version order, pre-releases, a failed lookup, with fake PyPI answers
+        ├── test_real_llama_server.py # serve with a real llama-server: one chat through the Guard, then stop (skipped without one); the same steps with the fake
         ├── test_guard_traces.py   # The Guard's traces to MLflow (guard.py TraceExporter, build_otlp, LP_TRACE_URL) against a stand-in MLflow
         ├── test_source_audit.py   # Static AST security and sandbox audit over utils/*.py; its rules are its docstrings
         ├── test_harness.py        # Mechanical enforcement of repo/TDD/launcher/CI invariants

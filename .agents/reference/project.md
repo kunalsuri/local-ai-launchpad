@@ -21,7 +21,7 @@ The file-by-file map is [docs/dev/layout.md](../../docs/dev/layout.md); `test_do
 | `ui/` | The single-file pages, one folder each. `launchpad/ui/_shared/` is the one source of the common look (rule 15). |
 | `scripts/` | The bootstrap every launcher calls (`lib`) and the Windows developer setup (`dev-setup.ps1`). The launchers themselves are `launchpad.bat`, `launchpad.sh` and `launchpad.command` in the repository root. |
 | `tests/` | The offline suite and its doubles ([launchpad/tests/README.md](../../launchpad/tests/README.md)). |
-| `tools/` | Developer tools, not part of the app (`ui_sync.py`, the documentation media). |
+| `tools/` | Developer tools, not part of the app (`ui_sync.py`, `skills_sync.py`, the documentation media). |
 | `docs/dev/specs/` | One approved plan per active feature. |
 | `docs/` | User documentation, checked by `launchpad/tests/test_docs.py`. |
 | `docs/dev/` | The ledger that survives sessions: backlog, decisions, layout (rule 16). |
@@ -41,8 +41,9 @@ For labels and documentation, see [Start here](../../AGENTS.md#0-start-here). Ch
 | A setting that `utils/` reads | [Configuration in docs/reference.md](../../docs/reference.md#configuration) | `test_docs.TestClaims` |
 | A port, an address or what the Guard does | [docs/guides/security.md](../../docs/guides/security.md), [docs/guides/serve.md](../../docs/guides/serve.md), README "Start" | partly `TestClaims` |
 | `launchpad/ui/_shared/` | Run `python launchpad/tools/ui_sync.py` (rule 15) | `test_harness.TestSharedUiIsInSync` |
+| A skill in `.agents/skills/` | Run `python launchpad/tools/skills_sync.py`; a new skill also needs its lines in `.gitignore` | `test_harness.TestSkillsSync` |
 | A file or folder named in [docs/dev/layout.md](../../docs/dev/layout.md) | That tree. A new `utils/` module also needs `launchpad/tests/test_<name>.py` | `test_docs.TestAgentGuide`, `test_harness.TestEveryModuleHasTests` |
 | A launcher | All three root launchers (`launchpad.bat`, `launchpad.sh`, `launchpad.command`) and both bootstraps in `launchpad/scripts/lib/` | `test_harness.TestLaunchers` |
 | A CI action pin | Rule 13 and [.agents/reference/ci.md](ci.md) | `test_harness.TestRepoCanBeCheckedOutByCi` |
 | Code that a wiki page lists in `sources` | That page and its `checked_at`, in the [ledger pass](../skills/ledger-pass/SKILL.md) | `test_docs.TestDevWiki` (lint); `wiki.py stale` warns |
-| An instruction for agents | `AGENTS.md` (short) or a page in `.agents/` (full), never `.claude/`, which holds Claude Code's settings only | `test_docs.TestAgentGuide` |
+| An instruction for agents | `AGENTS.md` (short) or a page in `.agents/` (full), never written in `.claude/` (Claude Code's settings and copies of the skills) | `test_docs.TestAgentGuide` |

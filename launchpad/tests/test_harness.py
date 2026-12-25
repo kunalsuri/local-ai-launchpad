@@ -2213,6 +2213,225 @@ class TestSessionStartHook(unittest.TestCase):
         self.assertTrue((REPO / "launchpad" / "tools" / "orient.py").is_file())
 
 
+class TestCloudSessionStart(unittest.TestCase):
+    """A cloud session (CLAUDE_CODE_REMOTE is "true") starts with the project's Python ready: a second SessionStart hook
+    sources the bootstrap. On any other computer it does nothing. The command in settings.json itself is run here."""
+
+    def hook(self):
+        settings = json.loads(source(REPO / ".claude" / "settings.json"))
+        hooks = [h for group in settings["hooks"].get("SessionStart", []) for h in group["hooks"]
+                 if "bootstrap.sh" in h.get("command", "")]
+        self.assertEqual(len(hooks), 1, "one SessionStart hook runs the bootstrap")
+        return hooks[0]
+
+    @staticmethod
+    def bash():
+        if sys.platform == "win32":     # Git's bash, as Claude Code uses; `bash` on PATH can be WSL's stub
+            return str(Path(shutil.which("git")).parent.parent / "bin" / "bash.exe")
+        return shutil.which("bash")
+
+    def test_only_a_cloud_session_runs_the_bootstrap(self):
+        command = self.hook()["command"]
+        for remote, runs in (("true", True), (None, False), ("false", False)):
+            with self.subTest(remote=remote), tempfile.TemporaryDirectory() as folder:
+                project = Path(folder) / "a project"
+                lib = project / "launchpad" / "scripts" / "lib"
+                lib.mkdir(parents=True)
+                (lib / "bootstrap.sh").write_bytes(b'[ -n "$BASH_VERSION" ] && : > "$CLAUDE_PROJECT_DIR/ran"\n')
+                env = dict(os.environ, CLAUDE_PROJECT_DIR=project.as_posix())
+                env.pop("CLAUDE_CODE_REMOTE", None)
+                if remote is not None:
+                    env["CLAUDE_CODE_REMOTE"] = remote
+                done = subprocess.run([self.bash(), "-c", command], env=env, cwd=folder, capture_output=True,
+                                      text=True, timeout=60)
+                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                self.assertEqual((project / "ran").exists(), runs)
+
+    def test_the_hook_waits_for_the_first_download_and_never_blocks(self):
+        hook = self.hook()
+        self.assertEqual(hook["type"], "command")
+        self.assertEqual(hook["timeout"], 600)
+        self.assertNotIn("onFailure", hook)
+
+    def test_the_project_python_may_run_the_tests(self):
+        settings = json.loads(source(REPO / ".claude" / "settings.json"))
+        self.assertIn("Bash(.venv/bin/python launchpad/tests/run.py:*)", settings["permissions"]["allow"])
+
+
+class TestSkillsSync(unittest.TestCase):
+    """Claude Code finds skills in .claude/skills/ only. tools/skills_sync.py copies .agents/skills/ there byte for
+    byte; a stale, missing or extra copy is a failing test."""
+
+    @staticmethod
+    def sync_tool():
+        spec = importlib.util.spec_from_file_location("skills_sync", ROOT / "tools" / "skills_sync.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+
+    @staticmethod
+    def sources():
+        base = REPO / ".agents" / "skills"
+        return sorted(p.relative_to(base).as_posix() for p in base.rglob("*")
+                      if p.is_file() and "__pycache__" not in p.parts)
+
+    def test_the_copies_equal_the_sources_and_are_real_files(self):
+        self.assertEqual(self.sync_tool().drift(), [], "run python launchpad/tools/skills_sync.py")
+        copies = REPO / ".claude" / "skills"
+        found = sorted(p.relative_to(copies).as_posix() for p in copies.rglob("*") if not p.is_dir())
+        self.assertEqual(found, self.sources())
+        for rel in found:
+            self.assertEqual((copies / rel).read_bytes(), (REPO / ".agents" / "skills" / rel).read_bytes(), rel)
+        self.assertEqual([p for p in (copies, *copies.rglob("*")) if p.is_symlink()], [], "no symbolic links")
+
+    def test_drift_is_put_right_and_a_file_with_no_source_is_reported_never_deleted(self):
+        """A file with no source can be the user's own git-ignored skill, which nothing could bring back."""
+        tool = self.sync_tool()
+        with tempfile.TemporaryDirectory() as folder:
+            src, dst = Path(folder) / "src", Path(folder) / "dst"
+            (src / "a").mkdir(parents=True)
+            (src / "a" / "SKILL.md").write_bytes(b"one\r\ntwo\n")
+            (dst / "mine").mkdir(parents=True)
+            (dst / "mine" / "SKILL.md").write_bytes(b"personal")
+
+            def run(*argv):
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                    return tool.main(list(argv)), err.getvalue()
+
+            with unittest.mock.patch.object(tool, "SOURCE", src), unittest.mock.patch.object(tool, "COPIES", dst):
+                code, err = run("--check")
+                self.assertEqual(code, 1)
+                self.assertIn("a/SKILL.md", err)
+                self.assertFalse((dst / "a").exists(), "--check changes nothing")
+                code, err = run()
+                self.assertEqual(code, 1)
+                for words in ("mine/SKILL.md", "remove it by hand", "~/.claude/skills/"):
+                    self.assertIn(words, err)
+                self.assertEqual((dst / "mine" / "SKILL.md").read_bytes(), b"personal")
+                self.assertEqual((dst / "a" / "SKILL.md").read_bytes(), b"one\r\ntwo\n")
+                (dst / "a" / "SKILL.md").write_bytes(b"one\ntwo\n")
+                self.assertEqual(len(tool.drift()), 2, "a changed copy, even in line endings only")
+                (dst / "mine" / "SKILL.md").unlink()
+                (dst / "mine").rmdir()
+                self.assertEqual(run(), (0, ""))
+
+    def test_a_link_where_a_copy_belongs_is_replaced_and_a_linked_copies_folder_is_left_alone(self):
+        tool = self.sync_tool()
+        with tempfile.TemporaryDirectory() as folder:
+            src, dst, other = (Path(folder) / n for n in ("src", "dst", "other"))
+            for name in ("a", "b"):
+                (src / name).mkdir(parents=True)
+                (src / name / "SKILL.md").write_bytes(b"new")
+            (dst / "a").mkdir(parents=True)
+            other.mkdir()
+            (other / "SKILL.md").write_bytes(b"elsewhere")
+            try:
+                (dst / "a" / "SKILL.md").symlink_to(other / "SKILL.md")
+                (dst / "b").symlink_to(other, target_is_directory=True)
+            except OSError:
+                return              # Windows without the right to make links: there is no link to meet
+            quiet = contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO())
+            with unittest.mock.patch.object(tool, "SOURCE", src), quiet[0], quiet[1]:
+                with unittest.mock.patch.object(tool, "COPIES", dst):
+                    self.assertEqual(tool.main([]), 0)
+                for name in ("a", "b"):
+                    self.assertFalse((dst / name).is_symlink() or (dst / name / "SKILL.md").is_symlink(), name)
+                    self.assertEqual((dst / name / "SKILL.md").read_bytes(), b"new")
+                linked = Path(folder) / "linked"
+                linked.symlink_to(other, target_is_directory=True)
+                with unittest.mock.patch.object(tool, "COPIES", linked):
+                    self.assertEqual(tool.main([]), 1)
+                self.assertTrue(linked.is_symlink())
+            self.assertEqual([p.name for p in other.iterdir()], ["SKILL.md"], "nothing was written through a link")
+            self.assertEqual((other / "SKILL.md").read_bytes(), b"elsewhere")
+
+    def test_git_takes_only_copies_that_have_a_source(self):
+        """.gitignore names each copy, so a personal skill in .claude/skills/ is never committed."""
+        want, folders = ["!.claude/skills/", ".claude/skills/*"], []
+        for rel in self.sources():
+            parts = rel.split("/")
+            for depth in range(1, len(parts)):
+                folder = ".claude/skills/" + "/".join(parts[:depth])
+                if folder not in folders:
+                    folders.append(folder)
+                    want += [f"!{folder}/", f"{folder}/*"]
+            want.append(f"!.claude/skills/{rel}")
+        lines = [l for l in source(REPO / ".gitignore").splitlines() if l.lstrip("!").startswith(".claude/skills")]
+        self.assertEqual(sorted(lines), sorted(want))
+
+    def test_every_link_in_a_skill_resolves_in_both_places(self):
+        for base in (REPO / ".agents" / "skills", REPO / ".claude" / "skills"):
+            pages = sorted(base.rglob("*.md"))
+            self.assertTrue(pages, base)
+            for page in pages:
+                for target in re.findall(r"\]\(([^)\s#]+)", source(page)):
+                    if "://" not in target:
+                        self.assertTrue((page.parent / target).exists(), f"{page.relative_to(REPO)}: {target}")
+
+
+class TestWorkflowPins(unittest.TestCase):
+    """Every workflow file, not only ci.yml: actions pinned to a full commit with the version as a comment, one
+    checkout pin that keeps no credentials, a named uv version, a read-only token and a time limit on every job."""
+
+    FOLDER = REPO / ".github" / "workflows"
+    REQUIRED = ("ci.yml", "llama-latest.yml")
+
+    @staticmethod
+    def problems(text):
+        found = []
+        text = re.sub(r"(?m)^\s*#.*\n", "", text)
+        for line in text.splitlines():
+            if re.search(r"\buses:", line) and not re.search(r"\buses:\s*[\w./-]+@[0-9a-f]{40} # v\d+(\.\d+)*\b", line):
+                found.append(f"not a full-commit pin with a version comment: {line.strip()}")
+        for step in re.split(r"(?m)^\s+- ", text):
+            if "actions/checkout@" in step and not re.search(r"(?m)^\s+persist-credentials: false$", step):
+                found.append("a checkout keeps its credentials")
+            if "astral-sh/setup-uv@" in step and not re.search(r'(?m)^\s+version: "\d+\.\d+\.\d+"$', step):
+                found.append("a setup-uv names no uv version")
+        if not re.search(r"(?m)^permissions:\n  contents: read\n(?!  )", text):
+            found.append("the top-level permissions are not exactly contents: read")
+        if len(re.findall(r"(?m)^\s*permissions:", text)) > 1 or re.search(r":\s*write(-all)?\s*$", text, re.M):
+            found.append("a job changes the permissions")
+        jobs = re.split(r"(?m)^  (?=[\w-]+:\s*$)", text.partition("\njobs:\n")[2])
+        jobs = [j for j in jobs if j.strip()]
+        if not jobs:
+            found.append("no jobs were found")
+        for job in jobs:
+            if not re.search(r"(?m)^    timeout-minutes: \d+", job):
+                found.append(f"job {job.split(':', 1)[0]} has no time limit")
+        return found
+
+    def workflows(self):
+        paths = sorted(self.FOLDER.glob("*.yml")) + sorted(self.FOLDER.glob("*.yaml"))
+        for name in self.REQUIRED:
+            self.assertIn(self.FOLDER / name, paths, f"{name} is missing")
+        return paths
+
+    def test_each_workflow_is_pinned_and_limited(self):
+        for path in self.workflows():
+            with self.subTest(workflow=path.name):
+                self.assertEqual(self.problems(source(path)), [])
+
+    def test_all_workflows_share_one_checkout_pin(self):
+        pins = {p for path in self.workflows() for p in re.findall(r"actions/checkout@(\S+)", source(path))}
+        self.assertEqual(len(pins), 1, f"checkout steps disagree: {sorted(pins)}")
+
+    def test_the_check_catches_each_fault(self):
+        sha = "0" * 40
+        good = (f"name: x\npermissions:\n  contents: read\njobs:\n  a:\n    timeout-minutes: 5\n    steps:\n"
+                f"      - uses: actions/checkout@{sha} # v7.0.1\n        with:\n          persist-credentials: false\n"
+                f"      - uses: astral-sh/setup-uv@{sha} # v10.4.2\n        with:\n          version: \"0.11.32\"\n")
+        self.assertEqual(self.problems(good), [])
+        for old, new in ((f"checkout@{sha}", "checkout@v7"), (" # v10.4.2", ""), ("credentials: false", "credentials: true"),
+                         ('version: "0.11.32"', 'version: "latest"'), ("contents: read", "contents: write"),
+                         ("  contents: read\n", "  contents: read\n  packages: read\n"),
+                         ("    timeout-minutes: 5\n", ""),
+                         ("  a:\n", "  b:\n    steps: []\n  a:\n")):
+            with self.subTest(new=new):
+                self.assertNotEqual(self.problems(good.replace(old, new)), [])
+
+
 class TestCiSpendsNoTimeOnStaleRuns(unittest.TestCase):
     """A new push to a pull request cancels the run for the push before it, and a hung job stops instead of running
     to GitHub's default limit. Pushes to main are never cancelled: each one is tested."""

@@ -29,6 +29,21 @@ and does not test that exact tree again.
 module, a class or a method name each work. `pytest tests -q` also works with the packages in [Coverage](#coverage) (IDEs, `-x`). Exit code 0 = all passed,
 1 = a test failed, 2 = nothing ran (zero tests is never a pass).
 
+## A real llama-server
+
+`test_real_llama_server.py` starts `serve` with a real llama-server, sends one chat through the Guard and stops it. To
+run it (Linux), fetch llama.cpp and a tiny model into a folder outside the repository, then name both:
+
+```
+python launchpad/tools/real_llama.py /tmp/llama            # add --latest for the latest stable release
+LP_REAL_LLAMA_SERVER=/tmp/llama/bin/llama-server LP_REAL_MODEL=/tmp/llama/models/stories260K-f32.gguf \
+  python launchpad/tests/run.py -k test_real_llama_server
+```
+
+Without the two settings that test is skipped; with `LP_REQUIRE_REAL_LLAMA=1` it fails instead. CI runs it on ubuntu
+with the build pinned in `launchpad/tests/fixtures/llama_pin.json`, and `.github/workflows/llama-latest.yml` runs it
+every week with the latest stable release.
+
 ## What fails a test although its assertions pass
 
 A test can be green while the program fails out of its sight. `run.py` (`WatchedResult`) makes these an error of the test

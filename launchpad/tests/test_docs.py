@@ -905,15 +905,18 @@ class TestAgentGuide(unittest.TestCase):
     # The owner's rule: the owner works on this repository with Claude Code, Antigravity and ChatGPT, so
     # every instruction for an agent is in AGENTS.md or the .agents/ folder, which any tool can read. CLAUDE.md is the
     # one page for Claude Code only (it imports AGENTS.md); .claude/ keeps Claude Code's own configuration (its
-    # settings and the push hook they start), never instructions. AGENTS.md is the short map; detail is in .agents/.
-    CLAUDE_CONFIG = {".claude/settings.json", ".claude/hooks/pre_push_gate.py"}
+    # settings and the push hook they start) and byte-for-byte copies of .agents/skills/ (tools/skills_sync.py), never
+    # instructions of its own. AGENTS.md is the short map; detail is in .agents/.
+    CLAUDE_CONFIG = {".claude/settings.json", ".claude/hooks/pre_push_gate.py"} | {
+        ".claude/skills/" + p.relative_to(ROOT / ".agents" / "skills").as_posix()
+        for p in (ROOT / ".agents" / "skills").rglob("*") if p.is_file()}
     AGENTS_DIR = ROOT / ".agents"
     MAX_AGENTS_LINES = 110
 
     def test_claude_folder_holds_configuration_and_no_instructions(self):
         files, _ = repo_tree()
         claude = {f for f in files if f.startswith(".claude/") and "__pycache__" not in f}
-        self.assertEqual(claude - self.CLAUDE_CONFIG, set(), "instructions for agents go in .agents/, not .claude/")
+        self.assertEqual(claude - self.CLAUDE_CONFIG, set(), "instructions go in .agents/; .claude/ takes copies of skills only")
 
     def test_agents_md_is_a_short_map_and_links_every_page_in_the_agents_folder(self):
         text = self.text()

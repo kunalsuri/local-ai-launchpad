@@ -2,7 +2,9 @@
 
 Entry point: [AGENTS.md](../AGENTS.md), the short map. This folder holds the full text. Any agent can read it: Claude
 Code, Codex, Antigravity or another. The one page for Claude Code only is `CLAUDE.md`, which imports `AGENTS.md`;
-`.claude/` holds Claude Code's settings and the push hook they start, never instructions.
+`.claude/` holds Claude Code's settings, the push hook they start, and `.claude/skills/`: copies of `skills/`, because
+Claude Code looks only there. Edit the source, then run `python launchpad/tools/skills_sync.py`. Write no instructions in
+`.claude/`.
 
 | Path | What it is | When to read it |
 | --- | --- | --- |
@@ -18,6 +20,6 @@ Code, Codex, Antigravity or another. The one page for Claude Code only is `CLAUD
 | [reference/ci.md](reference/ci.md) | CI and dependency hygiene | When CI fails or you change an action pin |
 
 Skills follow the Agent Skills specification: one folder per skill under `skills/`, with a `SKILL.md` whose `name`
-equals the folder's name. `.agents/skills/` is the place that tools share (agentskills.io, "Adding skills support").
+equals the folder's name. A link in a skill must also resolve from the copy. `.agents/skills/` is the place that tools share (agentskills.io, "Adding skills support").
 `test_docs.TestAgentGuide` checks this folder: every page here is linked from AGENTS.md, and every skill follows the
 specification.
