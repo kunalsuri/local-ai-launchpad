@@ -310,11 +310,23 @@ def run_with_coverage(argv: list, minimum: int) -> int:
               "  uv pip install --python .venv --require-hashes -r launchpad/requirements.txt")
         return 2
     base = [sys.executable, "-m", "coverage"]
-    env = dict(os.environ, COVERAGE_FILE=str(ROOT / ".coverage"))
-    rc = subprocess.run(base + ["run", "--branch", f"--source={ROOT / 'utils'}", str(Path(__file__).resolve())] + argv,
-                        cwd=str(ROOT), env=env).returncode
-    report = subprocess.run(base + ["report", "-m"] + ([f"--fail-under={minimum}"] if minimum else []),
-                            cwd=str(ROOT), env=env).returncode
+    # not those of a coverage run that started this one: they would make the children below report to it
+    env = {k: v for k, v in os.environ.items() if k not in ("COVERAGE_PROCESS_CONFIG", "COVERAGE_PROCESS_START")}
+    # The child processes a test starts (serve.py, the guard) write a data file each. All of them, the config too, go in a
+    # folder of this run only, so none is left in the checkout and a killed run leaves nothing for the next one to read.
+    with tempfile.TemporaryDirectory(prefix="launchpad-cov-", ignore_cleanup_errors=True) as tmp:
+        rcfile = f"--rcfile={Path(tmp) / 'coveragerc'}"
+        # subprocess: measure Python children that inherit the environment. sigterm: one stopped with SIGTERM saves too.
+        (Path(tmp) / "coveragerc").write_text("[run]\npatch = subprocess\nsigterm = true\n", encoding="utf-8")
+        env["COVERAGE_FILE"] = str(Path(tmp) / ".coverage")
+        rc = subprocess.run(base + ["run", rcfile, "--branch", f"--source={ROOT / 'utils'}",
+                                    str(Path(__file__).resolve())] + argv, cwd=str(ROOT), env=env).returncode
+        env["COVERAGE_FILE"] = str(ROOT / ".coverage")
+        combined = subprocess.run(base + ["combine", rcfile, "--quiet", tmp], cwd=str(ROOT), env=env).returncode
+        if combined:                                            # no data: an older .coverage must not be reported
+            return rc or combined
+        report = subprocess.run(base + ["report", rcfile, "-m"] + ([f"--fail-under={minimum}"] if minimum else []),
+                                cwd=str(ROOT), env=env).returncode
     return rc or report
 
 

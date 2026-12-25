@@ -43,6 +43,8 @@ class TestDecodeKey(unittest.TestCase):
         self.assertEqual(feed("\n"), "enter")
         self.assertEqual(feed("q"), "quit")
         self.assertEqual(feed("\x1b"), "quit", "a bare Escape")
+        self.assertEqual([feed(c) for c in "kKjJ"], ["up", "up", "down", "down"], "the vi keys")
+        self.assertEqual(feed("\x03"), "quit", "Ctrl-C read as a character")
 
     def test_arrows_on_a_windows_console(self):
         self.assertEqual(feed("\xe0H"), "up")
@@ -52,6 +54,59 @@ class TestDecodeKey(unittest.TestCase):
     def test_other_keys_do_nothing(self):
         self.assertEqual(feed("x"), "")
         self.assertEqual(feed("\x1b[C"), "")
+
+
+class FakeTerminal:
+    """A terminal's input, on any machine: the characters that wait, and stand-ins for termios, tty, select, os.read and
+    msvcrt that serve.Keys imports."""
+    FD = 987654
+
+    def __init__(self, waiting=""):
+        self.waiting, self.mode = list(waiting), "as before"
+
+    def modules(self):
+        termios = mock.Mock(TCSADRAIN=1, tcgetattr=lambda fd: self.mode,
+                            tcsetattr=lambda fd, when, saved: setattr(self, "mode", saved))
+        tty = mock.Mock(setcbreak=lambda fd: setattr(self, "mode", "cbreak"))
+        select = mock.Mock(select=lambda r, w, x, wait: (r if self.waiting else [], [], []))
+        msvcrt = mock.Mock(kbhit=lambda: bool(self.waiting), getwch=lambda: self.waiting.pop(0))
+        return {"termios": termios, "tty": tty, "select": select, "msvcrt": msvcrt}
+
+
+class TestKeys(unittest.TestCase):
+    def keys(self, system, terminal):
+        real_read = os.read
+
+        def read(fd, n):
+            return terminal.waiting.pop(0).encode() if fd == terminal.FD else real_read(fd, n)
+        for patch in (mock.patch.dict(sys.modules, terminal.modules()),
+                      mock.patch("serve.platform.system", return_value=system),
+                      mock.patch.object(sys, "stdin", mock.Mock(fileno=lambda: terminal.FD)),
+                      mock.patch("serve.os.read", read)):
+            patch.start()
+            self.addCleanup(patch.stop)
+        return serve.Keys()
+
+    def test_a_terminal_gives_arrows_and_a_bare_escape_and_gets_its_mode_back(self):
+        for system in ("Linux", "Darwin"):
+            terminal = FakeTerminal("\x1b[B\x1b")
+            with self.subTest(system):
+                with self.keys(system, terminal) as keys:
+                    self.assertEqual(terminal.mode, "cbreak", "a key arrives without Enter")
+                    self.assertEqual([keys.read(), keys.read()], ["down", "quit"])
+                self.assertEqual(terminal.mode, "as before")
+
+    def test_ctrl_c_in_a_menu_still_gives_the_terminal_its_mode_back(self):
+        terminal = FakeTerminal()
+        with self.assertRaises(KeyboardInterrupt), self.keys("Linux", terminal):
+            raise KeyboardInterrupt
+        self.assertEqual(terminal.mode, "as before")
+
+    def test_a_windows_console_gives_arrows_and_a_bare_escape(self):
+        terminal = FakeTerminal("\xe0P\x1b")
+        with self.keys("Windows", terminal) as keys, mock.patch("serve.time.sleep"):
+            self.assertEqual([keys.read(), keys.read()], ["down", "quit"])
+        self.assertEqual(terminal.mode, "as before")
 
 
 class TestMenu(unittest.TestCase):
@@ -292,3 +347,158 @@ class TestGuardOffIsRecorded(unittest.TestCase):
         lines = (tmp / "guard.log").read_text(encoding="utf-8").splitlines()
         self.assertEqual([(json.loads(x)["severity"], json.loads(x)["text"]) for x in lines],
                          [("warn", "guard turned off for this run (LP_GUARD=0)")])
+
+
+class MainBase(unittest.TestCase):
+    """serve.main with the machine pinned: its own folders and environment, a llama-server that is "found", no guard or
+    browser started, and stdin and stdout that are a terminal or a pipe as the test says."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        env = mock.patch.dict(os.environ, {
+            "STATE_FILE": str(self.tmp / "state"), "LP_GUARD_LOG": str(self.tmp / "guard.log"),
+            "MODELS_DIR": str(self.tmp), "PORT": "8099", "OPEN_BROWSER": "0", "UI": "", "EXTRA_ARGS": "",
+            "LP_GUARD": "1", "LP_ALLOW_LAN": "", "PATH": str(self.tmp)})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def models(self, *names):
+        for name in names:
+            (self.tmp / name).write_bytes(b"x")
+
+    def main(self, typed="", keys=None):
+        """-> (exit status, what was said, the guarded start, the weekly check, the model setup). keys: a terminal on
+        which these keys are pressed in the menus; None: `typed` is piped in."""
+        tty = keys is not None
+        stdin, stdout = io.StringIO(typed), io.StringIO()
+        stdin.isatty = stdout.isatty = lambda: tty
+        menu = mock.MagicMock()
+        menu.read.side_effect = list(keys or ())
+        said = []
+        with mock.patch.object(sys, "stdin", stdin), mock.patch.object(sys, "stdout", stdout), \
+                mock.patch("serve.init_style"), mock.patch("serve.guard_run.safe_output"), \
+                mock.patch("serve.say", lambda *a: said.append(" ".join(map(str, a)))), \
+                mock.patch("serve.err", lambda text: said.append(text)), mock.patch("serve.Keys", return_value=menu), \
+                mock.patch("serve.hardware.find_llama_server", return_value="/x/llama-server"), \
+                mock.patch("serve.guard_run.main", return_value=7) as run, \
+                mock.patch("serve.model_setup.weekly_prompt") as weekly, \
+                mock.patch("serve.model_setup.main", return_value=5) as setup, \
+                mock.patch("builtins.input", lambda prompt: stdin.readline().rstrip("\n")):
+            rc = serve.main([])
+        return rc, "\n".join(said), run, weekly, setup
+
+
+class TestMenusOnATerminal(MainBase):
+    def setUp(self):
+        super().setUp()
+        self.models("a.gguf", "b.gguf")
+
+    def test_the_model_and_interface_picked_with_the_arrows_are_served(self):
+        rc, _, run, weekly, _ = self.main(keys=["down", "enter", "down", "enter"])
+        self.assertEqual(rc, 7)
+        args = run.call_args.args[0]
+        self.assertEqual(args[args.index("--model") + 1], str(self.tmp / "b.gguf"))
+        self.assertEqual(Path(args[args.index("--path") + 1]).name, "translation")
+        weekly.assert_called_once_with()
+
+    def test_q_in_either_menu_starts_nothing_and_is_not_an_error(self):
+        for keys in (["quit"], ["enter", "quit"]):
+            with self.subTest(keys=keys):
+                rc, _, run, _, _ = self.main(keys=keys)
+                self.assertEqual((rc, run.called), (0, False))
+
+    def test_piped_input_never_runs_the_weekly_check_and_a_wrong_interface_number_starts_nothing(self):
+        rc, said, run, weekly, _ = self.main("1\n9\n")
+        self.assertEqual((rc, run.called, weekly.called), (1, False, False))
+        self.assertIn("Invalid interface choice", said)
+
+
+class TestNoModels(MainBase):
+    def test_on_a_terminal_it_offers_the_setup_and_enter_accepts(self):
+        rc, said, run, _, setup = self.main("\n", keys=[])
+        self.assertIn("No .gguf models found", said)
+        setup.assert_called_once_with([])
+        self.assertEqual((rc, run.called), (5, False), "the setup's status is serve's")
+
+    def test_no_to_the_offer_and_piped_input_do_not_run_the_setup(self):
+        for typed, keys in (("n\n", []), ("No\n", []), ("", None)):
+            with self.subTest(typed=typed, terminal=keys is not None):
+                rc, said, run, _, setup = self.main(typed, keys=keys)
+                self.assertEqual((rc, run.called, setup.called), (1, False, False))
+                self.assertIn("No .gguf models found", said)
+
+
+class TestPort(MainBase):
+    def test_a_PORT_that_is_no_port_is_refused_before_anything_starts(self):
+        self.models("a.gguf")
+        for port in ("abc", "0", "65536", "-1", "80.5"):
+            with self.subTest(port=port), mock.patch.dict(os.environ, {"PORT": port}):
+                rc, said, run, _, _ = self.main("1\n1\n")
+                self.assertEqual((rc, run.called), (2, False))
+                self.assertIn("PORT must be a number", said)
+
+
+class TestWhatTheServerCannotTake(MainBase):
+    def build(self, ui_key, help_text="--mmproj FILE", projector=None):
+        said = []
+        with mock.patch("serve.say", said.append), mock.patch("serve.server_help", return_value=help_text), \
+                mock.patch("serve.local_models.projector_for", return_value=projector), \
+                mock.patch("serve.model_setup.profile_args", return_value=[]):
+            args = serve.build_args(self.tmp / "a.gguf", "8099", ui_key, self.tmp, "/x/llama-server", [])
+        return args, " ".join(said)
+
+    def test_a_missing_interface_page_falls_back_to_the_built_in_one_and_says_so(self):
+        with mock.patch.object(serve, "__file__", str(self.tmp / "utils" / "serve.py")):
+            args, said = self.build("tasks")
+        self.assertNotIn("--path", args)
+        self.assertIn("Tasks UI not found", said)
+
+    def test_a_projector_is_left_out_when_this_llama_server_has_no_mmproj(self):
+        args, said = self.build("default", help_text="--mmproj-url URL", projector="mmproj-a.gguf")
+        self.assertNotIn("--mmproj", args)
+        self.assertIn("has no --mmproj", said)
+
+
+class TestBrowserOpens(unittest.TestCase):
+    def open(self, *answers):
+        """-> the addresses opened and the number of /health requests, with no waiting and no thread."""
+        replies = iter(answers)
+
+        class Now:
+            def __init__(self, target, daemon):
+                self.start = target
+        with mock.patch("serve.threading.Thread", Now), mock.patch("serve.time") as clock, \
+                mock.patch("serve.chat_server.http_get", side_effect=lambda *a, **kw: next(replies, None)) as get, \
+                mock.patch("serve.webbrowser.open") as browser:
+            serve.open_when_ready(8099, "http://127.0.0.1:8099")
+        self.assertLessEqual(clock.sleep.call_count, get.call_count)
+        return [c.args[0] for c in browser.call_args_list], get.call_count
+
+    def test_it_waits_for_health_and_the_guards_502_is_not_ready(self):
+        self.assertEqual(self.open(None, (502, b""), (503, b""), (200, b"ok")), (["http://127.0.0.1:8099"], 4))
+
+    def test_a_server_that_never_gets_ready_opens_nothing_and_the_wait_ends(self):
+        self.assertEqual(self.open(), ([], 120))
+
+
+class TestCtrlCWithoutTheGuard(MainBase):
+    def test_ctrl_c_stops_llama_server_forgets_it_and_exits_130(self):
+        running = []
+        child = mock.MagicMock(pid=4321)
+        child.__enter__.return_value = child
+
+        def wait(*a, **kw):
+            if not child.kill.called:
+                running.append(state.get("serve_pid"))
+                raise KeyboardInterrupt
+            return -9
+        child.wait.side_effect = wait
+        child.poll.return_value = -9
+        self.models("a.gguf")
+        with mock.patch.dict(os.environ, {"LP_GUARD": "0"}), mock.patch("serve.guard.record_guard_off"), \
+                mock.patch("serve.subprocess.Popen", return_value=child):
+            rc = self.main("1\n1\n")[0]
+        self.assertEqual(rc, 130)
+        child.kill.assert_called_once_with()
+        self.assertEqual((running, state.get("serve_pid")), (["4321"], ""))

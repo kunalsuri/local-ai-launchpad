@@ -129,6 +129,12 @@ On Windows, `launchpad\scripts\dev-setup.ps1` runs it for you. `requirements.txt
 with `uv pip compile --universal --python-version 3.14 --generate-hashes`: it pins every package with its hashes, and
 `--require-hashes` refuses a file that does not match. Change `requirements.in`, then make `requirements.txt` again.
 
+`--cov` also counts the Python processes that tests start (coverage's `patch = subprocess`), so it needs coverage 7.10 or
+newer, as `requirements.txt` pins. Each process writes its own data file in a temporary folder; the combined result is
+`launchpad/.coverage` (git-ignored). Not counted: a process started with an environment that lacks
+`COVERAGE_PROCESS_CONFIG`, with `-S`, or with a Python that has no coverage; one that is killed (`SIGKILL`, or any
+forced stop on Windows) or leaves through `os._exit`; and a copy of `utils/` run from another folder.
+
 ## How we work: test first
 
 Every change, new feature or fix, goes through the same loop:
