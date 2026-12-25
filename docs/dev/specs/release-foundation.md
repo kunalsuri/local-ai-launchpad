@@ -150,8 +150,8 @@ PR 4
 - [x] GET requests at the guarded address are logged, within a limit per path (test: test_guard.TestGetLog)
 
 PR 5
-- [ ] The two engines use one host, and the audit still checks it (test: test_source_audit.TestSharedEngineHost)
-- [ ] No topic of the setup server is over the size limit the PR sets, and the old tests pass (test: test_ui_server.TestTopicModules)
+- [x] The two engines use one host, and the audit still checks it (test: test_source_audit.TestSharedEngineHost)
+- [x] No topic of the setup server is over the size limit the PR sets, and the old tests pass (test: test_ui_server.TestTopicModules)
 
 PR 6
 - [x] `--version` prints the one version, and the changelog names it (test: test_release.TestVersion)
@@ -178,6 +178,9 @@ PR 6
   budget, and IQ1 and IQ2 files, are "Tight fit". A GET path gets one log line in 10 minutes. B-06: only the chat link of a
   speech-only model is fixed. Still possible: the setup page's chat starts beside a `serve`. PR 3 is merged (PR 62).
   Next: the owner merges PR 4 (PR 63), then PR 5.
+- [2026-12-25] PR 5 is written on claude/project-thread-p69rbd. Size limits: 600 lines for a topic, 1100 for
+  `ui_server.py`. Moved code is unchanged: compared by syntax tree. `serve.py`, tests of serve and the runner only: 73 percent
+  with child processes counted, 99 percent after the new tests. Next: the owner merges PR 5, then the draft release.
 
 ## Tried and failed
 - The four merged branches were confirmed to be in `main`, but this session's GitHub access refuses to delete a branch

@@ -38,3 +38,4 @@ Read the last lines with `python launchpad/tools/orient.py`. Never edit an old l
 - [2026-12-25] ingest | A page gets the setup page's token for a one-time code, and every `/api/` request needs it (D-20). The guarded address stays open. Updated the guard page.
 - [2026-12-25] ingest | One model in memory for serve, compare and the speed test; "Tight fit" ratings; our engines get a port that is already bound; the Guard logs GET requests with a limit per path. Updated the chat-server, guard and test-harness pages.
 - [2026-12-25] ingest | The Guard's 2 MB timing test compares the rules with a reference rule on the same text, after it failed on one CI CPU. Updated the test-harness page.
+- [2026-12-25] ingest | The setup server's class App is split by topic, the OCR and transcribe engines share one host, and coverage counts the programs that tests start. New page: ui-server. Updated the test-harness page.

@@ -98,6 +98,11 @@ local-ai-launchpad/
     │   ├── barometer.py           # New models: what is new from the makers and trending on the Hub, rated for this machine; views, filters, sorts; refresh on click
     │   ├── makers.json            # The makers the barometer follows: HF accounts, country, source URL for each claim
     │   ├── ui_server.py           # Localhost HTTP setup server (127.0.0.1, X-LP-Token, Host/Origin checks, strict CSP)
+    │   ├── setup_common.py        # What ui_server.py and its topics share: Job, the CONFLICTS table, install hints, launcher commands
+    │   ├── setup_speech.py        # ui_server's App, topic OCR and Speech lab
+    │   ├── setup_guard.py         # ui_server's App, topic Guard, other programs and external apps
+    │   ├── setup_chat.py          # ui_server's App, topic chat, settings, image support, router, Compare, Blind Test
+    │   ├── setup_models.py        # ui_server's App, topic My models, New models and downloads
     │   ├── chat_server.py         # Lifecycle manager for llama-server (start, /health polling, logs, stop, busy-port lookup)
     │   ├── guard.py               # Guard: llama-server socket watch, agent audit proxy, chat-template check, hash-chained log, traces to a local MLflow
     │   ├── guard_run.py           # Runs llama-server behind the guard for serve.py (private port, guarded address on PORT)
@@ -113,9 +118,10 @@ local-ai-launchpad/
     │   ├── local_models.py        # Safe models/ scanner, projector pairing, and constrained model deletion
     │   ├── router.py              # llama-server router mode preset INI writer (.launchpad-models.ini)
     │   ├── engines.py             # Registry of engines: checks each engine.json, lists them, builds their command lines; reads only
-    │   ├── ocr_engine.py          # The OCR page's engine: starts/stops the OCR engine for the setup page, forwards a file to it
+    │   ├── engine_host.py         # What the two engines share: starts/stops one engine, keeps its output, sends requests to it on 127.0.0.1
+    │   ├── ocr_engine.py          # The OCR page's engine on engine_host.py: forwards a file to it
     │   ├── whisper_server.py      # The Speech lab's whisper-server: starts/stops whisper.cpp's whisper-server on 127.0.0.1, sends it a WAV, lists and downloads its ggml models
-    │   ├── transcribe_engine.py   # The Speech lab's engine: starts/stops the transcribe engine for the setup server, passes the stream calls to it, hands its pid to the Guard
+    │   ├── transcribe_engine.py   # The Speech lab's engine: on engine_host.py, passes the stream calls to it, hands its pid to the Guard
     │   ├── speech_lab.py          # The Speech lab's comparison: one microphone recording in 0.5 s parts to every running speech engine, each one's text, time to first word and speed
     │   ├── external_apps.py       # Registry, install, start and stop of external apps: reads app.json, starts only the installer and the app's own program
     │   ├── clients.py             # Config snippets for OpenAI-API clients, Open WebUI, AnythingLLM, Continue, aider and OpenCode

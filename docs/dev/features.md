@@ -49,7 +49,7 @@ what ships on `main`; open work is in [backlog.md](backlog.md), proposals in the
 | Feature | Code | Documentation |
 | --- | --- | --- |
 | The Guard: network, model file and agent checks, log or block, an HMAC-chained log, the Guard page | `launchpad/utils/guard.py`, `launchpad/utils/guard_run.py`, `launchpad/ui/guard/index.html` | [Security guide](../guides/security.md) |
-| "This computer now": memory, processor and graphics card in use, one reading shared by the pages that ask within 2 s | `launchpad/utils/live_stats.py`, `launchpad/utils/ui_server.py` now_status | [Security guide](../guides/security.md) |
+| "This computer now": memory, processor and graphics card in use, one reading shared by the pages that ask within 2 s | `launchpad/utils/live_stats.py`, `launchpad/utils/setup_guard.py` now_status | [Security guide](../guides/security.md) |
 | Traces to a local MLflow, on by default, with an On/Off switch on the Guard page | `launchpad/utils/guard.py` start_traces | [External apps](../guides/external-apps.md) |
 | The setup server: localhost only, a page token, Host and Origin checks, a strict CSP | `launchpad/utils/ui_server.py` | [Security guide](../guides/security.md) |
 

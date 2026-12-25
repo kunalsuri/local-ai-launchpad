@@ -2,7 +2,7 @@
 sources: [launchpad/tests/run.py, launchpad/tests/fakes.py, launchpad/tests/faults.py, launchpad/tests/props.py, launchpad/tools/mutate.py, .claude/hooks/pre_push_gate.py, .github/workflows/ci.yml, .github/workflows/llama-latest.yml, launchpad/tools/real_llama.py]
 tests: [launchpad/tests/test_harness.py, launchpad/tests/test_properties.py, launchpad/tests/test_network_faults.py, launchpad/tests/test_mutate.py, launchpad/tests/test_real_llama_server.py]
 decisions: []
-checked_at: 73b87a1
+checked_at: a808aea
 ---
 # The test harness
 
@@ -23,7 +23,8 @@ docstring of `launchpad/tests/run.py`. Rules: [testing reference](../../../.agen
 - `--as mac` (and `mac-intel`, `linux`, `linux-arm`) pretends to be another machine. `fakes.py` pins the platform, PATH
   and programs (rule 2).
 - CI runs every OS, the personas and coverage (`.github/workflows/ci.yml`). The OS and persona jobs use `--jobs auto`;
-  coverage runs in one process, because `run.py` refuses `--cov` with `--jobs`. The `audit` job also runs ruff, F rules
+  coverage runs the tests in one process, because `run.py` refuses `--cov` with `--jobs`, and also counts the Python
+  programs that tests start. The `audit` job also runs ruff, F rules
   only (command: the tests README, "Linter"), and names optional apps with a newer version (`launchpad/tools/app_updates.py`,
   a report only). `.github/rulesets/main.json` makes them
   required for `main` once the owner imports it ([CI rules](../../../.agents/reference/ci.md)).
