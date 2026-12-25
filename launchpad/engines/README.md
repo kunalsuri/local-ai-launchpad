@@ -42,9 +42,9 @@ And outside the folder:
 Serving needs no network: anything to download happens in the setup step, and `hosts` says where it goes.
 
 **A page for an engine** belongs to the setup page, not to the engine. The OCR engine's page is `/ocr` on the setup
-page ([the OCR page](../../docs/guides/ocr.md)): `launchpad/utils/ocr_engine.py` (on `engine_host.py`) starts and stops the engine with its own
-Python and forwards each file to it on 127.0.0.1, so the browser talks only to the setup page (with its token) and the
-engine keeps refusing every web page.
+page ([the OCR page](../../docs/guides/ocr.md)): `launchpad/utils/ocr_engine.py` (on `engine_host.py`) starts and stops the engine
+with its own Python and forwards each file to it on 127.0.0.1, so the browser talks only to the setup page (with its
+token) and the engine keeps refusing every web page.
 
 ## Add one
 
@@ -61,6 +61,6 @@ Something you only want to try goes to [launchpad/lab/](../lab/README.md) first.
 
 The launchers do not set up engines yet: set one up by hand, as its README says. The setup server starts and stops the
 OCR engine (the OCR tab) and the transcribe engine (`launchpad/utils/transcribe_engine.py`, through `/api/transcribe*`
-with the page token). What the two share is in `launchpad/utils/engine_host.py`. The Guard is not in front of the engines (they run no tools), but it watches the transcribe
-engine's network: any connection beyond this computer is reported as "transcribe engine". The Guard does not watch
+with the page token). What the two share is in `launchpad/utils/engine_host.py`. The Guard is not in front of the
+engines (they run no tools), but it watches the transcribe engine's network: any connection beyond this computer is reported as "transcribe engine". The Guard does not watch
 the OCR engine. The measure of the OCR engine's quality on real scans is still open.

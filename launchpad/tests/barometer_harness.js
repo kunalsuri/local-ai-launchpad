@@ -65,7 +65,7 @@ const STATE = { ram_gb: 32, gpu: "", vram_gb: 0 };
 const EMPTY = { snapshot: null, age_s: null, age_text: "never", refresh: { state: "idle", message: "" }, budget: 30,
   makers: BASE.makers, extra_accounts: [] };
 
-// The view as the server sends it: every downloadable row carries the id of its offer (utils/ui_server.py barometer_view).
+// The view as the server sends it: every downloadable row carries the id of its offer (utils/setup_models.py barometer_view).
 function view(edit) {
   const v = clone(BASE);
   for (const [key, row] of Object.entries(v.snapshot.rows)) if (row.downloadable) row.offer = "offer-" + key;

@@ -311,7 +311,7 @@ class TestClaims(unittest.TestCase):
 
     def test_readme_names_the_setup_pages_guarded_address(self):
         """The setup page's chat is llama-server on DEFAULT_PORT with a hidden key; agents use the guarded address
-        the page shows, the next port up (ui_server.guard_tick: listen=port + 1)."""
+        the page shows, the next port up (setup_guard.GuardTopic.guard_tick: listen=port + 1)."""
         sys.path.insert(0, str(APP / "utils"))
         try:
             import chat_server
@@ -1102,7 +1102,7 @@ class TestUserDocsSayWhatTheProgramDoes(unittest.TestCase):
 
     def test_the_address_for_other_programs_depends_on_how_the_model_was_started(self):
         """A chat started from the setup page is llama-server itself (its hidden key refuses everything else) and the
-        guarded address is the next port up (ui_server.guard_tick: listen=port + 1); serve answers on PORT itself
+        guarded address is the next port up (setup_guard.GuardTopic.guard_tick: listen=port + 1); serve answers on PORT itself
         (guard_run: listen=args.port, strict=True). Every place that gives the address says both."""
         plain, guarded = self.chat_ports()
         places = {"README.md": part(read("README.md"), "\n## Use it from other programs\n", "\n## "),
