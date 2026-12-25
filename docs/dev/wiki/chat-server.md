@@ -2,7 +2,7 @@
 sources: [launchpad/utils/chat_server.py, launchpad/scripts/lib/linux_parent.py]
 tests: [launchpad/tests/test_chat_server.py, launchpad/tests/fake_llama_server.py]
 decisions: []
-checked_at: b28fb6a
+checked_at: c268be6
 ---
 # The chat server ("Start the Model")
 
@@ -22,8 +22,15 @@ Runs llama-server for one model and reports on it. Full text: the module docstri
 - A busy port is never taken over: it says who uses it, where it looked, and offers the next free port.
 - No command is shown or run unless llama-server was found (rule 3; `find_llama_server` in
   `launchpad/utils/hardware.py`).
+- Only one model is in memory. The setup page's chat holds a `serve` lock while its process lives (`mark`), and `serve`,
+  a comparison and a speed test ask `launchpad/utils/one_model.py` after they take their own lock. The page's chat
+  itself does not ask.
 
 ## Traps
+- Our own engines get a port that is already bound (`hold_port`, `handover`). On Windows the engine first prints its
+  process id: a venv's `python.exe` runs the interpreter as a child, so the id of the started process is the wrong one.
+- llama-server and whisper-server take no socket. When another program takes their port before they are ready, they
+  start again on another one (`PORT_RETRIES`).
 - `help_flags` remembers the flags for the program's file, not for its path: an install puts a new build at the same
   path. An empty answer is a `--help` that failed, so it is asked again after `NO_FLAGS_RETRY_S`,
   on a thread of its own (`_start_retry`): it may hang as the last one did.

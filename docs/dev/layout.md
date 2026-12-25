@@ -102,6 +102,7 @@ local-ai-launchpad/
     │   ├── serve.py               # The one serve for every OS: arrow-key menus, command, guard
     │   ├── guard_rules.json       # The guard's rules (regex + examples it must catch and must not)
     │   ├── blind_test.py          # Blind Test: two models through compare.py, the view without names, votes, the scoreboard file
+    │   ├── one_model.py           # One model in memory: may serve, a comparison or a speed test start now; an unguarded serve's left-behind server
     │   ├── compare.py             # Side-by-side multi-model prompt benchmark runner via chat_server
     │   ├── detect_tools.py        # Read-only detector for Ollama, llama.cpp, LM Studio, Unsloth (Probe abstraction)
     │   ├── gguf.py                # Read-only GGUF binary header parser and KV cache memory estimator

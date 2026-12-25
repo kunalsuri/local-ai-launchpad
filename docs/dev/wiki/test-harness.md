@@ -2,7 +2,7 @@
 sources: [launchpad/tests/run.py, launchpad/tests/fakes.py, launchpad/tests/faults.py, launchpad/tests/props.py, launchpad/tools/mutate.py, .claude/hooks/pre_push_gate.py, .github/workflows/ci.yml, .github/workflows/llama-latest.yml, launchpad/tools/real_llama.py]
 tests: [launchpad/tests/test_harness.py, launchpad/tests/test_properties.py, launchpad/tests/test_network_faults.py, launchpad/tests/test_mutate.py, launchpad/tests/test_real_llama_server.py]
 decisions: []
-checked_at: 2b771f2
+checked_at: c268be6
 ---
 # The test harness
 
@@ -44,7 +44,6 @@ docstring of `launchpad/tests/run.py`. Rules: [testing reference](../../../.agen
 - Timing-sensitive tests can fail on slow CI runners: see the backlog row that names `launchpad/tests/browser_check.js`.
   Compare two timings from the same run, never a time with a fixed limit.
 - Get a port for a test server from `fakes.free_port()`. Port 0, asked for and let go, can go to a parallel test process.
-  Tests that use `chat_server.free_port()` can still meet this.
 - `WatchedResult` watches the test process and the stand-in servers (`launchpad/tests/faults.py`), not the other programs
   that a test starts. A test that gives a stand-in a new, empty environment drops `LP_TEST_FAULTS`, and its faults are not seen.
 - A failing made-up input is a bug report: fix the code and add an example test. Do not take the input out of `props.py`.

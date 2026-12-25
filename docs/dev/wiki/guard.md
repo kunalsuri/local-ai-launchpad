@@ -2,7 +2,7 @@
 sources: [launchpad/utils/guard.py, launchpad/utils/guard_run.py, launchpad/utils/guard_rules.json, launchpad/ui/guard/index.html]
 tests: [launchpad/tests/test_guard.py, launchpad/tests/test_guard_run.py, launchpad/tests/test_guard_traces.py]
 decisions: [D-03, D-07, D-09]
-checked_at: 7597412
+checked_at: c268be6
 ---
 # The Guard
 
@@ -18,6 +18,8 @@ Watches what the local AI does and reports it on the Guard page (`/guard`). Full
   characters.
 - **Log:** each line has an HMAC over the line and the line before it (`verify_log`). The log rotates; the chain runs
   across the files (`verify_chain`).
+- **GET requests** are not checked, but logged with a limit per path and status (`Guard.saw_get`, `GET_EVERY`,
+  `GET_KEYS`), without the query. Their kind is `get`, so counts of model requests stay true.
 - **Traces:** each exchange can go to a local MLflow (`TraceExporter`); on by default, with a switch (D-07).
 
 ## What must stay true
