@@ -196,7 +196,9 @@ def copy_checkout(dest: Path) -> None:
 
 def child_env() -> dict:
     # No .pyc files: Python takes one for current when the size and the second match, and `==` to `!=` keeps both.
-    return dict(os.environ, PYTHONUTF8="1", PYTHONDONTWRITEBYTECODE="1")
+    # Not `run.py --cov`'s request to measure it: coverage would take the sys.monitoring slot that trace() uses.
+    env = {k: v for k, v in os.environ.items() if k not in ("COVERAGE_PROCESS_CONFIG", "COVERAGE_PROCESS_START")}
+    return dict(env, PYTHONUTF8="1", PYTHONDONTWRITEBYTECODE="1")
 
 
 def run_tests(copy_dir: Path, classes: list, timeout: float) -> int | None:
