@@ -38,6 +38,7 @@ local-ai-launchpad/
 │   │   ├── wiki/                  # One page per part of the program, with front matter (sources, tests, decisions, checked_at)
 │   │   │   ├── guard.md           # The Guard
 │   │   │   ├── chat-server.md     # "Start the Model": one llama-server
+│   │   │   ├── ui-server.md       # The setup server: routes, the token, one class per topic, the engines' host
 │   │   │   └── test-harness.md    # run.py, the tested record, the push hook, CI
 │   │   ├── backlog.md             # Outstanding issues, by area
 │   │   ├── features.md            # What ships: one row per feature, with its code, its documentation and the PR that added it
