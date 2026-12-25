@@ -1,5 +1,30 @@
 {
   "about": "How each file in docs/media was made. Written by tools/docs-media/capture.py; checked by tests/test_docs.py.",
-  "captures": [],
-  "runs": {}
+  "captures": [
+    {
+      "file": "views-models.png",
+      "kind": "screenshot",
+      "shows": "My models puts local models above the compare and router controls",
+      "run": "20261225T065229Z"
+    }
+  ],
+  "runs": {
+    "20261225T065229Z": {
+      "date": "2026-12-25",
+      "launchpad_commit": "6082c66",
+      "machine": {
+        "os": "Linux 6.18.44-fc-v5705",
+        "arch": "x86_64",
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "threads": 4,
+        "ram_gb": 15.7,
+        "gpu": "none"
+      },
+      "llama_server": {
+        "version": "version: 1.2.0-dev (build 13368, commit 7b923e60a)\nbuilt with GNU 11.4.0 for Linux x86_64",
+        "path": "/tmp/llama-x/llama-b13368/llama-server"
+      },
+      "models": []
+    }
+  }
 }

@@ -14,7 +14,7 @@ For AI agents and people working on a fork. See [CONTRIBUTING.md](CONTRIBUTING.m
 | Check settings or access | [Reference](docs/reference.md), [configuration](docs/reference.md#configuration), [security](docs/guides/security.md) |
 | Plan work | [Features](docs/dev/features.md), [backlog](docs/dev/backlog.md), [binding decisions](docs/dev/decisions.md), [roadmap](docs/dev/roadmap.md), [spec](docs/dev/specs/README.md) |
 | Understand a rule | [Agent resources](.agents/README.md), [golden rules](.agents/reference/golden-rules.md), [CI](.agents/reference/ci.md) |
-| Test and finish | [Test guide](launchpad/tests/README.md), [pre-push checklist](.agents/skills/pre-push/SKILL.md). Report unresolved issues under Findings. |
+| Test and finish | [Test guide](launchpad/tests/README.md), [pre-push checklist](.agents/skills/pre-push/SKILL.md), [release checklist](.agents/reference/release.md). Report unresolved issues under Findings. |
 | Find llama-server or Guard output | `find_llama_server` in `launchpad/utils/hardware.py`, `Announcer` in `launchpad/utils/guard_run.py`. Run `python launchpad/tests/run.py -k test_guard`. |
 | A button or a screen label | Run `grep -rn "Old label" . --exclude-dir=.git --exclude-dir=node_modules`. Update guides, JS tests, docs-media scenes and messages. Check `test_every_button_the_guides_name_is_on_a_page` and page harnesses. |
 | A documentation page | Link from [docs/README.md](docs/README.md), follow its [writing guide](docs/README.md#writing-these-pages) and update [docs/dev/layout.md](docs/dev/layout.md). Run `TestLinks`, `TestAgentGuide` and `TestDevLedger`. |
