@@ -264,6 +264,7 @@ class WhisperServer:
         self.lock = threading.Lock()
         self.lifecycle = threading.Lock()
         self.proc = None
+        self.reader = None                        # the thread that reads proc's output
         self.job = {"state": "idle"}
         self.log = collections.deque(maxlen=LOG_LINES)
 
@@ -343,13 +344,13 @@ class WhisperServer:
             except OSError:
                 return False
             note = OPEN_TO_PAGES.format(port=new, why=why)
+            reader = threading.Thread(target=self._read, args=(child,), daemon=True)
             with self.lock:
-                self.proc = child
+                self.proc, self.reader = child, reader
                 self.log.append(f"[launchpad] whisper-server stopped before it was ready and another program holds "
                                 f"port {port}; starting it again on port {new} (retry {len(tried)} of {PORT_RETRIES}).")
                 self.log.append("[launchpad] " + note)
                 self.job.update(port=new, open_to_pages=note, pid=child.pid)
-            reader = threading.Thread(target=self._read, args=(child,), daemon=True)
             reader.start()
             threading.Thread(target=self._watch, args=(child, new, reader, (program, argv, why, tried), started),
                              daemon=True).start()
@@ -402,14 +403,14 @@ class WhisperServer:
             with self.lock:
                 self.job = {"state": "failed", "error": error, "model": str(model_path)}
             return 500, {"error": error}
+        reader = threading.Thread(target=self._read, args=(proc,), daemon=True)
         with self.lock:
-            self.proc = proc
+            self.proc, self.reader = proc, reader
             self.log.clear()
             if open_to_pages:
                 self.log.append("[launchpad] " + open_to_pages)
             self.job = {"state": "starting", "model": str(model_path), "port": port, "socket": sock or None,
                         "open_to_pages": open_to_pages, "pid": proc.pid, "started": time.time()}
-        reader = threading.Thread(target=self._read, args=(proc,), daemon=True)
         reader.start()
         again = None if sock else (program, argv, why_port, ())
         threading.Thread(target=self._watch, args=(proc, sock or port, reader, again), daemon=True).start()
@@ -513,7 +514,7 @@ class WhisperServer:
         if len(wav) > MAX_BODY:
             return 413, {"error": f"The recording is larger than {MAX_BODY // (1024 * 1024)} MB."}
         with self.lock:
-            proc, running = self.proc, self.job.get("state") == "running"
+            proc, reader, running = self.proc, self.reader, self.job.get("state") == "running"
             where = self.job.get("socket") or self.job.get("port")
         if not running or not where:
             return 409, {"error": NOT_RUNNING}
@@ -527,7 +528,7 @@ class WhisperServer:
                 pass
             else:
                 self._fail(proc, f"whisper-server stopped unexpectedly (exit code {proc.returncode}).",
-                           reader=None)
+                           reader)
             return 502, answer
         if status == 200:
             if isinstance(answer.get("text"), str):

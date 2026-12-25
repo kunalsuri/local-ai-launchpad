@@ -567,6 +567,20 @@ class TestTranscribe(Base):
         self.assertIn("exit code 3", status["error"])
         self.assertTrue(any("dying while transcribing" in line for line in status["log"]), status["log"])
 
+    def test_the_failure_of_a_server_that_died_while_transcribing_waits_for_its_last_words(self):
+        """The reader is held back until transcribe() waits for it: a "failed" state published before that has none
+        of the program's last output."""
+        srv = whisper_server.WhisperServer()
+        srv.proc = unittest.mock.Mock(returncode=3, **{"poll.return_value": 3, "wait.return_value": 3})
+        srv.job = {"state": "running", "port": 1}
+        srv.reader = unittest.mock.Mock()
+        srv.reader.join.side_effect = lambda timeout: srv.log.append("its last words")
+        with unittest.mock.patch.object(whisper_server, "forward", return_value=(502, {"error": "did not answer"})):
+            self.assertEqual(srv.transcribe(b"x")[0], 502)
+        srv.reader.join.assert_called_once_with(whisper_server.LAST_WORDS_WAIT)
+        self.assertEqual(srv.job["state"], "failed")
+        self.assertIn("its last words", srv.job["error"])
+
     def test_a_read_that_takes_longer_than_the_timeout_is_a_502(self):
         srv = self.running("--delay", "3")
         code, body = srv.transcribe(speech(), timeout=0.3)
