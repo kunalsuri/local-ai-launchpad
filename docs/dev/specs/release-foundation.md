@@ -140,6 +140,9 @@ PR 6
   empty, so `loop-evidence.md` stays. Next: the owner merges PR 1, then PR 2.
 - [2026-12-24] PR 1 is merged (PR 57), CI on main is green. App updates are ready in their own PR: a real update of Open
   WebUI and of MLflow on Linux kept the data. Next: PR 2.
+- [2026-12-25] App updates are merged (PR 59). PR 2 is written on claude/project-thread-2mcmbe. The start hook built
+  Python in an empty copy of the project in a cloud container. The container cannot download llama.cpp (HTTP 403), so
+  only CI runs the real llama-server. Next: read that CI step, then tick the criteria of PR 2.
 
 ## Tried and failed
 - The four merged branches were confirmed to be in `main`, but this session's GitHub access refuses to delete a branch

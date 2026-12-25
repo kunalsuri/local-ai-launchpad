@@ -1,8 +1,8 @@
 ---
-sources: [launchpad/tests/run.py, launchpad/tests/fakes.py, launchpad/tests/faults.py, launchpad/tests/props.py, launchpad/tools/mutate.py, .claude/hooks/pre_push_gate.py, .github/workflows/ci.yml]
-tests: [launchpad/tests/test_harness.py, launchpad/tests/test_properties.py, launchpad/tests/test_network_faults.py, launchpad/tests/test_mutate.py]
+sources: [launchpad/tests/run.py, launchpad/tests/fakes.py, launchpad/tests/faults.py, launchpad/tests/props.py, launchpad/tools/mutate.py, .claude/hooks/pre_push_gate.py, .github/workflows/ci.yml, .github/workflows/llama-latest.yml, launchpad/tools/real_llama.py]
+tests: [launchpad/tests/test_harness.py, launchpad/tests/test_properties.py, launchpad/tests/test_network_faults.py, launchpad/tests/test_mutate.py, launchpad/tests/test_real_llama_server.py]
 decisions: []
-checked_at: b28fb6a
+checked_at: 2b771f2
 ---
 # The test harness
 
@@ -27,6 +27,9 @@ docstring of `launchpad/tests/run.py`. Rules: [testing reference](../../../.agen
   only (command: the tests README, "Linter"), and names optional apps with a newer version (`launchpad/tools/app_updates.py`,
   a report only). `.github/rulesets/main.json` makes them
   required for `main` once the owner imports it ([CI rules](../../../.agents/reference/ci.md)).
+- The ubuntu test job also starts a real llama-server: `launchpad/tools/real_llama.py` fetches the build pinned in
+  `launchpad/tests/fixtures/llama_pin.json`, and `test_real_llama_server.py` sends one chat through the Guard.
+  `.github/workflows/llama-latest.yml` does this every week with the latest stable release. Everywhere else it is skipped.
 
 ## What must stay true
 - While you work: only `-k` runs. At the end: commit, then one full run with `--quiet --jobs auto` (the owner's rule).
