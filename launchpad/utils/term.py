@@ -10,6 +10,7 @@ import platform
 import sys
 
 MIN_PYTHON = (3, 14)   # the one place the minimum is written; every program with a command line checks it
+VERSION = "0.1.0"      # the one place the version is written; --version prints it and CHANGELOG.md starts with it
 
 
 def require_python(version=None) -> None:

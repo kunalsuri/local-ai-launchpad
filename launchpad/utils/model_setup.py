@@ -845,6 +845,7 @@ def test_cmd(file: str | None) -> int:
 
 def main(argv: list | None = None) -> int:
     p = argparse.ArgumentParser(prog="model-setup", description="Pick, download and test a model for this machine.")
+    p.add_argument("--version", action="version", version=f"local-ai-launchpad {term.VERSION}")
     p.add_argument("--check-updates", action="store_true", help="look for new models that fit this machine")
     p.add_argument("--test", nargs="?", const="", metavar="FILE", help="speed-test an installed model")
     p.add_argument("--list", action="store_true", help="show recommendations only (no download)")
