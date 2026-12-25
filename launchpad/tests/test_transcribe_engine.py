@@ -17,7 +17,6 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "utils"))
-import chat_server  # noqa: E402
 import engines  # noqa: E402
 import transcribe_engine  # noqa: E402
 from fakes import free_port  # noqa: E402

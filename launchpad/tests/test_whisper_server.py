@@ -22,7 +22,6 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "utils"))
 sys.path.insert(0, str(HERE))
-import chat_server  # noqa: E402
 import downloads  # noqa: E402
 import hardware  # noqa: E402
 import speech_audio  # noqa: E402

@@ -5,6 +5,7 @@ command; its own Python is a placeholder file in a temporary folder. Rule 2: the
 LITEPARSE_MODEL_DIR from the host) and the folders are pinned in each test.
 """
 import hashlib
+import io
 import os
 import re
 import shutil
@@ -22,7 +23,7 @@ import chat_server  # noqa: E402
 import engines  # noqa: E402
 sys.path.insert(0, str(HERE.parent / "engines"))
 import engine_server  # noqa: E402
-from fakes import free_port  # noqa: E402
+from fakes import free_port, wait_until  # noqa: E402
 import ocr_engine  # noqa: E402
 
 FAKE = HERE / "fake_ocr_engine.py"
@@ -178,17 +179,35 @@ class TestPortHandover(Base):
         self.assertEqual(eng.read(PNG)[0], 200)
 
     def test_the_launchers_copy_of_the_socket_is_closed_on_every_path(self):
-        real = chat_server.hold_port
+        """At once after start(), or, where the engine has to ask for the port (handover() says stdin), by the reader."""
+        real, real_handover = chat_server.hold_port, chat_server.handover
         for knobs, command in (((), None), (("--exit", "7"), None), ((), lambda port: [str(self.tmp / "no-such")])):
             with self.subTest(knobs=knobs, command=command):
-                held = []
+                held, ways = [], []
                 eng = self.make(*knobs, command=command)
                 with unittest.mock.patch.object(chat_server, "hold_port",
-                                                lambda *a: held.append(real(*a)) or held[-1]):
+                                                lambda *a: held.append(real(*a)) or held[-1]), \
+                        unittest.mock.patch.object(chat_server, "handover",
+                                                   lambda s: ways.append(real_handover(s)) or ways[-1]):
                     started = eng.start()[0]
-                self.assertEqual(held[0][1].fileno(), -1, "the launcher still holds the engine's port")
+                sock = held[0][1]
+                if ways[0][0] == "stdin" and started == 202:
+                    self.wait(eng, "running", "failed")
+                    wait_until(sock.fileno, lambda fd: fd == -1)
+                self.assertEqual(sock.fileno(), -1, "the launcher still holds the engine's port")
                 if started == 202:
                     self.wait(eng, "running", "failed")
+
+    def test_a_reader_that_ends_without_being_asked_closes_the_held_socket(self):
+        eng = ocr_engine.OcrEngine(system="Windows")
+        for current in (True, False):          # False: a later start replaced this process
+            with self.subTest(current=current):
+                proc, held = unittest.mock.Mock(stdout=io.StringIO("error: told to fail\n")), unittest.mock.Mock()
+                eng.proc = proc if current else None
+                eng._read(proc, held)
+                held.close.assert_called_once_with()
+                proc.stdin.close.assert_called_once_with()
+                held.share.assert_not_called()
 
     def test_the_socket_is_given_to_the_process_that_asks_for_it(self):
         """Windows: a venv's python.exe starts the interpreter as a child, so the pid Popen knows is not the engine's.
