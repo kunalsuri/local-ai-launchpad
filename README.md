@@ -89,7 +89,7 @@ Starting the app is super simple. **Double-click `launchpad`** (or run it). It n
 <br>
 
 > [!TIP]
-> It opens the setup page at `http://127.0.0.1:8765/`. If prompted, press **Install llama.cpp**, then choose a use on
+> It opens the setup page at `http://127.0.0.1:8765/` and prints a link that works once. If prompted, press **Install llama.cpp**, then choose a use on
 > **Home** to get a model that fits. When a model is selected, press **Start the Model** to use its saved or default
 > settings. That loads the model into llama-server on `127.0.0.1:8080`, which needs a hidden key when your llama-server
 > lists `--api-key` in its `--help`. In that case **Open the chat** uses the guarded address (the next port up, normally
@@ -198,9 +198,11 @@ What is built, in plain terms (details and limits: [Watch what the local AI does
   the Guard ([details](docs/guides/security.md#models-started-from-the-terminal)). `LP_GUARD_MODE=block` stops the worst tool calls.
 - **A signed log** keeps one metadata line per POST that llama-server answers: which model, token counts, time. No prompt or reply text
   unless you set `LP_GUARD_LOG_CONTENT=1`. Each line is signed with a key kept in a file beside the log, so edits, forged lines and lines cut off the end show. A program running as you can read that key, so it is not proof against your own account.
-- **The setup page** listens only on `127.0.0.1`, loads nothing from the internet, and every action that changes
-  something needs the page's own token. The token stops other web pages in your browser; it is not a barrier against
-  programs on this computer ([the setup page's token](docs/guides/security.md#the-setup-pages-token)).
+- **The setup page** listens only on `127.0.0.1`, loads nothing from the internet, and needs its own token to read
+  or change anything. The token stops other web pages in your browser, and other user accounts that connect to its port;
+  it is not a barrier against programs running as you, and a gap stays open on a shared computer
+  ([the setup page's token](docs/guides/security.md#the-setup-pages-token)).
+  The guarded address asks for no key, so other accounts can use a running model through it.
 - **Network and files.** The code connects only to the hosts
   [listed here](docs/guides/security.md#which-hosts-the-launchpad-contacts), over HTTPS, and a test fails if it
   connects anywhere else. The launchpad writes inside its own folder except for the Guard's temporary password

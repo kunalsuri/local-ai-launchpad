@@ -273,7 +273,8 @@ function fakeFetch(routes, { missing = "throw" } = {}) {
         if (answer && answer.__badjson) throw new SyntaxError("Unexpected token <");
         return JSON.parse(JSON.stringify(answer));
       },
-      text: async () => JSON.stringify(answer),
+      text: async () => (answer && "__file" in answer ? answer.__file : JSON.stringify(answer)),
+      blob: async () => new (require("buffer").Blob)([answer && "__file" in answer ? answer.__file : JSON.stringify(answer)]),
     };
   };
   fetch.calls = calls;
@@ -323,6 +324,34 @@ function splitTimers() {
   };
 }
 
+// The browser parts of the page's sign-in (ui/_shared/core.js): its address, history.replaceState and localStorage.
+// token: what localStorage already holds. blocked: every storage call throws. path: the page's address.
+function signIn({ token = "", path = "/", blocked = false } = {}) {
+  const url = new URL(path, "http://127.0.0.1");
+  const store = new Map(token ? [["lp_token", token]] : []);
+  const use = () => { if (blocked) throw new Error("SecurityError"); };
+  const location = { pathname: url.pathname, search: url.search, hash: url.hash, reloads: 0, reload() { location.reloads++; } };
+  return {
+    store, location,
+    history: { replaceState(_s, _t, to) { const u = new URL(to, url); Object.assign(location, { pathname: u.pathname, search: u.search, hash: u.hash }); } },
+    localStorage: { getItem(k) { use(); return store.has(k) ? store.get(k) : null; }, setItem(k, v) { use(); store.set(k, String(v)); } },
+  };
+}
+
+// For the real-browser checks against the real setup server: every new context starts as a tab that already opened
+// the terminal's link, with the page token (LP_PAGE_TOKEN, from tests/test_browser.py) in localStorage.
+function keepToken(browser) {
+  const plain = browser.newContext.bind(browser);        // browser.newPage() makes its context with this too
+  browser.newContext = async ({ signedOut, ...options } = {}) => {
+    const context = await plain(options);
+    if (signedOut) return context;
+    await context.addInitScript((token) => { try { localStorage.setItem("lp_token", token); } catch (e) { /* about:blank */ } },
+      process.env.LP_PAGE_TOKEN || "");
+    return context;
+  };
+  return browser;
+}
+
 const results = [];
 async function check(name, fn) {
   try {
@@ -344,5 +373,5 @@ function finish() {
 
 module.exports = {
   El, Text, makeDocument, ids, scriptOf, runScript, fakeFetch, fakeTimers, splitTimers, settle,
-  check, expect, runAll, finish, results,
+  check, expect, runAll, finish, results, signIn, keepToken,
 };

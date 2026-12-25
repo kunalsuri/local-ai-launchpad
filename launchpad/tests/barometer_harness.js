@@ -37,6 +37,7 @@ function load(html, routes, hash = "") {
     document: doc, fetch, console, JSON,
     window: { addEventListener: (n, fn) => { (listeners[n] = listeners[n] || []).push(fn); } },
     location, setTimeout: clocks.setTimeout,
+    localStorage: fake.signIn({ token: "tok-1" }).localStorage,   // kept from an earlier visit
   };
   fake.runScript(html, ctx, "barometer/index.html");
   const TABS = ["runs", "makers", "trending", "europe", "ollama", "changes"];
@@ -60,7 +61,7 @@ const clone = (o) => JSON.parse(JSON.stringify(o));
 const html = fs.readFileSync(process.argv[2], "utf8");
 const BASE = JSON.parse(fs.readFileSync(process.argv[3], "utf8"));
 const PARITY = process.argv[4] ? JSON.parse(fs.readFileSync(process.argv[4], "utf8")) : [];
-const STATE = { token: "tok-1", ram_gb: 32, gpu: "", vram_gb: 0 };
+const STATE = { ram_gb: 32, gpu: "", vram_gb: 0 };
 const EMPTY = { snapshot: null, age_s: null, age_text: "never", refresh: { state: "idle", message: "" }, budget: 30,
   makers: BASE.makers, extra_accounts: [] };
 

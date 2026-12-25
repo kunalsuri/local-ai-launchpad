@@ -73,14 +73,17 @@ def same_hardware(sig_a: str, sig_b: str) -> bool:
         return False
 
 
-def write_atomic(path, text: str) -> None:
+def write_atomic(path, text: str, mode: int | None = None) -> None:
     """Write text to path through a temporary file beside it, then rename it over the target: a reader sees the old
     file or the new one, never half of one. On Windows the rename can fail while another program has the file open, so it
     is retried with a short, growing wait (under a second in all); if the write fails the temporary file is removed and
-    the old file stays."""
+    the old file stays. `mode` (for a secret) is the file's permissions from its creation, the temporary file's too."""
     path = Path(path)
     tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")   # one per thread
     try:
+        if mode is not None:
+            tmp.touch(mode=mode)                                    # private before the text is in it
+            tmp.chmod(mode)                                         # a file left by a crash keeps its old mode
         tmp.write_text(text, encoding="utf-8")
         for i in range(20):
             try:

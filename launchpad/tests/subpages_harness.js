@@ -66,7 +66,7 @@ function loadSubpage(htmlPath, { modelsBody = { data: [{ id: "/models/Qwen3-4B-Q
   };
   fake.runScript(html, ctx, htmlPath);
   return {
-    els: { get: (id) => doc.getElementById(id) }, sent, store,
+    els: { get: (id) => doc.getElementById(id) }, sent, store, calls: fetchFake.calls, doc,
     tasksGroup: doc.getElementById("tasks"), toneGroup: doc.getElementById("tone"),
     settle: fake.settle, docHandlers: doc.listeners,
   };
@@ -78,6 +78,15 @@ const { check } = fake;
   const uiDir = process.argv[2];
   const tasksPath = path.join(uiDir, "tasks", "index.html");
   const transPath = path.join(uiDir, "translation", "index.html");
+
+  await check("pages at the guarded address ask for no session and show no sign-in notice", async () => {
+    for (const page of [tasksPath, transPath]) {
+      const p = loadSubpage(page);
+      await p.settle();
+      const own = p.calls.filter((c) => c.path.startsWith("/api/"));
+      if (own.length || p.doc.querySelector("#lp-signin")) return page + ": " + own.map((c) => c.path);
+    }
+  });
 
   await check("tasks: loads model name and defaults to summarize", async () => {
     const p = loadSubpage(tasksPath);

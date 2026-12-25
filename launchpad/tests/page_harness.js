@@ -13,7 +13,10 @@ const html = fs.readFileSync(process.argv[2], "utf8");
 
 // A browser's URL history: setting location.hash adds an entry and fires "hashchange" (asynchronously, as browsers
 // do); history.pushState adds one silently; history.back() goes to the previous entry and fires "hashchange".
-function makePage({ hash = "", routes, clipboard = "ok", downloads }) {
+// The token the page kept from an earlier visit (localStorage). visit: see fake.signIn.
+const TOKEN = "t";
+function makePage({ hash = "", routes, clipboard = "ok", downloads, visit = { token: TOKEN } }) {
+  const browser = fake.signIn(visit);
   const doc = fake.makeDocument(html);
   doc.execCommand = () => clipboard === "fallback";
   const timers = fake.fakeTimers();
@@ -24,7 +27,8 @@ function makePage({ hash = "", routes, clipboard = "ok", downloads }) {
   const entries = [hash];
   let at = 0, current = hash;
   const location = {
-    pathname: "/", search: "",
+    pathname: "/", search: browser.location.search,
+    reload() { state.reloads = (state.reloads || 0) + 1; },
     get hash() { return current; },
     replace(url) { state.replaced = url; },                   // leaves the page: the harness only records where to
     set hash(v) {
@@ -34,6 +38,7 @@ function makePage({ hash = "", routes, clipboard = "ok", downloads }) {
     },
   };
   const history = {
+    replaceState(_s, _t, url) { const u = new URL(url, "http://127.0.0.1"); location.search = u.search; current = entries[at] = u.hash; },
     pushState(_s, _t, url) { const v = (/#.*/.exec(url || "") || [""])[0]; entries.splice(at + 1); entries.push(v); at++; current = v; },
     back() { if (at > 0) { const old = current; current = entries[--at]; if (old !== current) fire("hashchange"); } },
     forward() { if (at < entries.length - 1) { const old = current; current = entries[++at]; if (old !== current) fire("hashchange"); } },
@@ -49,6 +54,7 @@ function makePage({ hash = "", routes, clipboard = "ok", downloads }) {
     history,
     navigator: { clipboard: { writeText: async (t) => { if (clipboard !== "ok") throw new Error("denied"); state.copied.push(t); } } },
     console,
+    localStorage: browser.localStorage,
     fetch,
     setTimeout: timers.setTimeout,
     clearTimeout: timers.clearTimeout,
@@ -84,6 +90,8 @@ function makePage({ hash = "", routes, clipboard = "ok", downloads }) {
   return {
     state,
     location,
+    browser,
+    doc,
     async back() { history.back(); await settle(); },
     async forward() { history.forward(); await settle(); },
     focused: () => doc.activeElement,
@@ -98,7 +106,7 @@ function makePage({ hash = "", routes, clipboard = "ok", downloads }) {
   };
 }
 
-const STATE = { token: "t", ram_gb: 16, gpu: "", vram_gb: 0, mode: "cpu", llama_server: true, serve_cmd: "serve-it", installed: "",
+const STATE = { ram_gb: 16, gpu: "", vram_gb: 0, mode: "cpu", llama_server: true, serve_cmd: "serve-it", installed: "",
   os: "linux", llama_install: { install: "Download a Linux release and copy llama-server into bin" } };
 const RESUME = { kind: "resume", label: "Download or resume it from a terminal", cmd: "RESUME-CMD --download x" };
 const MANUAL = { kind: "manual", label: "Or download it by hand with curl (starts from zero)", cmd: "MANUAL-CMD -o x" };
@@ -211,6 +219,46 @@ async function exportPage(state, fresh) {
 }
 
 const scenarios = {
+  async "a page that could not load starts again once another tab has signed in"() {
+    const p = makePage({ visit: {}, routes: (path, opts) => (opts.headers["X-LP-Token"] !== "tok-new" ? { __status: 403, error: "forbidden" }
+      : path === "/api/state" ? STATE : {}) });
+    await p.start();
+    assert.equal(p.doc.querySelectorAll("#lp-signin").length, 1);
+    await p.advance(5000);
+    assert.equal(p.state.reloads, undefined, "not before there is a token");
+    p.browser.store.set("lp_token", "tok-new");       // the second tab opened the terminal's link
+    await p.advance(5000);
+    assert.equal(p.state.reloads, 1);
+  },
+
+  async "the link from the terminal signs the page in and keeps the view named after #"() {
+    const sent = [];
+    const p = makePage({
+      hash: "#labs", visit: { path: "/?code=n1.mac#labs" },
+      routes: (path, opts) => {
+        sent.push([path, opts.headers["X-LP-Token"]]);
+        if (path === "/api/session") return opts.headers["X-LP-Code"] === "n1.mac" ? { token: "tok-new" } : { __status: 403 };
+        return path === "/api/state" ? STATE : path === "/api/progress" ? { state: "idle" } : {};
+      },
+    });
+    await p.start();
+    assert.equal(sent[0][0], "/api/session");
+    assert.ok(sent.slice(1).length && sent.slice(1).every((c) => c[1] === "tok-new"), JSON.stringify(sent));
+    assert.equal(p.location.search, "");
+    assert.equal(p.location.hash, "#labs");
+    assert.equal(p.browser.store.get("lp_token"), "tok-new");
+    assert.equal(p.visible(), "v-labs");
+  },
+
+  async "without a token the setup page shows the one sign-in notice, not an unreachable server"() {
+    const p = makePage({ visit: {}, routes: () => ({ __status: 403, error: "forbidden" }) });
+    await p.start();
+    const notices = p.doc.querySelectorAll("#lp-signin");
+    assert.equal(notices.length, 1);
+    assert.ok(notices[0].text().includes("Open the link from the terminal"), notices[0].text());
+    assert.ok(!p.visible().includes("v-error"), p.visible());
+  },
+
   async "Settings exports only compatibility readings, with unknowns as null"() {
     const unknown = { os: null, cpu_threads: null, ram_gb: null, vram_gb: null, mode: null, gpu_detected: null, other_gpu_detected: null };
     const privateState = { token: "secret", installed: "/private/path", serve_cmd: "private command", env: { USER: "private" }, id: "private" };
@@ -675,7 +723,7 @@ const scenarios = {
     await p.start();
     p.button("tiles", "General chat").click(); await p.settle();
     await p.click("more-btn");
-    if (seen["/api/more"] !== STATE.token) return "/api/more went without the token: " + JSON.stringify(seen);
+    if (seen["/api/more"] !== TOKEN) return "/api/more went without the token: " + JSON.stringify(seen);
   },
 
   async "a failed Hub search shows a message and can be tried again"() {
@@ -796,8 +844,8 @@ const scenarios = {
     if (p.text("retry") !== "Resume download" || p.el("retry").hidden) return "no Resume action";
     await p.click("retry");
     if (p.visible() !== "v-install" || stop.hidden || stop.disabled) return "resumed job has no live controls";
-    const expected = [{ path: "/api/install/cancel", token: STATE.token, body: {} },
-      { path: "/api/install", token: STATE.token, body: { id: download.id } }];
+    const expected = [{ path: "/api/install/cancel", token: TOKEN, body: {} },
+      { path: "/api/install", token: TOKEN, body: { id: download.id } }];
     if (JSON.stringify(posts) !== JSON.stringify(expected)) return "wrong stop/resume calls: " + JSON.stringify(posts);
   },
 
@@ -2370,7 +2418,7 @@ Object.assign(scenarios, {
     p.button("apps-list", "Install").click(); await p.settle();
     const post = p.posts[0];
     if (!post || post.path !== "/api/apps/install" || post.body.name !== "open-webui") return "wrong install request: " + JSON.stringify(p.posts);
-    if (post.token !== STATE.token) return "the install request went without the page token: " + post.token;
+    if (post.token !== TOKEN) return "the install request went without the page token: " + post.token;
     await p.advance(1100);
     let t = p.text("apps-list");
     if (!t.includes("Downloading wheel") || !/installing/i.test(t)) return "no progress or log while installing: " + t;
@@ -2402,7 +2450,7 @@ Object.assign(scenarios, {
     p.onPost = { state: "starting", log: ["INFO Waiting for startup"] };
     p.button("apps-list", "Start").click(); await p.settle();
     const post = p.posts[0];
-    if (!post || post.path !== "/api/apps/start" || post.body.name !== "open-webui" || post.token !== STATE.token) return "wrong start request: " + JSON.stringify(p.posts);
+    if (!post || post.path !== "/api/apps/start" || post.body.name !== "open-webui" || post.token !== TOKEN) return "wrong start request: " + JSON.stringify(p.posts);
     if (!/starting/i.test(p.text("apps-list")) || !p.text("apps-list").includes("Waiting for startup")) return "no starting state with log: " + p.text("apps-list");
     p.set({ state: "running" });
     await p.advance(1100);
@@ -2412,7 +2460,7 @@ Object.assign(scenarios, {
     if (p.button("apps-list", "Start")) return "Start is offered while running";
     p.button("apps-list", "Stop").click(); await p.settle();
     const stop = p.posts[1];
-    if (!stop || stop.path !== "/api/apps/stop" || stop.body.name !== "open-webui" || stop.token !== STATE.token) return "wrong stop request: " + JSON.stringify(p.posts);
+    if (!stop || stop.path !== "/api/apps/stop" || stop.body.name !== "open-webui" || stop.token !== TOKEN) return "wrong stop request: " + JSON.stringify(p.posts);
   },
 
   async "an installed app says who to sign in as, and Copy password fetches it with the token without showing it"() {
@@ -2424,7 +2472,7 @@ Object.assign(scenarios, {
       if (!btn) return state + ": no Copy password button";
       btn.click(); await p.settle();
       const post = p.posts[p.posts.length - 1];
-      if (!post || post.path !== "/api/apps/credentials" || post.body.name !== "open-webui" || post.token !== STATE.token) return "wrong credentials request: " + JSON.stringify(p.posts);
+      if (!post || post.path !== "/api/apps/credentials" || post.body.name !== "open-webui" || post.token !== TOKEN) return "wrong credentials request: " + JSON.stringify(p.posts);
       if (p.state.copied[0] !== "pw-secret-9") return "the password was not copied: " + JSON.stringify(p.state.copied);
       if (p.text("apps-list").includes("pw-secret-9") || p.text("apps-list").includes("pw-secret")) return "the password is shown on the page";
     }
@@ -2477,7 +2525,7 @@ Object.assign(scenarios, {
     if (!o.text().includes("Start a chat first.") || btnIn(o, "Start")) return "Open WebUI should still wait for a chat: " + o.text();
     next = { state: "installing", log: ["Installing mlflow==3.19.0"] };
     btnIn(m, "Install").click(); await p.settle();
-    if (!posts[0] || posts[0].path !== "/api/apps/install" || posts[0].body.name !== "mlflow" || posts[0].token !== STATE.token) return "wrong install request: " + JSON.stringify(posts);
+    if (!posts[0] || posts[0].path !== "/api/apps/install" || posts[0].body.name !== "mlflow" || posts[0].token !== TOKEN) return "wrong install request: " + JSON.stringify(posts);
     apps.mlflow = { ...apps.mlflow, state: "installed", log: [] };
     await p.advance(1100);
     m = card("MLflow");
@@ -2485,7 +2533,7 @@ Object.assign(scenarios, {
     if (btnIn(m, "Copy password") || m.text().includes("Sign in")) return "MLflow has no login, yet a sign-in is offered: " + m.text();
     next = { state: "starting", log: ["Uvicorn running"] };
     btnIn(m, "Start").click(); await p.settle();
-    if (posts[1].path !== "/api/apps/start" || posts[1].body.name !== "mlflow" || posts[1].token !== STATE.token) return "wrong start request: " + JSON.stringify(posts);
+    if (posts[1].path !== "/api/apps/start" || posts[1].body.name !== "mlflow" || posts[1].token !== TOKEN) return "wrong start request: " + JSON.stringify(posts);
     if (openIn(card("MLflow"))) return "Open is offered before MLflow answers";
     apps.mlflow = { ...apps.mlflow, state: "running" };
     await p.advance(1100);
@@ -2496,7 +2544,7 @@ Object.assign(scenarios, {
     if (openIn(card("Open WebUI"))) return "the MLflow link landed on the Open WebUI card";
     next = { state: "installed" };
     btnIn(m, "Stop").click(); await p.settle();
-    if (posts[2].path !== "/api/apps/stop" || posts[2].body.name !== "mlflow" || posts[2].token !== STATE.token) return "wrong stop request: " + JSON.stringify(posts);
+    if (posts[2].path !== "/api/apps/stop" || posts[2].body.name !== "mlflow" || posts[2].token !== TOKEN) return "wrong stop request: " + JSON.stringify(posts);
     if (posts.some((x) => x.body.name !== "mlflow")) return "a button acted on the other app: " + JSON.stringify(posts);
   },
 
@@ -2512,7 +2560,7 @@ Object.assign(scenarios, {
     p.onPost = { state: "installing" };
     p.button("apps-list", "Update to 0.14.3").click(); await p.settle();
     const post = p.posts[0];
-    if (!post || post.path !== "/api/apps/install" || post.body.name !== "open-webui" || post.token !== STATE.token) return "wrong update request: " + JSON.stringify(p.posts);
+    if (!post || post.path !== "/api/apps/install" || post.body.name !== "open-webui" || post.token !== TOKEN) return "wrong update request: " + JSON.stringify(p.posts);
     if (p.button("apps-list", "Update to 0.14.3")) return "Update is offered while installing";
     p.set({ state: "installed", installed_version: "0.14.3", update: "" });
     await p.advance(1100);

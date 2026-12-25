@@ -1,10 +1,13 @@
 # The setup page: full reference
 
 Start it with `launchpad` ([how, for each OS](getting-started.md#1-open-the-setup-page)). It prints its address
-(normally `http://127.0.0.1:8765/`) and opens your browser. Back to the [documentation home](README.md).
+(normally `http://127.0.0.1:8765/`) as a link that works once, and opens your browser.
+Back to the [documentation home](README.md).
 
+Reload and new tabs work in the same browser until Launchpad stops.
 Start it again from the same account and project folder with the same requested port to reopen the running page.
-The second launcher prints its address and exits. With `--no-browser` it only prints the address.
+The second launcher prints a new link, opens your browser and exits. With `--no-browser` it only prints the link.
+Use this for another browser: open the new link there.
 If another program uses the requested port, the first launcher tries the next 19 ports.
 Use `--port 0` for a separate page on a port chosen by the computer.
 
@@ -384,5 +387,6 @@ Open **Labs** → **Blind Test** to let two of your models answer the same promp
   work, and each view has its own address you can bookmark.
 - **Local & private:** listens only on `127.0.0.1`, loads nothing from the internet into the page, needs no npm or pip
   packages. Everything that changes something (download, install, start, stop) is a POST that needs the page's own
-  token. The token stops other web pages in your browser; it is not a barrier against programs on this computer
+  token, and so is every read of its data. The token stops other web pages in your browser, and other user accounts
+  that connect to its port; it is not a barrier against programs running as you, and a gap stays open on a shared computer
   ([the setup page's token](guides/security.md#the-setup-pages-token)).

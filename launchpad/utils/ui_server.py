@@ -6,7 +6,9 @@ this file only exposes it over HTTP.
 
 Python standard library only. Safe by construction:
   - listens on 127.0.0.1 only, and refuses requests whose Host header is not localhost (DNS rebinding)
-  - changing things (download) needs a random per-run token that only the page itself is given
+  - every /api/ request needs a random per-run token (except the two that give nothing away without a secret). A page
+    gets it for a one-time code: from the link the terminal prints, or from a file only this user can read, which is
+    what the browser is started with (a command line is public)
   - the browser never sends a repo or file name: it sends an id of a model this server offered earlier
   - serves one fixed file; no directory listing, no file paths from the browser
   - verifies duplicate launches on loopback only. Hugging Face traffic goes through model_setup.py.
@@ -315,6 +317,79 @@ def page_with_nonce(path: Path) -> tuple[bytes, str]:
     return html, CSP_TEMPLATE.format(script=f"'nonce-{nonce}'")
 
 
+def make_code(secret: bytes, port: int) -> str:
+    """A one-time code "NONCE.MAC" that the server with this launch secret, on this port, exchanges for its page token."""
+    nonce = secrets.token_urlsafe(16)
+    return f"{nonce}.{_open_mac(secret, port, nonce)}"
+
+
+def _open_mac(secret: bytes, port: int, nonce: str) -> str:
+    return hmac.new(secret, f"open:{port}:{nonce}".encode(), "sha256").hexdigest()
+
+
+def page_link(port: int, code: str, fragment: str = "") -> str:
+    return f"http://127.0.0.1:{port}/?code={code}{fragment}"
+
+
+# The files a browser is started with: in the home folder and not hidden (a snap browser cannot read hidden folders).
+OPEN_FILE = re.compile(r"launchpad-open-[0-9]{1,5}-[0-9a-f]{32}\.html")
+OPEN_FILE_MAX_AGE = 3600                        # seconds before a start deletes a file that was left behind
+
+
+def open_file(port: int, code: str) -> Path:
+    """The browser file of a code. The port says whose it is, so a server can delete its own when it stops, also one
+    that a second launcher made. The rest is a hash of the nonce, so the name tells nothing about the code."""
+    return Path.home() / f"launchpad-open-{port}-{hashlib.sha256(code.split('.')[0].encode()).hexdigest()[:32]}.html"
+
+
+def write_open_file(secret: bytes, port: int, fragment: str) -> Path | None:
+    """A new file, readable by this user only from its creation, that sends the browser on to the page with its own
+    code. -> None (and why is printed) when it cannot be written."""
+    code = make_code(secret, port)
+    link = page_link(port, code, fragment).replace("&", "&amp;").replace('"', "&quot;").replace("<", "&lt;")
+    path = None
+    try:
+        path = open_file(port, code)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write('<!doctype html>\n<meta charset="utf-8">\n<meta name="referrer" content="no-referrer">\n'
+                    f'<meta http-equiv="refresh" content="0;url={link}">\n<a href="{link}">Open Launchpad</a>\n')
+        return path
+    except (OSError, RuntimeError) as exc:                  # RuntimeError: there is no home folder
+        if path is not None and not isinstance(exc, FileExistsError):
+            remove_open_file(path)
+        print(f"  Could not write the file that opens the browser ({exc}). Open the link above yourself.", flush=True)
+        return None
+
+
+def remove_open_file(path: Path) -> None:
+    try:
+        path.unlink(missing_ok=True)
+    except OSError as exc:
+        print(f"Could not remove {path}: {exc}")
+
+
+def remove_port_open_files(port: int) -> None:
+    """Delete the browser files of the server on this port. Call it while the port is still held: then no other running
+    Launchpad can have it."""
+    try:
+        for path in Path.home().glob(f"launchpad-open-{port}-*.html"):
+            if OPEN_FILE.fullmatch(path.name):
+                remove_open_file(path)
+    except (OSError, RuntimeError) as exc:
+        print(f"Could not look for browser files in your home folder: {exc}")
+
+
+def remove_old_open_files() -> None:
+    """Delete browser files left behind (a crash, a browser that never started) more than an hour ago."""
+    try:
+        for path in Path.home().glob("launchpad-open-*.html"):
+            if OPEN_FILE.fullmatch(path.name) and time.time() - path.lstat().st_mtime > OPEN_FILE_MAX_AGE:
+                remove_open_file(path)
+    except (OSError, RuntimeError) as exc:
+        print(f"Could not look for old browser files in your home folder: {exc}")
+
+
 def find_program(tool: dict, program: str, probe) -> tuple:
     """Where is the executable `program`? -> (path or "", runnable: will the start command reach it?).
     Found in a known location is not enough: `lms server start` needs lms on PATH. The serve script (llama.cpp)
@@ -366,6 +441,9 @@ class App:
         self.now = live_stats.Sampler(fresh=NOW_SHARE_S)
         self.library = library.Library(self)
         self.token = secrets.token_urlsafe(24)
+        self.launch_secret = secrets.token_bytes(32)    # makes the one-time codes and proves this is the running page
+        self.used_codes: set = set()
+        self.code_lock = threading.Lock()
         self.hw = ms.detect_hw()
         # hardware_change saves the hardware too, so a refresh made from this page would find nothing changed: the page
         # keeps what it found and the next New models refresh says it (once).
@@ -451,6 +529,24 @@ class App:
     def cancel(self) -> threading.Event:
         """"Stop the download": checked in the download's progress callback."""
         return self.model_dl.cancel
+
+    def redeem(self, code: str) -> bool:
+        """True once for a code made with this server's launch secret and port; its browser file is deleted."""
+        found = re.fullmatch(r"([A-Za-z0-9_-]{22,64})\.([0-9a-f]{64})", code)
+        if not found:
+            return False
+        nonce, mac = found.groups()
+        if not hmac.compare_digest(mac, _open_mac(self.launch_secret, self.follow.setup_port, nonce)):
+            return False
+        with self.code_lock:
+            if nonce in self.used_codes:
+                return False
+            self.used_codes.add(nonce)
+        try:
+            remove_open_file(open_file(self.follow.setup_port, code))
+        except RuntimeError:                                # no home folder: there is no file either
+            pass
+        return True
 
     # --- what is busy, and what that stops (CONFLICTS) --------------------------------------------------------
     def _is_busy(self, kind: str) -> bool:
@@ -887,7 +983,6 @@ class App:
         gpu = hw.gpu_kind in ("nvidia", "gpu") and hw.gpu_usable
         llama = self.llama_info()
         return {
-            "token": self.token,
             "ram_gb": hardware.gb(hw.ram_mb),
             "cores": hw.cores,
             "other_gpu": getattr(hw, "other_gpu", ""),
@@ -1786,13 +1881,14 @@ Route = namedtuple("Route", "fn token effects raw limit", defaults=(False, False
 Route.__doc__ = """One URL the setup server answers.
 
 fn(app, q, body) returns (status, object) for JSON, or a Raw for a page or a download. q is the parsed query,
-body the parsed JSON object (empty for a GET), or, for a POST marked raw=True, the request's bytes as they came
-(a file, up to RAW_MAX_BODY: see Handler.post_raw); q is then still the query (?stream=ID).
+body the parsed JSON object (empty for a GET, except /api/session: {"code": the X-LP-Code header}), or, for a POST
+marked raw=True, the request's bytes as they came (a file, up to RAW_MAX_BODY: see Handler.post_raw); q is then still
+the query (?stream=ID).
 limit is (largest body in bytes, the 413 message in words); None means the file cap for a raw route, else MAX_BODY.
-token is required, on purpose, with no default: True = X-LP-Token must match, False = open, or a function of the
-query that says so, for a route that is open until a query asks for the expensive form (/api/guard?full=1).
-effects marks a GET that asks the network or writes a cache: it must not be open, because a web page can fire a GET
-with <img src>. Every POST needs the token and says so with token=True; tests/test_harness.py checks both."""
+token is required, on purpose, with no default: True = X-LP-Token must match, False = open. Under /api/, only
+/api/instance and /api/session are open: another account on this computer can connect too. The page files are open;
+they hold no data. effects marks a GET that asks the network or writes a cache. Every POST needs the token and says
+so with token=True; tests/test_harness.py checks both."""
 Raw = namedtuple("Raw", "body ctype csp extra", defaults=(CSP, None))      # a reply that is not JSON
 
 
@@ -1836,9 +1932,13 @@ def _barometer(app, q, body):
     return 200, app.barometer_view()    # only reads the saved snapshot: opening the page asks Hugging Face for nothing
 
 
+def _session(app, q, body):
+    """The page token for a one-time code. The code comes in a header, never in the address: a page on another site
+    cannot send that header (there is no CORS)."""
+    return (200, {"token": app.token}) if app.redeem(body["code"]) else (403, {"error": "forbidden"})
+
+
 def _guard_export(app, q, body):
-    # No token, like /api/guard, which shows the same events: a page on another site can read
-    # neither (the Host check refuses a rebound name, there is no CORS, and the CSP blocks it).
     return Raw(app.guard.export_text().encode("utf-8"), "text/plain; charset=utf-8",
                extra={"Content-Disposition": 'attachment; filename="launchpad-guard-log.txt"'})
 
@@ -1885,10 +1985,11 @@ def _proof(secret: bytes, port: int, challenge: str) -> str:
     return hmac.new(secret, f"{port}:{challenge}".encode(), "sha256").hexdigest()
 
 
-# Every route, once. GETs that ask the network or write caches need the page token (which only a script that read
-# /api/state has), like a POST; the rest of the guards (Host, Origin, body size) are applied once in the handler.
+# Every route, once. Every /api/ route but the two open ones needs the page token (a page gets it from /api/session);
+# the rest of the guards (Host, Origin, body size) are applied once in the handler.
 ROUTES = {
     ("GET", "/api/instance"): Route(_instance_proof, token=False),
+    ("GET", "/api/session"): Route(_session, token=False),
     ("POST", "/api/library"): Route(lambda app, q, body: app.library.action(body), token=True),
     ("GET", "/"): Route(_page(PAGE, "setup"), token=False),
     ("GET", "/guard"): Route(_page(GUARD_PAGE, "guard"), token=False),
@@ -1897,45 +1998,45 @@ ROUTES = {
     ("GET", "/speech"): Route(_page(SPEECH_PAGE, "speech"), token=False),
     ("GET", "/blind-test"): Route(_page(BLIND_PAGE, "blind-test"), token=False),
     ("GET", CAPTURE_URL): Route(_speech_capture, token=False),
-    ("GET", "/api/ocr"): Route(lambda app, q, body: app.ocr_status(), token=False),
-    ("GET", "/api/barometer"): Route(_barometer, token=False),
-    ("GET", "/api/now"): Route(lambda app, q, body: (200, app.now_status()), token=False),
+    ("GET", "/api/ocr"): Route(lambda app, q, body: app.ocr_status(), token=True),
+    ("GET", "/api/barometer"): Route(_barometer, token=True),
+    ("GET", "/api/now"): Route(lambda app, q, body: (200, app.now_status()), token=True),
     ("GET", "/api/guard"): Route(lambda app, q, body: (200, app.guard_status(full=_flag(q, "full"))),
-                                 token=lambda q: _flag(q, "full"), effects=True),
-    ("GET", "/api/guard/export"): Route(_guard_export, token=False),
+                                 token=True, effects=True),
+    ("GET", "/api/guard/export"): Route(_guard_export, token=True),
     ("GET", "/api/models/plan"): Route(
-        lambda app, q, body: app.models_plan([i for i in ",".join(q.get("ids") or []).split(",") if i]), token=False),
-    ("GET", "/api/state"): Route(lambda app, q, body: (200, app.state()), token=False),
-    ("GET", "/api/recommend"): Route(lambda app, q, body: (200, app.recommend(_use(q))), token=False),
+        lambda app, q, body: app.models_plan([i for i in ",".join(q.get("ids") or []).split(",") if i]), token=True),
+    ("GET", "/api/state"): Route(lambda app, q, body: (200, app.state()), token=True),
+    ("GET", "/api/recommend"): Route(lambda app, q, body: (200, app.recommend(_use(q))), token=True),
     ("GET", "/api/more"): Route(lambda app, q, body: (200, app.more(_use(q), _flag(q, "all"))),
                                 token=True, effects=True),
-    ("GET", "/api/progress"): Route(lambda app, q, body: (200, app.snapshot()), token=False),
-    ("GET", "/api/chat"): Route(_chat_status, token=False),
+    ("GET", "/api/progress"): Route(lambda app, q, body: (200, app.snapshot()), token=True),
+    ("GET", "/api/chat"): Route(_chat_status, token=True),
     ("GET", "/api/llama"): Route(lambda app, q, body: (200, app.llama_info(check_update=True)),
                                  token=True, effects=True),
     ("GET", "/api/models"): Route(
         lambda app, q, body: (200, app.local_models(inventory=_flag(q, "inventory"),
                                                   catalogue=_flag(q, "inventory") or _flag(q, "library"))),
-        token=lambda q: _flag(q, "inventory") or _flag(q, "library")),
+        token=True),
     ("POST", "/api/hardware/sync"): Route(lambda app, q, body: app.sync_hardware(), token=True),
-    ("GET", "/api/compare"): Route(lambda app, q, body: (200, app.compare_status()), token=False),
+    ("GET", "/api/compare"): Route(lambda app, q, body: (200, app.compare_status()), token=True),
     # The user's prompts and the answers: only for a page that has the token.
     ("GET", "/api/blind"): Route(lambda app, q, body: (200, app.blind_status()), token=True),
     ("POST", "/api/blind/start"): Route(lambda app, q, body: app.blind_start(body), token=True, limit=BLIND_LIMIT),
     ("POST", "/api/blind/stop"): Route(lambda app, q, body: (200, app.blind_stop()), token=True),
     ("POST", "/api/blind/vote"): Route(lambda app, q, body: app.blind_vote(body), token=True),
     ("POST", "/api/blind/clear"): Route(lambda app, q, body: app.blind_clear(), token=True),
-    ("GET", "/api/router"): Route(lambda app, q, body: (200, app.router_info()), token=False),
-    ("GET", "/api/clients"): Route(lambda app, q, body: (200, app.clients()), token=False),
+    ("GET", "/api/router"): Route(lambda app, q, body: (200, app.router_info()), token=True),
+    ("GET", "/api/clients"): Route(lambda app, q, body: (200, app.clients()), token=True),
     ("GET", "/api/vision"): Route(lambda app, q, body: app.vision((q.get("id") or [None])[0]),
                                   token=True, effects=True),
-    ("GET", "/api/tools"): Route(_tools, token=False),
+    ("GET", "/api/tools"): Route(_tools, token=True),
 
-    ("GET", "/api/apps"): Route(lambda app, q, body: (200, app.apps_status()), token=False),
+    ("GET", "/api/apps"): Route(lambda app, q, body: (200, app.apps_status()), token=True),
     ("POST", "/api/apps/install"): Route(lambda app, q, body: app.apps.install(body.get("name")), token=True),
     ("POST", "/api/apps/start"): Route(lambda app, q, body: app.apps_start(body), token=True),
     ("POST", "/api/apps/stop"): Route(lambda app, q, body: app.apps.stop(body.get("name")), token=True),
-    # The app's sign-in password: only with the token (GET /api/apps, open, never carries it).
+    # The app's sign-in password: only when asked for (GET /api/apps never carries it).
     ("POST", "/api/apps/credentials"): Route(lambda app, q, body: app.apps.credentials(body.get("name")), token=True),
     ("POST", "/api/install"): Route(_install, token=True),
     ("POST", "/api/chat/start"): Route(lambda app, q, body: app.chat_start(body), token=True),
@@ -1956,20 +2057,20 @@ ROUTES = {
     ("POST", "/api/models/delete"): Route(lambda app, q, body: app.delete_model(body), token=True),
     ("POST", "/api/ocr/start"): Route(lambda app, q, body: app.ocr_start(), token=True),
     ("POST", "/api/ocr/stop"): Route(lambda app, q, body: app.ocr_stop(), token=True),
-    ("GET", "/api/transcribe"): Route(lambda app, q, body: app.transcribe_status(), token=False),
+    ("GET", "/api/transcribe"): Route(lambda app, q, body: app.transcribe_status(), token=True),
     ("POST", "/api/transcribe/start"): Route(lambda app, q, body: app.transcribe_start(), token=True),
     ("POST", "/api/transcribe/stop"): Route(lambda app, q, body: app.transcribe_stop(), token=True),
     ("POST", "/api/transcribe/stream/start"): Route(lambda app, q, body: app.transcribe_stream_start(body), token=True),
     ("POST", "/api/transcribe/stream/feed"): Route(lambda app, q, body: app.transcribe_stream_feed(q, body), token=True,
                                                    raw=True, limit=(transcribe_engine.MAX_FEED, transcribe_engine.TOO_LARGE)),
     ("POST", "/api/transcribe/stream/finish"): Route(lambda app, q, body: app.transcribe_stream_finish(q), token=True),
-    ("GET", "/api/speech"): Route(lambda app, q, body: (200, app.speech.status()), token=False),
+    ("GET", "/api/speech"): Route(lambda app, q, body: (200, app.speech.status()), token=True),
     ("POST", "/api/speech/start"): Route(lambda app, q, body: app.speech_start(body), token=True),
     ("POST", "/api/speech/feed"): Route(lambda app, q, body: app.speech_feed(q, body), token=True, raw=True,
                                         limit=SPEECH_FEED_LIMIT),
     ("POST", "/api/speech/finish"): Route(lambda app, q, body: app.speech_finish(q), token=True),
     ("POST", "/api/ocr/read"): Route(lambda app, q, body: app.ocr_read(body), token=True, raw=True),
-    ("GET", "/api/whisper"): Route(lambda app, q, body: (200, app.whisper_status()), token=False),
+    ("GET", "/api/whisper"): Route(lambda app, q, body: (200, app.whisper_status()), token=True),
     ("POST", "/api/whisper/install"): Route(lambda app, q, body: app.whisper_install(body), token=True),
     ("POST", "/api/whisper/model"): Route(lambda app, q, body: app.whisper_model(body), token=True),
     ("POST", "/api/whisper/start"): Route(lambda app, q, body: app.whisper_start(body), token=True),
@@ -2033,10 +2134,10 @@ def make_handler(app: App):
             route = ROUTES.get(("GET", url.path))
             if route is None:
                 return self.reply(404, {"error": "not found"})
-            need = route.token(q) if callable(route.token) else route.token
-            if need and not self.token_ok():
+            if route.token and not self.token_ok():
                 return self.reply(403, {"error": "forbidden"})
-            self.answer(route, q, {})
+            body = {"code": self.headers.get("X-LP-Code") or ""} if url.path == "/api/session" else {}
+            self.answer(route, q, body)
 
         def refused(self) -> bool:
             """Host, Origin and token, the checks every POST passes, from the headers alone: True when one fails."""
@@ -2155,7 +2256,8 @@ def _instance_path(port: int) -> Path:
     return folder / f"{checkout}-{port}"
 
 
-def _verified_port(record: Path) -> int | None:
+def _verified_instance(record: Path) -> tuple | None:
+    """-> (port, launch secret) of the running page that the record names, once it has proved it knows the secret."""
     try:
         number, key = record.read_text(encoding="ascii").split()
         actual = int(number)
@@ -2167,7 +2269,7 @@ def _verified_port(record: Path) -> int | None:
     answer = chat_server.http_get(actual, "/api/instance?challenge=" + challenge, timeout=0.5, auth=False)
     expected = json.dumps(_proof(bytes.fromhex(key), actual, challenge)).encode()
     if answer and answer[0] == 200 and hmac.compare_digest(answer[2], expected):
-        return actual
+        return actual, bytes.fromhex(key)
     return None
 
 
@@ -2194,12 +2296,16 @@ def serve(ms, port: int = 8765, open_browser: bool = True, initial_hash: str = "
         # The first launcher may still be detecting hardware or binding a fallback port.
         until = time.monotonic() + 15
         while time.monotonic() < until:
-            actual = _verified_port(record)
-            if actual:
-                url = f"http://127.0.0.1:{actual}/{initial_hash}"
-                print(f"  local-ai-launchpad setup page: {url}\n  Already running in another window.")
-                if open_browser:
-                    webbrowser.open(url)
+            found = _verified_instance(record)
+            if found:
+                actual, secret = found
+                url = page_link(actual, make_code(secret, actual), initial_hash)
+                print(f"  local-ai-launchpad setup page: {url}\n  Already running in another window. "
+                      "The link works once.", flush=True)
+                # The running page deletes the file when the browser has used it.
+                opened = write_open_file(secret, actual, initial_hash) if open_browser else None
+                if opened:
+                    webbrowser.open(opened.as_uri())
                 return 0
             time.sleep(0.2)
         print("Another setup launch is in progress but could not be verified. Try again shortly.")
@@ -2219,23 +2325,27 @@ def _serve(ms, port, open_browser, initial_hash, record):
         print(f"Could not open a port between {port} and {port + 19}. Try --port N.")
         return 1
     app.follow.setup_port = server.server_address[1]
+    app.launch_secret = secrets.token_bytes(32)
     if record is not None:
-        app.launch_secret = secrets.token_bytes(32)
         try:
-            hardware.write_atomic(record, f"{app.follow.setup_port} {app.launch_secret.hex()}")
+            hardware.write_atomic(record, f"{app.follow.setup_port} {app.launch_secret.hex()}", mode=0o600)
         except OSError as exc:
             server.server_close()
             app.close()
             print(f"Could not save the setup page address: {exc}")
             return 1
-    target = f"{initial_hash}" if initial_hash else ""
-    url = f"http://127.0.0.1:{server.server_address[1]}/{target}"
-    print(f"\n  local-ai-launchpad setup page: {url}\n  Only this computer can open it. Press Ctrl+C to stop.\n")
+    actual = server.server_address[1]
+    url = page_link(actual, make_code(app.launch_secret, actual), initial_hash)
+    print(f"\n  local-ai-launchpad setup page: {url}\n  The link works once, on this computer. Press Ctrl+C to stop.\n",
+          flush=True)
     print(f"  Guard (what the local AI does): http://127.0.0.1:{server.server_address[1]}/guard")
     print(f"  {guard.mode_choice(os.environ, state.get('guard_mode'))[1]}")
     print(f"  {getattr(app, 'trace_text', '')}\n")
-    if open_browser:
-        threading.Timer(0.6, webbrowser.open, [url]).start()
+    remove_old_open_files()
+    opened = write_open_file(app.launch_secret, actual, initial_hash) if open_browser else None
+    timer = threading.Timer(0.6, webbrowser.open, [opened.as_uri()]) if opened else None
+    if timer:
+        timer.start()
 
     def watch():
         while True:
@@ -2253,6 +2363,9 @@ def _serve(ms, port, open_browser, initial_hash, record):
     finally:
         for sig, old in restore:
             signal.signal(sig, old)
+        if timer:
+            timer.cancel()
+        remove_port_open_files(actual)
         server.server_close()
         if hasattr(app, "close"):
             app.close()                 # stops the llama-server this page started, if any

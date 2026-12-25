@@ -50,6 +50,12 @@ def playwright_ready() -> bool:
         return False
 
 
+def signed_env(app, env: "dict | None" = None) -> dict:
+    """node_env() with what a check needs to get past the page token: the token itself and a fresh one-time code."""
+    return dict(env or node_env(), LP_PAGE_TOKEN=app.token,
+                LP_PAGE_CODE=tui.ui_server.make_code(app.launch_secret, app.follow.setup_port))
+
+
 READY = playwright_ready()
 # One skip for every real-browser class, so test_harness counts it once (the "no playwright" reason).
 NEEDS_BROWSER = unittest.skipUnless(READY, "needs node + playwright with chromium: npm ci && npx playwright install chromium")
@@ -77,11 +83,11 @@ class TestBrowser(tui.UiBase):
 
     def test_details_visibility_in_a_real_browser(self):
         done = subprocess.run(["node", str(HERE / "browser_check.js"), str(self.port), "details"], cwd=str(ROOT),
-                              env=node_env(), capture_output=True, text=True, timeout=60)
+                              env=signed_env(self.app), capture_output=True, text=True, timeout=60)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
 
     def test_layout_rendering_and_flows_in_a_real_browser(self):
-        done = subprocess.run(["node", str(HERE / "browser_check.js"), str(self.port)], cwd=str(ROOT), env=node_env(),
+        done = subprocess.run(["node", str(HERE / "browser_check.js"), str(self.port)], cwd=str(ROOT), env=signed_env(self.app),
                               capture_output=True, text=True, timeout=600)
         rows = [json.loads(line) for line in done.stdout.splitlines() if line.startswith("{")]
         self.assertGreaterEqual(len(rows), 64, done.stdout + done.stderr)
@@ -100,7 +106,7 @@ class TestBrowser(tui.UiBase):
         with unittest.mock.patch.dict(os.environ, {"PORT": str(tcs.free_port()), "EXTRA_ARGS": ""}), \
                 unittest.mock.patch.object(ms, "find_llama_server", return_value=tcs.FAKE):
             done = subprocess.run(["node", str(HERE / "browser_check.js"), str(self.port), "library", str(drive)],
-                                  cwd=str(ROOT), env=node_env(), capture_output=True, text=True, timeout=120)
+                                  cwd=str(ROOT), env=signed_env(self.app), capture_output=True, text=True, timeout=120)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertTrue(model.exists())
 
@@ -116,7 +122,7 @@ class TestBrowser(tui.UiBase):
             self.addCleanup(p.stop)
         self.app.chat.find_server = lambda: list(tcs.SERVER)
         self.addCleanup(self.app.chat.stop)
-        done = subprocess.run(["node", str(HERE / "browser_check.js"), str(self.port), "chat"], cwd=str(ROOT), env=node_env(),
+        done = subprocess.run(["node", str(HERE / "browser_check.js"), str(self.port), "chat"], cwd=str(ROOT), env=signed_env(self.app),
                               capture_output=True, text=True, timeout=600)
         rows = [json.loads(line) for line in done.stdout.splitlines() if line.startswith("{")]
         self.assertEqual(len(rows), 2, done.stdout + done.stderr)
@@ -229,7 +235,7 @@ class TestOcrEndToEnd(tui.UiBase):
         self.addCleanup(self.app.ocr.stop)
 
     def test_ocr_tab_start_read_stop_against_the_real_server(self):
-        done = subprocess.run(["node", str(HERE / "ocr_e2e_check.js"), str(self.port)], cwd=str(ROOT), env=node_env(),
+        done = subprocess.run(["node", str(HERE / "ocr_e2e_check.js"), str(self.port)], cwd=str(ROOT), env=signed_env(self.app),
                               capture_output=True, text=True, timeout=300)
         rows = [json.loads(line) for line in done.stdout.splitlines() if line.startswith("{")]
         self.assertEqual(len(rows), 7, done.stdout + done.stderr)
@@ -261,7 +267,7 @@ class TestBlindTestEndToEnd(tui.UiBase):
         self.addCleanup(self.app.blind_stop)
 
     def test_the_whole_blind_test_in_a_real_browser(self):
-        done = subprocess.run(["node", str(HERE / "blind_test_check.js"), str(self.port)], cwd=str(ROOT), env=node_env(),
+        done = subprocess.run(["node", str(HERE / "blind_test_check.js"), str(self.port)], cwd=str(ROOT), env=signed_env(self.app),
                               capture_output=True, text=True, encoding="utf-8", timeout=300)
         rows = [json.loads(line) for line in done.stdout.splitlines() if line.startswith("{")]
         self.assertEqual(len(rows), 12, done.stdout + done.stderr)
@@ -311,7 +317,7 @@ class TestSpeechPage(tui.UiBase):
         (eng.model_dir / "transcribe" / manifest["model"]["files"][0]["name"]).write_bytes(b"gguf")
 
     def test_speech_lab_records_through_both_real_engines_in_a_real_browser(self):
-        done = subprocess.run([self.node, str(HERE / "speech_check.js"), str(self.port)], cwd=str(ROOT), env=self.node_env,
+        done = subprocess.run([self.node, str(HERE / "speech_check.js"), str(self.port)], cwd=str(ROOT), env=signed_env(self.app, self.node_env),
                               capture_output=True, text=True, timeout=600)
         rows = [json.loads(line) for line in done.stdout.splitlines() if line.startswith("{")]
         self.assertGreaterEqual(len(rows), 30, done.stdout + done.stderr)
