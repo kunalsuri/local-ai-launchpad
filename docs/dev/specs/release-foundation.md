@@ -122,10 +122,10 @@ PR 3
 - [ ] Reload, a second start, `--no-browser` and every page still work (test: test_ui_server.TestPageSession.test_every_way_in)
 
 PR 4
-- [ ] `serve`, `compare.py` and `setup --test` refuse a second model (test: test_serve.TestOneModelInMemory)
-- [ ] An IQ2 file or a file at 97 percent of the budget is not "ok" (test: test_hf_discover.TestTightFits)
-- [ ] The engine start has no gap between finding a port and using it (test: test_ocr_engine.TestPortHandover)
-- [ ] GET requests at the guarded address are logged, within a limit per path (test: test_guard.TestGetLog)
+- [x] `serve`, `compare.py` and `setup --test` refuse a second model (test: test_serve.TestOneModelInMemory)
+- [x] An IQ2 file or a file at 97 percent of the budget is not "ok" (test: test_hf_discover.TestTightFits)
+- [x] The engine start has no gap between finding a port and using it (test: test_ocr_engine.TestPortHandover)
+- [x] GET requests at the guarded address are logged, within a limit per path (test: test_guard.TestGetLog)
 
 PR 5
 - [ ] The two engines use one host, and the audit still checks it (test: test_source_audit.TestSharedEngineHost)
@@ -148,6 +148,10 @@ PR 6
   draft release: that waits for PRs 3 to 5, and their entries must first go into `CHANGELOG.md`. capture.py ran with a real
   llama-server (b13368 now downloads in the container): the `views` scene works, the `setup` scene stops at llama.cpp's
   chat page, so the README shows one picture. Next: the owner merges PR 6; the draft release comes after PR 5.
+- [2026-12-25] PR 4 is ready on claude/project-thread-isbtxr. Limits proposed to the owner: above 95 percent of the memory
+  budget, and IQ1 and IQ2 files, are "Tight fit". A GET path gets one log line in 10 minutes. B-06: only the chat link of a
+  speech-only model is fixed. Still possible: the setup page's chat starts beside a `serve`. Next: the owner merges PRs 3
+  and 4, then PR 5.
 
 ## Tried and failed
 - The four merged branches were confirmed to be in `main`, but this session's GitHub access refuses to delete a branch
