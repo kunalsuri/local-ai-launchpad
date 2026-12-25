@@ -8,6 +8,7 @@ There is one launcher: `launchpad.bat` on Windows, `./launchpad.sh` on Linux and
 `--help` lists every flag.
 
 ```bash
+./launchpad.sh --version               # which version this is
 ./launchpad.sh setup --list            # recommendations for this machine, no download
 ./launchpad.sh setup --test            # re-run the speed test
 ./launchpad.sh setup --check-updates   # newer models that fit (serve also asks every CHECK_DAYS)

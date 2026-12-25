@@ -28,7 +28,7 @@ import capture  # noqa: E402
 PAGES = [ROOT / "README.md", ROOT / "models" / "README.md", APP / "tools" / "docs-media" / "README.md"] + USER_PAGES
 # The guides agents and contributors read: their links are checked too, so a moved rule cannot leave a dead link.
 GUIDES = ([ROOT / "AGENTS.md", ROOT / "CLAUDE.md", HERE / "README.md", ROOT / "CONTRIBUTING.md", ROOT / "SECURITY.md",
-           ROOT / "models" / "README.md", ROOT / "models" / "engines" / "README.md",
+           ROOT / "CHANGELOG.md", ROOT / "models" / "README.md", ROOT / "models" / "engines" / "README.md",
            ROOT / ".engines" / "README.md", ROOT / ".external-apps" / "README.md", ROOT / ".python" / "README.md"]
           + sorted(DEV_DOCS.rglob("*.md"))
           + sorted((ROOT / ".agents").rglob("*.md"))

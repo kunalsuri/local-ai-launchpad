@@ -46,9 +46,11 @@ local-ai-launchpad/
 │   │   ├── decisions.md           # Owner decisions, binding: an index table, then the entries
 │   │   └── specs/README.md       # The template for work that spans sessions
 │   └── media/                 # The documentation's pictures and videos
+│       ├── views-models.png   # My models, shown in the README
 │       └── manifest.json      # What each was made from (date, machine, llama-server, model)
 ├── LICENSE, NOTICE            # Apache License 2.0 and its copyright notice
-├── CONTRIBUTING.md, SECURITY.md # Contributions are not accepted for now; how to report a vulnerability privately
+├── CONTRIBUTING.md, SECURITY.md # Contributions are not accepted for now; how to report a vulnerability privately, and which versions get fixes
+├── CHANGELOG.md               # What each release gives a user; the newest heading names term.VERSION
 ├── .gitattributes             # Line endings per file type (the launchers need LF or CRLF)
 ├── .github/workflows/ci.yml   # Matrix CI: {ubuntu, macos, windows} on 3.14, coverage, personas, real browser
 ├── .github/workflows/llama-latest.yml # Every week: the real llama-server test with the latest stable llama.cpp
@@ -63,7 +65,7 @@ local-ai-launchpad/
 │   ├── skills/ledger-pass/SKILL.md # The final pass: wiki pages and the log without asking, backlog and decisions with the owner
 │   ├── skills/wiki-lint/SKILL.md # Check the wiki: broken pages, pages older than their code
 │   ├── rules/                 # Rules per area, read before editing it: utils.md, ui-and-tests.md, launchers.md
-│   └── reference/             # The full text: golden-rules.md, project.md, testing.md, ci.md
+│   └── reference/             # The full text: golden-rules.md, project.md, testing.md, ci.md, release.md
 ├── .claude/                   # Claude Code's own settings: settings.json (permissions, the push hook, orient.py and, in a cloud session, the bootstrap at session start), hooks/pre_push_gate.py, and skills/ (copies of .agents/skills/, made by tools/skills_sync.py)
 ├── .python-version            # 3.14, for uv and pyenv
 ├── .python/                   # Managed Python runtimes installed by uv; its contents are git-ignored
@@ -86,7 +88,7 @@ local-ai-launchpad/
     │   ├── model_setup.py         # Main CLI wizard, speed test, update checker, profile args; re-exports the hub and term names
     │   ├── bench.py               # The speed test (llama-bench), speed estimates and hardware-change notes
     │   ├── downloads.py           # The one place a model is downloaded (SHA-256 gate, resume, disk check); imports hub, state, gguf, term only
-    │   ├── term.py                # Terminal output at the bottom of the stack; MIN_PYTHON and require_python live here
+    │   ├── term.py                # Terminal output at the bottom of the stack; MIN_PYTHON, require_python and VERSION live here
     │   ├── hub.py                 # The one door to Hugging Face and Ollama (https-only, capped reads, model-file download); llama_install has its own GitHub opener
     │   ├── state.py               # The state file (STATE_FILE, key=value lines): one lock, atomic writes
     │   ├── hardware.py            # Hardware profiling (RAM, CPU, GPU, CUDA driver version, .hardware.env)

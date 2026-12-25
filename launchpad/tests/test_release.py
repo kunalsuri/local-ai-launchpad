@@ -3,8 +3,11 @@
 The project was called llama-cpp-launchpad and was MIT licensed. These tests keep both from creeping back in a
 copied file, a badge or a package manifest.
 """
+import importlib.util
 import json
 import re
+import subprocess
+import sys
 import unittest
 from pathlib import Path
 
@@ -84,6 +87,45 @@ class TestName(unittest.TestCase):
     def test_the_user_agent_names_the_new_repository(self):
         text = (ROOT / "launchpad" / "utils" / "hub.py").read_text(encoding="utf-8")          # hub.py holds USER_AGENT since A1b
         self.assertIn(f"github.com/kunalsuri/{NAME}", text)
+
+
+class TestVersion(unittest.TestCase):
+    UTILS = ROOT / "launchpad" / "utils"
+
+    def version(self):
+        found = re.findall(r'(?m)^VERSION = "([^"]*)"', (self.UTILS / "term.py").read_text(encoding="utf-8"))
+        self.assertEqual(len(found), 1, "term.py writes VERSION once")
+        return found[0]
+
+    def test_the_version_is_three_numbers(self):
+        self.assertRegex(self.version(), r"^\d+\.\d+\.\d+$")
+
+    def test_version_prints_one_line_and_starts_no_server(self):
+        want = f"{NAME} {self.version()}\n"
+        for args in (["--version"], ["--ui", "--version"]):
+            with self.subTest(args=args):
+                # A server would not exit, so the timeout fails the test if one starts.
+                done = subprocess.run([sys.executable, str(self.UTILS / "model_setup.py"), *args],
+                                      capture_output=True, text=True, timeout=30)
+                self.assertEqual((done.returncode, done.stdout), (0, want), done.stderr)
+
+    def test_the_windows_launcher_reaches_the_same_option(self):
+        spec = importlib.util.spec_from_file_location("dispatch", ROOT / "launchpad" / "scripts" / "lib" / "dispatch.py")
+        dispatch = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(dispatch)
+        self.assertEqual(dispatch.plan(["--version"]), ("model_setup.py", ["--ui", "--version"]))
+
+    def test_the_newest_changelog_heading_is_this_version(self):
+        headings = re.findall(r"(?m)^## (.*)$", (REPO / "CHANGELOG.md").read_text(encoding="utf-8"))
+        self.assertTrue(headings, "CHANGELOG.md has no '## ' heading")
+        self.assertRegex(headings[0], rf"^{re.escape(self.version())}(\s|$)")
+
+    def test_the_version_is_written_once(self):
+        assigns = [path.relative_to(self.UTILS).as_posix() for path in sorted(self.UTILS.rglob("*.py"))
+                   if re.search(r"(?m)^\s*(VERSION|__version__)\s*(:[^=\n]*)?=(?!=)", path.read_text(encoding="utf-8"))]
+        self.assertEqual(assigns, ["term.py"])
+        pkg = json.loads((ROOT / "launchpad" / "package.json").read_text(encoding="utf-8"))
+        self.assertNotIn("version", pkg)
 
 
 class TestLicence(unittest.TestCase):

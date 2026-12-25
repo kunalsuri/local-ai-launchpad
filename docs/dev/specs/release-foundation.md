@@ -154,7 +154,7 @@ PR 5
 - [ ] No topic of the setup server is over the size limit the PR sets, and the old tests pass (test: test_ui_server.TestTopicModules)
 
 PR 6
-- [ ] `--version` prints the one version, and the changelog names it (test: test_release.TestVersion)
+- [x] `--version` prints the one version, and the changelog names it (test: test_release.TestVersion)
 
 ## Progress
 - [2026-12-24] PR 1 is ready on claude/serene-newton-6zciyj. Open WebUI 0.14.3 was installed and started on Linux with a
@@ -166,6 +166,10 @@ PR 6
   Python in an empty copy of the project in a cloud container. The container cannot download llama.cpp (HTTP 403), so
   only CI runs the real llama-server. In CI (PR 60, commit 0ca3871) build b13368 answered one chat through the Guard and stopped; all 12 jobs
   passed. Not run: the weekly workflow (GitHub offers it only after the merge). Next: the owner merges PR 60, then PR 3.
+- [2026-12-25] The owner asked for the remaining PRs in parallel. PR 6 is ready on claude/project-thread-jdpfd3, without the
+  draft release: that waits for PRs 3 to 5, and their entries must first go into `CHANGELOG.md`. capture.py ran with a real
+  llama-server (b13368 now downloads in the container): the `views` scene works, the `setup` scene stops at llama.cpp's
+  chat page, so the README shows one picture. Next: the owner merges PR 6; the draft release comes after PR 5.
 - [2026-12-25] PR 3 is written on claude/project-thread-6z066u, while PR 4 and PR 6 run in other threads (the owner asked
   for this in chat). A real Chromium on Linux passed: link through a file, reload, all pages, log export, second start,
   second browser, restart. A fresh reviewer tried the attacks: one limit stays (design, point 8). Not tried: Windows,
