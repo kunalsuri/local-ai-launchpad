@@ -410,38 +410,52 @@ class TestClaims(unittest.TestCase):
         self.assertIn(f"Python {major}.{minor}", description)
         self.assertNotRegex(description, rf"Python {major}\b(?!\.)")
 
-    def test_the_setup_pages_token_is_said_to_stop_web_pages_not_programs_on_this_computer(self):
-        """GET /api/state has token=False and returns the token (utils/ui_server.py), so any program running as the
-        user that can reach the page's port reads it and then uses every action of the page, including switching the
-        Guard to log. The security guide, the setup page's doc and the README say so and do not present the token as a
-        barrier against local programs."""
-        source = " ".join((APP / "utils" / "ui_server.py").read_text(encoding="utf-8").split())
-        self.assertEqual(re.search(r'\("GET", "/api/state"\): Route\(.*?token=(\w+)\)', source).group(1), "False",
-                         "the fact the docs rest on")
-        self.assertIn('"token": self.token', source, "the state answer carries the token")
+    def test_the_setup_pages_token_is_said_to_stop_web_pages_and_other_accounts_not_your_own_programs(self):
+        """Every GET /api/ route but /api/instance and /api/session needs the token, and the state carries none
+        (utils/ui_server.py). A program running as the user can still get it. The security guide, the setup page's doc
+        and the README say both, and that the guarded address asks for no key."""
+        source = (APP / "utils" / "ui_server.py").read_text(encoding="utf-8")
+        gets = re.findall(r'\("GET", "(/api/[^"]*)"\): Route\(', source)
+        flags = dict(re.findall(r'\("GET", "(/api/[^"]*)"\): Route\((?:(?!\("(?:GET|POST)",).)*?token=(\w+)[,)]',
+                                source, re.S))
+        self.assertIn("/api/state", gets)
+        self.assertEqual(sorted(flags), sorted(gets), "every GET /api/ route says token=")
+        self.assertEqual(sorted(path for path, flag in flags.items() if flag != "True"),
+                         ["/api/instance", "/api/session"], "the facts the docs rest on")
+        state = section(source, "    def state(self) -> dict:", "\n    # --- ")
+        self.assertNotIn("token", state, "the state answer carries no token")
         for action in ("/api/guard/mode", "/api/chat/start", "/api/chat/stop", "/api/models/delete", "/api/install"):
-            self.assertEqual(re.search(rf'\("POST", "{action}"\): Route\(.*?token=(\w+)\)', source).group(1), "True", action)
+            self.assertRegex(source, rf'\("POST", "{action}"\): Route\(.*?token=True\)', action)
         guide = " ".join((DOCS / "guides" / "security.md").read_text(encoding="utf-8").split())
         page = " ".join((DOCS / "setup-page.md").read_text(encoding="utf-8").split())
         readme = " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
         texts = {"security.md": part(guide, "## The setup page's token", " ## "),
                  "setup-page.md": part(page, "Everything that changes something", "## "),
                  "README.md": part(readme, "- **The setup page**", "- **Network")}
-        self.assertIn("GET /api/state", texts["security.md"], "security.md is the one place that explains the token")
         for name, text in texts.items():
             with self.subTest(file=name):
-                self.assertRegex(text, r"(?i)other web pages")
-                if name != "security.md":
-                    self.assertIn("security.md#the-setup-pages-token", text, "one sentence, then the link to the source")
-                self.assertRegex(text, r"(?i)(not|no) (a )?(stop|barrier|protect)[^.]*(program|computer)|"
-                                       r"(does not|do not|cannot) (stop|keep out)[^.]*(program|computer)")
-        self.assertIn("GET /api/state", texts["security.md"], "the guide is the one place that says how")
-        self.assertRegex(texts["security.md"], r"(?i)switch(ing)? the Guard to log")
-        self.assertRegex(texts["security.md"], r"(?i)running as you")
+                self.assertRegex(text, r"(?i)stops other web pages in your browser")
+                self.assertRegex(text, r"(?i)other user accounts")
+                self.assertRegex(text, r"(?i)connect(ing)? to its port")
+                self.assertRegex(text, r"(?i)on a shared computer")
+                self.assertNotRegex(text, r"(?i)no longer (read|drive)")
+                self.assertRegex(text, r"(?i)not a barrier against (a program|programs) running as you")
+        token = texts["security.md"]
+        for needle in ("GET /api/instance", "GET /api/session", "the log export", "works once", "launchpad-open-",
+                       "0600", "home folder protect", "terminal output", "start Launchpad again"):
+            self.assertIn(needle, token)
+        self.assertRegex(token, r"(?i)switch(ing)? the Guard to log")
+        self.assertRegex(token, r"(?i)guarded address[^#]*asks for no key[^.]*other accounts can use")
+        self.assertRegex(token, r"(?i)checks and logs")
+        shared = section(token, "**What stays open on a shared computer.**", "**What it does not stop.**")
+        for needle in ("another account can put its own page on the port", "service worker", "cached page",
+                       "take the token", "This is not fixed", "launcher or the printed link",
+                       "while Launchpad is stopped", "Close old tabs"):
+            self.assertIn(needle, shared)
         for name in ("setup-page.md", "README.md"):
             with self.subTest(file=name, single_source=True):
                 self.assertIn("security.md#the-setup-pages-token", texts[name], "one sentence plus the link")
-                self.assertNotIn("GET /api/state", texts[name], "said once, in the guide")
+                self.assertNotIn("GET /api/", texts[name], "said once, in the guide")
 
     def test_serve_guide_says_the_guard_answers_on_port_and_llama_server_is_on_a_private_port(self):
         """serve.sh / serve.ps1 run utils/guard_run.py by default: PORT is the guard's address, llama-server is on a
@@ -484,15 +498,15 @@ class TestClaims(unittest.TestCase):
         self.assertRegex(text, r"(?i)after the start-up lines")
 
     def test_the_security_guide_names_the_two_same_user_gaps(self):
-        """The Guard does not defend against an agent running as you (it can read the proxy key), and GET /api/state hands
-        the page token to any local program. Both are documented, not fixed: the guide's sections that say so exist."""
+        """The Guard does not defend against an agent running as you (it can read the proxy key), and such a program can
+        also get the setup page's token. Both are documented, not fixed: the guide's sections that say so exist."""
         guide = (DOCS / "guides" / "security.md").read_text(encoding="utf-8")
         self.assertIn("**What a program running as you can do.**", guide)
         self.assertIn("## The setup page's token", guide)
         same_user = " ".join(section(guide, "**What a program running as you can do.**", "\n\n").split())
         token = " ".join(section(guide, "## The setup page's token", "\n## ").split())
         self.assertRegex(same_user, r"(?i)(running as you|same user)[^.]*(key|llama-server)|(key|llama-server)[^.]*(running as you|same user)")
-        self.assertRegex(token, r"/api/state[^.]*token")
+        self.assertRegex(token, r"(?i)program running as you[^.]*\.[^.]*browser file, the browser's storage or the record")
 
     def test_the_security_guide_keeps_the_anchors_other_pages_link_to(self):
         """README, the setup-page doc and the guides link to these sections; each is the single source for its claim."""

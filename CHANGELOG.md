@@ -33,6 +33,7 @@ What each release gives you. The guides linked here hold the details.
 - The Guard checks network use, the model file and agent requests. It logs them, or blocks them in block mode.
 - "This computer now" shows the memory, processor and graphics card in use, on the Guard page.
 - Traces go to a local MLflow, on by default. A switch on the Guard page turns them off.
+- The setup page opens with a link that works once. Other accounts that connect to its port cannot read it or use it. See [the setup page's token](docs/guides/security.md#the-setup-pages-token).
 
 ### Known limits
 - The Guard cannot see inside a model. It matches known patterns, so a new trick can get past it.
@@ -43,4 +44,5 @@ What each release gives you. The guides linked here hold the details.
 - The `ask` mode is not built yet; it works like `log`.
 - The Guard does not watch the connections of Open WebUI or MLflow.
 - On Windows, the access rights of the Open WebUI and MLflow data folders were not checked.
+- On a shared computer, other accounts can use a running model through the guarded address. An account that holds the setup page's port while Launchpad is stopped can take its token later.
 - See [the full list of limits](docs/guides/security.md#what-the-guard-cannot-do).

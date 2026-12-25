@@ -7,6 +7,7 @@
 // in tool cards. Both passed every fake-DOM scenario. Each check below names the rule it protects.
 "use strict";
 const { chromium } = require("playwright");
+const { keepToken } = require("./fake_dom.js");
 const { readFile } = require("node:fs/promises");
 
 const BASE = `http://127.0.0.1:${process.argv[2]}/`;
@@ -181,7 +182,7 @@ async function chatFlow(browser) {
 }
 
 (async () => {
-  const browser = await chromium.launch();
+  const browser = keepToken(await chromium.launch());
   if (process.argv[3] === "details") {
     // Deliberately unnamed controls tell us which parts of the disclosure inspect() actually checks.
     try {
@@ -360,6 +361,24 @@ async function chatFlow(browser) {
         await page.waitForSelector("#v-done:not([hidden])", { timeout: 5000 });
         check(name, [...problems, ...errors].join("; "));
       } catch (e) { check(name, "flow broke: " + e.message.split("\n")[0]); }
+      await context.close();
+    }
+
+    // The page was opened with no token, then the terminal's link in a second tab: the first tab starts by itself.
+    {
+      const context = await browser.newContext({ signedOut: true });
+      let detail = "";
+      try {
+        const page = await context.newPage();
+        await page.goto(BASE);
+        await page.waitForSelector("#lp-signin", { timeout: 10000 });
+        const second = await context.newPage();
+        await second.goto(BASE + "?code=" + process.env.LP_PAGE_CODE);
+        await second.waitForSelector("#v-use:not([hidden])", { timeout: 15000 });
+        await page.waitForSelector("#v-use:not([hidden])", { timeout: 15000 });
+        if (await page.locator("#lp-signin").count()) detail = "the sign-in notice stayed";
+      } catch (e) { detail = "the first tab did not start: " + e.message.split("\n")[0]; }
+      check("a tab left at the sign-in notice starts once another tab has signed in", detail);
       await context.close();
     }
 

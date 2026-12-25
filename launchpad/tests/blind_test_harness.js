@@ -25,10 +25,9 @@ async function load(cfg = {}) {
   const html = fs.readFileSync(PAGE, "utf8");
   const doc = fake.makeDocument(html);
   const clocks = fake.splitTimers();
-  const srv = { test: cfg.test || IDLE, board: cfg.board || EMPTY, models: cfg.models || LOCAL, token: "tok-1", down: false, calls: [], stored: [], on: cfg.on || {} };
+  const srv = { test: cfg.test || IDLE, board: cfg.board || EMPTY, models: cfg.models || LOCAL, token: "tok-1", down: false, kept: "tok-1", calls: [], stored: [], on: cfg.on || {} };
   const view = () => ({ ...srv.test, board: srv.board });
   const routes = {
-    "/api/state": () => [200, { token: srv.token }],
     "/api/models": () => [200, { models: srv.models }],
     "/api/blind": () => [200, view()],
     "/api/blind/start": () => { srv.test = running({}, "t" + srv.calls.length); return [202, view()]; },
@@ -50,12 +49,12 @@ async function load(cfg = {}) {
     const body = opts.body ? JSON.parse(opts.body) : null, token = (opts.headers || {})["X-LP-Token"];
     srv.calls.push({ url, body, token, method: opts.method || "GET" });
     if (srv.down) throw new TypeError("Failed to fetch");
-    if (url !== "/api/state" && url !== "/api/models" && token !== srv.token) return answer(403, { error: "forbidden" });
+    if (url !== "/api/models" && token !== srv.token) return answer(403, { error: "forbidden" });
     const out = await (srv.on[url] || routes[url])(body, srv);
     if (out instanceof Error) throw out;
     return answer(out[0], out[1]);
   };
-  const store = { getItem: () => null, setItem: (k, v) => srv.stored.push(k + "=" + v) };
+  const store = { getItem: (k) => (k === "lp_token" ? srv.kept : null), setItem: (k, v) => srv.stored.push(k + "=" + v) };
   fake.runScript(html, { document: doc, window: { addEventListener() {} }, navigator: { platform: "Linux" }, localStorage: store, sessionStorage: store,
     setTimeout: clocks.setTimeout, clearTimeout: clocks.clearTimeout, fetch, console }, PAGE);
   await settle();
@@ -248,11 +247,11 @@ const hasNot = (text, ...words) => { for (const w of words) expect(!text.include
     await p.click("clear"); await p.click("clear-yes");
     hasNot(p.visible(), "cannot be read"); has(p.visible(), "No votes yet");
   });
-  await check("the setup page goes away and comes back with a new token", async () => {
+  await check("the setup page goes away and comes back with a new token, kept by the tab that opened its link", async () => {
     const p = await load({ test: running({}) });
     p.srv.down = true; await p.tick();
     has(p.visible(), "not answering"); expect(p.timers.list.length === 1, "it tries again");
-    p.srv.down = false; p.srv.token = "tok-2"; p.srv.test = IDLE; await p.tick();
+    p.srv.down = false; p.srv.token = p.srv.kept = "tok-2"; p.srv.test = IDLE; await p.tick();
     hasNot(p.visible(), "not answering"); expect(p.shown("setup"), "the setup card");
   });
   await check("prompts and answers are not put into the browser's storage", async () => {

@@ -1,8 +1,8 @@
 ---
 sources: [launchpad/utils/guard.py, launchpad/utils/guard_run.py, launchpad/utils/guard_rules.json, launchpad/ui/guard/index.html]
 tests: [launchpad/tests/test_guard.py, launchpad/tests/test_guard_run.py, launchpad/tests/test_guard_traces.py]
-decisions: [D-03, D-07, D-09]
-checked_at: 7597412
+decisions: [D-03, D-07, D-09, D-20]
+checked_at: f3f11e4
 ---
 # The Guard
 
@@ -25,6 +25,7 @@ Watches what the local AI does and reports it on the Guard page (`/guard`). Full
 - It talks only to 127.0.0.1.
 - A check that could not run is a warning that says where it looked (rule 5).
 - Speech programs are watched for network only, not audio or text (D-03).
+- The guarded address asks for no key, so other accounts can use it (D-20). The log export needs the setup page's token.
 - Programs that talk to llama-server's own port, not the guarded address, are not checked. The page says so.
 
 ## Traps

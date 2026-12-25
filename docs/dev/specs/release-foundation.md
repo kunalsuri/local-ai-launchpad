@@ -74,6 +74,28 @@ maintainer about new ones every Monday. MLflow 3.18.1 to 3.19.0.
 - Must still work: page reload, a second start that finds a running server, `--no-browser` (print the link), all pages in
   `launchpad/ui/`. Cover the guarded address and the log export named in B-10, or give the owner the choices.
 - Before the push, one fresh Opus subagent reviews security, with only the diff and this spec.
+- **Design.** The token header `X-LP-Token` stays. What changes is how a page gets the token.
+  1. A code is `NONCE.MAC`. NONCE is random (at least 128 bits), MAC is HMAC-SHA256 of `open:PORT:NONCE` with the
+     launch secret of the running server. A second start reads that secret from its private record, so it can make a
+     code too. The server keeps the used nonces and refuses a second use. The launch secret now also exists for port 0.
+  2. `GET /api/session` with the code in the header `X-LP-Code` answers `{"token": ...}` once, else 403. The header keeps
+     web pages of other sites out (no CORS). The code is never read from the request's address.
+  3. The terminal prints the link `http://127.0.0.1:PORT/?code=CODE#HASH`. A page opened with it asks for the token,
+     removes the code from the address bar and keeps the token in `localStorage`. Not a cookie: every port of 127.0.0.1
+     gets the same cookies, so a cookie would reach other programs.
+  4. The browser is not started with the link, because its command line is public. It is started with the `file://`
+     address of a new file that only the user can read (mode 0600 from its creation), with its own code, which sends
+     the browser on. The file is in the home folder and not hidden: a snap browser (Firefox on Ubuntu) cannot read
+     hidden folders. The server deletes it when the code is used and when it stops. If the file cannot be written, the
+     terminal says so and the printed link still works.
+  5. Every `/api/` GET needs the token, except `/api/instance` and `/api/session`. The page files stay open: they hold
+     no data. The log export is fetched with the token and saved from the page.
+  6. `api()` in `core.js` waits for the token. On 403 it reads `localStorage` again and tries once more (another tab may
+     have a new token). After that every page shows one notice: open the link from the terminal, or start Launchpad again.
+  7. The guarded address keeps asking for no key (the owner chose this on 2026-12-25). The guide says what that means.
+  8. Known limit, written in the guide: another account that holds the port while Launchpad is stopped can leave a
+     service worker or a cached page in the user's browser, and take the token later. A new address for each start would
+     close it; that changes how the page is opened, so it is a proposal for the owner.
 
 **PR 4, reliability**
 - B-23: no two models in memory. Cover `serve`, `compare.py` and `launchpad setup --test`.
@@ -117,9 +139,9 @@ PR 2
 - [x] Each workflow file pins its actions (test: test_harness.TestWorkflowPins)
 
 PR 3
-- [ ] Another account's request to `/api/state` gets no token (test: test_ui_server.TestPageSession.test_state_gives_no_token)
-- [ ] A one-time code works once, and never appears in a command line (test: test_ui_server.TestPageSession.test_the_code_works_once_and_is_not_in_a_command_line)
-- [ ] Reload, a second start, `--no-browser` and every page still work (test: test_ui_server.TestPageSession.test_every_way_in)
+- [x] Another account's request to `/api/state` gets no token (test: test_ui_server.TestPageSession.test_state_gives_no_token)
+- [x] A one-time code works once, and never appears in a command line (test: test_ui_server.TestPageSession.test_the_code_works_once_and_is_not_in_a_command_line)
+- [x] Reload, a second start, `--no-browser` and every page still work (test: test_ui_server.TestPageSession.test_every_way_in)
 
 PR 4
 - [ ] `serve`, `compare.py` and `setup --test` refuse a second model (test: test_serve.TestOneModelInMemory)
@@ -148,6 +170,10 @@ PR 6
   draft release: that waits for PRs 3 to 5, and their entries must first go into `CHANGELOG.md`. capture.py ran with a real
   llama-server (b13368 now downloads in the container): the `views` scene works, the `setup` scene stops at llama.cpp's
   chat page, so the README shows one picture. Next: the owner merges PR 6; the draft release comes after PR 5.
+- [2026-12-25] PR 3 is written on claude/project-thread-6z066u, while PR 4 and PR 6 run in other threads (the owner asked
+  for this in chat). A real Chromium on Linux passed: link through a file, reload, all pages, log export, second start,
+  second browser, restart. A fresh reviewer tried the attacks: one limit stays (design, point 8). Not tried: Windows,
+  macOS, Firefox, Safari, a snap browser, a real second account. Next: the owner merges PR 3; PR 5 needs PR 3 and PR 4.
 
 ## Tried and failed
 - The four merged branches were confirmed to be in `main`, but this session's GitHub access refuses to delete a branch

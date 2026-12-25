@@ -110,7 +110,7 @@ function pollLlama(delay) {
 }
 
 async function llamaContinue() {
-  try { const fresh = await apiSoft("/api/state"); if (fresh && fresh.token) { S = fresh; LP.token = S.token; } } catch (e) {}
+  try { const fresh = await apiSoft("/api/state"); if (fresh && fresh.os) S = fresh; } catch (e) {}
   renderMachine(); renderWarn();
   if (lastDone) { try { history.pushState(null, "", location.pathname + location.search); } catch (e) {} markNav(""); view = ""; return done(lastDone); }
   navigate("");
