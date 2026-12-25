@@ -24,6 +24,7 @@ import engines  # noqa: E402
 sys.path.insert(0, str(HERE.parent / "engines"))
 import engine_server  # noqa: E402
 from fakes import free_port, wait_until  # noqa: E402
+import engine_host  # noqa: E402
 import ocr_engine  # noqa: E402
 
 FAKE = HERE / "fake_ocr_engine.py"
@@ -104,9 +105,9 @@ class TestStatus(Base):
     def test_the_pull_command_is_shown_from_the_project_folder(self):
         root = engines.ROOT
         argv = [str(root / ".engines" / "ocria" / "bin" / "python"), str(root / "launchpad" / "engines" / "ocria" / "server.py"), "--pull"]
-        self.assertEqual(ocr_engine.shown(argv, windows=False), ".engines/ocria/bin/python launchpad/engines/ocria/server.py --pull")
+        self.assertEqual(engine_host.shown(argv, windows=False), ".engines/ocria/bin/python launchpad/engines/ocria/server.py --pull")
         argv = [str(root / ".engines" / "ocria" / "Scripts" / "python.exe"), str(root / "launchpad" / "engines" / "ocria" / "server.py"), "--pull"]
-        self.assertEqual(ocr_engine.shown(argv, windows=True), ".engines\\ocria\\Scripts\\python.exe launchpad\\engines\\ocria\\server.py --pull")
+        self.assertEqual(engine_host.shown(argv, windows=True), ".engines\\ocria\\Scripts\\python.exe launchpad\\engines\\ocria\\server.py --pull")
 
     def test_set_up_but_model_missing_then_installed(self):
         eng = self.make()
@@ -443,7 +444,7 @@ class TestSetupSteps(unittest.TestCase):
         folder = Path(tempfile.mkdtemp(prefix="lp-ocr-readme-"))
         self.addCleanup(shutil.rmtree, folder, True)
         (folder / "README.md").write_text("# Nothing here\n", encoding="utf-8")
-        steps, looked = ocr_engine.setup_steps(folder, windows=False)
+        steps, looked = engine_host.setup_steps(folder, windows=False)
         self.assertEqual(steps, [])
         self.assertIn("README.md", looked)
         self.assertTrue(re.search(r"(?i)set it up", looked), looked)

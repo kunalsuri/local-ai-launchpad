@@ -1676,9 +1676,10 @@ class TestImportLayers(unittest.TestCase):
         "domain": ["hf_radar", "barometer", "local_models", "library", "router", "downloads", "llama_install",
                    "chat_server", "guard", "clients", "detect_tools", "compare", "bench", "engines",
                    "blind_test",      # Labs, Blind Test: uses compare for the run and state for its file's place and lock
-                   "ocr_engine",      # the OCR page's engine: uses engines and chat_server, used by ui_server
+                   "engine_host",     # what the two engines share: uses engines and chat_server
+                   "ocr_engine",      # the OCR page's engine: uses engine_host, used by ui_server
                    "whisper_server",  # the Speech lab's whisper-server: uses chat_server, downloads, hardware and llama_install
-                   "transcribe_engine",   # the Speech lab's engine: same pattern; borrows ocr_engine's setup-step helpers
+                   "transcribe_engine",   # the Speech lab's engine: uses engine_host, used by ui_server
                    "speech_lab",      # the Speech lab's comparison: stdlib only, takes the two hosts as arguments
                    "external_apps",   # uses engines and chat_server, used by ui_server and guard_run
                    "live_stats",      # the Guard page's "This computer now" card: uses hardware, used by ui_server
