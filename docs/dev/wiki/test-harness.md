@@ -2,7 +2,7 @@
 sources: [launchpad/tests/run.py, launchpad/tests/fakes.py, launchpad/tests/faults.py, launchpad/tests/props.py, launchpad/tools/mutate.py, .claude/hooks/pre_push_gate.py, .github/workflows/ci.yml, .github/workflows/llama-latest.yml, launchpad/tools/real_llama.py]
 tests: [launchpad/tests/test_harness.py, launchpad/tests/test_properties.py, launchpad/tests/test_network_faults.py, launchpad/tests/test_mutate.py, launchpad/tests/test_real_llama_server.py]
 decisions: []
-checked_at: c268be6
+checked_at: 73b87a1
 ---
 # The test harness
 
