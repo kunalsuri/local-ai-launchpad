@@ -105,10 +105,10 @@ def pull(models_module=None, say=print) -> str:
     return models_module.pull(MODEL)
 
 
-def make_server(port: int, reader: Reader | None = None):
+def make_server(port: int, reader: Reader | None = None, sock=None):
     reader = reader or Reader()
     return engine_server.make_server(
-        port, name="ocria", max_body=MAX_BODY, post_routes={"/v1/ocr": reader.read},
+        port, sock=sock, name="ocria", max_body=MAX_BODY, post_routes={"/v1/ocr": reader.read},
         health=lambda: {"status": "ok", "engine": "ocria", "model": MODEL, "model_installed": model_installed()})
 
 
@@ -118,6 +118,7 @@ def main(argv: list | None = None) -> int:
     what.add_argument("--pull", action="store_true", help="download the model once")
     what.add_argument("--file", help="read one file and print its Markdown")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT, help=f"port on 127.0.0.1 (default {DEFAULT_PORT})")
+    parser.add_argument("--listen-socket", help="a socket the launcher bound: fd:N or stdin (used instead of --port)")
     args = parser.parse_args(argv)
     use_model_dir()
     if args.pull:
@@ -132,7 +133,7 @@ def main(argv: list | None = None) -> int:
         return 0
     if not model_installed():
         print(f"The model is not in {use_model_dir()} yet: run this with --pull first.", file=sys.stderr)
-    engine_server.run(make_server(args.port), "OCRia-nano")
+    engine_server.run(make_server(args.port, sock=engine_server.listen_socket(args.listen_socket)), "OCRia-nano")
     return 0
 
 

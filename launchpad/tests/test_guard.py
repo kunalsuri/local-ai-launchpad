@@ -209,6 +209,11 @@ RULES_TEXT = json.dumps({"rules": [
 ]})
 
 
+# The timing checks count this thread's CPU time, so other work on a busy CI machine does not count. Windows updates
+# thread_time about every 16 ms, too coarse for the short samples, so wall time is used there.
+cpu_clock = time.perf_counter if sys.platform == "win32" else time.thread_time
+
+
 class TestRules(unittest.TestCase):
     def setUp(self):
         tmp = Path(tempfile.mkdtemp())
@@ -259,9 +264,9 @@ class TestRules(unittest.TestCase):
             timing would)."""
             best = float("inf")
             for _ in range(3):
-                start = time.monotonic()
+                start = cpu_clock()
                 guard.scan(text, "output", rules)
-                best = min(best, time.monotonic() - start)
+                best = min(best, cpu_clock() - start)
                 if best < enough or (enough and best > 3 * enough):
                     break               # under the limit, or so far over it that it is a runaway, not noise
             return best
@@ -290,12 +295,12 @@ class TestRules(unittest.TestCase):
         short, full = ((token * (window // len(token) + 1))[:n] for n in (window // 16, window))
         t_short = t_full = float("inf")
         for sample in range(40):
-            start = time.perf_counter()
+            start = cpu_clock()
             for _ in range(16):
                 guard.scan(short, rule["where"][0], [rule])
-            middle = time.perf_counter()
+            middle = cpu_clock()
             guard.scan(full, rule["where"][0], [rule])
-            t_short, t_full = min(t_short, middle - start), min(t_full, time.perf_counter() - middle)
+            t_short, t_full = min(t_short, middle - start), min(t_full, cpu_clock() - middle)
             if sample >= 4 and t_full < 2 * t_short:
                 break
         return t_full / t_short
@@ -2690,6 +2695,136 @@ class TestRequestLines(GuardBase):
         (line,) = self.request_lines()
         self.assertEqual((line["http.response.status_code"], line["gen_ai.usage.input_tokens"]), (200, 11))
         self.assertGreaterEqual(line["duration_ms"], 0)
+
+
+class TestGetLog(GuardBase):
+    """A GET at the guarded address leaves a line in the log: the first of a (path, status) at once, then one line per
+    GET_EVERY seconds with the count, so the chat page's polling does not flood the log."""
+
+    def setUp(self):
+        super().setUp()
+        self.now = 1000.0
+        self.g = guard.Guard(self.log, system="Linux", which=self.which, run=self.run, mode="log",
+                             clock=lambda: self.now)
+        self.up = QuickServer(("127.0.0.1", 0), Upstream)
+        threading.Thread(target=self.up.serve_forever, daemon=True).start()
+        self.addCleanup(self.up.server_close)
+        self.addCleanup(self.up.shutdown)
+        # A line is written after the answer, so a test waits for the call to end, not for the answer.
+        self.seen = threading.Semaphore(0)
+        saw = self.g.saw_get
+
+        def done(*args, **kw):
+            try:
+                saw(*args, **kw)
+            finally:
+                self.seen.release()
+        self.g.saw_get = done
+        self.proxy = guard.AuditProxy(self.g, self.up.server_address[1])
+        self.port = self.proxy.start(0)
+        self.addCleanup(self.proxy.stop)
+
+    def get(self, path, **headers):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        try:
+            conn.request("GET", path, headers={"Host": f"127.0.0.1:{self.port}", **headers})
+            r = conn.getresponse()
+            got = r.status, r.read()
+        finally:
+            conn.close()
+        self.assertTrue(self.seen.acquire(timeout=10), "the handler did not report the GET")
+        return got
+
+    def lines(self):
+        if not self.log.exists():
+            return []
+        entries = [json.loads(x) for x in self.log.read_text(encoding="utf-8").splitlines()]
+        return [e for e in entries if e["kind"] == "get"]
+
+    def told(self):
+        return [(e["path"], e.get("http.response.status_code"), e["count"]) for e in self.lines()]
+
+    def test_the_first_get_is_written_at_once_and_repeats_are_counted(self):
+        self.assertEqual(self.get("/health"), (200, UPSTREAM_GET))
+        (line,) = self.lines()
+        self.assertEqual((line["severity"], line["path"], line["http.response.status_code"], line["count"],
+                          line["client"], line["text"]), ("info", "/health", 200, 1, "other", "GET /health"))
+        for _ in range(3):
+            self.get("/health")
+        self.now += guard.GET_EVERY - 1
+        self.get("/health")
+        self.assertEqual(len(self.lines()), 1, "nothing more before GET_EVERY is over")
+        self.now += 1
+        self.get("/health", **{"User-Agent": "opencode/1.0"})
+        self.assertEqual(self.told(), [("/health", 200, 1), ("/health", 200, 5)])
+        self.assertEqual(self.lines()[-1]["client"], "opencode", "the client of the latest GET")
+        self.assertEqual(guard.verify_log(self.log), (True, 2, ""))
+
+    def test_stopping_the_proxy_writes_what_was_counted(self):
+        for _ in range(3):
+            self.get("/health")
+        self.get("/props")
+        self.proxy.stop()
+        self.assertEqual(self.told(), [("/health", 200, 1), ("/props", 200, 1), ("/health", 200, 2)])
+        self.proxy.stop()
+        self.assertEqual(len(self.lines()), 3, "written once")
+
+    def test_the_query_is_not_kept_and_a_long_path_is_cut(self):
+        self.get("/health?key=sk-secret#frag")
+        self.get("/health?key=other-secret")
+        self.get("/" + "a" * (guard.PATH_CHARS + 100))
+        self.assertEqual([e["path"] for e in self.lines()], ["/health", "/" + "a" * (guard.PATH_CHARS - 1)])
+        self.assertNotIn("secret", self.log.read_text(encoding="utf-8"))
+
+    def test_refusals_pages_and_a_stopped_model_are_logged_each_with_its_status(self):
+        self.proxy.pages = guard.project_pages()
+        self.assertEqual(self.get("/tasks/")[0], 200)
+        self.assertEqual(self.get("/health", **{"Sec-Fetch-Site": "cross-site"})[0], 403)
+        self.assertEqual(self.get("/tasks/", Host="evil.example")[0], 403)
+        self.assertEqual(self.get("/health")[0], 200)
+        self.up.shutdown()
+        self.up.server_close()
+        self.assertEqual(self.get("/health")[0], 502)
+        self.assertEqual(self.told(), [("/tasks/", 200, 1), ("/health", 403, 1), ("/tasks/", 403, 1),
+                                       ("/health", 200, 1), ("/health", 502, 1)])
+
+    def test_new_paths_past_the_cap_share_one_line(self):
+        for n in range(guard.GET_KEYS):
+            self.g.saw_get(f"/p{n}", 200, "other")
+        for n in range(200):
+            self.g.saw_get(f"/flood{n}", 200, "other")
+        self.g.saw_get("/p0", 404, "other")             # a new status past the cap counts there too
+        lines = self.lines()
+        self.assertEqual(len(lines), guard.GET_KEYS + 1)
+        self.assertEqual((lines[-1]["path"], lines[-1]["count"]), (guard.OTHER_PATHS, 1))
+        self.assertNotIn("http.response.status_code", lines[-1], "it holds more than one status")
+        self.g.flush_gets()
+        self.assertEqual(self.told()[-1], (guard.OTHER_PATHS, None, 200))
+        self.assertEqual(len(self.lines()), guard.GET_KEYS + 2)
+
+    def test_the_pages_list_of_events_and_of_terminal_runs_do_not_hold_gets(self):
+        with mock.patch("guard.os.getpid", return_value=os.getpid() + 1), mock.patch.object(self.g, "writer", "guard_run"):
+            self.g.record("info", "request", "a request")
+            self.get("/health")
+        self.assertEqual([e["kind"] for e in self.g.status()["events"]], ["request"])
+        self.assertEqual([e["kind"] for e in self.g.elsewhere()], ["request"], "polling must not push requests out")
+
+    def test_a_log_that_cannot_be_written_does_not_break_the_answer(self):
+        self.log.mkdir()
+        self.assertEqual(self.get("/health"), (200, UPSTREAM_GET))
+        self.assertIn("could not be written", self.g.log_error)
+
+    def test_counting_from_many_threads_loses_nothing(self):
+        def poll():
+            for _ in range(200):
+                self.g.saw_get("/slots", 200, "other")
+        threads = [threading.Thread(target=poll) for _ in range(8)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.g.flush_gets()
+        self.assertEqual([c for _, _, c in self.told()], [1, 1599])
 
 
 class TestElsewhere(GuardBase):

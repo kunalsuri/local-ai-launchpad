@@ -20,6 +20,8 @@ sys.path.insert(0, str(HERE.parent / "utils"))
 import chat_server  # noqa: E402
 import engines  # noqa: E402
 import transcribe_engine  # noqa: E402
+from fakes import free_port  # noqa: E402
+from test_ocr_engine import take  # noqa: E402
 
 FAKE = HERE / "fake_transcribe_engine.py"
 HALF_SECOND = b"\x01\x00" * 8000          # 16000 bytes: one word of the fake's text
@@ -49,7 +51,7 @@ class Base(unittest.TestCase):
         extra = {} if watch_every is None else {"watch_every": watch_every}
         eng = transcribe_engine.TranscribeEngine(
             system=system, environ=pinned_environ(), env_root=self.env_root, model_dir=self.model_dir,
-            base_port=base_port or chat_server.free_port(), watch=watch,
+            base_port=base_port or free_port(), watch=watch,
             command=command or (lambda port: [sys.executable, str(FAKE), "--port", str(port), *knobs]), **extra)
         self.addCleanup(eng.stop)
         return eng
@@ -143,6 +145,18 @@ class TestStartStop(Base):
         self.assertEqual((s["state"], s["port"]), ("stopped", None))
         self.assertIsNotNone(proc.poll())
         self.assertEqual(eng.stop()["state"], "stopped")
+
+    def test_no_other_program_can_take_the_port_between_choice_and_use(self):
+        taken = []
+        self.addCleanup(lambda: [t.close() for t in taken])
+
+        def command(port):
+            take(port, taken)
+            return [sys.executable, str(FAKE), "--port", str(port)]
+        eng = self.make(command=command)
+        self.assertEqual(eng.start()[0], 202)
+        self.assertEqual(taken, [], "another program took the port")
+        self.assertEqual(self.wait(eng, "running", "failed")["port"], eng.base_port)
 
     def test_start_twice_is_409(self):
         eng = self.make()

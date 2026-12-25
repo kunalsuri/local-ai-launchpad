@@ -195,6 +195,9 @@ def parser() -> argparse.ArgumentParser:
     return ap
 
 
+PORT_RETRIES = 3        # starts on another private port when somebody took the one chosen
+
+
 def port_busy(cs, port: int) -> int:
     """Say what holds the guarded port (and a free one) -> the exit status 1."""
     busy = cs.busy(port)
@@ -242,8 +245,28 @@ def main(argv=None) -> int:
                                       saved=state.get("guard_traces"))   # LP_TRACE_URL (MLflow), then the Guard page's switch
     stop = threading.Event()
     stop_on_signals(stop)
-    private = private_port(avoid=args.port)
-    code, body = cs.start(None, title, private, settings=passed)
+    # llama-server cannot be handed a bound port, so another program can take the private one before it binds: it is
+    # started again on another one (PORT_RETRIES times at most).
+    private, retries = private_port(avoid=args.port), 0
+
+    def move(why: str) -> None:
+        nonlocal private, retries
+        taken, retries = private, retries + 1
+        private = private_port(avoid=args.port)
+        text = (f"{why} and another program holds port {taken}; starting it again on private port {private} "
+                f"(retry {retries} of {PORT_RETRIES}).")
+        say(text)
+        watch.guard.record("warn", "session", text)
+
+    def launch() -> tuple:
+        while True:
+            code, body = cs.start(None, title, private, settings=passed)
+            if code == 409 and body.get("port_busy") and retries < PORT_RETRIES:
+                move("llama-server was not started")
+                continue
+            return code, body
+
+    code, body = launch()
     if code != 202:
         say(body.get("error") or "llama-server could not be started.")
         return 1
@@ -281,13 +304,31 @@ def main(argv=None) -> int:
             "other programs on this computer can reach that port without the guard. A newer llama.cpp closes it.")
     announce = Announcer(watch.guard)
     announce.poll()                                             # what the first check found (the chat template), after the mode line
-    last = time.monotonic()
+    last, ready = time.monotonic(), False
     try:
-        while proc.poll() is None and not stop.wait(0.25):
-            announce.poll()                                     # also what agents' replies and the connections check found
-            if time.monotonic() - last >= guard.EVERY:
-                follow(proc.pid)
-                last = time.monotonic()
+        while True:
+            while proc.poll() is None and not stop.wait(0.25):
+                ready = ready or cs.status().get("state") == "running"
+                announce.poll()                                 # also what agents' replies and the connections check found
+                if time.monotonic() - last >= guard.EVERY:
+                    follow(proc.pid)
+                    last = time.monotonic()
+            if (stop.is_set() or ready or cs.status().get("state") == "running" or retries >= PORT_RETRIES
+                    or not chat_server.port_in_use(private)):
+                break
+            cs.stop()                                           # removes the key file of the run that ended
+            if cs.reader is not None:
+                cs.reader.join(10)
+            move("llama-server stopped before it was ready")
+            code, body = launch()
+            if code != 202:
+                say(body.get("error") or "llama-server could not be started.")
+                break
+            proc = cs.proc
+            follow(proc.pid)                                    # the guarded address now leads to the new port
+            if watch.proxy is None:
+                say("The guarded address could not be opened again, so llama-server is stopped.")
+                break
     finally:
         # Always, even when llama-server is already gone: a terminal's Ctrl-C (Ctrl-Break on Windows) reaches both
         # programs, and the watcher thread that would remove the key file may not run again before this one exits.

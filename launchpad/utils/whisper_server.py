@@ -84,6 +84,7 @@ NOT_RUNNING = "whisper-server is not running. Start it first."
 SOCKET_HELP = "unix socket path ending in .sock"
 SOCKET_NAME = "whisper.sock"
 SOCKET_PATH_MAX = 100                # a Unix socket's path: at most 104 bytes on macOS, 108 on Linux (sun_path)
+PORT_RETRIES = 3                     # starts on another port when somebody took the one chosen
 HELP_TIMEOUT = 5.0                   # `whisper-server --help` prints and exits at once; Start waits for it
 OPEN_TO_PAGES = ("whisper-server listens on 127.0.0.1:{port}, because {why}. It has no password, so any web page open "
                  "in your browser can reach it: it can stop it, use it, and find out whether a file exists on this "
@@ -310,6 +311,50 @@ class WhisperServer:
                 "can install whisper.cpp's official release, or set WHISPER_SERVER to the program.")
 
     # --- start / stop ---
+    def _pick_port(self, tried=()) -> int:
+        return next((p for p in range(self.base_port, min(self.base_port + PORT_TRIES + 1, 65536))
+                     if p not in tried and not chat_server.port_in_use(p)
+                     and not chat_server.held_for_a_strict_bind(p)), 0)
+
+    def _spawn(self, program: str, argv: list):
+        return subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                env=llama_install.program_env(program), text=True, encoding="utf-8", errors="replace")
+
+    def _start_again(self, proc, port: int, reader, started: float, again: tuple) -> bool:
+        """whisper-server takes no socket from us, so another program can take its port before it binds. When it ended
+        before it was ready and the port is now held by something else, start it on another one, PORT_RETRIES times at
+        most. -> True when it was (a new watcher runs). The start time limit counts from the first start."""
+        program, argv, why, tried = again
+        if len(tried) >= PORT_RETRIES or not chat_server.port_in_use(port):
+            return False
+        reader.join(LAST_WORDS_WAIT)
+        with self.lifecycle:                     # not while stop() runs
+            with self.lock:
+                if proc is not self.proc or self.job.get("state") != "starting":
+                    return False
+            tried = (*tried, port)
+            new = self._pick_port(tried)
+            if not new:
+                return False
+            argv = list(argv)
+            argv[argv.index("--port") + 1] = str(new)
+            try:
+                child = self._spawn(program, argv)
+            except OSError:
+                return False
+            note = OPEN_TO_PAGES.format(port=new, why=why)
+            with self.lock:
+                self.proc = child
+                self.log.append(f"[launchpad] whisper-server stopped before it was ready and another program holds "
+                                f"port {port}; starting it again on port {new} (retry {len(tried)} of {PORT_RETRIES}).")
+                self.log.append("[launchpad] " + note)
+                self.job.update(port=new, open_to_pages=note, pid=child.pid)
+            reader = threading.Thread(target=self._read, args=(child,), daemon=True)
+            reader.start()
+            threading.Thread(target=self._watch, args=(child, new, reader, (program, argv, why, tried), started),
+                             daemon=True).start()
+            return True
+
     @chat_server.serialized_start
     def start(self, model_path) -> tuple:
         """-> (http status, body). 202 when whisper-server was started (it is "starting" until /health answers 200).
@@ -343,16 +388,14 @@ class WhisperServer:
         if sock:
             argv = [program, "--host", sock, "-m", str(model_path), "--inference-path", "/inference"]
         else:
-            port = next((p for p in range(self.base_port, min(self.base_port + PORT_TRIES + 1, 65536))
-                         if not chat_server.port_in_use(p) and not chat_server.held_for_a_strict_bind(p)), 0)
+            port = self._pick_port()
             if not port:
                 return release(409, f"No free port was found for whisper-server (looked at 127.0.0.1, ports {self.base_port} "
                                     f"to {self.base_port + PORT_TRIES}). Stop a program that uses one of them and try again.")
             open_to_pages = OPEN_TO_PAGES.format(port=port, why=why_port)
             argv = [program, "--host", "127.0.0.1", "--port", str(port), "-m", str(model_path), "--inference-path", "/inference"]
         try:
-            proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                    env=llama_install.program_env(program), text=True, encoding="utf-8", errors="replace")
+            proc = self._spawn(program, argv)
         except OSError as e:
             _remove_socket(sock)
             error = f"whisper-server could not be started: {e}"
@@ -368,7 +411,8 @@ class WhisperServer:
                         "open_to_pages": open_to_pages, "pid": proc.pid, "started": time.time()}
         reader = threading.Thread(target=self._read, args=(proc,), daemon=True)
         reader.start()
-        threading.Thread(target=self._watch, args=(proc, sock or port, reader), daemon=True).start()
+        again = None if sock else (program, argv, why_port, ())
+        threading.Thread(target=self._watch, args=(proc, sock or port, reader, again), daemon=True).start()
         return 202, self.status()
 
     def _read(self, proc) -> None:
@@ -391,10 +435,11 @@ class WhisperServer:
             reader.join(LAST_WORDS_WAIT)
         self._set(proc, ("starting", "running"), state="failed", error=why + self._tail(), exit_code=proc.poll())
 
-    def _watch(self, proc, where, reader) -> None:
-        """where: the program's socket path or port. Once the program has ended, its private socket goes too."""
+    def _watch(self, proc, where, reader, again=None, started=None) -> None:
+        """where: the program's socket path or port. Once the program has ended, its private socket goes too.
+        again: what _start_again needs, for a program on a port."""
         sock = where if isinstance(where, str) else ""
-        started, next_watch = self.clock(), None
+        started, next_watch = self.clock() if started is None else started, None
         while True:
             code = proc.poll()
             with self.lock:
@@ -405,6 +450,8 @@ class WhisperServer:
                     _remove_socket(sock)
                 return
             if code is not None:
+                if state == "starting" and again and self._start_again(proc, where, reader, started, again):
+                    return
                 if state in ("starting", "running"):
                     why = ("whisper-server stopped unexpectedly" if state == "running"
                            else "whisper-server stopped before it was ready")

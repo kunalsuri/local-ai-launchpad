@@ -106,7 +106,9 @@ offered, its maker, parameters, uses, licence, release date, estimated speed her
 comes from with their downloads. The first model of the list is shown when the page opens; a search shows its first
 result.
 
-Each row carries one label, an icon and words: a green tick "Runs well here", an amber triangle "Runs, but slowly", a
+Each row carries one label, an icon and words: a green tick "Runs well here", an amber "Tight fit" (it runs, but it
+uses almost all the memory a model may use here, or its file is cut to about 2 bits; the row says which), an amber
+triangle "Runs, but slowly", a
 red cross "Too big here" (with what it needs and what this computer can give a model), an hourglass "No GGUF yet". A
 padlock icon means Hugging Face publishes a SHA-256 for every file; only such a model that runs gets **Download &
 test**, which starts the same download as the setup page. If a listing lacks exact sizes or checksums,

@@ -25,9 +25,9 @@ def work(body: bytes) -> dict:
     return {"bytes": len(body)}
 
 
-def make_server(port: int, work=work):
+def make_server(port: int, work=work, sock=None):
     return engine_server.make_server(
-        port, name=NAME, post_routes={"/v1/run": lambda body: (200, work(body))},
+        port, sock=sock, name=NAME, post_routes={"/v1/run": lambda body: (200, work(body))},
         health=lambda: {"status": "ok", "engine": NAME})
 
 
@@ -35,11 +35,12 @@ def main(argv: list | None = None) -> int:
     parser = argparse.ArgumentParser(description="Template engine.")
     parser.add_argument("--pull", action="store_true", help="download what the model needs, once")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
+    parser.add_argument("--listen-socket", help="a socket the launcher bound: fd:N or stdin (used instead of --port)")
     args = parser.parse_args(argv)
     if args.pull:
         print("Nothing to download for the template.")
         return 0
-    engine_server.run(make_server(args.port), "Template engine")
+    engine_server.run(make_server(args.port, sock=engine_server.listen_socket(args.listen_socket)), "Template engine")
     return 0
 
 

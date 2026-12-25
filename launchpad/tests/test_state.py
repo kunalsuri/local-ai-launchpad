@@ -227,6 +227,21 @@ class TestServeLock(Base):
         self.assertEqual(len(list(Path(self._dir.name).glob("state.serve.*.lock"))), state.SERVE_SLOTS)
 
 
+class TestWhoHoldsAModel(Base):
+    def test_serving_beside_my_own_lock_is_another_one(self):
+        with state.serve_lock():
+            self.assertFalse(state.serving(beside=1))
+            with state.serve_lock():
+                self.assertTrue(state.serving(beside=1))
+
+    def test_comparing_follows_the_compare_lock_and_makes_no_file(self):
+        self.assertFalse(state.comparing())
+        self.assertEqual(list(Path(self._dir.name).glob("*.compare.lock")), [])
+        with state.compare_lock():
+            self.assertTrue(state.comparing())
+        self.assertFalse(state.comparing())
+
+
 class TestPath(Base):
     def test_path_follows_state_file_at_call_time(self):
         self.assertEqual(state.path(), self.file)

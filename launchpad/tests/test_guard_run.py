@@ -12,6 +12,7 @@ import os
 import queue
 import re
 import signal
+import socket
 import struct
 import subprocess
 import sys
@@ -166,6 +167,49 @@ class TestArguments(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn(f"Port {port} is already in use", out)
         self.assertNotIn("Guard on:", out)
+
+    def test_a_private_port_taken_before_llama_server_bound_it_is_replaced_and_said(self):
+        """llama-server cannot be handed a socket: when it ends before it was ready and another program holds its
+        private port, it is started again on another one, at most 3 times."""
+        for thieves in (1, 9):
+            with self.subTest(thieves=thieves):
+                held, ports, stops = [], [], []
+                self.addCleanup(lambda held=held: [h.close() for h in held])
+                real = chat_server._start_process
+
+                def start(argv, env, held=held, ports=ports, thieves=thieves):
+                    ports.append(int(argv[argv.index("--port") + 1]))
+                    if len(held) < thieves:                 # the gap: chosen and checked, not yet bound
+                        thief = socket.socket()
+                        thief.bind(("127.0.0.1", ports[-1]))
+                        held.append(thief)
+                    return real(argv, env)
+
+                def signals(stop):
+                    stops.append(stop)
+
+                def follow(watch, pid, *a, **kw):
+                    return real_tick(watch, pid, *a, **kw)
+
+                def ready(cs, port, *a, **kw):
+                    stops[0].set()                          # the model is up: end the run
+                    return {}
+                real_tick = guard.Follow.tick
+                timer = threading.Timer(40, lambda stops=stops: [s.set() for s in stops])
+                timer.start()
+                self.addCleanup(timer.cancel)
+                with mock.patch.object(chat_server, "_start_process", start), \
+                        mock.patch.object(chat_server.ChatServer, "_modalities", ready), \
+                        mock.patch.object(guard_run, "stop_on_signals", signals):
+                    code, out = self.run_main(["--port", str(free_port()), "--server", sys.executable,
+                                               "--server", FAKE, "--", "-m", "x.gguf"])
+                self.assertEqual(len(ports), min(thieves, 3) + 1, out)
+                self.assertEqual(len(set(ports)), len(ports), out)
+                self.assertIn(f"holds port {ports[0]}", out)
+                if thieves == 1:
+                    self.assertEqual(code, 0, out)
+                else:
+                    self.assertNotEqual(code, 0, out)
 
     def test_what_the_guard_found_in_the_last_interval_is_printed_before_it_shuts_down(self):
         """The loop polls the Announcer every 0.25 s and ends when `stop` is set, so an event recorded since the last
@@ -434,8 +478,9 @@ class TestRealRun(unittest.TestCase):
         self.assertEqual(guard.verify_log(self.log)[:1], (True,))
 
     def test_only_a_post_that_llama_server_answers_leaves_a_request_line(self):
-        """docs/guides/security.md ("Models started from the terminal") says so: a GET is passed on without a line, a
-        request refused for its Host gets a 403 and no line, and a POST llama-server answers gets exactly one."""
+        """docs/guides/security.md ("Models started from the terminal") says so: a GET leaves no request line (it has
+        its own "get" line, with a limit), a POST refused for its Host gets a 403 and no line, and a POST llama-server
+        answers gets exactly one."""
         proc = self.start()
         self.private_port()
         self.reader.wait_for(r"main: server is listening")

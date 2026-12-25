@@ -1642,7 +1642,8 @@ class TestImportLayers(unittest.TestCase):
                    "transcribe_engine",   # the Speech lab's engine: same pattern; borrows ocr_engine's setup-step helpers
                    "speech_lab",      # the Speech lab's comparison: stdlib only, takes the two hosts as arguments
                    "external_apps",   # uses engines and chat_server, used by ui_server and guard_run
-                   "live_stats"],     # the Guard page's "This computer now" card: uses hardware, used by ui_server
+                   "live_stats",      # the Guard page's "This computer now" card: uses hardware, used by ui_server
+                   "one_model"],      # may a model start now: serve, compare and the setup test ask it
         "app": ["ui_server", "model_setup", "guard_run", "serve"],
     }
     # (module, imported module) -> why it is still an upward import. Each one is a large change, left for later.

@@ -27,7 +27,7 @@ import downloads  # noqa: E402
 import hardware  # noqa: E402
 import speech_audio  # noqa: E402
 import whisper_server  # noqa: E402
-from fakes import make_fake_program  # noqa: E402
+from fakes import free_port, make_fake_program  # noqa: E402
 
 FAKE = HERE / "fake_whisper_server.py"
 GOOD_MODEL = b"lmgg" + bytes(range(256)) * 4       # whisper.cpp's file magic, then anything
@@ -64,7 +64,7 @@ class Base(unittest.TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
         kw.setdefault("start_timeout", 20.0)
-        srv = whisper_server.WhisperServer(base_port=base_port or chat_server.free_port(), **kw)
+        srv = whisper_server.WhisperServer(base_port=base_port or free_port(), **kw)
         self.addCleanup(srv.stop)
         return srv
 
@@ -215,7 +215,7 @@ class TestStartAndStop(Base):
         self.fail(f"the fake never printed its arguments: {status['log']}")
 
     def test_the_first_free_port_from_the_base_port_up_is_used_and_a_busy_one_skipped(self):
-        base = chat_server.free_port()
+        base = free_port()
         busy = socket.create_server(("127.0.0.1", base))
         self.addCleanup(busy.close)
         srv = self.make(base_port=base)
@@ -223,6 +223,49 @@ class TestStartAndStop(Base):
         status = self.wait(srv, "running")
         self.assertGreater(status["port"], base)
         self.assertNotEqual(status["port"], base)
+
+    def test_a_port_taken_before_whisper_server_bound_it_is_replaced_and_said(self):
+        """whisper-server cannot be handed a socket: when it ends before it was ready and another program holds its
+        port, it is started again on another one."""
+        held = []
+        self.addCleanup(lambda: [h.close() for h in held])
+        real = subprocess.Popen
+
+        def popen(argv, **kw):
+            if "--port" in argv and not held:           # the gap: chosen, not yet bound
+                thief = socket.socket()
+                thief.bind(("127.0.0.1", int(argv[argv.index("--port") + 1])))
+                held.append(thief)
+            return real(argv, **kw)
+        srv = self.make()
+        with unittest.mock.patch("subprocess.Popen", popen):
+            code, body = srv.start(self.model)
+            self.assertEqual(code, 202, body)
+            status = self.wait(srv, "running", "failed")
+        self.assertEqual(status["state"], "running", status)
+        self.assertNotEqual(status["port"], body["port"])
+        self.assertTrue(any(f"holds port {body['port']}" in line for line in status["log"]), status["log"])
+        self.assertIn(str(status["port"]), status["open_to_pages"])
+
+    def test_it_is_started_again_at_most_three_times(self):
+        held, ports = [], []
+        self.addCleanup(lambda: [h.close() for h in held])
+        real = subprocess.Popen
+
+        def popen(argv, **kw):
+            if "--port" in argv:
+                ports.append(int(argv[argv.index("--port") + 1]))
+                thief = socket.socket()
+                thief.bind(("127.0.0.1", ports[-1]))
+                held.append(thief)
+            return real(argv, **kw)
+        srv = self.make()
+        with unittest.mock.patch("subprocess.Popen", popen):
+            srv.start(self.model)
+            status = self.wait(srv, "failed")
+        self.assertEqual(len(ports), 4, status)
+        self.assertEqual(len(set(ports)), 4)
+        self.assertIn("stopped before it was ready", status["error"])
 
     def test_the_default_first_port_is_8093(self):
         self.assertEqual(whisper_server.DEFAULT_PORT, 8093)
@@ -289,7 +332,7 @@ class TestStartAndStop(Base):
         self.addCleanup(patcher.stop)
         # Windows, where the shim is cmd.exe: no --help probe there (TestPrivateSocket covers the probe), and this
         # holder would make it wait its whole HELP_TIMEOUT.
-        srv = whisper_server.WhisperServer(base_port=chat_server.free_port(), start_timeout=1.0, system="Windows")
+        srv = whisper_server.WhisperServer(base_port=free_port(), start_timeout=1.0, system="Windows")
         self.addCleanup(srv.stop)
         began = time.monotonic()
         srv.start(self.model)
@@ -401,7 +444,7 @@ class TestPrivateSocket(Base):
         patcher = unittest.mock.patch.dict(os.environ, self.environ(shim), clear=True)
         patcher.start()
         self.addCleanup(patcher.stop)
-        srv = whisper_server.WhisperServer(base_port=chat_server.free_port(), start_timeout=20.0, system="Linux")
+        srv = whisper_server.WhisperServer(base_port=free_port(), start_timeout=20.0, system="Linux")
         self.addCleanup(srv.stop)
         began = time.monotonic()
         with unittest.mock.patch.object(whisper_server, "HELP_TIMEOUT", 1.0):
@@ -580,7 +623,7 @@ class TestForward(unittest.TestCase):
         self.assertNotIn(b"convert", body)
 
     def test_nothing_listening_is_a_502_in_words(self):
-        port = chat_server.free_port()
+        port = free_port()
         status, answer = whisper_server.forward(port, speech(0.2), 2.0)
         self.assertEqual(status, 502)
         self.assertIn("did not answer", answer["error"])

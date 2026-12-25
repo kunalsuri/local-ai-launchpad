@@ -7,11 +7,15 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "utils"))
+import compare  # noqa: E402
+import model_setup  # noqa: E402
+import one_model  # noqa: E402
 import serve  # noqa: E402
 import state  # noqa: E402
 
@@ -108,6 +112,110 @@ class TestChoose(unittest.TestCase):
             self.assertEqual(serve.choose(models, "tasks", False, Path(".")), (0, 2, None))
 
 
+class TestOneModelInMemory(unittest.TestCase):
+    """`serve`, compare.py and `launchpad setup --test` refuse to start a second model."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.model = self.tmp / "m-Q4_K_M.gguf"
+        self.model.write_bytes(b"x")
+        env = mock.patch.dict(os.environ, {
+            "STATE_FILE": str(self.tmp / "state"), "LP_GUARD_LOG": str(self.tmp / "guard.log"),
+            "MODELS_DIR": str(self.tmp), "PORT": "8099", "OPEN_BROWSER": "1", "UI": "default", "EXTRA_ARGS": "",
+            "LP_GUARD": "1", "LP_ALLOW_LAN": ""})
+        env.start()
+        self.addCleanup(env.stop)
+        self.orphaned = False                       # the OS, pinned: is the recorded port held, and by whom
+        for target, value in (("chat_server.port_in_use", lambda port: self.orphaned),
+                              ("chat_server.who_uses", lambda *a: ("llama-server (process 4321)", []))):
+            patch = mock.patch("one_model." + target, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def serve(self):
+        """-> (exit status, did a model start, did the browser open, what was said on the error stream)"""
+        with mock.patch("serve.say"), mock.patch("serve.err") as err, \
+                mock.patch("serve.hardware.find_llama_server", return_value="/x/llama-server"), \
+                mock.patch("serve.open_when_ready") as browser, \
+                mock.patch("serve.guard_run.main", return_value=7) as run, \
+                mock.patch.object(sys, "stdin", io.StringIO("1\n1\n")):
+            rc = serve.main([])
+        return rc, run.called, browser.called, " ".join(str(c.args[0]) for c in err.call_args_list)
+
+    def compare(self):
+        with mock.patch.object(compare.Comparison, "_one", lambda *a: None):
+            run = compare.Comparison([("a.gguf", "A"), ("b.gguf", "B")], find_server=lambda: ["llama-server"],
+                                     environ={}, system="Linux")
+            out = run.start()
+            end = time.monotonic() + 30
+            while run.busy() and time.monotonic() < end:
+                time.sleep(0.01)
+        return out.get("error", "")
+
+    def speed_test(self):
+        """-> (exit status, was the memory held during the test or None without a test)"""
+        held = []
+
+        def check(*a):
+            held.append(state.comparing())
+            return 0
+        with mock.patch("model_setup.check_model_speed", check), mock.patch("model_setup.say"), \
+                mock.patch("model_setup.detect_hw"):
+            rc = model_setup.test_cmd(str(self.model))
+        return rc, held[0] if held else None
+
+    def assert_all_refuse(self, words):
+        rc, ran, browser, said = self.serve()
+        self.assertEqual((rc, ran, browser), (1, False, False))
+        self.assertIn(words, said)
+        self.assertIn(words, self.compare())
+        self.assertEqual(self.speed_test(), (1, None))
+        with state.compare_lock() as free:
+            self.assertTrue(free or words == "comparison", "a refusal keeps no lock")
+
+    def test_nothing_else_running_all_three_start(self):
+        self.assertEqual(self.serve()[:3], (7, True, True))
+        self.assertEqual(self.compare(), "")
+        self.assertEqual(self.speed_test(), (0, True))
+        self.assertFalse(state.comparing())
+
+    def test_while_a_model_is_served(self):
+        with state.serve_lock():
+            self.assert_all_refuse("already running")
+
+    def test_while_a_comparison_blind_test_or_speed_test_runs(self):
+        with state.compare_lock():
+            self.assert_all_refuse("comparison")
+
+    def test_while_an_orphan_runs(self):
+        one_model.record(4321, 8099)
+        self.orphaned = True
+        self.assert_all_refuse("4321")
+
+    def test_serve_is_allowed_while_a_download_is_only_downloading(self):
+        with state.model_download_lock():
+            state.update({**state.track("m"), "dl_active": "1", "dl_state": "downloading",
+                          "dl_part": self.tmp / "n.gguf.part"})
+            self.assertEqual(self.serve()[:2], (7, True))
+            self.assertEqual(self.speed_test(), (1, None))
+            state.update({"dl_active": "0", "dl_state": "testing"})
+            self.assertEqual(self.serve()[:2], (1, False))
+
+    def test_an_unguarded_serve_records_its_server_and_clears_it_after_the_exit(self):
+        for label, env in (("guard off", {"LP_GUARD": "0"}),
+                           ("network", {"LP_ALLOW_LAN": "1", "EXTRA_ARGS": "--host 0.0.0.0"})):
+            seen = []
+            child = mock.MagicMock(pid=4321)
+            child.__enter__.return_value = child
+            child.wait.side_effect = lambda *a, **kw: seen.append((state.get("serve_pid"), state.get("serve_port"))) or 7
+            with self.subTest(label), mock.patch.dict(os.environ, env), mock.patch("serve.guard.record_guard_off"), \
+                    mock.patch("serve.subprocess.Popen", return_value=child):
+                self.assertEqual(self.serve()[0], 7)
+                self.assertEqual(seen, [("4321", "8099")])
+                self.assertEqual(state.get("serve_pid"), "")
+
+
 class TestServeHoldsItsLock(unittest.TestCase):
     """The setup page must see a model that `serve` runs, on every way serve starts it (guard, no guard, network)."""
 
@@ -120,8 +228,8 @@ class TestServeHoldsItsLock(unittest.TestCase):
                 "LP_ALLOW_LAN": ""}
         for label, extra, target in (
                 ("guard", {}, "serve.guard_run.main"),
-                ("guard off", {"LP_GUARD": "0"}, "serve.subprocess.call"),
-                ("network", {"LP_ALLOW_LAN": "1", "EXTRA_ARGS": "--host 0.0.0.0"}, "serve.subprocess.call")):
+                ("guard off", {"LP_GUARD": "0"}, "serve.call_server"),
+                ("network", {"LP_ALLOW_LAN": "1", "EXTRA_ARGS": "--host 0.0.0.0"}, "serve.call_server")):
             seen = []
 
             def run(*a, **kw):
@@ -174,7 +282,7 @@ class TestGuardOffIsRecorded(unittest.TestCase):
                "OPEN_BROWSER": "0", "UI": "default", "EXTRA_ARGS": ""}
         with mock.patch.dict(os.environ, env), mock.patch("serve.say") as say, mock.patch("serve.err"), \
                 mock.patch("serve.hardware.find_llama_server", return_value="/x/llama-server"), \
-                mock.patch("serve.subprocess.call", return_value=0) as call, \
+                mock.patch("serve.call_server", return_value=0) as call, \
                 mock.patch.object(sys, "stdin", io.StringIO("1\n1\n")):
             self.assertEqual(serve.main([]), 0)
         call.assert_called_once()

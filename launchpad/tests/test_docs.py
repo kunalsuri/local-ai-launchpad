@@ -468,17 +468,21 @@ class TestClaims(unittest.TestCase):
                             "the plain command is shown only as the LP_GUARD=0 one")
 
     def test_the_security_guide_says_which_requests_the_guard_logs_and_where_its_alerts_come(self):
-        """guard.py's proxy reviews (and so logs) a request only when it is a POST that llama-server answered
-        (`if self.command == "POST": proxy.guard.review(`): a GET, an OPTIONS, a request refused for its Host, Origin
-        or size, and one llama-server did not answer leave no line. The template alert comes after the start-up lines
+        """guard.py's proxy reviews a request, and leaves its request line, only when it is a POST that llama-server
+        answered (`if self.command == "POST": proxy.guard.review(`): an OPTIONS, a POST refused for its Host, Origin or
+        size, and one llama-server did not answer leave no line. A GET is not checked, but do_GET logs it (saw_get),
+        refused or not, with a limit per path. The template alert comes after the start-up lines
         (Guard on, Guard mode, the private-port line), not right after the Guard mode line."""
         guard_py = " ".join((APP / "utils" / "guard.py").read_text(encoding="utf-8").split())
         self.assertRegex(guard_py, r'if self\.command == "POST": proxy\.guard\.review\(')
+        self.assertRegex(guard_py, r"def do_GET\(self\):(?:(?!def ).)*proxy\.guard\.saw_get\(")
         guide = " ".join((DOCS / "guides" / "security.md").read_text(encoding="utf-8").split())
         text = part(guide, "## Models started from the terminal", "\n## ")
         self.assertNotRegex(text, r"Everything sent to `PORT`[^.]*one line in the log")
         self.assertRegex(text, r"(?i)every POST that llama-server answers[^.]*one line")
-        self.assertRegex(text, r"(?i)GET[^.]*not checked and not logged")
+        self.assertRegex(text, r"(?i)\bGET\b[^.]*not checked[^.]*is logged, with a limit per path")
+        self.assertRegex(text, r"(?i)\bGET the guard refused is logged")
+        self.assertRegex(text, r"(?i)\bPOST the guard refused[^.]*not logged")
         self.assertRegex(text, r"(?i)refused[^.]*not logged|not logged[^.]*refused")
         self.assertNotIn("right after the `Guard mode:` line", text)
         self.assertRegex(text, r"(?i)after the start-up lines")

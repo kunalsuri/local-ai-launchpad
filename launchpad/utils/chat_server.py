@@ -118,6 +118,59 @@ def held_for_a_strict_bind(port: int) -> bool:
     return False
 
 
+# --- Handing a bound port to our own engines: nothing can take it between the choice and the child's use of it ---
+LISTEN_ASK = "[launchpad] listen-socket wanted by process "      # engine_server.ASK: the child's line on Windows
+_WIN_SOL_SOCKET, _WIN_SO_EXCLUSIVEADDRUSE = 0xFFFF, -5          # winsock2.h (-5 is ~SO_REUSEADDR)
+
+
+class _HeldPort(_StrictProbe):
+    """Binds and does not listen: the port is this process's until the child that gets the socket listens on it."""
+
+    def server_bind(self):
+        if sys.platform == "win32":             # else a program that sets SO_REUSEADDR could bind it too
+            self.socket.setsockopt(_WIN_SOL_SOCKET, _WIN_SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+    def server_activate(self):
+        pass
+
+
+def hold_port(first: int, tries: int) -> tuple:
+    """-> (port, its bound socket) for the first free port from `first`, or (0, None). The caller closes the socket."""
+    for port in range(first, min(first + tries, 65536)):
+        if port_in_use(port):
+            continue
+        try:
+            return port, _HeldPort(("127.0.0.1", port), BaseHTTPRequestHandler).socket
+        except OSError:
+            continue                            # taken since the check, or in TIME_WAIT (a strict bind)
+    return 0, None
+
+
+def handover(sock) -> tuple:
+    """-> (what --listen-socket gets, the Popen arguments that go with it) to give a held socket to a child.
+    POSIX: the child inherits it. Windows: the child asks on its output and gets it on stdin (give_socket)."""
+    if sys.platform == "win32":
+        return "stdin", {"stdin": subprocess.PIPE}
+    return f"fd:{sock.fileno()}", {"stdin": subprocess.DEVNULL, "pass_fds": (sock.fileno(),)}
+
+
+def give_socket(proc, sock, asked: str) -> str:
+    """Windows: share sock with the process that asked (a venv's python.exe starts the interpreter as its own child,
+    so that is not proc.pid), through proc's stdin, then close both. -> "" or why it failed."""
+    try:
+        proc.stdin.buffer.write(sock.share(int(asked[len(LISTEN_ASK):])))
+        return ""
+    except (OSError, ValueError) as e:
+        return f"[launchpad] The port could not be handed to the engine: {e}"
+    finally:
+        try:
+            proc.stdin.close()                  # the child reads to the end
+        except OSError:
+            pass
+        sock.close()
+
+
 def next_free_port(port: int) -> int:
     for p in range(port + 1, min(port + 101, 65536)):
         if not port_in_use(p):
@@ -197,6 +250,11 @@ def output_modalities(body):
 def is_decision_only(mods) -> bool:
     """A native decision model that cannot write text: it is answered at /v1/systemone and has no chat."""
     return bool(mods) and "decisions" in mods and "text" not in mods
+
+
+def is_speech_only(mods) -> bool:
+    """A model that makes speech and cannot write text or decide: it has no chat."""
+    return bool(mods) and "audio" in mods and "text" not in mods and "decisions" not in mods
 
 
 def http_probe(port: int) -> tuple:
@@ -737,6 +795,7 @@ def serialized_start(start):
                     proc.kill()
                 proc.wait(10)
                 proc.stdout.close()
+            self._unmark(proc if proc is not previous else None)
             error = f"Could not start the program: {type(exc).__name__}."
             with self.lock:
                 self.job = {"state": "failed", "error": error}
@@ -750,7 +809,7 @@ class ChatServer:
     """One llama-server started by the setup page. All state lives here; status() is safe to call any time."""
 
     def __init__(self, find_server, environ=None, system=None, which=None, run=None, help=None, echo=None,
-                 gpu_usable=None):
+                 gpu_usable=None, mark=None):
         import shutil
         from hardware import run_cmd
         self.find_server = find_server                     # -> argument list that starts llama-server, or []
@@ -768,6 +827,8 @@ class ChatServer:
         self._retry = (None, None)                          # (what the last retry of --help is for, its thread)
         self.lock = threading.Lock()
         self.lifecycle = threading.Lock()
+        self.mark = mark                                    # state.serve_lock: held while this server's process lives
+        self._marked = None                                 # (the entered mark, its process or None before the launch)
         self.proc = None
         self.argv = []                                      # what the running llama-server was started with (key hidden)
         self.reader = None                                  # the thread that reads llama-server's output
@@ -974,9 +1035,15 @@ class ChatServer:
         libdir = str(Path(argv[0]).parent)           # release builds keep their libraries next to llama-server
         for var in ("LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH"):
             env[var] = libdir + (os.pathsep + env[var] if env.get(var) else "")
+        if self.mark:                                   # before the process exists
+            held = self.mark()
+            held.__enter__()
+            with self.lock:
+                self._marked = (held, None)
         try:
             proc = _start_process(argv, env)
         except OSError as e:
+            self._unmark(None)
             _remove_key_file(key_file)
             error = f"llama-server could not be started: {e}"
             with self.lock:
@@ -984,6 +1051,8 @@ class ChatServer:
             return 500, {"error": error}
         with self.lock:
             self.proc = proc
+            if self._marked:
+                self._marked = (self._marked[0], proc)
             self.argv = hide_key(argv)
             self.log.clear()
             if dropped:                                  # said, never silently changed (rule 5); names only
@@ -1005,6 +1074,14 @@ class ChatServer:
         reader.start()
         threading.Thread(target=self._watch, args=(proc, port, reader, ready), daemon=True).start()
         return 202, self.status()
+
+    def _unmark(self, proc) -> None:
+        """Give back the mark of the server `proc`, which has ended (None: the launch gave no process). Once only, and a
+        late caller holding an older process changes nothing. Call it before the job leaves a busy state."""
+        with self.lock:
+            if self._marked and self._marked[1] is proc:
+                held, self._marked = self._marked[0], None
+                held.__exit__(None, None, None)
 
     def _drop_key(self, port: int, proc) -> None:
         """The server `proc` is gone: forget its key (a later server on the same port gets its own). A late caller
@@ -1054,6 +1131,7 @@ class ChatServer:
                     return
                 state = self.job.get("state")
             if code is not None:
+                self._unmark(proc)
                 self._drop_key(port, proc)
                 if reader is not None:
                     reader.join(10)                         # report the failure with llama-server's last words
@@ -1087,7 +1165,8 @@ class ChatServer:
             mods = None
         if mods is None:
             return {}
-        return {"output_modalities": mods, **({"decision_only": True} if is_decision_only(mods) else {})}
+        return {"output_modalities": mods, **({"decision_only": True} if is_decision_only(mods) else {}),
+                **({"speech_only": True} if is_speech_only(mods) else {})}
 
     def stop(self) -> dict:
         with self.lifecycle:
@@ -1107,6 +1186,7 @@ class ChatServer:
             except subprocess.TimeoutExpired:
                 proc.kill()
                 proc.wait(10)
+        self._unmark(proc)
         self._drop_key(self.job.get("port") or 0, proc)
         self._stopped = (self.job.get("port") or 0, time.monotonic())
         self._set(state="stopped", exit_code=proc.poll())

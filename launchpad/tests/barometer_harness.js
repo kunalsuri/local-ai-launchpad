@@ -320,6 +320,28 @@ function setFilter(p, f) {
     expect(never.text("panel-ollama").includes("Ollama has not been checked yet"), never.text("panel-ollama"));
   });
 
+  await check("a tight fit has its own label, is listed after what runs well, and can be downloaded", async () => {
+    const name = "google/gemma-4-12b-it";
+    const v = view((x) => {
+      const r = Object.values(x.snapshot.rows).find((y) => y.name === name);
+      r.label = "tight";
+      r.text = "Tight fit: about 10 tokens/s (estimate). Try a smaller model at 4 bits too.";
+    });
+    const p = load(html, routes(v));
+    await settle();
+    const names = namesIn(p, "panel-runs");
+    const rows = Object.values(v.snapshot.rows), ok = rows.filter((r) => r.label === "ok").length;
+    expect(names.indexOf(name) === ok, "after every row that runs well, before the slow: " + names.join(" / "));
+    const li = p.items("panel-runs").find((e) => nameOf(e) === name);
+    const pill = li.all().find((e) => e.getAttribute("data-label"));
+    expect(pill.getAttribute("data-label") === "tight" && pill.textContent === "Tight fit", pill.textContent);
+    expect(pill.all().some((e) => e.tagName === "SVG"), "an icon next to the words");
+    expect(!li.textContent.includes("Runs well") && !li.textContent.includes("Tight fit: "), li.textContent);
+    expect(li.textContent.includes("about 10 tokens/s") && li.textContent.includes("4 bits"), li.textContent);
+    expect(li.all().some((e) => e.tagName === "BUTTON" && e.textContent === "Download & test"), "downloadable as a slow one is");
+    expect(p.text("legend").includes("Tight fit: almost no memory to spare, or cut to about 2 bits"), p.text("legend"));
+  });
+
   await check("P4 every row has exactly one label, in words as well as an icon", async () => {
     const v = view();
     const p = load(html, routes(v));

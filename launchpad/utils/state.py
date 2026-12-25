@@ -83,8 +83,7 @@ def model_download_lock():
                                    "download ends with a speed test, which needs the memory.")
 
 
-# `serve` holds one of these numbered locks while its model runs. Several can run at once (each on its own PORT), and
-# Windows has no shared lock, so each takes a file of its own.
+# `serve` and the setup page's chat hold one of these numbered locks while their model runs. Windows has no shared lock, so each takes a file of its own.
 SERVE_SLOTS = 16
 
 
@@ -107,20 +106,32 @@ def serve_lock():
     yield False
 
 
-def serving() -> bool:
-    """Is a `serve` of this state file running? Makes no file and never raises. No port is asked, so another program
-    that listens where llama-server would does not count."""
+def _held(suffix: str) -> bool:
+    """Does somebody hold the lock file of this suffix? Makes no file and never raises."""
     target = path()
-    for slot in range(SERVE_SLOTS):
-        suffix = f".serve.{slot}.lock"
-        try:
-            if target.with_name(target.name + suffix).exists():
-                with _file_lock(target, transfer=True, suffix=suffix) as free:
-                    if not free:
-                        return True
-        except OSError:
-            continue
+    try:
+        if target.with_name(target.name + suffix).exists():
+            with _file_lock(target, transfer=True, suffix=suffix) as free:
+                return not free
+    except OSError:
+        pass
     return False
+
+
+def serving(beside: int = 0) -> bool:
+    """Is a `serve` of this state file, or the setup page's chat, running? beside: how many serve locks the caller
+    holds itself. No port is asked, so another program that listens where llama-server would does not count."""
+    held = 0
+    for slot in range(SERVE_SLOTS):
+        held += _held(f".serve.{slot}.lock")
+        if held > beside:
+            return True
+    return False
+
+
+def comparing() -> bool:
+    """Does somebody hold compare_lock?"""
+    return _held(".compare.lock")
 
 
 def track(title: str) -> dict:

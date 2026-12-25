@@ -289,10 +289,10 @@ def _sha256_of(path: Path) -> str:
     return digest.hexdigest()
 
 
-def make_server(port: int, engine: Transcriber | None = None):
+def make_server(port: int, engine: Transcriber | None = None, sock=None):
     engine = engine or Transcriber()
     return engine_server.make_server(
-        port, name="transcribe", max_body=MAX_BODY, health=engine.health,
+        port, sock=sock, name="transcribe", max_body=MAX_BODY, health=engine.health,
         post_routes={"/v1/stream/start": engine.start, "/v1/stream/feed": engine.feed,
                      "/v1/stream/finish": engine.finish})
 
@@ -303,6 +303,7 @@ def main(argv: list | None = None) -> int:
     parser.add_argument("--quant", choices=list(model_files()), default=None,
                         help=f"with --pull, which file to download (default {DEFAULT_QUANT}); serving uses the one installed")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT, help=f"port on 127.0.0.1 (default {DEFAULT_PORT})")
+    parser.add_argument("--listen-socket", help="a socket the launcher bound: fd:N or stdin (used instead of --port)")
     args = parser.parse_args(argv)
     if args.pull:
         try:
@@ -313,7 +314,7 @@ def main(argv: list | None = None) -> int:
         return 0
     if installed_file(MODEL_DIR) is None:
         print(f"The model is not in {MODEL_DIR} yet: run this with --pull first.", file=sys.stderr)
-    engine_server.run(make_server(args.port), "The transcribe engine")
+    engine_server.run(make_server(args.port, sock=engine_server.listen_socket(args.listen_socket)), "The transcribe engine")
     return 0
 
 

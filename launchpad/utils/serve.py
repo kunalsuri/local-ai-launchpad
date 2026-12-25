@@ -36,6 +36,7 @@ import guard_run
 import hardware
 import local_models
 import model_setup
+import one_model
 import state
 import term
 from term import Style, err, init_style, say
@@ -224,15 +225,20 @@ def build_args(model: Path, port: str, ui_key: str, models_dir: Path, server: st
     return args + extra
 
 
-def serve_host(args: list) -> str:
-    """The --host llama-server will get: the last one given (a flag may come in twice, and the later one wins)."""
-    host = "127.0.0.1"
+def last_value(args: list, flag: str, default: str) -> str:
+    """The value of flag that llama-server will get: the last one given (a flag may come in twice, the later wins)."""
+    value = default
     for i, arg in enumerate(args):
-        if arg == "--host":
-            host = args[i + 1] if i + 1 < len(args) else ""
-        elif arg.startswith("--host="):
-            host = arg[len("--host="):]
-    return host
+        if arg == flag:
+            value = args[i + 1] if i + 1 < len(args) else ""
+        elif arg.startswith(flag + "="):
+            value = arg[len(flag) + 1:]
+    return value
+
+
+def serve_host(args: list) -> str:
+    """The --host llama-server will get."""
+    return last_value(args, "--host", "127.0.0.1")
 
 
 def open_when_ready(port: int, url: str) -> None:
@@ -292,18 +298,38 @@ def main(argv=None) -> int:
         return status
     name = models[picked][0]
     url = f"http://127.0.0.1:{port}"            # not localhost: that can be ::1 first, where the guard does not listen
-    say()
-    say(f"  {Style.GREEN}*{Style.R} Loading {Style.B}{name}{Style.R}")
-    say(f"  {Style.D}Serving at{Style.R} {url}  {Style.D}(Ctrl+C to stop){Style.R}")
-    say()
-    if environ.get("OPEN_BROWSER", "1") == "1":
-        open_when_ready(int(port), url)
-    args = build_args(models_dir / name, port, UI_KEYS[ui_idx], models_dir, server, extra)
-    with state.serve_lock() as marked:        # the setup page starts no comparison or blind test beside this model
+    with state.serve_lock() as marked:        # held first, then checked: two that start at once cannot both run
+        why = one_model.refusal_to_serve(marked)
+        if why:
+            err(why)
+            return 1
+        say()
+        say(f"  {Style.GREEN}*{Style.R} Loading {Style.B}{name}{Style.R}")
+        say(f"  {Style.D}Serving at{Style.R} {url}  {Style.D}(Ctrl+C to stop){Style.R}")
+        say()
+        if environ.get("OPEN_BROWSER", "1") == "1":
+            open_when_ready(int(port), url)
+        args = build_args(models_dir / name, port, UI_KEYS[ui_idx], models_dir, server, extra)
         if not marked:
             say(f"  {Style.D}Could not mark this model as running: the setup page will not see it before a "
                 f"comparison or a blind test.{Style.R}")
         return run_server(server, args, port, models_dir / name, environ)
+
+
+def call_server(server: str, args: list, port: str) -> int:
+    """Run llama-server without the guard -> its exit status. Its process is recorded until it has ended: if serve is
+    killed, the next start can still see it (one_model.orphan)."""
+    with subprocess.Popen([server] + args) as proc:
+        one_model.record(proc.pid, port)
+        try:
+            return proc.wait()
+        except BaseException:
+            proc.kill()
+            proc.wait()
+            raise
+        finally:
+            if proc.poll() is not None:
+                one_model.forget(proc.pid)
 
 
 def run_server(server: str, args: list, port: str, model: Path, environ) -> int:
@@ -318,7 +344,7 @@ def run_server(server: str, args: list, port: str, model: Path, environ) -> int:
     else:
         return guard_run.main(["--port", port, "--model", str(model), "--server", server, "--"] + args)
     try:
-        return subprocess.call([server] + args)
+        return call_server(server, args, last_value(args, "--port", port))
     except KeyboardInterrupt:
         return 130
 

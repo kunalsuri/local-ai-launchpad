@@ -354,6 +354,29 @@ class TestDownloadCliResolvesTheRequestedFile(unittest.TestCase):
         self.assertIn("too-big", text)
         self.assertIn("40960", text)                         # what it needs, next to what this machine has
 
+    def test_a_file_that_nearly_fills_memory_is_fit_close(self):
+        limit = barometer_fixture.HW.ram_mb * 60 // 100 * 95 // 100
+        real = hf_radar.evaluate_repo({"id": "o/M-GGUF", "gguf": {"architecture": "llama", "total": 8 * 10 ** 9}},
+                                      [{"rfilename": "M-Q4_K_M.gguf", "size": (limit - 500) * 1048576}],
+                                      barometer_fixture.HW)
+        self.assertEqual(real["fit"], "close", real)
+        self.assertIn("close other programs", real["note"])
+
+    def test_a_cut_down_file_is_not_fit_ok_but_is_downloaded_with_the_note(self):
+        parts = [("M-9B-IQ2_XXS.gguf", 3 * 10 ** 9)]
+        real = hf_radar.evaluate_repo({"id": "o/M-GGUF", "gguf": {"architecture": "llama", "total": 9 * 10 ** 9}},
+                                      [{"rfilename": parts[0][0], "size": parts[0][1]}], barometer_fixture.HW)
+        self.assertEqual(real["fit"], "squeezed")
+        self.assertIn("4 bits", real["note"])
+        ev = dict(real, size_bytes=300, files=[(parts[0][0], 300)])
+        out = io.StringIO()
+        with mock.patch.object(hf_radar, "evaluate_repo", lambda meta, sibs, hw_: dict(ev)), \
+                mock.patch.object(hub, "published_hashes", lambda repo: {parts[0][0]: "0" * 64}), \
+                mock.patch.object(downloads, "download_part", lambda repo, f, size, expected, on_progress=None: Path(f)), \
+                mock.patch("sys.stdout", out):
+            self.assertEqual(hf_radar.download_model_cli("o/M-GGUF"), 0)
+        self.assertIn("4 bits", out.getvalue())
+
     def test_a_split_model_with_an_unchecked_part_downloads_nothing(self):                  # review 3
         parts = [(f"M-Q8_0-0000{i}-of-00003.gguf", 100) for i in (1, 2, 3)]
         ev = {"repo": "o/M-GGUF", "name": "M-Q8_0", "file": parts[0][0], "size_bytes": 300, "files": parts, "fit": "ok"}
@@ -448,6 +471,16 @@ class TestDownloadCliResolvesTheRequestedFile(unittest.TestCase):
         self.assertIn(parts[0][0], out.getvalue())
         self.assertIn("Quantization:    Q4_K_M", out.getvalue())
         self.assertIn("~20 tok/s", out.getvalue())
+
+    def test_the_speed_test_is_skipped_while_a_model_is_served(self):
+        out, saved = io.StringIO(), {}
+        with mock.patch.dict(os.environ, {"STATE_FILE": str(self.models / "state")}), state.serve_lock(), \
+                mock.patch.object(state, "update", saved.update), mock.patch("sys.stdout", out):
+            self.assertEqual(hf_radar.download_model_cli("o/M-GGUF"), 0)
+        self.assertEqual(self.speed_calls, [])
+        self.assertEqual((saved["dl_active"], saved["dl_state"], saved["dl_bench"]), ("0", "done", "busy"))
+        self.assertIn("speed test was skipped", out.getvalue())
+        self.assertNotIn("Speed test result", out.getvalue())
 
     def test_explicit_download_checks_every_shard_before_fetching_any(self):
         parts = [(f"nested/M-Q4_K_M-0000{i}-of-00002.gguf", self.Q4_SIZE // 2) for i in (1, 2)]

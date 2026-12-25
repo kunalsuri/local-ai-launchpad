@@ -342,6 +342,84 @@ class TestEvaluate(unittest.TestCase):
         self.assertEqual(r["bits"], 1.3)
 
 
+class TestTightFits(unittest.TestCase):
+    """A file that fills a memory budget to the last percent (rated "close"), and a file cut down to 1 or 2 bits (IQ1,
+    IQ2: "squeezed"), are not rated "ok". Where a file runs does not change."""
+    CPU = ms.Hw(ram_mb=16384, cores=8, gpu_kind="none", gpu_name="", vram_mb=0, gpu_usable=False)
+    APPLE = ms.Hw(ram_mb=16384, cores=8, gpu_kind="apple", gpu_name="T", vram_mb=0, gpu_usable=True)
+    NVIDIA = ms.Hw(ram_mb=32768, cores=8, gpu_kind="nvidia", gpu_name="T", vram_mb=12288, gpu_usable=True)
+    #        name, machine, the budget in MB of the mode, that mode
+    BUDGETS = (("cpu", CPU, 16384 * 60 // 100, "cpu"), ("apple", APPLE, 16384 * 65 // 100, "gpu"),
+               ("nvidia", NVIDIA, 12288 * 90 // 100, "gpu"), ("split", NVIDIA, 32768 * 60 // 100, "partial"))
+
+    @staticmethod
+    def size_needing(need_mb):
+        """The file size whose memory estimate (9B, 4096 tokens) is need_mb, to the MB."""
+        kv = hd.kv_cache_mb(9, 4096)
+        mb = need_mb - kv
+        while mb + kv + hd.overhead_mb(mb) > need_mb:
+            mb -= 1
+        return mb * hd.MIB
+
+    def ev(self, hw, files, **kw):
+        d = detail([(f"M-{quant}.gguf", self.size_needing(need)) for quant, need in files], total=9_000_000_000)
+        return hd.evaluate_repo("o/M-9B-GGUF", d, hw, tps_for(hw), min_tps=0, **kw)[0]
+
+    def test_above_95_percent_of_the_budget_is_close_not_ok(self):
+        self.assertEqual(hd.FIT_LIMIT, 95)
+        for name, hw, budget, mode in self.BUDGETS:
+            with self.subTest(name):
+                row = self.ev(hw, [("Q4_K_M", budget * 94 // 100)])
+                self.assertEqual((row["mode"], row["rating"], row["rating_note"]), (mode, "ok", ""))
+                for pct in (97, 99):
+                    row = self.ev(hw, [("Q4_K_M", budget * pct // 100)])
+                    self.assertEqual((row["mode"], row["rating"]), (mode, "close"), pct)
+                    self.assertIn("close other programs", row["rating_note"])
+
+    def test_an_iq2_file_is_never_ok(self):
+        for name, hw, budget, mode in self.BUDGETS:
+            for pct in (94, 97, 99):
+                with self.subTest(name, pct=pct):
+                    row = self.ev(hw, [("IQ2_XXS", budget * pct // 100)])
+                    self.assertEqual((row["mode"], row["rating"]), (mode, "squeezed"))
+                    self.assertIn("about 2 bits", row["rating_note"])
+                    self.assertIn("4 bits", row["rating_note"])
+                    self.assertEqual("close other programs" in row["rating_note"], pct > 95)
+
+    def test_a_smaller_ok_file_wins_over_a_close_one_and_close_over_squeezed(self):
+        budget = 16384 * 60 // 100
+        row = self.ev(self.CPU, [("Q4_K_M", 6000), ("Q6_K", budget * 97 // 100)])
+        self.assertEqual((row["quant"], row["rating"]), ("Q4_K_M", "ok"))
+        row = self.ev(self.CPU, [("IQ2_M", 6000), ("Q4_K_M", budget * 97 // 100)])
+        self.assertEqual((row["quant"], row["rating"]), ("Q4_K_M", "close"))
+
+    def test_which_types_are_squeezed(self):
+        for q in ("IQ1_S", "IQ1_M", "IQ2_XXS", "IQ2_XS", "IQ2_M", "iq2_s"):
+            self.assertTrue(hd.is_squeezed(q), q)
+        for q in ("Q1_0", "Q2_0", "TQ1_0", "PTQ1_0", "Q2_K", "IQ3_XXS", "IQ4_XS", "Q4_K_M", ""):
+            self.assertFalse(hd.is_squeezed(q), q)
+
+    def test_a_file_that_is_not_cut_down_wins_over_one_that_is(self):
+        """The note says only cut-down files fit, so it must be true."""
+        d = detail([("M-TQ1_0.gguf", 2 * GB), ("M-IQ2_M.gguf", 3 * GB)], total=9_000_000_000)
+        row, _ = hd.evaluate_repo("o/M-9B", d, self.CPU, tps_for(self.CPU))
+        self.assertEqual((row["quant"], row["rating"]), ("TQ1_0", "ok"))
+
+    def test_a_named_file_is_rated_as_itself(self):
+        row = self.ev(self.CPU, [("IQ2_XXS", 4000)], requested_file="M-IQ2_XXS.gguf")
+        self.assertEqual(row["rating"], "squeezed")
+        self.assertTrue(row["rating_note"].startswith("This file"), row["rating_note"])
+
+    def test_close_then_squeezed_rank_after_ok(self):
+        rows = [{"repo": "close", "tps": 20, "size": 5, "downloads": 500, "likes": 5, "rating": "close",
+                 "created": "2026-06-01"},
+                {"repo": "cut", "tps": 40, "size": 9, "downloads": 9000, "likes": 9, "rating": "squeezed",
+                 "created": "2026-12-09"},
+                {"repo": "ok", "tps": 6, "size": 1, "downloads": 1, "likes": 0, "rating": "ok", "created": "2026-01-01"}]
+        for sort in ("new", "popular", "size", "speed"):
+            self.assertEqual([r["repo"] for r in hd.rank(rows, sort)], ["ok", "close", "cut"], sort)
+
+
 class TestRank(unittest.TestCase):
     rows = [{"repo": "slow-pop", "tps": 4, "size": 9, "downloads": 9000, "likes": 0},
             {"repo": "fast", "tps": 40, "size": 1, "downloads": 10, "likes": 0},
@@ -442,6 +520,26 @@ class TestDiscoverCommand(tms.Base):
         rc, out, _ = self.run_main(["--discover", "--list"])
         self.assertEqual(rc, 1)
         self.assertIn("Nothing", out)
+
+    def test_a_cut_down_file_says_so_in_the_table(self):
+        self.DETAIL = {"ggml-org/Small-3B-GGUF": detail([("S-IQ2_XXS.gguf", 1 * GB)], total=3_000_000_000)}
+        rc, out, _ = self.run_main(["--discover", "--list"])
+        self.assertEqual(rc, 0)
+        self.assertIn("cut to about 2 bits", out)
+
+    def test_the_rating_follows_the_memory_read_from_the_header(self):
+        limit = 16384 * 60 // 100 * 95 // 100
+        base = {"repo": "o/M", "files": [("m.gguf", 4 * GB)], "size": 4 * GB, "quant": "Q4_K_M", "mode": "cpu",
+                "gpu_share": 0.0, "tps": 9, "params_b": 7.0}
+        hw = hw_of(16384)
+        for need, before, after in ((limit + 50, "ok", "close"), (limit - 50, "close", "ok")):
+            with unittest.mock.patch.object(ms, "remote_header", return_value=({"x": 1}, "")), \
+                    unittest.mock.patch.object(ms.gguf, "shape", return_value={"train_ctx": 4096}), \
+                    unittest.mock.patch.object(ms.gguf, "active_params", return_value=0), \
+                    unittest.mock.patch.object(ms.gguf, "estimate", return_value={
+                        "need_mb": need, "kv_mb": 100, "ctx": 4096, "bound": "about", "notes": []}):
+                row = ms.refine_memory(dict(base, rating=before, rating_note="x" if before == "close" else ""), hw, 4096)
+            self.assertEqual((row["rating"], bool(row["rating_note"])), (after, after == "close"), need)
 
     def test_offline(self):
         self.offline = True

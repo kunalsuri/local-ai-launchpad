@@ -1193,7 +1193,7 @@ let returnModel = null;
 const activeChat = (c) => c && ["starting", "running"].includes(c.state);
 function chatViewKey(c = {}) {
   return JSON.stringify([c.state, c.model, c.model_path, c.url, c.api_url, c.pages, c.router,
-    c.guard_error, c.decision_only, c.decision_note, c.error]);
+    c.guard_error, c.decision_only, c.decision_note, c.speech_only, c.speech_note, c.error]);
 }
 
 function show(id) {
@@ -1491,7 +1491,8 @@ function renderWarn() {
       h("h2", {}, runningTitle(c)),
       c.model_path && h("p", { class: "muted" }, "Keep storage connected until you stop the model. It may still need its files."),
       c.decision_only && c.decision_note ? h("p", { class: "muted" }, c.decision_note) : null,
-      running && !links.length ? guardMissing(c) : null,
+      c.speech_only && c.speech_note ? h("p", { class: "muted" }, c.speech_note) : null,
+      running && !links.length && !c.speech_only ? guardMissing(c) : null,
       h("div", { class: "actions" }, ...links, h("button", { class: "btn", onclick: stopHome }, "Stop")),
       running && c.api_url ? clientsPanel() : null));
   } else if (c.state === "failed") {
@@ -1540,7 +1541,7 @@ function modelFacts(m) {
   const memory = m.need_mb ? (m.memory_bound === "at_most" ? "Up to " : "About ") + (m.need_mb / 1024).toFixed(1) + " GB memory" : "";
   const context = m.ctx ? " at " + (m.ctx === 4096 ? "4K" : m.ctx.toLocaleString()) + " context" : "";
   return h("ul", { class: "facts" },
-    h("li", { class: "pill " + VERDICT_TONE[m.verdict] }, VERDICT[m.verdict] || ""),
+    h("li", { class: "pill " + VERDICT_TONE[m.verdict] }, m.rating_note && m.where !== "tight" ? "Tight fit" : VERDICT[m.verdict] || ""),
     h("li", { class: "pill" }, icon(m.where === "gpu" ? "gpu" : "monitor"), where(m)),
     m.size_h ? h("li", { class: "pill" }, icon(m.have ? "check" : "download"), m.have ? "Local file found · " + m.size_h : m.size_h + " download") : null,
     memory ? h("li", { class: "pill" }, memory + context) : null,
@@ -1597,7 +1598,7 @@ async function pick(u) {
     $("#top").append(h("div", { class: "card pick" },
       h("p", { class: "eyebrow" }, u === "fast" ? "Speed-focused suggestion" : "Suggested for " + label),
       h("h2", {}, m.title), modelSource(m), modelFacts(m),
-      reason || m.note ? h("p", { class: "note" }, [reason, m.note].filter(Boolean).join(" ")) : null,
+      reason || m.note || m.rating_note ? h("p", { class: "note" }, [reason, m.rating_note, m.note].filter(Boolean).join(" ")) : null,
       licenceNote(m),
       h("div", { class: "actions" },
         h("button", { class: "btn primary", onclick: () => install(m) }, icon(m.have ? "check" : "download"), m.have ? "Use this model" : "Get this model"),
@@ -1654,6 +1655,7 @@ function list(title, ms) {
   const rows = h("div", { class: "rows" });
   for (const m of ms)
     rows.append(h("div", { class: "row" }, h("div", { class: "t" }, h("b", {}, m.title), modelSource(m), modelFacts(m), licenceNote(m),
+      m.rating_note ? h("p", { class: "note" }, m.rating_note) : null,
       m.have ? h("p", { class: "muted" }, localCheck(m)) : null),
       h("button", { class: "btn small", "aria-label": (m.have ? "Use " : "Get ") + m.title, onclick: () => install(m) }, m.have ? "Use" : "Get")));
   return h("div", {}, h("p", { class: "rows-title" }, title), rows);
@@ -1810,6 +1812,7 @@ async function done(j, quick = false) {
     text += " This computer writes about " + j.tps + " tokens a second.";
     if (j.tps < 5) text += " A smaller model would reply faster.";
   } else if (!j.local && j.bench === "skipped") text += " The speed test was skipped because llama-bench was not found.";
+  else if (!j.local && j.bench === "busy") text += " The speed test was skipped because another model was running.";
   else if (!j.local && j.bench === "failed") text += " The speed test failed to measure a speed. If the model won’t load, try a smaller one.";
   $("#done-title").textContent = heading;
   $("#d-badge").hidden = true;
@@ -2166,7 +2169,7 @@ function renderChat(c) {
   } else if (c.state === "running") {
     fill(box, h("p", {}, h("b", {}, "The model is running. "), c.url ? c.model + " is loaded in llama.cpp and answers at " + c.url : c.model + " is loaded."),
       ...(c.note ? [h("div", { class: "notice" }, h("div", { class: "notice-body" }, c.note))] : []),
-      ...(c.decision_only ? [h("div", { class: "notice", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, h("b", {}, "A decision model, not a chat. "), c.decision_note || ""))] : c.url ? [] : [guardMissing(c)]),
+      ...(c.decision_only ? [h("div", { class: "notice", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, h("b", {}, "A decision model, not a chat. "), c.decision_note || ""))] : c.speech_only ? [h("div", { class: "notice", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, c.speech_note || ""))] : c.url ? [] : [guardMissing(c)]),
       ...(chatPages(c).length ? [nextSteps(c)] : []),
       h("div", { class: "actions" }, chatPages(c).length ? null : openChatLink(c, "btn primary"), stopButton(stopped)), clientsPanel(), chatLog(c, false), cmd);
   } else if (c.state === "failed") {

@@ -255,38 +255,54 @@ class OcrEngine:
             return release(409, f"The OCR engine is not set up yet: its own Python was not found at {self.python()}. "
                                 f"Run the setup steps shown on this page (they are in {self.folder / 'README.md'}, "
                                 '"Set it up"), then press Start again.')
-        port = next((p for p in range(self.base_port, min(self.base_port + PORT_TRIES + 1, 65536))
-                     if not chat_server.port_in_use(p) and not chat_server.held_for_a_strict_bind(p)), 0)
+        port, held = chat_server.hold_port(self.base_port, PORT_TRIES + 1)
         if not port:
             return release(409, f"No free port was found for the OCR engine (looked at 127.0.0.1, ports "
                                 f"{self.base_port} to {self.base_port + PORT_TRIES}). Stop a program that uses "
                                 "one of them and press Start again.")
-        argv = self.argv(port)
+        windows_pipe = False
         try:
-            proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                    env=self.child_env(), text=True, encoding="utf-8", errors="replace")
+            argv = self.argv(port)
+            listen, handed = chat_server.handover(held)
+            argv = argv + ["--listen-socket", listen]
+            proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                    env=self.child_env(), text=True, encoding="utf-8", errors="replace", **handed)
+            windows_pipe = listen == "stdin"
         except OSError as e:
             error = f"The OCR engine could not be started: {e}"
             with self.lock:
                 self.job = {"state": "failed", "error": error}
             return 500, {"error": error}
+        finally:
+            if not windows_pipe:                # else the reader closes it, once the engine has asked for it
+                held.close()
         with self.lock:
             self.proc = proc
             self.log.clear()
             self.model_seen = None
             self.job = {"state": "starting", "port": port, "pid": proc.pid, "started": time.time()}
-        reader = threading.Thread(target=self._read, args=(proc,), daemon=True)
+        reader = threading.Thread(target=self._read, args=(proc, held if windows_pipe else None), daemon=True)
         reader.start()
         threading.Thread(target=self._watch, args=(proc, port, reader), daemon=True).start()
         return 202, self.status()
 
-    def _read(self, proc) -> None:
-        with proc.stdout:                                   # closed when the engine's output ends
-            for line in proc.stdout:
-                with self.lock:
-                    if proc is not self.proc:
-                        return
-                    self.log.append(line.rstrip("\r\n"))
+    def _read(self, proc, held=None) -> None:
+        """held: the port's socket, when the engine has to ask for it (Windows); closed here on every path."""
+        try:
+            with proc.stdout:                               # closed when the engine's output ends
+                for line in proc.stdout:
+                    if held is not None and line.startswith(chat_server.LISTEN_ASK):
+                        line, held = chat_server.give_socket(proc, held, line), None
+                        if not line:
+                            continue
+                    with self.lock:
+                        if proc is not self.proc:
+                            return
+                        self.log.append(line.rstrip("\r\n"))
+        finally:
+            if held is not None:
+                held.close()
+                proc.stdin.close()
 
     def _watch(self, proc, port: int, reader) -> None:
         while True:

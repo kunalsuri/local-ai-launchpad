@@ -46,7 +46,8 @@ that repeat it are masked), and answers on the `PORT` you asked for (`8080` by d
 taken, the run stops and says what holds it, rather than opening a neighbouring port. A request sent to `PORT` is passed
 on with the key added. Every POST that llama-server answers, whatever its path, is checked like the setup page's guarded
 address and leaves **one line in the log**. A GET (for example `/health`, or the page llama-server serves at `/`) is passed
-on but not checked and not logged. A request the guard refused (a Host or Origin it does not answer, a body over its size
+on and not checked; it is logged, with a limit per path (see [GET requests in the log](#get-requests-in-the-log)). A GET
+the guard refused is logged too. A POST the guard refused (a Host or Origin it does not answer, a body over its size
 limit), or that llama-server did not answer, gets an error and is not logged. The same
 network check (every 3 seconds) and chat-template check run there too. What they find is also printed in the
 terminal, one line each, the first time it is seen: `Guard alert: ...` or `Guard warning: ...`. A chat template problem
@@ -89,7 +90,19 @@ the client, how many findings, and whether it was blocked. **No prompt or reply 
 names, not the conventions' structured `gen_ai.input.messages` / `gen_ai.output.messages`). These lines go to the log
 only, not into the page's list of events.
 
-The Guard page shows the last of these in **Started elsewhere: from the terminal**, read from the end of the shared
+### GET requests in the log
+
+Every GET at a guarded address (the setup page's or a terminal run's) counts: passed on to `llama-server`, one of this
+project's pages, refused (403) or not answered (502). The first GET of a path and status is written at once. After that
+there is at most one line for that path and status every 10 minutes, written when the next GET arrives, and the rest is
+written when the guarded address closes. If the program is killed, the counts not yet written are lost. A line has
+`kind` `get`, `path` (without the query, which can hold secrets; cut at 2048 characters), `http.response.status_code`
+(left out when nothing was sent back), `count` (how many GETs since the last line for this pair) and `client` (of the
+latest of them). Only 64 pairs of path and status are counted on their own; all others share the path `other paths`,
+with no status, so a program cannot fill the log with new paths. These lines go to the log and its export only: not the
+page's list of events or **Started elsewhere**, and not the traces.
+
+The Guard page shows the last request lines in **Started elsewhere: from the terminal**, read from the end of the shared
 log. Only lines written by a terminal run (`guard_run.py` stamps them `writer: guard_run`) are listed: an earlier setup
 page's own lines are not, and the prompt and reply text, if you kept it, stays in the log file and is not sent to the
 page. Its verdict, connection list and Stop button are still about the chat the setup page started; the alerts a

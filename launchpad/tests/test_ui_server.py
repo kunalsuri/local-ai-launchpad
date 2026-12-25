@@ -35,7 +35,7 @@ import test_guard_traces as tgt  # noqa: E402  (module import: its stand-in MLfl
 import test_hf_discover as thd  # noqa: E402  (module import: its test classes are not collected twice)
 import test_model_setup as tms  # noqa: E402
 import ui_server  # noqa: E402
-from fakes import HOST_CASES, FakeProbe, PublishesAny, fake_fetch, make_sparse_file, running_comparison, wait_until, write_model_header  # noqa: E402
+from fakes import free_port, HOST_CASES, FakeProbe, PublishesAny, fake_fetch, make_sparse_file, running_comparison, wait_until, write_model_header  # noqa: E402
 from test_gguf import F32, gguf_with_arch, gguf_with_tensors  # noqa: E402
 
 REAL_PART = downloads.download_part                  # UiBase replaces it with a fake; the checksum tests need the real one
@@ -998,6 +998,13 @@ class TestApi(UiBase):
             card = self.app.card({**row, "licence": licence})
             self.assertEqual((card["licence"], card["licence_check"]), (licence, True))
 
+    def test_a_card_that_is_not_rated_ok_is_a_tight_fit_and_says_why(self):
+        row = {"name": "G", "size": 5, "tps": 20, "mode": "gpu", "files": [("g-IQ2_M.gguf", 5)], "repo": "o/G-GGUF"}
+        card = self.app.card({**row, "rating": "squeezed", "rating_note": "cut to about 2 bits"})
+        self.assertEqual((card["verdict"], card["rating_note"]), ("tight", "cut to about 2 bits"))
+        card = self.app.card({**row, "rating": "ok", "rating_note": ""})
+        self.assertEqual((card["verdict"], card["rating_note"]), ("smooth", ""))
+
     def test_more_searches_the_hub(self):
         d = self.get_json("/api/more?use=chat")
         repos = [x["repo"] for x in d["models"]]
@@ -1259,6 +1266,16 @@ class TestInstall(UiBase):
         self.addCleanup(unittest.mock.patch.stopall)
         self.post("/api/install", {"id": self.get_json("/api/recommend?use=chat")["models"][0]["id"]})
         self.assertEqual(self.wait_for("done")["bench"], "skipped")
+
+    def test_the_speed_test_is_skipped_while_a_model_is_served(self):
+        ran = []
+        unittest.mock.patch.object(ms, "check_model_speed", lambda *a: ran.append(a) or 0).start()
+        self.addCleanup(unittest.mock.patch.stopall)
+        with ui_server.state.serve_lock():
+            self.post("/api/install", {"id": self.get_json("/api/recommend?use=chat")["models"][0]["id"]})
+            job = self.wait_for("done")
+        self.assertEqual((job["bench"], job["tps"], ran), ("busy", 0, []))
+        self.assertEqual(ui_server.state.get("dl_bench"), "busy")
 
 
 WIN_CURL = {"curl": r"C:\Windows\System32\curl.exe"}
@@ -1891,6 +1908,20 @@ class TestChatApi(UiBase):
         self.assertEqual(r.status, 200)
         self.assertIn(b"/v1/systemone", r.read())
         conn.close()
+
+    def test_a_model_that_only_makes_speech_has_no_chat_link_and_no_page(self):
+        self.addCleanup(self.app.close)
+        self.download()
+        with unittest.mock.patch.dict(os.environ, {"FAKE_LLAMA_MODALITIES": "audio"}):
+            self.assertEqual(self.post("/api/chat/start", {"id": self.top["id"]})[0], 202)
+            self.wait_chat("running")
+        self.app.guard_tick()
+        c = self.get_json("/api/state")["chat"]
+        self.assertTrue(c["speech_only"])
+        self.assertEqual((c["url"], c["pages"]), (None, []))
+        self.assertNotIn("guard_error", c)
+        self.assertIn("makes speech", c["speech_note"])
+        self.assertIn("no chat", c["speech_note"])
 
     def test_a_model_that_does_text_and_decisions_is_offered_the_decisions_page_after_its_text_pages(self):
         self.addCleanup(self.app.close)
@@ -4219,7 +4250,7 @@ class TestOcrApi(UiBase):
         python.write_bytes(b"")
         self.app.ocr = ocr_engine.OcrEngine(
             system="Linux", environ=toe.pinned_environ(), env_root=env_root, model_dir=self.tmp / "models-engines",
-            base_port=ui_server.chat_server.free_port(),
+            base_port=free_port(),
             command=lambda port: [sys.executable, str(toe.FAKE), "--port", str(port)])
         self.addCleanup(self.app.ocr.stop)
 
@@ -4365,7 +4396,7 @@ class TestWhisperApi(UiBase):
                         unittest.mock.patch.object(hardware, "ROOT", self.bin.parent)):
             patcher.start()
             self.addCleanup(patcher.stop)
-        self.app.whisper.base_port = ui_server.chat_server.free_port()
+        self.app.whisper.base_port = free_port()
         self.app.whisper.watch_every = 0.05
         self.addCleanup(self.app.whisper.stop)
         self.models = ms.models_dir()
@@ -4704,7 +4735,7 @@ class TestTranscribeApi(UiBase):
         python.write_bytes(b"")
         eng = self.app.transcribe
         eng._system, eng.environ, eng.env_root = "Linux", tte.pinned_environ(), env_root
-        eng.model_dir, eng.base_port = self.tmp / "models-engines", ui_server.chat_server.free_port()
+        eng.model_dir, eng.base_port = self.tmp / "models-engines", free_port()
         eng.command = lambda port: [sys.executable, str(tte.FAKE), "--port", str(port)]
         self.addCleanup(eng.stop)
 
@@ -4851,7 +4882,7 @@ class TestSpeechApi(UiBase):
                         unittest.mock.patch.object(hardware, "ROOT", self.bin.parent)):
             patcher.start()
             self.addCleanup(patcher.stop)
-        self.app.whisper.base_port = ui_server.chat_server.free_port()
+        self.app.whisper.base_port = free_port()
         self.app.whisper.watch_every = 0.05
         self.addCleanup(self.app.whisper.stop)
         self.models = ms.models_dir()
@@ -4863,7 +4894,7 @@ class TestSpeechApi(UiBase):
         python.write_bytes(b"")
         eng = self.app.transcribe
         eng._system, eng.environ, eng.env_root = "Linux", tte.pinned_environ(), env_root
-        eng.model_dir, eng.base_port = self.tmp / "models-engines", ui_server.chat_server.free_port()
+        eng.model_dir, eng.base_port = self.tmp / "models-engines", free_port()
         eng.command = lambda port: [sys.executable, str(tte.FAKE), "--port", str(port)]
         self.addCleanup(eng.stop)
 

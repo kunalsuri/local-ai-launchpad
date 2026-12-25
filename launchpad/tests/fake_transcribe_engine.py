@@ -2,6 +2,7 @@
 `python fake_transcribe_engine.py --port N [knobs]`. Standard library only.
 
 It behaves like the real engine where the setup server depends on it:
+  --listen-socket S  serve on the socket the launcher bound (fd:N or stdin), like the real engine
   --port N             listens on 127.0.0.1:N; prints its arguments first, then a ready line. A busy port: an error, exit 1.
   GET /health          503 for --load seconds (default 0.2), then 200 {"status": "ok", "engine": "transcribe",
                        "model_installed": true} (false with --no-model)
@@ -22,10 +23,15 @@ import os
 import sys
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
+from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 CHUNK = 64 * 1024
 BYTES_PER_WORD = 16000          # 0.5 s of PCM16 mono 16 kHz
+
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "engines"))
+import engine_server  # noqa: E402
 
 
 class Server(ThreadingHTTPServer):
@@ -54,6 +60,7 @@ def main(argv=None) -> int:
     parser.add_argument("--no-model", action="store_true")
     parser.add_argument("--exit", type=int, default=None)
     parser.add_argument("--die-on-feed", action="store_true")
+    parser.add_argument("--listen-socket")
     args = parser.parse_args(argv)
     print("fake transcribe engine args: " + json.dumps(sys.argv[1:]), flush=True)
     if args.exit is not None:
@@ -144,7 +151,12 @@ def main(argv=None) -> int:
             state["stream"] = None
 
     try:
-        server = Server(("127.0.0.1", args.port), Handler)
+        held = engine_server.listen_socket(args.listen_socket)
+        server = Server(("127.0.0.1", args.port), Handler, bind_and_activate=held is None)
+        if held is not None:
+            server.socket.close()
+            server.socket, server.server_address = held, held.getsockname()
+            server.server_activate()
     except OSError as e:
         print(f"error: could not listen on 127.0.0.1:{args.port}: {e}", flush=True)
         return 1

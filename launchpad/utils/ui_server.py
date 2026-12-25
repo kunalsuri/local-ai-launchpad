@@ -49,6 +49,7 @@ import llama_install
 import library
 import local_models
 import ocr_engine
+import one_model
 import speech_lab
 import transcribe_engine
 import router
@@ -65,6 +66,7 @@ CAPTURE_URL = "/speech/capture.js"
 TRANSCRIBE_PROGRAM = "transcribe engine"      # how the Guard names the speech engine's process in what it reports
 GUARD_EVERY = guard.EVERY                    # seconds between the guard's checks of the running llama-server
 USES = ("chat", "coding", "translation", "fast")
+SPEECH_NOTE = "This model makes speech: it has no chat, and no page here works with it."
 DECISION_NOTE = ("This is a decision model: llama-server answers typed questions about a text at /v1/systemone, "
                  "and it has no chat. The chat, Translation and Tasks pages need a model that writes text.")
 SEARCH_FOR_USE = {"coding": "coder"}            # extra Hub search text per use
@@ -386,7 +388,7 @@ class App:
             find_server=lambda: [p] if (p := ms.find_llama_server()) else [],
             system=lambda: self.probe.system, which=lambda name: self.probe.which(name),
             run=lambda args, timeout=20: self.probe.run(args, timeout),
-            gpu_usable=lambda: self.hw.gpu_usable)
+            gpu_usable=lambda: self.hw.gpu_usable, mark=state.serve_lock)
         # The OCR page's engine: started with the engine's own Python, reached only through /api/ocr/read.
         self.ocr = ocr_engine.OcrEngine(system=lambda: self.probe.system)
         # The Speech lab's whisper-server (whisper.cpp): a child of this server, reached only through /api/whisper*. Its
@@ -780,6 +782,9 @@ class App:
         c["pages"] = self._chat_pages(c)
         if c.get("decision_only"):          # rule 3: no chat link and no page for a model that cannot chat
             c["url"], c["pages"], c["decision_note"] = None, self._decision_pages(c), DECISION_NOTE
+            c.pop("guard_error", None)
+        elif c.get("speech_only"):
+            c["url"], c["pages"], c["speech_note"] = None, [], SPEECH_NOTE
             c.pop("guard_error", None)
         return c
 
@@ -1512,7 +1517,8 @@ class App:
         return {"id": mid, "title": title, "repo": m["repo"], "quant": quant, "size": int(m["size"]),
                 "size_h": ms.human_size(int(m["size"])), "tps": tps,
                 "tps_source": m.get("tps_source", "estimate"), "choice_reason": m.get("choice_reason", ""),
-                "verdict": "tight" if m.get("mode") == "tight" else ms.verdict(tps),
+                "verdict": "tight" if m.get("mode") == "tight" or m.get("rating", "ok") != "ok" else ms.verdict(tps),
+                "rating_note": m.get("rating_note", ""),
                 "where": m.get("mode", "cpu"), "gpu_share": m.get("gpu_share", 0), "note": m.get("note", ""),
                 "have": self._have_download(m, files) if any(l.get("default") for l in self.library.roots.values())
                 else m["have"] if "have" in m else self._have_download(m, files),
@@ -1755,19 +1761,19 @@ class App:
                 return
             paths = got.paths
 
-            sys.stderr.write("\n[LAUNCHPAD] Download complete! Running speed test with llama-bench...\n")
-            sys.stderr.flush()
             ms.record_installed(offer["name"], offer["repo"], offer["size"])
-            self._set(state="testing")
-            state.update({"dl_state": "testing"})
-            rc = ms.check_model_speed(paths[0], offer["size"], self.hw)
+
+            def testing():
+                sys.stderr.write("\n[LAUNCHPAD] Download complete! Running speed test with llama-bench...\n")
+                sys.stderr.flush()
+                self._set(state="testing")
+                state.update({"dl_state": "testing"})
+            rc, bench = one_model.speed_test(ms.check_model_speed, testing, paths[0], offer["size"], self.hw)
             tps = state.get_int("measured_tps") if rc == 0 else 0
-            bench = "ok" if rc == 0 else "skipped" if rc == 2 else "failed"
             state.update({"dl_active": "0", "dl_state": "done", "dl_bench": bench})
             cmd = serve_cmd(self.probe.system)
-            sys.stderr.write(
-                f"[LAUNCHPAD] Ready! Speed: ~{tps} tokens/s. Start server with: {cmd}\n\n"
-            )
+            speed = "" if rc is None else f"Speed: ~{tps} tokens/s. "
+            sys.stderr.write(f"[LAUNCHPAD] Ready! {speed}Start server with: {cmd}\n\n")
             sys.stderr.flush()
             try:                                            # why a slow run was slow (model_setup.diagnose_speed)
                 notes = json.loads(state.get("speed_notes") or "[]") if rc == 0 else []
