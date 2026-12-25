@@ -251,11 +251,41 @@ class TestRules(unittest.TestCase):
                 self.assertNotIn(".*", r["pattern"])
                 self.assertNotIn(".+", r["pattern"])
 
-    def test_a_two_megabyte_line_is_scanned_in_about_two_seconds(self):
-        """About 1.6 s here for `curl `, of which about 1.2 s is just the twelve rules reading 2 MB. A slower computer
-        gets a proportionally longer allowance (twice what the same size of harmless text takes), so the test checks
-        for runaway time, not for the speed of the machine. Each time is the best of up to three runs, so a burst of
-        load on a shared CI machine does not fail it, while a runaway pattern is slow on every run."""
+    @staticmethod
+    def span_work(rules, line, limit):
+        """What the spans of `rules` cost on `line`, in units of what one fixed reference rule costs there. Each cost is
+        the time on the line minus the time on harmless text of the same size. The line is timed in pieces of 200,000
+        characters, the four timings of a piece in turn, and the best of each counts: with short timings a change in the
+        load on the machine is less likely to hit one of the four only. The windows of a scan keep the cost in
+        proportion to the text. 10 pieces are timed, more only while the result is over `limit` (at most 20, and only 5
+        when it is over one and a half times the limit). When the reference rule shows no extra time the result is
+        infinite, so a check for a low result fails."""
+        token = r"\b(?:curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\b"
+        reference = [{"id": "reference", "severity": "warn", "what": "", "where": ["output"], "rx": re.compile(
+            rf"(?i){token}(?:(?!{token})[^\n]){{0,200}}\|\s{{0,50}}sh\b")}]
+        pieces = [line[i:i + 200_000] for i in range(0, len(line), 200_000)]
+        best = [float("inf")] * 4
+        for n in range(20):
+            piece = pieces[n % len(pieces)]
+            harmless = "x" * len(piece)
+            runs = [(harmless, rules), (piece, rules), (harmless, reference), (piece, reference)]
+            for i, (text, these) in enumerate(runs):
+                start = cpu_clock()
+                guard.scan(text, "output", these)
+                best[i] = min(best[i], cpu_clock() - start)
+            unit = best[3] - best[2]
+            result = (best[1] - best[0]) / unit if unit > 0 else float("inf")
+            if (n >= 4 and result > 1.5 * limit) or (n >= 9 and result < limit):
+                break
+        return result
+
+    def test_a_two_megabyte_line_does_not_make_the_rules_run_away(self):
+        """2 MB of `curl `. Harmless text of the same size is not a fair yardstick on its own: there the rules only look
+        for a place to start, and on `curl ` they also walk bounded spans. How those two compare depends on the CPU (seen
+        on CI: 2.2 times, against a limit of 2). So the extra time `curl ` takes is compared with the extra time one fixed
+        rule of the same kind takes: 3 to 4.5 times as much here (Linux), limit 7. The extra time was at most the harmless
+        time before; here 7 times the reference is less than that. This finds rules that became slow together; growth()
+        below finds a pattern without a bound."""
         rules = guard.load_rules()
 
         def took(text, enough=0.0):
@@ -270,12 +300,21 @@ class TestRules(unittest.TestCase):
                 if best < enough or (enough and best > 3 * enough):
                     break               # under the limit, or so far over it that it is a runaway, not noise
             return best
-        # always three runs: a slow baseline must not loosen the limit
-        benign = took("x" * 2_000_000)
-        limit = max(2.0, 2 * benign)
-        line = "curl " * 400_000                                          # the case docs/guides/security.md quotes
+        line = "curl " * 400_000
         self.assertEqual(len(line), 2_000_000)
+        self.assertLess(self.span_work(rules, line, 7), 7)
+        # span_work() times pieces only. The whole line costs about ten pieces when the time follows the text, up to 100
+        # when it grows with the square of the length. The limit is twice ten pieces. Both sides are the same kind of
+        # work, so the CPU does not change how they compare.
+        limit = 2 * 10 * took(line[:200_000])
         self.assertLess(took(line, limit), limit)
+        # The check must fail for rules that became slow although every span is still bounded: here no span stops at
+        # the next `curl ` (or the next of its own word), so each reads on to its bound.
+        longer = [dict(r, rx=re.compile(re.sub(r"\(\?:\(\?![^\[]*(\[\^[^\]]*\])\)\{", r"\1{", r["rx"].pattern)))
+                  for r in rules]
+        found = self.span_work(longer, line, 7)
+        self.assertGreater(found, 7, "the check must find spans that became longer")
+        self.assertLess(found, float("inf"), "the reference rule must have shown an extra time")
         # Two other tokens that start a bounded span, at a fifth of the size. They take 1.6 to 2.2 times as long as
         # harmless text (Linux). growth() below finds a pattern without a bound; this finds rules that became slow together.
         base = took("x" * 400_000)
