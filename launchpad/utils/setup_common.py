@@ -7,7 +7,6 @@ from pathlib import Path
 
 import detect_tools
 import guard
-import state
 
 GUARD_EVERY = guard.EVERY                    # seconds between the guard's checks of the running llama-server
 SPEECH_NOTE = "This model makes speech: it has no chat, and no page here works with it."
