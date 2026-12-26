@@ -6,7 +6,7 @@ The catalogue of the project's memory between sessions. One line per page. The r
 
 ## How the parts fit
 - Launchers prepare Python and open the setup page. The UI in `launchpad/ui/` calls the local API in
-  `launchpad/utils/ui_server.py`. A fresh challenge identifies a running setup instance; a port or a saved process ID
+  `launchpad/utils/ui_server.py` ([page](wiki/ui-server.md)). A fresh challenge identifies a running setup instance; a port or a saved process ID
   alone does not prove ownership.
 - Discovery recommends files. The library indexes approved locations. A live transfer identifies an active download.
   Cache sizes use verified dimensions for three pinned hashes and estimates elsewhere.
@@ -20,6 +20,7 @@ The catalogue of the project's memory between sessions. One line per page. The r
 ## Wiki: one page per part
 - [The Guard](wiki/guard.md): network, agent and model checks, the signed log, traces
 - [The chat server](wiki/chat-server.md): "Start the Model", one llama-server, its password and its stop
+- [The setup server](wiki/ui-server.md): routes, the token, one class per topic, what is busy, the engines' host
 - [The test harness](wiki/test-harness.md): run.py, the tested record, the push hook, CI
 
 ## Ledger

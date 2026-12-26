@@ -97,10 +97,10 @@ class TestInstallLlamaLine(unittest.TestCase):
 
     def test_term_and_ui_server_spell_the_launchers_alike(self):
         """term cannot import ui_server (layers), so the path rule exists twice; this keeps the copies equal."""
-        import ui_server
+        import setup_common
         for system in ("Windows", "Linux", "Darwin"):
             with self.subTest(system=system):
-                self.assertEqual(term.launchpad_launcher(system), ui_server.launcher(system, "launchpad"))
+                self.assertEqual(term.launchpad_launcher(system), setup_common.launcher(system, "launchpad"))
 
     def test_no_system_given_reads_this_one(self):
         with mock.patch.object(term.platform, "system", return_value="Windows"):

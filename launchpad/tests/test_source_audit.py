@@ -35,11 +35,13 @@ ALLOWED_IMPORTS = {"__future__", "argparse", "contextlib", "csv", "ctypes", "dat
                    "chat_server", "llama_install", "gguf", "local_models", "compare", "blind_test", "router",
                    "clients", "guard", "guard_run", "one_model",    # one_model.py: may a model be started now
                    "live_stats",                     # ui_server.py: the Guard page's "This computer now" card (reads only)
-                   "engines", "ocr_engine", "transcribe_engine", "speech_lab",   # the OCR page: ocr_engine.py reads the
-                                                     # engines registry; ui_server.py runs the OCR engine through ocr_engine
+                   "engines", "ocr_engine", "transcribe_engine", "speech_lab",   # the OCR page: ui_server.py runs the OCR
+                                                     # engine through ocr_engine
+                   "engine_host",                    # what ocr_engine.py and transcribe_engine.py share; reads the engines registry
                    "whisper_server",                 # the Speech lab's whisper-server (see its audit test)
                    "external_apps",                  # reuses engines.py's name and host rules
                    "termios", "tty", "select",       # serve.py: arrow-key menus on macOS and Linux (msvcrt does it on Windows)
+                   "setup_common", "setup_speech", "setup_guard", "setup_chat", "setup_models",   # ui_server.py's parts
                    "barometer"}           # barometer.py: what is new on the Hub, rated for this machine (see its audit test)
 LOCAL_MODULES = {p.stem for p in SOURCES}
 # 127.0.0.1 = the setup page itself (ui_server.py); api.github.com = the llama.cpp release listing (llama_install.py)
@@ -237,8 +239,8 @@ class TestSourceAudit(unittest.TestCase):
     def test_only_hub_and_llama_install_open_network_connections(self):
         """A1b: hub.py is the one door to Hugging Face and Ollama, llama_install.py the one to GitHub. No other module
         contains urlopen(, urllib.request or an opener. http.client is for the modules that talk to a server on
-        this computer (llama-server, the guard's proxy, and the OCR engine the setup page started: ocr_engine.py,
-        added on the owner's request for the OCR page, and whisper_server.py, the Speech lab's whisper-server), and each connects to 127.0.0.1 only."""
+        this computer (llama-server, the guard's proxy, and the engines the setup page started: engine_host.py,
+        for the OCR page (added on the owner's request) and the Speech lab, and whisper_server.py, the Speech lab's whisper-server), and each connects to 127.0.0.1 only."""
         for path in SOURCES:
             if path.name in ("hub.py", "llama_install.py"):
                 continue
@@ -248,7 +250,7 @@ class TestSourceAudit(unittest.TestCase):
         # hub.py needs the name of http.client's exception to catch it. That line, and only that one, opens nothing.
         with_client = [p.name for p in SOURCES if "http.client" in
                        p.read_text(encoding="utf-8").replace("\nfrom http.client import HTTPException\n", "\n")]
-        self.assertEqual(with_client, ["chat_server.py", "guard.py", "ocr_engine.py", "transcribe_engine.py", "whisper_server.py"],
+        self.assertEqual(with_client, ["chat_server.py", "engine_host.py", "guard.py", "whisper_server.py"],
                          "loopback servers only, on purpose")
         for name in with_client:
             text = (UTILS / name).read_text(encoding="utf-8")
@@ -432,9 +434,9 @@ class TestSourceAudit(unittest.TestCase):
 
     def test_only_listed_modules_start_a_program_and_none_names_uv_docker_or_a_python(self):
         """The programs a module may start are listed here, on purpose. No module names uv, docker, py or a versioned
-        Python as a program. The launchpad runs llama.cpp's own binaries; from ocr_engine.py (the OCR page, the owner's
-        request) the OCR engine with the engine's own Python from .engines/ocria/, a path engines.env_python builds (see
-        test_ocr_engine_runs_only_the_engine_with_its_own_python_and_talks_only_to_it); and from external_apps.py (approved by the owner)
+        Python as a program. The launchpad runs llama.cpp's own binaries; from engine_host.py (the OCR page, the owner's
+        request, and the Speech lab) an engine with that engine's own Python from .engines/<name>/, a path
+        engines.env_python builds (see TestSharedEngineHost); and from external_apps.py (approved by the owner)
         the external apps' installer (scripts/lib/app_install.py, which runs uv) and each
         app's own program from its own environment (see
         test_external_apps_starts_only_its_installer_and_the_apps_own_program)."""
@@ -445,7 +447,7 @@ class TestSourceAudit(unittest.TestCase):
                    for p in SOURCES}
         self.assertEqual({k: v for k, v in started.items() if v},
                          {"bench.py": 1, "chat_server.py": 1, "external_apps.py": 2, "hardware.py": 1,
-                          "llama_install.py": 2, "ocr_engine.py": 1, "serve.py": 1, "transcribe_engine.py": 1,
+                          "llama_install.py": 2, "engine_host.py": 1, "serve.py": 1,
                           "whisper_server.py": 1},
                          "a module that starts a program must be listed here, on purpose")
         self.assertNotRegex(text, r"(getpass|gethostname|getlogin|node\(\)|platform\.(node|uname)|os\.environ\.copy|getnode)")
@@ -494,21 +496,6 @@ class TestSourceAudit(unittest.TestCase):
         # localhost: the app's own address as an allowed web origin (CORS_ALLOW_ORIGIN, start_env)
         self.assertNotRegex(text, r"https?://(?!127\.0\.0\.1[:/]|localhost:)[A-Za-z0-9]", "names no address but this computer's")
 
-    def test_ocr_engine_runs_only_the_engine_with_its_own_python_and_talks_only_to_it(self):
-        """ocr_engine.py (the OCR page) starts one program: the engine's server.py
-        with the engine's own Python (engines.serve_command, .engines/ocria/), as a list, or the command a test gives.
-        It writes no file, never imports the engine's packages, and talks over HTTP to 127.0.0.1 only (the engine)."""
-        text = (UTILS / "ocr_engine.py").read_text(encoding="utf-8")
-        self.assertEqual(text.count("subprocess.Popen("), 1, "one place starts a process: the OCR engine")
-        self.assertEqual(re.findall(r"subprocess\.Popen\((\w+)", text), ["argv"])
-        self.assertIn("argv = self.argv(port)", text)
-        self.assertIn("return engines.serve_command(manifest, self.folder, port, self.env_root, self.windows)", text)
-        self.assertEqual(write_calls(text), [], "it writes nothing: the engine's output is kept in memory")
-        self.assertEqual(set(re.findall(r"HTTPConnection\(([^,]*)", text)), {'"127.0.0.1"'})
-        self.assertNotRegex(text, r"https?://(?!127\.0\.0\.1)", "talks only to the engine on this computer")
-        self.assertNotRegex(text, r"(?m)^\s*(import|from)\s+(liteparse|onnxruntime|socket)")
-        self.assertNotRegex(text, r"(urllib|run_cmd|os\.system|unlink|rmtree|os\.remove)")
-
     def test_whisper_server_runs_only_the_whisper_server_it_found_and_talks_only_to_it(self):
         """whisper_server.py (the Speech lab) starts one program: the whisper-server hardware.find_whisper_server found, as a
         list, with exactly --host and a private Unix socket, or --host 127.0.0.1 and --port; then -m and --inference-path
@@ -537,22 +524,6 @@ class TestSourceAudit(unittest.TestCase):
         self.assertNotRegex(text, r"(urllib|run_cmd|os\.system|unlink|rmtree|hub\.fetch_file)")
         code = re.sub(r'"""[\s\S]*?"""', "", text)
         self.assertNotRegex(code, r"--convert|--public|\"/load\"", "no flag or route that runs ffmpeg or loads a path")
-
-    def test_transcribe_engine_runs_only_the_engine_with_its_own_python_and_talks_only_to_it(self):
-        """transcribe_engine.py (the Speech lab's engine) starts one program: the engine's server.py with the
-        engine's own Python (engines.serve_command, .engines/transcribe/), as a list, or the command a test gives.
-        Same shape as the OCR engine's audit above. It writes no file, never imports the engine's packages, and
-        talks over HTTP to 127.0.0.1 only (the engine)."""
-        text = (UTILS / "transcribe_engine.py").read_text(encoding="utf-8")
-        self.assertEqual(text.count("subprocess.Popen("), 1, "one place starts a process: the transcribe engine")
-        self.assertEqual(re.findall(r"subprocess\.Popen\((\w+)", text), ["argv"])
-        self.assertIn("argv = self.argv(port)", text)
-        self.assertIn("return engines.serve_command(manifest, self.folder, port, self.env_root, self.windows)", text)
-        self.assertEqual(write_calls(text), [], "it writes nothing: the engine's output is kept in memory")
-        self.assertEqual(set(re.findall(r"HTTPConnection\(([^,]*)", text)), {'"127.0.0.1"'})
-        self.assertNotRegex(text, r"https?://(?!127\.0\.0\.1)", "talks only to the engine on this computer")
-        self.assertNotRegex(text, r"(?m)^\s*(import|from)\s+(transcribe_cpp|socket)")
-        self.assertNotRegex(text, r"(urllib|run_cmd|os\.system|unlink|rmtree|os\.remove)")
 
     def test_compare_starts_servers_only_through_chat_server_and_talks_only_to_them(self):
         text = (UTILS / "compare.py").read_text(encoding="utf-8")
@@ -740,6 +711,48 @@ class TestSourceAudit(unittest.TestCase):
             self.assertNotRegex(text, r"\\x[0-9a-fA-F]{2}\\x[0-9a-fA-F]{2}\\x[0-9a-fA-F]{2}", f"{path.name}: hex-escaped strings")
             self.assertFalse(any(len(line) > 200 for line in text.splitlines()), f"{path.name}: very long line (obfuscation?)")
             self.assertNotIn("\x00", text)
+
+
+class TestSharedEngineHost(unittest.TestCase):
+    """The setup server's two engines share one host. engine_host.py is the only one of the three that starts a
+    program or opens a connection; ocr_engine.py and transcribe_engine.py only say what differs."""
+
+    ENGINES = (("ocr_engine.py", "OcrEngine"), ("transcribe_engine.py", "TranscribeEngine"))
+    NO_ENGINE_PACKAGES = r"(?m)^\s*(import|from)\s+(liteparse|onnxruntime|transcribe_cpp|socket)"
+    NO_OTHER_DOORS = r"(urllib|run_cmd|os\.system|unlink|rmtree|os\.remove)"
+
+    def test_the_host_runs_only_the_engine_with_its_own_python_and_talks_only_to_it(self):
+        """engine_host.py starts one program: the engine's server.py with the engine's own Python
+        (engines.serve_command, .engines/<name>/), as a list, or the command a test gives. It writes no file, never
+        imports an engine's packages, and talks over HTTP to 127.0.0.1 only (the engine)."""
+        text = (UTILS / "engine_host.py").read_text(encoding="utf-8")
+        self.assertEqual(text.count("subprocess.Popen("), 1, "one place starts a process: the engine")
+        self.assertEqual(re.findall(r"subprocess\.Popen\((\w+)", text), ["argv"])
+        self.assertNotRegex(text, r"subprocess\.(run|call|check_output)\(|shell=True")
+        self.assertIn("argv = self.argv(port)", text)
+        self.assertIn("return engines.serve_command(manifest, self.folder, port, self.env_root, self.windows)", text)
+        self.assertEqual(write_calls(text), [], "it writes nothing: the engine's output is kept in memory")
+        self.assertEqual(set(re.findall(r"HTTPConnection\(([^,]*)", text)), {'"127.0.0.1"'})
+        self.assertNotRegex(text, r"https?://(?!127\.0\.0\.1)", "talks only to the engine on this computer")
+        self.assertNotRegex(text, self.NO_ENGINE_PACKAGES)
+        self.assertNotRegex(text, self.NO_OTHER_DOORS)
+
+    def test_the_engines_start_nothing_connect_to_nothing_and_write_nothing(self):
+        for name, cls in self.ENGINES:
+            with self.subTest(name):
+                text = (UTILS / name).read_text(encoding="utf-8")
+                self.assertNotRegex(text, r"(subprocess|Popen|os\.popen|os\.spawn|os\.exec|shell=True)")
+                self.assertNotRegex(text, r"(http\.client|HTTPConnection)")
+                self.assertEqual(write_calls(text), [])
+                self.assertNotRegex(text, r"https?://(?!127\.0\.0\.1)")
+                self.assertNotRegex(text, self.NO_ENGINE_PACKAGES)
+                self.assertNotRegex(text, self.NO_OTHER_DOORS)
+                classes = {n.name: n for n in ast.parse(text).body if isinstance(n, ast.ClassDef)}
+                self.assertEqual([ast.unparse(b) for b in classes[cls].bases], ["EngineHost"])
+                # the host's audited path cannot be swapped out from a subclass
+                own = {n.name for n in classes[cls].body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
+                self.assertEqual(own & {"argv", "python", "child_env", "start", "stop", "_stop", "_read", "_watch",
+                                        "_forward"}, set())
 
 
 if __name__ == "__main__":

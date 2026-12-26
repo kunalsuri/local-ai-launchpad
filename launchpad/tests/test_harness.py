@@ -1328,6 +1328,45 @@ class TestRunnerAndWorkflow(unittest.TestCase):
                                "test_the_list_is_printed_to_standard_output"], capture_output=True, text=True, timeout=60)
         self.assertIn("Runs on this computer (list from", loud.stdout, "without --quiet it prints, so the check above is not vacuous")
 
+    def test_coverage_counts_the_lines_a_child_process_runs(self):
+        """A stand-in project whose "tests" start one child in another folder. The real run.py measures it: the child's
+        lines count, the status and --min hold, and no data file but .coverage stays, nor is an old one read. The test
+        jobs of CI have no coverage package: there run_with_coverage must say so and end with 2; CI's coverage job and a
+        developer's .venv take the other branch."""
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        for folder in ("utils", "tests", "elsewhere"):
+            (tmp / folder).mkdir()
+        (tmp / "utils" / "mod.py").write_text(
+            "def used():\n    return 1\n\n\ndef unused():\n    return 2\n\n\nused()\n", encoding="utf-8")
+        (tmp / "tests" / "run.py").write_text(
+            "import subprocess, sys\nfrom pathlib import Path\n"
+            "tmp = Path(__file__).resolve().parents[1]\n"
+            "subprocess.run([sys.executable, str(tmp / 'utils' / 'mod.py')], cwd=tmp / 'elsewhere', check=True)\n"
+            "sys.exit(int(sys.argv[1]))\n", encoding="utf-8")
+        (tmp / ".coverage.stale").write_bytes(b"left by a run that was killed")
+        driver = ("import importlib.util, sys\nfrom pathlib import Path\n"
+                  "spec = importlib.util.spec_from_file_location('lp_run_cov', sys.argv[1])\n"
+                  "run = importlib.util.module_from_spec(spec)\nspec.loader.exec_module(run)\n"
+                  "run.ROOT = Path(sys.argv[2])\nrun.__file__ = str(run.ROOT / 'tests' / 'run.py')\n"
+                  "sys.exit(run.run_with_coverage([sys.argv[3]], int(sys.argv[4])))\n")
+
+        def measure(status: int, minimum: int):
+            return subprocess.run([sys.executable, "-c", driver, str(HERE / "run.py"), str(tmp), str(status), str(minimum)],
+                                  capture_output=True, text=True, timeout=120)
+
+        done = measure(0, 0)
+        if importlib.util.find_spec("coverage") is None:
+            self.assertEqual(done.returncode, 2, done.stdout + done.stderr)
+            self.assertIn("coverage is not installed", done.stdout)
+            return
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        # 5 statements, and only the body of unused() (line 6) was never run: by the child, the one process that ran any
+        self.assertRegex(done.stdout, r"mod\.py +5 +1 +0 +0 +80% +6\b")
+        self.assertEqual(measure(1, 0).returncode, 1, "a failing run stays a failure")
+        self.assertEqual(measure(0, 80).returncode, 0)
+        self.assertEqual(measure(0, 81).returncode, 2, "below --min fails")
+        self.assertEqual(sorted(p.name for p in tmp.glob(".coverage*")), [".coverage", ".coverage.stale"])
+
     def test_fast_mode_parses_passes_to_coverage_and_skips_slow_suites(self):
         spec = importlib.util.spec_from_file_location("lp_run_fast", HERE / "run.py")
         run = importlib.util.module_from_spec(spec)
@@ -1637,14 +1676,16 @@ class TestImportLayers(unittest.TestCase):
         "domain": ["hf_radar", "barometer", "local_models", "library", "router", "downloads", "llama_install",
                    "chat_server", "guard", "clients", "detect_tools", "compare", "bench", "engines",
                    "blind_test",      # Labs, Blind Test: uses compare for the run and state for its file's place and lock
-                   "ocr_engine",      # the OCR page's engine: uses engines and chat_server, used by ui_server
+                   "engine_host",     # what the two engines share: uses engines and chat_server
+                   "ocr_engine",      # the OCR page's engine: uses engine_host, used by ui_server
                    "whisper_server",  # the Speech lab's whisper-server: uses chat_server, downloads, hardware and llama_install
-                   "transcribe_engine",   # the Speech lab's engine: same pattern; borrows ocr_engine's setup-step helpers
+                   "transcribe_engine",   # the Speech lab's engine: uses engine_host, used by ui_server
                    "speech_lab",      # the Speech lab's comparison: stdlib only, takes the two hosts as arguments
                    "external_apps",   # uses engines and chat_server, used by ui_server and guard_run
                    "live_stats",      # the Guard page's "This computer now" card: uses hardware, used by ui_server
                    "one_model"],      # may a model start now: serve, compare and the setup test ask it
-        "app": ["ui_server", "model_setup", "guard_run", "serve"],
+        "app": ["ui_server", "model_setup", "guard_run", "serve",
+                "setup_common", "setup_speech", "setup_guard", "setup_chat", "setup_models"],   # ui_server's parts
     }
     # (module, imported module) -> why it is still an upward import. Each one is a large change, left for later.
     ALLOWED_UPWARD = {

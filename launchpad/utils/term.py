@@ -56,7 +56,7 @@ def err(msg: str) -> None:
 
 def launchpad_launcher(system: str, word: str = "") -> str:
     """The one launcher (it opens the setup page), spelled for this OS: macOS and Linux run the .sh, Windows the .bat.
-    `word` is what to run instead (serve, setup, radar, detect). ui_server.launcher gives the same words; this module
+    `word` is what to run instead (serve, setup, radar, detect). setup_common.launcher gives the same words; this module
     cannot import it (layers)."""
     script = "launchpad.bat" if system == "Windows" else "./launchpad.sh"
     return f"{script} {word}" if word else script

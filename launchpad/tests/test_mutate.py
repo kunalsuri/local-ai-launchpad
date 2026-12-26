@@ -6,6 +6,7 @@ line that is tested, that it gives the same answer twice, and that it never edit
 import contextlib
 import importlib.util
 import io
+import os
 import subprocess
 import tempfile
 import textwrap
@@ -71,6 +72,15 @@ class TestChangedLines(unittest.TestCase):
         diff = ("diff --git a/u/a.py b/u/a.py\n--- a/u/a.py\n+++ b/u/a.py\n@@ -3,2 +3 @@ def f\n-x\n-y\n+z\n@@ -9 +8,0 @@\n-gone\n"
                 "@@ -20,0 +19,2 @@\n+p\n+q\n--- a/u/gone.py\n+++ /dev/null\n@@ -1 +0,0 @@\n-x\n")
         self.assertEqual(mutate.changed_lines(diff), {"u/a.py": {3, 19, 20}})
+
+
+class TestChildEnvironment(unittest.TestCase):
+    def test_a_copy_is_not_measured_by_a_coverage_run_around_it(self):
+        """`run.py --cov` asks every Python below it to start coverage. In a copy that takes sys.monitoring's coverage
+        slot, which trace() needs."""
+        asked = {"COVERAGE_PROCESS_CONFIG": "x", "COVERAGE_PROCESS_START": "y"}
+        with mock.patch.dict(os.environ, asked):
+            self.assertEqual(set(asked) & set(mutate.child_env()), set())
 
 
 class TestMeasuring(unittest.TestCase):

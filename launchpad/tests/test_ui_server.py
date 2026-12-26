@@ -2,6 +2,7 @@
 a fake Hugging Face, a fake downloader. No network, GPU or llama.cpp needed.
 Run: python3 -m unittest discover -s tests -v
 """
+import ast
 import contextlib
 import hashlib
 import http.client
@@ -27,11 +28,13 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "utils"))
 sys.path.insert(0, str(HERE))
+import compare  # noqa: E402
 import downloads  # noqa: E402
 import guard  # noqa: E402
 import local_models  # noqa: E402
 import hub  # noqa: E402
 import model_setup as ms  # noqa: E402
+import setup_common  # noqa: E402
 import state  # noqa: E402
 import test_guard_traces as tgt  # noqa: E402  (module import: its stand-in MLflow and test classes are not collected twice)
 import test_hf_discover as thd  # noqa: E402  (module import: its test classes are not collected twice)
@@ -1112,7 +1115,7 @@ class TestSetupPageAddress(unittest.TestCase):
 
 class TestToolHintsCoverEveryTool(unittest.TestCase):
     def test_every_detected_tool_has_an_install_hint(self):
-        self.assertEqual(set(ui_server.INSTALL_HINTS), set(ui_server.detect_tools.SPECS))
+        self.assertEqual(set(setup_common.INSTALL_HINTS), set(ui_server.detect_tools.SPECS))
 
     def test_every_tool_gets_a_text_install_hint_on_every_system(self):
         """The page shows hint.install as-is: a missing 'default' key or a non-text value would break /api/tools."""
@@ -1142,7 +1145,7 @@ class TestToolHintsCoverEveryTool(unittest.TestCase):
 
     def test_every_install_text_is_free_of_readme_steps(self):
         for system in ("Windows", "Darwin", "Linux"):
-            for tool in ui_server.INSTALL_HINTS:
+            for tool in setup_common.INSTALL_HINTS:
                 self.assertNotIn("README", ui_server.install_hint(tool, FakeProbe(system))["install"], (system, tool))
         self.assertNotIn("README", ui_server.PAGE.read_text(encoding="utf-8").split("<script>", 1)[1],
                          "the page's own script never sends anyone to README install steps")
@@ -1329,7 +1332,7 @@ class TestInstall(UiBase):
         mid = self.get_json("/api/recommend?use=chat")["models"][0]["id"]
         self.post("/api/install", {"id": mid})
         j = self.wait_for("error")
-        self.assertEqual(j["error"], ui_server.DOWNLOAD_ERRORS["network"])
+        self.assertEqual(j["error"], setup_common.DOWNLOAD_ERRORS["network"])
         self.assertIn("resume", j["error"])
         self.assertEqual((ms.state_get("dl_active"), ms.state_get("dl_state")), ("0", "error"))
 
@@ -1406,7 +1409,7 @@ class TestInstall(UiBase):
         self.post("/api/install", {"id": card["id"]})
         j = self.wait_for("error")
         self.assertEqual(len(fetched), 1, "the file was fetched, and refused after it arrived")
-        self.assertEqual(j["error"], ui_server.DOWNLOAD_ERRORS["checksum"])
+        self.assertEqual(j["error"], setup_common.DOWNLOAD_ERRORS["checksum"])
         self.assertIn("checksum", j["error"])
         self.assertNotIn("connection", j["error"])
 
@@ -1450,7 +1453,7 @@ class TestInstall(UiBase):
                       "(network, firewall or proxy: offline)", j["error"])
         self.assertNotIn("publishes no", j["error"])
         self.assertEqual(fetched, [])
-        self.assertIn("publishes no SHA-256", ui_server.DOWNLOAD_ERRORS["no-checksum"])
+        self.assertIn("publishes no SHA-256", setup_common.DOWNLOAD_ERRORS["no-checksum"])
 
     def test_a_proxy_that_refuses_the_connection_is_named_on_the_page_not_called_gated(self):
         """Get this model, behind a proxy that answers the CONNECT with 403: the page's error names the proxy."""
@@ -2185,7 +2188,7 @@ class TestChatApi(UiBase):
         self.assertIn("network", body["guard"])
 
     def test_a_failed_checksum_lookup_says_why_and_another_failure_does_not_borrow_its_words(self):
-        said = {(e, why): ui_server.download_error(unittest.mock.Mock(error=e, why=why))
+        said = {(e, why): setup_common.download_error(unittest.mock.Mock(error=e, why=why))
                 for e in ("hub-unreachable", "disk") for why in ("", "No answer from the proxy.")}
         self.assertIn("No answer from the proxy.", said["hub-unreachable", "No answer from the proxy."])
         self.assertEqual(said["disk", ""], said["disk", "No answer from the proxy."])
@@ -4153,7 +4156,7 @@ class TestConflictMatrix(UiBase):
         elif action == "compare":
             fake = type("Cmp", (), {"start": lambda s: {"state": "running"}, "status": lambda s: {"state": "idle"},
                                     "stop": lambda s: {}})()
-            with unittest.mock.patch.object(ui_server.compare, "Comparison", lambda *a, **kw: fake):
+            with unittest.mock.patch.object(compare, "Comparison", lambda *a, **kw: fake):
                 code, body = self.app.compare_start({"ids": ["a.gguf", "b.gguf"]})
             expect_free = 202
         elif action == "blind":
@@ -4222,7 +4225,7 @@ class TestConflictMatrix(UiBase):
         refusing = type("Cmp", (), {"start": lambda s: {"error": "busy elsewhere"}, "stop": lambda s: {}})()
         with self.busy(()):
             last = self.app.compare = type("Old", (), {"busy": lambda s: False, "stop": lambda s: {}})()
-            with unittest.mock.patch.object(ui_server.compare, "Comparison", lambda *a, **kw: refusing):
+            with unittest.mock.patch.object(compare, "Comparison", lambda *a, **kw: refusing):
                 code, body = self.app.compare_start({"ids": ["a.gguf", "b.gguf"]})
             self.assertEqual((code, body), (409, {"error": "busy elsewhere"}))
             self.assertIs(self.app.compare, last)
@@ -4241,7 +4244,7 @@ class TestConflictMatrix(UiBase):
             listener.listen()
             es.enter_context(unittest.mock.patch.dict("os.environ", {"PORT": str(listener.getsockname()[1])}))
             es.enter_context(unittest.mock.patch.object(self.app.chat, "status", lambda: {"state": "idle"}))
-            es.enter_context(unittest.mock.patch.object(ui_server.compare, "Comparison", lambda *a, **kw: fake()))
+            es.enter_context(unittest.mock.patch.object(compare, "Comparison", lambda *a, **kw: fake()))
             self.assertEqual(self.app.compare_start({"ids": ["a.gguf", "b.gguf"]})[0], 202)
             self.app.compare = None
             other = subprocess.Popen([sys.executable, "-c", code], cwd=Path(tcs.__file__).parent.parent / "utils",
@@ -5276,6 +5279,47 @@ class TestSpeechApi(UiBase):
         self.assertEqual(self.app.transcribe.status()["state"], "stopped")
         self.assertIsNone(self.app.speech.status()["session"])
         self.assertEqual(self.app.speech.feed(old, self.PART)[0], 404)
+
+
+class TestTopicModules(unittest.TestCase):
+    """App is split into one mixin per topic (utils/setup_*.py), so no file grows without limit."""
+
+    UTILS = HERE.parent / "utils"
+    TOPICS = ("setup_chat", "setup_common", "setup_guard", "setup_models", "setup_speech")
+
+    def tree(self, name):
+        return ast.parse((self.UTILS / f"{name}.py").read_text(encoding="utf-8"))
+
+    def lines(self, name):
+        return len((self.UTILS / f"{name}.py").read_text(encoding="utf-8").splitlines())
+
+    def test_the_topic_modules_and_the_server_stay_small(self):
+        self.assertEqual(sorted(p.stem for p in self.UTILS.glob("setup_*.py")), list(self.TOPICS))
+        for name in self.TOPICS:
+            with self.subTest(module=name):
+                self.assertLessEqual(self.lines(name), 600)
+        self.assertLessEqual(self.lines("ui_server"), 1100)
+
+    def test_no_method_is_defined_in_two_of_apps_classes(self):
+        owners = {}
+        for cls in ui_server.App.__mro__[:-1]:
+            tree = self.tree(cls.__module__)
+            body = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == cls.__name__).body
+            for name in {n.name for n in body if isinstance(n, ast.FunctionDef)}:
+                owners.setdefault(name, []).append(cls.__name__)
+        self.assertEqual({k: v for k, v in owners.items() if len(v) > 1}, {})
+        self.assertEqual(len(ui_server.App.__mro__), 6, "App, its four topics and object")
+
+    def test_no_topic_imports_the_server(self):
+        for name in self.TOPICS:
+            with self.subTest(module=name):
+                imported = set()
+                for node in ast.walk(self.tree(name)):
+                    if isinstance(node, ast.Import):
+                        imported.update(a.name for a in node.names)
+                    elif isinstance(node, ast.ImportFrom):
+                        imported.add(node.module)
+                self.assertNotIn("ui_server", imported)
 
 
 if __name__ == "__main__":
