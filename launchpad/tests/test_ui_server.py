@@ -4671,6 +4671,33 @@ class TestWhisperApi(UiBase):
         self.assertEqual([r["name"] for r in s["refused"]], ["ggml-base.bin"])
         self.assertIn("GGUF", s["refused"][0]["reason"])
 
+    def test_a_download_that_ends_after_the_folder_was_read_is_not_done_without_its_model(self):
+        self.app.whisper_dl.replace({"state": "downloading", "name": "ggml-tiny.en.bin", "done": 1, "total": 2})
+        read = self.app.whisper_local
+
+        def read_then_finish():
+            seen = read()
+            self.put_model()
+            self.app.whisper_dl.set(state="done", done=2)
+            return seen
+        with unittest.mock.patch.object(self.app, "whisper_local", read_then_finish):
+            s = self.get_json("/api/whisper")
+        local = next(m for m in s["models"] if m["name"] == "ggml-tiny.en.bin")["local"]
+        self.assertNotEqual((s["download"]["state"], local), ("done", False), s["download"])
+
+    def test_an_install_that_ends_after_the_program_was_looked_for_is_not_done_without_it(self):
+        self.app.whisper_installer._set(state="installing")
+        look = self.app.whisper.status
+
+        def look_then_finish():
+            seen = look()
+            self.install_shim()
+            self.app.whisper_installer._set(state="done")
+            return seen
+        with unittest.mock.patch.object(self.app.whisper, "status", look_then_finish):
+            s = self.get_json("/api/whisper")
+        self.assertNotEqual((s["install"]["state"], bool(s["found"])), ("done", False), s["install"])
+
     # --- the token ---
     def test_every_whisper_post_needs_the_token_host_and_origin_and_reads_the_body_first(self):
         small = json.dumps({"model": "ggml-tiny.en.bin", "pad": "x" * 3000}).encode()

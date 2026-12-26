@@ -46,14 +46,16 @@ class SpeechTopic:
         return paths, found
 
     def whisper_status(self) -> dict:
+        # The jobs first, the files after: a job that ends in between must not be "done" beside files it had not made.
+        download, install = self.whisper_dl.snapshot(), self.whisper_installer.status()
         paths, found = self.whisper_local()
         server = self.whisper.status()
         return {"found": server["found"], "looked": server["looked"], "offer": self.whisper_installer.offer(),
-                "install": self.whisper_installer.status(), "server": server,
+                "install": install, "server": server,
                 "models": [{"name": m["name"], "label": m["label"], "size": m["size"], "licence": m["licence"],
                             "repo": m["repo"], "local": m["name"] in paths} for m in whisper_server.MODELS],
                 "refused": found["refused"], "looked_for_models": found["looked"],
-                "download": self.whisper_dl.snapshot()}
+                "download": download}
 
     def whisper_install(self, body: dict) -> tuple:
         variant = body.get("variant", "auto")
