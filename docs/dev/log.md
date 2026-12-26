@@ -40,3 +40,4 @@ Read the last lines with `python launchpad/tools/orient.py`. Never edit an old l
 - [2026-12-25] ingest | The Guard's 2 MB timing test compares the rules with a reference rule on the same text, after it failed on one CI CPU. Updated the test-harness page.
 - [2026-12-25] ingest | The setup server's class App is split by topic, the OCR and transcribe engines share one host, and coverage counts the programs that tests start. New page: ui-server. Updated the test-harness page.
 - [2026-12-26] ingest | The changelog gives 0.1.0 its release date. No wiki page changed.
+- [2026-12-26] ingest | Two tests failed in CI on busy machines: the retry test counts only its own thread's waits, and the Guard's 2 MB timing test takes the median of per-turn ratios. Checked the guard page, no text changed.
