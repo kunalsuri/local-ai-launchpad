@@ -14,6 +14,7 @@ import os
 import random
 import re
 import socket
+import statistics
 import sys
 import tempfile
 import threading
@@ -255,26 +256,28 @@ class TestRules(unittest.TestCase):
     def span_work(rules, line, limit):
         """What the spans of `rules` cost on `line`, in units of what one fixed reference rule costs there. Each cost is
         the time on the line minus the time on harmless text of the same size. The line is timed in pieces of 200,000
-        characters, the four timings of a piece in turn, and the best of each counts: with short timings a change in the
-        load on the machine is less likely to hit one of the four only. The windows of a scan keep the cost in
-        proportion to the text. 10 pieces are timed, more only while the result is over `limit` (at most 20, and only 5
-        when it is over one and a half times the limit). When the reference rule shows no extra time the result is
-        infinite, so a check for a low result fails."""
+        characters, the four timings of a piece in turn. Each turn gives its own ratio and the median of the turns is the
+        result, so a quiet moment that hits one short timing does not set a fast reference against slow measurements. The
+        windows of a scan keep the cost in proportion to the text. 10 pieces are timed, more only while the result is over
+        `limit` (at most 20, and only 5 when it is over one and a half times the limit). A turn where the reference rule
+        shows no extra time counts as infinite, so a check for a low result fails when most turns are like that."""
         token = r"\b(?:curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\b"
         reference = [{"id": "reference", "severity": "warn", "what": "", "where": ["output"], "rx": re.compile(
             rf"(?i){token}(?:(?!{token})[^\n]){{0,200}}\|\s{{0,50}}sh\b")}]
         pieces = [line[i:i + 200_000] for i in range(0, len(line), 200_000)]
-        best = [float("inf")] * 4
+        turns = []
         for n in range(20):
             piece = pieces[n % len(pieces)]
             harmless = "x" * len(piece)
             runs = [(harmless, rules), (piece, rules), (harmless, reference), (piece, reference)]
-            for i, (text, these) in enumerate(runs):
+            took = []
+            for text, these in runs:
                 start = cpu_clock()
                 guard.scan(text, "output", these)
-                best[i] = min(best[i], cpu_clock() - start)
-            unit = best[3] - best[2]
-            result = (best[1] - best[0]) / unit if unit > 0 else float("inf")
+                took.append(cpu_clock() - start)
+            unit = took[3] - took[2]
+            turns.append((took[1] - took[0]) / unit if unit > 0 else float("inf"))
+            result = statistics.median(turns)
             if (n >= 4 and result > 1.5 * limit) or (n >= 9 and result < limit):
                 break
         return result
@@ -283,7 +286,7 @@ class TestRules(unittest.TestCase):
         """2 MB of `curl `. Harmless text of the same size is not a fair yardstick on its own: there the rules only look
         for a place to start, and on `curl ` they also walk bounded spans. How those two compare depends on the CPU (seen
         on CI: 2.2 times, against a limit of 2). So the extra time `curl ` takes is compared with the extra time one fixed
-        rule of the same kind takes: 3 to 4.5 times as much here (Linux), limit 7. The extra time was at most the harmless
+        rule of the same kind takes: about 3 times as much here (Linux), limit 7. The extra time was at most the harmless
         time before; here 7 times the reference is less than that. This finds rules that became slow together; growth()
         below finds a pattern without a bound."""
         rules = guard.load_rules()

@@ -2,7 +2,7 @@
 
 What each release gives you. The guides linked here hold the details.
 
-## 0.1.0 (not released yet)
+## 0.1.0 (2026-12-26)
 
 ### Start and set up
 - One command starts the launchpad on Windows, macOS or Linux: `launchpad.bat`, `launchpad.command` or `launchpad.sh`.

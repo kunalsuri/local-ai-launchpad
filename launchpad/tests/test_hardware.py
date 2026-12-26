@@ -8,6 +8,8 @@ import os
 import shutil
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -424,8 +426,18 @@ class TestWriteAtomic(unittest.TestCase):
             if len(calls) <= 15:
                 raise PermissionError(13, "Access is denied")
             real(src, dst)
+        me, real_sleep = threading.get_ident(), time.sleep
+
+        def record_mine(seconds):       # the patch is for the whole process: other tests' threads keep their real waits
+            if threading.get_ident() == me:
+                sleeps.append(seconds)
+            else:
+                real_sleep(seconds)
         with mock.patch.object(hwmod.os, "replace", locked_for_fifteen), \
-                mock.patch("time.sleep", side_effect=sleeps.append):
+                mock.patch("time.sleep", side_effect=record_mine):
+            other = threading.Thread(target=lambda: time.sleep(0.001))     # a wait that write_atomic did not ask for
+            other.start()
+            other.join()
             hwmod.write_atomic(path, "ok")
         self.assertEqual(path.read_text(encoding="utf-8"), "ok")
         self.assertEqual(len(calls), 16)
@@ -435,7 +447,6 @@ class TestWriteAtomic(unittest.TestCase):
 
     def test_threads_writing_the_same_file_do_not_take_each_others_temporary_file(self):
         """The setup page writes the state file from several threads (download progress, barometer refresh, makers)."""
-        import threading
         path, errors = self.tmp / "x.json", []
 
         def writer(n):
