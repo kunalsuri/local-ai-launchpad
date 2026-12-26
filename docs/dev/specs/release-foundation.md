@@ -181,6 +181,9 @@ PR 6
 - [2026-12-25] PR 5 is written on claude/project-thread-p69rbd. Size limits: 600 lines for a topic, 1100 for
   `ui_server.py`. Moved code is unchanged: compared by syntax tree. `serve.py`, tests of serve and the runner only: 73 percent
   with child processes counted, 99 percent after the new tests. Next: the owner merges PR 5, then the draft release.
+- [2026-12-26] PRs 3 to 5 are merged (PRs 62 to 64), CI on main is green. `CHANGELOG.md` has their entries and the release
+  date; PR 5 needs no entry (checked against its diff). Next: the owner merges this change, then the draft release goes on
+  its merge commit, and the owner publishes it.
 
 ## Tried and failed
 - The four merged branches were confirmed to be in `main`, but this session's GitHub access refuses to delete a branch
