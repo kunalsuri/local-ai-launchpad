@@ -100,9 +100,6 @@ It needs uv and nothing else: it sets up Python 3.14 and `.venv` inside the proj
 ./launchpad.sh serve         # pick a model and an interface; serves it behind the Guard (launchpad.bat serve)
 ```
 
-If chat reports that gzip is unsupported after an update, restart Launchpad and reload the model
-so the running Guard picks up the fix for compressed chat pages.
-
 <details>
 <summary><b>Other ways to get llama.cpp or a model</b></summary>
 
@@ -303,12 +300,13 @@ local AI is your thing.
 ## License
 
 **This project's own code**, everything in this repository (the launchers, `launchpad/`, the docs and the tests), is
-licensed under the [Apache License 2.0](LICENSE), © 2026 Kunal Suri. See [NOTICE](NOTICE).
+licensed under the [Apache License 2.0](LICENSE), © 2026 Kunal Suri. The exception is the icons on the pages that come from
+Feather, Lucide and Akar Icons: [NOTICE](NOTICE) names them and holds their licences.
 
 <details>
 <summary><b>Licences of the models and programs it downloads, installs or finds</b>: you are responsible for checking them</summary>
 
-**That licence covers this code and nothing else.** The launchpad does not include or redistribute other projects:
+**That licence covers this code and nothing else.** The launchpad does not include or redistribute other programs or models:
 it downloads, installs or starts them when you ask, and each keeps the licence its authors chose, which they can change.
 **You are responsible for checking and following the licence of every model and program you use with it**, before you
 use it and again before any commercial use. A model's licence matters most: some forbid commercial use, set user or

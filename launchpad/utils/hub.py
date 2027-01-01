@@ -29,7 +29,8 @@ HF_BASE = os.environ.get("HF_BASE", "https://huggingface.co")
 COMMIT = re.compile(r"[0-9a-f]{40}")          # a Hugging Face commit id (the catalog's revision)
 HF_FILE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]{0,200}(/[A-Za-z0-9_][A-Za-z0-9._-]{0,200}){0,4}")
 DISK_RESERVE = 1 << 30            # a download whose size is not listed stops while this much of the disk is still free
-USER_AGENT = "local-ai-launchpad/1.0 (https://github.com/kunalsuri/local-ai-launchpad)"
+# The number is term.VERSION, repeated: this low layer may not import term (test_release keeps them equal).
+USER_AGENT = "local-ai-launchpad/0.1.0 (https://github.com/kunalsuri/local-ai-launchpad)"
 
 
 def hf_name_ok(repo: str, file: str) -> bool:

@@ -120,6 +120,11 @@ class TestVersion(unittest.TestCase):
         self.assertTrue(headings, "CHANGELOG.md has no '## ' heading")
         self.assertRegex(headings[0], rf"^{re.escape(self.version())}(\s|$)")
 
+    def test_the_user_agent_names_this_version(self):
+        """hub.py may not import term.py (test_source_audit: a low layer), so it repeats the number and this keeps it true."""
+        text = (self.UTILS / "hub.py").read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r'(?m)^USER_AGENT = "([^ "]*)', text), [f"{NAME}/{self.version()}"])
+
     def test_the_version_is_written_once(self):
         assigns = [path.relative_to(self.UTILS).as_posix() for path in sorted(self.UTILS.rglob("*.py"))
                    if re.search(r"(?m)^\s*(VERSION|__version__)\s*(:[^=\n]*)?=(?!=)", path.read_text(encoding="utf-8"))]
@@ -158,6 +163,18 @@ class TestLicence(unittest.TestCase):
         text = (REPO / "NOTICE").read_text(encoding="utf-8")
         self.assertIn(NAME, text)
         self.assertRegex(text, r"Copyright 20\d\d Kunal Suri")
+
+    def test_the_notice_holds_the_licences_of_the_icons(self):
+        """The pages hold icon paths of these sets. Their licences ask for the copyright line and the whole text."""
+        text = " ".join((REPO / "NOTICE").read_text(encoding="utf-8").split())
+        for name, holder in (("Feather", "Copyright (c) 2013-2023 Cole Bemis"), ("Akar Icons", "Copyright (c) 2020 Arturo Wibawa"),
+                             ("Lucide", "All other copyright (c) for Lucide are held by Lucide Contributors 2022.")):
+            with self.subTest(name):
+                self.assertIn(f"{name} (", text)
+                self.assertIn(holder, text)
+        self.assertIn("Permission is hereby granted, free of charge, to any person obtaining a copy", text)
+        self.assertIn("Permission to use, copy, modify, and/or distribute this software for any purpose", text)
+        self.assertNotIn("does not include", text)
 
 
 if __name__ == "__main__":
