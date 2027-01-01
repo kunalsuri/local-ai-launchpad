@@ -115,10 +115,10 @@ Homebrew or winget directly: that is one more host to contact. Pinned by test_ll
 ## D-09: Two security findings are left as they are; app advisories are reported, not failed
 Status: accepted
 Decided: 2026-12-16
-Why: The setup page's token is readable by every account on the computer (B-10): fixing it changes how the page
+Why: The setup page's token is readable by every account on the computer: fixing it changes how the page
 starts. uv reads a uv.toml from the folder it is started in and its parents: `uv --no-config` would also ignore the
 user's own uv mirror settings, so the launchers do not pass it. The external apps' known advisories are reported by CI, not failing it, because Open WebUI and MLflow pin
-most of those versions themselves (B-11). Corrected on 2026-12-24: a new lock of a newer app version does remove some
+most of those versions themselves (B-05). Corrected on 2026-12-24: a new lock of a newer app version does remove some
 (Open WebUI 0.14.0 to 0.14.3: 54 to 22), so CI also reports newer app versions. Every app gets an allow-list of the user's environment.
 The part about the setup page's token is superseded by D-20 on 2026-12-25.
 
@@ -184,7 +184,8 @@ wiki pages and log lines without asking, because they describe the code and a te
 decisions need the owner's write, edit or skip. A page older than its code is a warning, not a failure, so a code
 change does not fail CI and nobody bumps checked_at without reading. Path-scoped rules are not put in `.claude/rules/`:
 `.claude/` holds no instructions. The wiki has three pages (guard, chat-server, test-harness); others are added only
-after a measurement shows the first ones help. Pinned by test_docs' TestDevWiki and test_wiki.
+after a measurement shows the first ones help. Corrected on 2027-01-01: the wiki has a
+fourth page, ui-server; index.md lists them all. Pinned by test_docs' TestDevWiki and test_wiki.
 
 ## D-18: Blind Test shows both answers only when both models have finished
 Status: accepted

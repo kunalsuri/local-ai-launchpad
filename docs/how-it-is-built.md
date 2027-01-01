@@ -24,7 +24,7 @@ things:
 | Step | Who | What happens |
 | --- | --- | --- |
 | 1. Ask | Person | Say what you want, and how you would notice that it works |
-| 2. Plan | Agent | For a big feature, or work that needs more than one session, write a short plan: a [spec](dev/specs/README.md). It lists what must be true at the end, and the test that shows each point |
+| 2. Plan | Agent | For a big feature, or work for more than one session, write a short plan: a [spec](dev/specs/README.md). It lists what must be true at the end, and names the test for each point |
 | 3. Approve | **Person** | Read the plan. Correct it or accept it |
 | 4. Test ("red") | Agent | Write a test first. See it fail for the right reason |
 | 5. Code ("green") | Agent | Make the smallest change that passes. Then tidy the code |

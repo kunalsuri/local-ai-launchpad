@@ -10,14 +10,16 @@ The result is your personal opinion, not a benchmark.
 
 - Two models in your models folder that llama.cpp can run. The page does not list models from other folders.
 - Free memory for the larger of the two. Only one model is in memory at a time.
-- No other job that needs the memory: stop the chat, the OCR model and the speech engines first, and let a download, a
-  model comparison or a llama.cpp install finish. Stop a model that [`serve`](serve.md) runs in a terminal (**Ctrl+C**
-  there). The page says which one is in the way. During a test the
-  chat, model downloads and these engines cannot start.
+- No other job that needs the memory. Stop the chat, the OCR model, the speech engines and a model that
+  [`serve`](serve.md) runs in a terminal. Let a download, a model comparison or a llama.cpp install finish. The page says
+  which job is in the way.
+
+During a test, the chat, model downloads and the engines cannot start. The test runs without the
+[Guard](security.md#what-the-guard-cannot-do).
 
 ## Run a test
 
-1. Open the setup page (`./launchpad.sh`, or `launchpad.bat` / `launchpad.command`), then choose **Labs** → **Blind Test**.
+1. Open the setup page, then choose **Labs** → **Blind Test**.
 2. Choose the *First model* and the *Second model*.
 3. Type 1 to 5 prompts, one per line, in any language. A prompt can have up to 500 characters. **Use example prompts**
    fills in three.

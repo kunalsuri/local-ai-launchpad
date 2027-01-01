@@ -1,95 +1,78 @@
 # Compare speech-to-text engines: the Speech lab
 
-Open **Labs**, then **Speech lab** to compare local engines. You speak once and the same
-microphone audio goes to every speech engine you started on this computer, and the page puts their text side by side
-with how fast each one answered. It does not type into other apps. To dictate into any app, use your system's own
-dictation. Back to the [documentation home](../README.md).
+Speak once. The Speech lab sends the same audio to each speech engine that you started, and shows their text and speed
+side by side. It does not type into other apps: for that, see [dictation](dictation.md). Back to the
+[documentation home](../README.md).
 
-Two engines are in the lab:
+The lab has two engines. The point is to see how differently they work:
 
-- **whisper.cpp** runs Whisper models with `whisper-server`. `whisper-server` has no streaming, so the lab imitates it
-  the way whisper.cpp's own `whisper-stream` example does: every half second it sends the last 5 seconds of audio again
-  and shows the text of that window. Its text can change from one half second to the next, and the first words fall
-  off the front once you have spoken for more than 5 seconds.
-- **transcribe.cpp** streams. Each half second of audio is added to one open stream, and its text grows: the newest
-  words are tentative and can still change, older ones are kept. The model is Nvidia's Nemotron 3.5 ASR streaming
-  0.6B ([the engine's page](../../launchpad/engines/transcribe/README.md)).
+- **whisper.cpp** has no real streaming, so the lab imitates it. Every half second, it sends the last 5 seconds of audio
+  again and shows the text of that part. So the text can change, and the first words go away after 5 seconds.
+- **transcribe.cpp** streams. Its text grows. The newest words can still change, and older ones stay. The model is
+  Nvidia's Nemotron 3.5 ASR streaming 0.6B ([the engine's page](../../launchpad/engines/transcribe/README.md)).
 
-Seeing the two behave differently on the same sentence is the point.
+You can use only one of them. The lab compares the engines that run.
 
 ## 1. Install whisper.cpp and download a model
 
-On the setup page, open **Labs** and find the **whisper.cpp** card
-([what it does](../setup-page.md#labs-labs)). Press **Install whisper.cpp** (Windows and Linux; macOS has no release
-build of `whisper-server`), then **Download** one of the models. A model must be on this computer before **Speech lab**
-offers **Start whisper.cpp**.
+1. On the setup page, open **Labs** and find the **whisper.cpp** card ([what it does](../setup-page.md#labs-labs)).
+2. Press **Install whisper.cpp** (Windows and Linux). macOS has no release build of `whisper-server`.
+3. Press **Download** for one of the models.
 
 ## 2. Set up the transcribe engine
 
-Follow [the engine's README](../../launchpad/engines/transcribe/README.md#set-it-up-by-hand-until-the-launchers-do-it): three
-commands, once, from the repository root. The last one downloads the model. The engine's model is under the
-OpenMDW-1.1 licence. Until the download finishes, **Speech lab** shows the licence name, its summary and a **Read the
-licence** link above the download command, so you read it first. If the engine is not set up, the card lists the
-commands for your system, each with a copy button. Press **Check again** when you have run them.
-
-You can skip either engine: the lab compares the ones that are running.
+1. Read the licence of the model (OpenMDW-1.1). **Speech lab** shows a summary and a **Read the licence** link.
+2. Run the commands that the card shows for your system. You do this once, in the project folder. The last one downloads
+   the model. [The engine's README](../../launchpad/engines/transcribe/README.md#set-it-up-by-hand-until-the-launchers-do-it)
+   explains them.
+3. Press **Check again**.
 
 ## 3. Start the engines
 
-1. Open the setup page and choose **Labs** → **Speech lab** (the address is `/speech`).
-2. In the **whisper.cpp** card choose a model (only downloaded models are listed) and press **Start whisper.cpp**.
-3. In the **transcribe.cpp** card press **Start transcribe.cpp**.
+1. On the setup page, choose **Labs** → **Speech lab**.
+2. In the **whisper.cpp** card, choose a model and press **Start whisper.cpp**.
+3. In the **transcribe.cpp** card, press **Start transcribe.cpp**.
 
-Each card says *Starting...*, then *Running*. A card only offers its Start button when that engine can run: when
-whisper.cpp is not installed, or no model is downloaded, or the transcribe engine is not set up or has no model, the
-card says which and links to where to fix it, and there is no Start button. **Stop whisper.cpp** and **Stop
-transcribe.cpp** stop them; closing the setup page stops them too. The Guard watches the network connections of both
-programs ([the Guard guide](security.md)).
+Wait until each card says *Running*. If an engine cannot run, its card has no Start button and says what is missing.
+**Stop whisper.cpp** and **Stop transcribe.cpp** stop them, and so does stopping the setup page. The Guard watches the
+network connections of both programs ([the Guard guide](security.md)).
 
 ## 4. Record
 
-1. Press **Record**. The browser asks once for the microphone; allow it. The page only uses it while you record.
-2. Speak. Press **Stop recording** when you are done.
+1. Press **Record**. The browser asks once for the microphone. Allow it.
+2. Speak.
+3. Press **Stop recording**. Do this before you stop an engine, or you lose the final text.
 
-Press **Stop recording** before you stop an engine to get the final text. Stopping an engine during a recording
-interrupts the whole recording, even when both engines are listening. The other engine stays on. You can start
-a new recording with it. Stopping an engine that is outside the recording leaves the recording alone.
+- **If you stop an engine during a recording,** the whole recording ends, if that engine is part of it. The other engine
+  continues to run, and you can record again with it.
+- **If the page says** *The engines are behind*, an engine is slower than your speech, and more than 4 seconds of audio
+  wait. No audio is lost: the rest is sent after you stop.
+- **The microphone works only on a secure address:** `http://127.0.0.1:<port>/` or `http://localhost:<port>/`. The
+  computer's name or network address is not secure, and the page says so.
 
-The browser loads the audio processor from `/speech/capture.js` on the same local server. If the browser lacks
-AudioWorklet support or cannot load the processor, the page uses the older ScriptProcessor method.
-
-The page sends the audio in parts of half a second to the setup page on this computer, which gives each part to every
-running engine. Nothing leaves this computer. If an engine is slower than your speech, the page says *The engines are
-behind* once more than 4 seconds of audio are waiting; no audio is dropped, and the rest is sent after you stop.
-
-The microphone only works on a secure address. `http://127.0.0.1:<port>/` (the address the launchers open) and
-`http://localhost:<port>/` are secure; the computer's name or its network address is not, and the page says so instead
-of recording.
+Your audio goes only to the engines on this computer.
 
 ## 5. Read the results
 
-Each engine in the recording gets a card with:
+Each engine gets a card:
 
 | On the card | What it means |
 | --- | --- |
-| The text | What the engine heard so far. **Copy** puts it on the clipboard. |
-| **First word after N ms** | The time from the first audio part to the first non-empty text from that engine. *No word yet* until there is one. |
-| **Speed: RTF x.xx** | Real-time factor: the time the engine spent working divided by the length of the audio it was given. Below 1 is faster than real time. |
-| The state | *Listening* while you record, *Busy* when the engine is still working on an earlier part (its text is the last one it gave), *Failed* with its reason, *Done* after **Stop recording**. |
-
-Compare the text as you speak: whisper.cpp rewrites its window, transcribe.cpp adds to its own. After **Stop
-recording** each engine does a last pass over what it was given and the cards say *Done*.
+| The text | What the engine heard. **Copy** copies it. |
+| **First word after N ms** | The time from the first audio to the first text of that engine. |
+| **Speed: RTF x.xx** | Real-time factor: working time divided by the length of the audio. Below 1 is faster than real time. |
+| The state | *Listening* while you record. *Busy* while it works on earlier audio. *Failed*, with the reason. *Done* after **Stop recording** and a last pass. |
 
 ## When it fails
 
 | You see | What to do |
 | --- | --- |
-| *whisper.cpp is not installed* | Press the link to the setup page and use **Install whisper.cpp** on the **Labs** tab. |
-| *No whisper model is downloaded* | **Download** a model on the same card, then press **Check again**. |
-| *The transcribe engine is not set up* | Run the commands the card shows once, then press **Check again**. |
-| The licence and a command, no **Start transcribe.cpp** | The model is not downloaded. Read the licence, run the command, press **Check again**. |
+| *whisper.cpp is not installed* | Open **Labs** on the setup page and press **Install whisper.cpp**. |
+| *No whisper model is downloaded* | Press **Download** for a model on the same card, then **Check again**. |
+| *The transcribe engine is not set up* | Run the commands that the card shows, then press **Check again**. |
+| The licence and a command, no **Start transcribe.cpp** | The model is missing. Read the licence, run the command, then press **Check again**. |
 | *This page cannot use the microphone: the browser only allows it on a secure address* | Open the setup page as `http://127.0.0.1:<port>/` or `http://localhost:<port>/`. |
-| *The browser did not allow the microphone* | Allow the microphone for this page in the browser's site settings, then press **Record** again. |
-| *No microphone was found on this computer* | Plug one in or turn it on, then press **Record** again. |
-| An engine card says *Failed* | Its reason is on the card. Stop and start that engine; the log of what it printed is under its card while it starts or after it fails. |
-| *The setup page is not answering* | The launchpad is no longer running. Start it again. |
+| *The browser did not allow the microphone* | Allow the microphone for this page in the browser's settings, then press **Record** again. |
+| *No microphone was found on this computer* | Connect one or turn it on, then press **Record** again. |
+| An engine card says *Failed* | Read the reason and the log on the card. Then stop and start that engine. |
+| *The setup page is not answering* | Start Launchpad again. |

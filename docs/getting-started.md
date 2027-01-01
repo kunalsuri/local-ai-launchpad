@@ -1,19 +1,20 @@
 # Getting started
 
-From nothing to a first reply from a model running on your computer. It takes two downloads, llama.cpp (unless you
-already have it) and one model (about 1–3 GB for the small models suggested first); chatting after that needs no
-connection. Back to the [documentation home](README.md).
+Go from nothing to a first reply from a model on your own computer. You download two things: llama.cpp, unless you have
+it, and one model (about 1–3 GB for the small ones). After that, you can chat without a connection. Back to the
+[documentation home](README.md).
 
 ## What you need
 
-- **uv**, nothing else. The launcher uses it to install the project's own Python 3.14 (into `.python/`) and build `.venv`
-  from it, so you do not install Python or run `pip` yourself, and your system Python is never used. A start installs no Python packages.
-  Install it with `winget install --id astral-sh.uv` (Windows), `brew install uv` (macOS) or the
-  [uv installer](https://docs.astral.sh/uv/getting-started/installation/), then open a new terminal. The first start
-  downloads Python, so it needs the network; every start after that only checks it, and fixes only what is missing.
-- **An internet connection for the first run**, to download llama.cpp (unless you have it) and a model. The
-  [hosts it contacts](guides/security.md#which-hosts-the-launchpad-contacts) are listed in one place.
-- **Disk and memory for one model.** The setup page checks what fits before it suggests anything.
+- **uv.** Install it, then open a new terminal:
+  - Windows: `winget install --id astral-sh.uv`
+  - macOS: `brew install uv`
+  - Linux, or any system: the [uv installer](https://docs.astral.sh/uv/getting-started/installation/)
+- **An internet connection for the first run.** See [the hosts it contacts](guides/security.md#which-hosts-the-launchpad-contacts).
+- **Disk and memory for one model.** The setup page checks what fits before it suggests a model.
+
+You do not install Python yourself. At the first start, the launcher uses uv to put Python 3.14 into the project folder
+(`.python/` and `.venv`). It never uses your system's Python.
 
 ## Get the project
 
@@ -34,73 +35,64 @@ cannot clone the project, update Git or use the ZIP.
 | macOS | `launchpad.command` | `./launchpad.sh` |
 | Linux | none (use a terminal) | `./launchpad.sh` |
 
-Your browser opens the setup page, normally at `http://127.0.0.1:8765/` (if that port is taken, the next free one is
-used, and the terminal prints the address). The page is served only to this computer. The terminal window that opened
-keeps the page running: **Ctrl+C** in it stops the page.
+Your browser opens the setup page, normally at `http://127.0.0.1:8765/`. If that port is taken, the next free one is
+used, and the terminal prints the address. Only this computer can open the page.
 
-The printed link works once. Reload and new tabs work in the same browser until Launchpad stops. If a page says *This
-page is not signed in*, open the link from the terminal, or start Launchpad again: it prints a new link
-([why](guides/security.md#the-setup-pages-token)).
-
-*macOS: if the `.command` file will not open*, the ZIP download was quarantined. Right-click it, choose **Open** once,
-or run `xattr -dr com.apple.quarantine .` in the project folder.
+- **Keep the terminal window open.** It runs the page. **Ctrl+C** in it stops the page.
+- **The printed link works once.** Reload and new tabs work in the same browser until Launchpad stops. If a page says
+  *This page is not signed in*, start Launchpad again: it prints a new link ([why](guides/security.md#the-setup-pages-token)).
+- **If macOS does not open the `.command` file,** right-click it and choose **Open** once. Or run
+  `xattr -dr com.apple.quarantine .` in the project folder. macOS quarantines ZIP downloads.
 
 ## 2. Get llama.cpp, if the page asks
 
-The page looks for a working `llama-server` in `LLAMA_SERVER`, your PATH, the project's `bin/` folder and
-`~/llama.cpp/build/bin`. When it finds none, or finds one that cannot use your graphics card, the **Get llama.cpp**
-section of the page installs one where it can, or shows the steps:
+llama.cpp is the program that runs the model. If you already have it, the page uses it. If not, or if your copy cannot use
+your graphics card, go to **Get llama.cpp** on the page:
 
-- **Windows and Linux**: it downloads the official build for this computer (CUDA for NVIDIA, Vulkan for AMD and
-  Intel Arc, otherwise CPU) into `bin/`, checks it, and keeps it only if `llama-server --version` runs. No
-  administrator rights are needed, and nothing outside `bin/` changes.
-- **macOS**: it runs `brew install llama.cpp` when Homebrew is installed, and shows the steps otherwise.
+- **Windows and Linux**: it downloads the official build for this computer into `bin/` and checks it. You need no
+  administrator rights, and nothing outside `bin/` changes.
+- **macOS**: it runs `brew install llama.cpp` when Homebrew is installed. Otherwise it shows the steps.
 
-Already have llama.cpp? Check with `llama-server --version`; the page uses it.
+[More about builds, checks and updates](setup-page.md#get-llamacpp-llama)
 
 ## 3. Say what you will use it for
 
-On your first visit, **Home** asks *What will you use it for?* Choose *General chat*, *Writing code*, *Translation*
-or *Fastest replies*. If **Home** shows a model you already have, choose **Get a model** to see those choices again.
-The recommendation favours a suitable model you already downloaded. It shows the file size, estimated memory at a 4K
-context, where the model will run, and its estimated speed or a previous local measurement when available.
+On your first visit, **Home** asks *What will you use it for?* Choose *General chat*, *Writing code*, *Translation* or
+*Fastest replies*. If **Home** shows a model that you already have, press **Get a model** to see these choices.
+
+The page then recommends a model that fits. It shows the file size, the estimated memory, and the speed.
 
 ## 4. Get the model
 
-Press **Get this model** (it reads **Use this model** when the file is already in `models/`). The download:
+Press **Get this model**. If the file is already in `models/`, the button is **Use this model**.
 
-- can be interrupted with **Stop download** and continued with **Resume download**. If it fails, choose **Retry download**;
-- is checked against the hash in this app's catalog (a model found by search or in Discover: the SHA-256 Hugging
-  Face publishes for the file), and a file that does not match is not kept (a model with no checksum to check against
-  is not downloaded, and the page says so);
-- runs a local speed test when `llama-bench` is available. The next screen labels the result as a measurement.
+- You can stop with **Stop download** and continue with **Resume download**. After a failure, press **Retry download**.
+- Launchpad checks the file against a known SHA-256, and does not keep a file that does not match. It does not download a
+  model without a checksum.
+- When `llama-bench` is available, a speed test follows. The next screen shows the result.
 
-The model is saved in the project's `models/` folder.
+The model is now in the project's `models/` folder.
 
 ## 5. Start the model
 
-When you see **Model downloaded** or **Model selected**, press **Start the Model** to use the model's saved or default
-settings. To change a preset, open **Settings (change before you start)**. **Startup command** shows the command for
-your choices. Launchpad saves the settings you start with for this model and uses them in the `serve` scripts too.
-The [preset reference](setup-page.md#how-will-you-use-it-presets) explains each option.
+When you see **Model downloaded** or **Model selected**, press **Start the Model**. The page says **Loading the model…**,
+then **Model running**.
 
-The page says **Loading the model…**, then **Model running** and offers **Open the chat** for a chat model. If the page
-says **Model could not start**, read llama-server's output. "Failed to load model" usually means the model is too big
-for this computer's memory.
+- To change a preset first, open **Settings (change before you start)**
+  ([what each preset does](setup-page.md#how-will-you-use-it-presets)). Launchpad remembers your settings for this model.
+- If the page says **Model could not start**, read llama-server's output. "Failed to load model" usually means that the
+  model is too big for this computer's memory.
 
 ## 6. Chat
 
-**Open the chat** opens llama.cpp's built-in chat page, served by `llama-server` on this computer. Type a message and
-press Enter. While the chat runs, the setup page also shows the address and settings for other programs
-([guide](guides/other-programs.md)).
+Press **Open the chat**. llama.cpp's own chat page opens. Type a message and press Enter.
 
-**Stop** on the setup page stops the chat; so does stopping the setup page itself (Ctrl+C in its terminal). Closing
-the browser tab does not.
+To stop, press **Stop** on the setup page, or Ctrl+C in its terminal. Closing the browser tab does not stop the model.
 
 ## Next
 
-- Run a model without the setup page, and choose the **Tasks** or **Translation** interface:
-  [Run a model from the terminal](guides/serve.md).
 - [Summarize, explain code, rewrite](guides/tasks.md) · [Translate text](guides/translation.md)
-- Discover, My models, comparisons, Labs and Settings are covered in the [full reference](setup-page.md).
-- Something went wrong: [Troubleshooting](reference.md#troubleshooting).
+- [Use the model from other programs](guides/other-programs.md)
+- [Run a model from the terminal](guides/serve.md), without the setup page
+- [Full reference of the setup page](setup-page.md): Discover, My models, comparisons, Labs and Settings
+- Something went wrong: [Troubleshooting](reference.md#troubleshooting)

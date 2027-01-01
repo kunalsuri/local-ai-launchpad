@@ -1,8 +1,16 @@
 # Local dictation on your computer
 
-Your computer may already turn speech into text. This project does not type into other apps. The tools below are the
-ones already on your computer, and each part says whether the tool keeps your voice on your computer, and which setting
-makes sure of it. macOS is not covered yet. Back to the [documentation home](../README.md).
+Your computer may already turn speech into text. This guide says which tools keep your voice on your computer, and which
+setting makes sure of it. Launchpad itself does not type into other apps. macOS is not covered yet. Back to the
+[documentation home](../README.md).
+
+| Tool | Does your voice stay on your computer? |
+| --- | --- |
+| Windows voice typing | **No.** It goes to Microsoft |
+| Windows Voice access | Not confirmed. Test it yourself (below) |
+| VS Code desktop | **Yes.** To keep the text there too, turn off one setting (below) |
+| VS Code for the Web | **No.** It goes to Microsoft |
+| Dictation in a web page | Often no, and you cannot see it |
 
 ## Windows voice typing
 
@@ -14,7 +22,7 @@ says that voice typing uses online speech recognition. Your audio goes to Micros
 
 The setting is *Online speech recognition*. It is in *Settings* > *Privacy & security* > *Speech*.
 
-With that setting on, voice typing sends your voice to Microsoft. This guide does not recommend it for private text.
+With this setting on, voice typing sends your voice to Microsoft. Do not use voice typing for private text.
 
 ## Windows Voice access
 
