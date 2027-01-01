@@ -1,0 +1,6 @@
+{
+  "_provenance": "reconstructed from llama.cpp's model-load log wording, on 2026-12-09; not fetched live (network blocked); reconstructed, not verified against a live llama.cpp build",
+  "offloaded_none": "load_tensors: offloaded 0/33 layers to GPU",
+  "offloaded_all": "load_tensors: offloaded 33/33 layers to GPU",
+  "unrelated": "llama_model_loader: loaded meta data with 25 key-value pairs"
+}

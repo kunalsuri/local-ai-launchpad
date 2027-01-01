@@ -1,0 +1,16 @@
+{
+  "name": "template",
+  "title": "Template engine: copy this folder to add one",
+  "kind": "other",
+  "summary": "Answers with the size of what it was sent. Shows the contract an engine keeps; launchpad/utils/engines.py checks it.",
+  "entry": "server.py",
+  "requirements": "requirements.txt",
+  "setup": ["--pull"],
+  "hosts": [],
+  "licence": {
+    "name": "Apache-2.0 (this project's own code)",
+    "url": "https://www.apache.org/licenses/LICENSE-2.0",
+    "summary": "Replace with the licence of the model and packages your engine runs, in plain words, and what it allows."
+  },
+  "api": {"health": "/health", "routes": ["POST /v1/run"]}
+}

@@ -1,0 +1,55 @@
+{
+  "about": "How each file in docs/media was made. Written by tools/docs-media/capture.py; checked by tests/test_docs.py.",
+  "captures": [
+    {
+      "file": "design-console-dark.png",
+      "kind": "screenshot",
+      "shows": "Home with one local model, in the console design, dark theme",
+      "run": "20270101T095834Z"
+    },
+    {
+      "file": "design-console-light.png",
+      "kind": "screenshot",
+      "shows": "Home with one local model, in the console design, light theme",
+      "run": "20270101T095834Z"
+    },
+    {
+      "file": "design-studio-dark.png",
+      "kind": "screenshot",
+      "shows": "Home with one local model, in the studio design, dark theme",
+      "run": "20270101T095834Z"
+    },
+    {
+      "file": "design-studio-light.png",
+      "kind": "screenshot",
+      "shows": "Home with one local model, in the studio design, light theme",
+      "run": "20270101T095834Z"
+    }
+  ],
+  "runs": {
+    "20270101T095834Z": {
+      "date": "2027-01-01",
+      "launchpad_commit": "a973b2f",
+      "machine": {
+        "os": "Linux 6.18.44-fc-v5796",
+        "arch": "x86_64",
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "threads": 4,
+        "ram_gb": 15.7,
+        "gpu": "none"
+      },
+      "llama_server": {
+        "version": "version: 1.2.0-dev (build 13368, commit 7b923e60a)\nbuilt with GNU 11.4.0 for Linux x86_64",
+        "path": "/tmp/claude-0/s/357980920415/scratchpad/ll/llama-b13368/llama-server"
+      },
+      "models": [
+        {
+          "file": "Qwen3-4B-Q4_K_M.gguf",
+          "repo": "ggml-org/Qwen3-4B-GGUF",
+          "sha256": "ab27b9bfa375a178d6cba48f3ad892b94b7739659dcc7aae8058ce0ffed6b328",
+          "bytes": 2497280640
+        }
+      ]
+    }
+  }
+}

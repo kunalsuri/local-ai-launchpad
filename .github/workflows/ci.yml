@@ -1,0 +1,179 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # The advisory audit, every Monday, so a new advisory against a package we already pin is found without a push.
+  # Only the audit runs on it (the other jobs run only on a push or a pull request). GitHub runs a schedule only
+  # from the default branch.
+  schedule:
+    - cron: '23 5 * * 1'
+  # The audit by hand (nothing else runs): the Actions tab, "tests", Run workflow.
+  workflow_dispatch:
+
+# Least privilege: the jobs only read the code.
+permissions:
+  contents: read
+
+# A new push to a pull request cancels the run for the push before it; every push to main is tested.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    name: ${{ matrix.os }} / python 3.14
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (v4 cannot fetch a sha256 repo)
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      # The launchers set up the project's own Python with uv (launchpad/scripts/lib/bootstrap.*), so the tests that run them need it
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+      - name: Run the tests
+        run: python launchpad/tests/run.py --quiet --jobs auto
+      # A real llama-server, the pinned build, behind the Guard. llama-latest.yml does the same with the latest release.
+      - name: Fetch llama.cpp (pinned) and the test model
+        if: runner.os == 'Linux'
+        run: python launchpad/tools/real_llama.py "$RUNNER_TEMP/llama"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: A real llama-server answers through the Guard (must run, not skip)
+        if: runner.os == 'Linux'
+        run: python launchpad/tests/run.py -k test_real_llama_server
+        env:
+          LP_REQUIRE_REAL_LLAMA: "1"
+          LP_REAL_LLAMA_SERVER: ${{ runner.temp }}/llama/bin/llama-server
+          LP_REAL_MODEL: ${{ runner.temp }}/llama/models/stories260K-f32.gguf
+
+  coverage:
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (v4 cannot fetch a sha256 repo)
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+      - run: python -m pip install --require-hashes -r launchpad/requirements.txt   # coverage, pinned with its hash
+      - name: Coverage of utils/ (line + branch)
+        run: python launchpad/tests/run.py --quiet --cov --min 90
+
+  # The setup page in a real browser (launchpad/tests/test_browser.py -> launchpad/tests/browser/browser_check.js): layout at phone, tablet and
+  # desktop widths, light and dark, script errors, the clipboard and browser history. On every OS, because each one
+  # draws the page with its own fonts and scrollbars. Everywhere else this test is skipped with a reason.
+  browser:
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    name: browser / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (v4 cannot fetch a sha256 repo)
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: launchpad/package-lock.json
+      - run: npm ci
+        working-directory: launchpad
+      - name: Install Chromium
+        working-directory: launchpad
+        run: npx playwright install --with-deps chromium
+      - name: Real-browser check (must run, not skip)
+        run: python launchpad/tests/run.py --failfast -k TestBrowser -k TestPageScript
+        env:
+          LP_REQUIRE_BROWSER: "1"
+
+  # Runs the suite while pretending to be another machine (launchpad/tests/run.py --as NAME). Catches tests that quietly
+  # depend on the machine they run on. Real macOS and Windows are covered by the matrix above.
+  personas:
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    name: as ${{ matrix.persona }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        persona: [mac, mac-intel, linux, linux-arm]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (v4 cannot fetch a sha256 repo)
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+      # --shuffle: each persona also runs the tests in another order, always the same one, so a test that needs another fails here
+      - run: python launchpad/tests/run.py --quiet --as ${{ matrix.persona }} --shuffle ${{ matrix.persona }} --jobs auto
+
+  # Published vulnerabilities in the pinned packages (pip-audit, PyPI's advisory data). The launchpad's own developer
+  # packages and the engines' fail the run. The external apps' locks are reported only. A new lock can help (of Open WebUI
+  # 0.14.3 it cut 54 unique advisories to 22); the rest are versions the apps pin themselves, and what to do about them
+  # is the owner's call, kept in docs/dev/backlog.md.
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (v4 cannot fetch a sha256 repo)
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+      - name: The launchpad's and the engines' pinned packages
+        run: >-
+          uvx pip-audit==2.10.1 --disable-pip --no-deps --progress-spinner off
+          -r launchpad/requirements.txt
+          -r launchpad/engines/_template/requirements.txt
+          -r launchpad/engines/ocria/requirements.txt
+          -r launchpad/engines/transcribe/requirements.txt
+      # Each app has its own environment. Combining locks makes pip-audit reject duplicate pins.
+      - name: MLflow pinned packages (report only)
+        continue-on-error: true
+        run: >-
+          uvx pip-audit==2.10.1 --disable-pip --no-deps --progress-spinner off
+          -r launchpad/external-apps/mlflow/requirements.lock
+      - name: Open WebUI pinned packages (report only)
+        continue-on-error: true
+        run: >-
+          uvx pip-audit==2.10.1 --disable-pip --no-deps --progress-spinner off
+          -r launchpad/external-apps/open-webui/requirements.lock
+      # Dependabot does not read the apps' locks: this says when an app's pin is behind PyPI. Report only, on the
+      # runner's own Python (standard library only).
+      - name: Newer versions of the optional apps (report only)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: python3 launchpad/tools/app_updates.py
+      # Only the F rules (unused or undefined names), no style rules. A step here and not a job: .github/rulesets/main.json
+      # names the jobs. The same command is in launchpad/tests/README.md. It runs also when a new advisory failed a step above.
+      - name: Unused or undefined names (ruff)
+        if: ${{ !cancelled() }}
+        run: uvx ruff==0.16.9 check --isolated --no-cache --target-version py314 --select F .
