@@ -831,7 +831,7 @@ def make_handler(app: App):
                 return self.reply(400, {"error": "Invalid or incomplete request body."})
             try:
                 body = json.loads(raw or b"{}")
-            except (ValueError, OSError):
+            except (ValueError, OSError, RecursionError):
                 return self.reply(400, {"error": "bad request"})
             if not isinstance(body, dict):
                 return self.reply(400, {"error": "bad request"})

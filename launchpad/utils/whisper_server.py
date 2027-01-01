@@ -224,7 +224,7 @@ def forward(where, wav: bytes, timeout: float = READ_TIMEOUT) -> tuple:
         conn.close()
     try:
         answer = json.loads(raw)
-    except ValueError:
+    except (ValueError, RecursionError):
         answer = None
     if not isinstance(answer, dict):
         return 502, {"error": f"whisper-server did not answer: its answer (HTTP {status}) was not JSON."}
@@ -244,7 +244,7 @@ def health(where, timeout: float = 1.0):
         conn.close()
     try:
         return reply.status, json.loads(raw)
-    except ValueError:
+    except (ValueError, RecursionError):
         return reply.status, None
 
 

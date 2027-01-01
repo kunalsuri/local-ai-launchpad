@@ -89,7 +89,7 @@ def health(port: int, timeout: float = 1.0):
         conn.close()
     try:
         return reply.status, json.loads(raw)
-    except ValueError:
+    except (ValueError, RecursionError):
         return reply.status, None
 
 
@@ -347,7 +347,7 @@ class EngineHost:
             conn.close()
         try:
             answer = json.loads(raw)
-        except ValueError:
+        except (ValueError, RecursionError):
             answer = None
         if not isinstance(answer, dict):
             return 502, {"error": f"The {self.LABEL} did not answer: its answer (HTTP {status}) was not JSON."}

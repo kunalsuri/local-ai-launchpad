@@ -228,7 +228,7 @@ def http_post_json(port: int, path: str, body: dict, timeout: float = 600.0, hea
         raw = r.read() if limit is None else r.read(limit)
         try:
             return r.status, json.loads(raw)
-        except ValueError:
+        except (ValueError, RecursionError):
             return r.status, None
     except (OSError, http.client.HTTPException):
         return None
@@ -266,7 +266,7 @@ def http_probe(port: int) -> tuple:
     if props[0] == 200:
         try:
             model = json.loads(props[2]).get("model_path") or ""
-        except (ValueError, AttributeError):
+        except (ValueError, AttributeError, RecursionError):
             model = ""
         if model:
             name = re.split(r"[\\/]", model)[-1]
@@ -1161,7 +1161,7 @@ class ChatServer:
         answer = http_get(port, "/v1/models", timeout=3.0)
         try:
             mods = output_modalities(json.loads(answer[2])) if answer and answer[0] == 200 else None
-        except ValueError:
+        except (ValueError, RecursionError):
             mods = None
         if mods is None:
             return {}

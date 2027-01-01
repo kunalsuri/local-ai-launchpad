@@ -19,11 +19,14 @@ from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "utils"))
+import chat_server  # noqa: E402
 import downloads  # noqa: E402
+import engine_host  # noqa: E402
 import hub  # noqa: E402
 import llama_install  # noqa: E402
 import model_setup  # noqa: E402
 import state  # noqa: E402
+import whisper_server  # noqa: E402
 
 OK = b"HTTP/1.1 200 OK\r\nConnection: close\r\n"
 # name -> the bytes the server sends before it closes the connection. No one of them is a usable JSON answer.
@@ -61,8 +64,12 @@ class FaultCase(unittest.TestCase):
                     return                                  # the test is over
                 with conn:
                     try:
-                        while b"\r\n\r\n" not in conn.recv(65536):
-                            pass
+                        with conn.makefile("rb") as asked:      # all of it: a body left unread resets the connection
+                            length = 0
+                            while (line := asked.readline()).strip():
+                                if line.lower().startswith(b"content-length:"):
+                                    length = int(line.split(b":")[1])
+                            asked.read(length)
                         for at in range(0, len(answer), 65536):         # rule 9
                             conn.sendall(answer[at:at + 65536])
                     except OSError:
@@ -136,6 +143,30 @@ class TestGitHubFaults(FaultCase):
                 seen.add(type(e).__name__)
         self.each(body)
         self.assertLessEqual({"IncompleteRead", "BadStatusLine", "LineTooLong"}, seen)
+
+
+class TestLocalFaults(FaultCase):
+    """A program on a port of this computer: llama-server, an engine, MLflow, or something else that took the port. Its
+    callers expect an answer without JSON, never an exception."""
+
+    def test_a_broken_answer_is_never_an_exception(self):
+        engine = engine_host.EngineHost("Linux", {}, None, None, None, None, 8000)
+        engine.LABEL = "engine"
+        reads = {
+            "chat_server.http_post_json": (lambda port: chat_server.http_post_json(port, "/x", {}, 10), (None, (200, None), (503, None))),
+            "chat_server.http_probe": (lambda port: chat_server.http_probe(port)[0].partition(" (model")[0] == "another llama-server", (False,)),
+            "chat_server.ChatServer._modalities": (lambda port: chat_server.ChatServer._modalities(None, port), ({},)),
+            "engine_host.health": (lambda port: engine_host.health(port, 10), (None, (200, None), (503, None))),
+            "engine_host.EngineHost._forward": (lambda port: engine._forward(port, "POST", "/x", b"", 10)[0], (502,)),
+            "whisper_server.health": (lambda port: whisper_server.health(port, 10), (None, (200, None), (503, None))),
+            "whisper_server.forward": (lambda port: whisper_server.forward(port, b"RIFF", 10)[0], (502,)),
+        }
+
+        def body(_, url):
+            for name, (read, allowed) in reads.items():
+                with self.subTest(name):
+                    self.assertIn(read(int(url.rpartition(":")[2])), allowed)
+        self.each(body)
 
 
 if __name__ == "__main__":

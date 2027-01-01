@@ -718,7 +718,7 @@ def _model_of(request: bytes) -> str:
     """The model name a request asked for ("" when it names none or is not JSON)."""
     try:
         req = json.loads(request or b"{}")
-    except ValueError:
+    except (ValueError, RecursionError):
         return ""
     return req["model"] if isinstance(req, dict) and isinstance(req.get("model"), str) else ""
 
@@ -915,7 +915,7 @@ def _tip(tail: bytes) -> str:
     lines = tail.splitlines()
     try:
         entry = json.loads(lines[-1]) if lines else {}
-    except ValueError:
+    except (ValueError, RecursionError):
         return ""
     return entry.get("hash", "") if isinstance(entry, dict) and isinstance(entry.get("hash"), str) else ""
 
@@ -929,7 +929,7 @@ def _read_tip(log, key):
     try:
         data = json.loads(_tip_path(log).read_text(encoding="utf-8"))
         lines, mac, tag = data["lines"], data["mac"], data["tag"]
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError, KeyError, TypeError, RecursionError):
         return None
     if type(lines) is not int or lines < 1 or not isinstance(mac, str) or not isinstance(tag, str) or key is None:
         return None
@@ -1345,7 +1345,7 @@ class Guard:
                     if not fresh:
                         return
             _write_tip(self.log_file, key, count, mac)
-        except (OSError, ValueError, KeyError, IndexError, AttributeError) as e:
+        except (OSError, ValueError, KeyError, IndexError, AttributeError, RecursionError) as e:
             self.rotate_error = self.rotate_error or f"The guard log's end marker could not be written ({e})."
 
     def _end_of(self, f, event: dict) -> tuple:
@@ -2446,10 +2446,15 @@ def _proxy_handler(proxy: AuditProxy):
                 pass                                        # the client went away: check what came so far
             finally:
                 conn.close()
-            if self.command == "POST":
-                proxy.guard.review(self.path, body, bytes(kept), streamed, truncated=cut[0] and not blocked,
-                                   blocked=blocked, status=reply.status, started=began, partial=partial,
-                                   client=self.client_name())
+            try:
+                if self.command == "POST":
+                    proxy.guard.review(self.path, body, bytes(kept), streamed, truncated=cut[0] and not blocked,
+                                       blocked=blocked, status=reply.status, started=began, partial=partial,
+                                       client=self.client_name())
+            except Exception as e:          # the error's text can hold what was said, so only its kind goes in the log
+                proxy.guard.record("warn", "agent", f"An exchange on {self.path[:PATH_CHARS]} was not checked to the end: "
+                                   f"the guard itself had an error ({type(e).__name__}).")
+                raise                       # the reply is sent: this only shows the error in the terminal
 
         def open_stream(self, reply) -> None:
             self.send_response(reply.status)

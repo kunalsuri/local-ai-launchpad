@@ -871,13 +871,28 @@ class TestGuard(GuardBase):
         self.assertIn("line 3 is not a guard log entry", result[2])
         self.assertEqual(guard.LogVerifier().check(self.log), result)
 
+    def test_an_end_marker_or_a_log_nested_too_deep_does_not_stop_the_recording(self):
+        """Both files can be changed by any program of this account. record() raised RecursionError then, so one such line
+        ended the Guard's log for good."""
+        tip = guard._tip_path(self.log)
+        deep = b"[" * 100000
+        for name, damage in (("the end marker", lambda: tip.write_bytes(deep)),
+                             ("the log, with no end marker", lambda: (tip.unlink(), self.log.write_bytes(self.log.read_bytes() + deep + b"\n")))):
+            with self.subTest(name):
+                self.g.record("info", "test", "before")
+                damage()
+                self.g.record("alert", "test", f"after {name}")
+                self.assertEqual(json.loads(self.log.read_bytes().splitlines()[-1])["text"], f"after {name}")
+                self.assertFalse(guard.verify_log(self.log)[0], "the damage stays visible")
+
     def test_a_log_whose_last_line_cannot_be_read_is_broken_and_stays_broken(self):
         """_tip() must not give "" for an unreadable last line, or the next entry silently starts a new chain."""
         self.g.record("info", "test", "one")
         self.g.record("info", "test", "two")
         data = self.log.read_bytes()
         cuts = {"cut in the middle of the line": data[:-30], "garbage": data + b"not json at all\n",
-                "a JSON list": data + b"[1, 2]\n", "an entry without its hash": data + b'{"text": "x", "prev": ""}\n'}
+                "a JSON list": data + b"[1, 2]\n", "an entry without its hash": data + b'{"text": "x", "prev": ""}\n',
+                "nested without end": data + b"[" * 100000 + b"\n"}
         for name, damaged in cuts.items():
             with self.subTest(name):
                 self.log.write_bytes(damaged)
@@ -2150,6 +2165,58 @@ class TestAuditProxy(GuardBase):
                 self.g.activity.clear()
                 self.assertEqual(self.post({"x_raw": reply, "x_ctype": ctype})[2].decode(), reply, "log mode changes nothing")
                 self.assertEqual([(f["id"], f["severity"]) for f in self.reviewed()["findings"]], [("unreadable", "warn")])
+
+    def test_a_request_nested_without_end_is_reviewed_like_any_other(self):
+        """json.loads() raises RecursionError, not ValueError, on such a request. It ended the handler before the review,
+        so the exchange was in no log; in block mode it ended it before the reply was sent."""
+        class NotReading(Upstream):                     # Upstream parses the request itself
+            def do_POST(self):
+                self.rfile.read(int(self.headers["Content-Length"]))
+                self.tool_reply(TestBlockMode.DANGER, False)
+        up = QuickServer(("127.0.0.1", 0), NotReading)
+        threading.Thread(target=up.serve_forever, daemon=True).start()
+        self.addCleanup(up.server_close)
+        self.addCleanup(up.shutdown)
+        proxy = guard.AuditProxy(self.g, up.server_address[1])
+        port = proxy.start(0)
+        self.addCleanup(proxy.stop)
+        for mode in guard.MODES:
+            with self.subTest(mode):
+                self.g.set_mode(mode)
+                self.g.activity.clear()
+                conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+                self.addCleanup(conn.close)
+                conn.request("POST", "/v1/chat/completions", body=b'{"model":' * 100000)
+                reply = conn.getresponse()
+                self.assertEqual(reply.status, 200)
+                self.assertEqual(b"curl" in reply.read(), mode == "log", "log mode changes nothing, block mode stops the call")
+                seen = self.reviewed()
+                self.assertEqual((seen["model"], seen["blocked"]), ("", mode == "block"))
+                self.assertIn("pipe-to-shell", [f["id"] for f in seen["findings"]])
+        lines = [json.loads(line) for line in self.log.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual([line["blocked"] for line in lines if line["kind"] == "request"], [m == "block" for m in guard.MODES])
+
+    def test_an_error_in_the_review_itself_leaves_a_warning(self):
+        """The reply is with the program by then, so without an event nobody would know that it was not checked. The
+        event names the kind of error only: its text can hold what was said. The error still reaches the terminal."""
+        raised = []
+        self.proxy.server.handle_error = lambda *_: raised.append(sys.exc_info()[1])
+        for mode in guard.MODES:
+            with self.subTest(mode), mock.patch.object(guard, "parse_speed", side_effect=KeyError("words of the user")):
+                self.g.set_mode(mode)
+                self.g.events.clear()
+                raised.clear()
+                self.assertEqual(self.post({"model": "m", "messages": []})[0], 200)
+                end = time.monotonic() + 10
+                while not raised and time.monotonic() < end:
+                    time.sleep(0.01)
+                self.assertEqual([type(e) for e in raised], [KeyError])
+                warned = [e for e in self.g.status()["events"] if (e["severity"], e["kind"]) == ("warn", "agent")
+                          and "not checked to the end" in e["text"]]
+                self.assertEqual(len(warned), 1)
+                self.assertIn("/v1/chat/completions", warned[0]["text"])
+                self.assertIn("KeyError", warned[0]["text"])
+                self.assertNotIn("words of the user", self.log.read_text(encoding="utf-8"))
 
     def test_an_answer_that_was_cut_off_is_no_damaged_tool_call(self):
         """llama-server stops half-way, or the program goes away: what the guard kept is half a JSON text."""
