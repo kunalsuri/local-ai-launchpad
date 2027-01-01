@@ -43,8 +43,16 @@ class TestSnippets(unittest.TestCase):
         self.assertEqual(r["kind"], "file")
         self.assertIn("provider: llama.cpp", r["text"])
         self.assertIn("apiBase: http://127.0.0.1:8080\n", r["text"])
-        self.assertIn("model: m-Q4", r["text"])
+        self.assertIn('model: "m-Q4"', r["text"])
         self.assertIn("schema: v1", r["text"])
+
+    def test_continue_config_quotes_model_names(self):
+        """A name is a file's name. Unquoted, ": " makes YAML refuse the whole file, " #" cuts the name off, and a line
+        break adds lines of its own. A JSON string is a YAML string in double quotes."""
+        names = ["a: b #1", 'say "hi"\\now', "x\n  - name: y"]
+        lines = by_id(clients.snippets(8080, names, "Linux", lambda n: ""))["continue"]["text"].splitlines()
+        for key in ("  - name: ", "    model: "):
+            self.assertEqual([json.loads(line.removeprefix(key)) for line in lines if line.startswith(key)], names)
 
     def test_aider_command_only_when_aider_was_found(self):
         """Rule 3: a command is shown only when its program was found, and then in this OS's shell."""

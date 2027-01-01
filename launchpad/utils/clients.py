@@ -123,7 +123,7 @@ def snippets(port: int, models: list, system: str, which, guarded: int = 0) -> l
         {"id": "continue", "label": "Continue (VS Code, JetBrains): config.yaml", "kind": "file",
          "note": "Add this to Continue's config.yaml (or add the model entry to the models you have).",
          "text": "name: Local llama.cpp\nversion: 0.0.1\nschema: v1\n\nmodels:\n"
-                 + "".join(f"  - name: {m}\n    provider: llama.cpp\n    model: {m}\n    apiBase: {api}\n"
+                 + "".join(f"  - name: {_js(m)}\n    provider: llama.cpp\n    model: {_js(m)}\n    apiBase: {api}\n"
                            f"    apiKey: {KEY}\n" for m in (models or [first]))},
     ]
     if which("aider"):

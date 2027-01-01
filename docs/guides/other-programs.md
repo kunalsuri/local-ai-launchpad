@@ -88,9 +88,9 @@ version: 0.0.1
 schema: v1
 
 models:
-  - name: MODEL
+  - name: "MODEL"
     provider: llama.cpp
-    model: MODEL
+    model: "MODEL"
     apiBase: http://127.0.0.1:PORT
 ```
 
