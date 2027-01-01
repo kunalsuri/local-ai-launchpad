@@ -34,13 +34,66 @@
 
 ## 🚀 About
 
-This project runs open-weight models (LLMs, VLMs, SLMs) on your own machine with [llama.cpp](https://github.com/ggml-org/llama.cpp)'s
-`llama-server`. It reads your RAM, CPU and GPU, helps you to find a model that fits, and downloads it from Hugging Face.
+This project runs open AI models on your own computer. A model is usually one file, in the GGUF format, and
+[llama.cpp](https://github.com/ggml-org/llama.cpp)'s `llama-server` is the program that runs it. Launchpad reads your RAM,
+CPU and GPU, helps you to find a model that fits, and downloads it from Hugging Face.
 Then you load the model and use it to chat, to translate, or to write code with a coding agent.
 
 > [!TIP]
 > **New here?** [Getting started](docs/getting-started.md) goes from nothing to a first reply. Everything else is in the
 > [documentation](docs/README.md).
+
+<br>
+
+## 😄 Start
+
+1. **Install [uv](https://docs.astral.sh/uv/getting-started/installation/)**, then open a new terminal:
+   `winget install --id astral-sh.uv` (Windows) or `brew install uv` (macOS). For Linux, use the link.
+2. **Get the project** with Git, or download the
+   [ZIP file](https://github.com/kunalsuri/local-ai-launchpad/archive/refs/heads/main.zip) and unpack it.
+
+   ```bash
+   git clone https://github.com/kunalsuri/local-ai-launchpad.git
+   cd local-ai-launchpad
+   ```
+
+3. **Start it** from the project folder, as the table shows. The first start sets up Python inside the project. Then your
+   browser opens the setup page. Keep the terminal window open: it runs the page.
+
+| OS | Double-click | Or run |
+| --- | --- | --- |
+| Windows | `launchpad.bat` | `launchpad.bat` |
+| macOS | `launchpad.command` | `./launchpad.sh` |
+| Linux | none (use a terminal) | `./launchpad.sh` |
+
+<br>
+
+> [!TIP]
+> It opens the setup page at `http://127.0.0.1:8765/`. Press **Install llama.cpp** if the page asks. Then choose a use on
+> **Home** to get a model that fits, and press **Start the Model**.
+>
+> Agents and other programs use the guarded address that the page shows, normally `http://127.0.0.1:8081/v1`
+> ([how to connect them](docs/guides/other-programs.md)). When you start the model from this page, port 8080 is
+> llama-server itself. It needs a hidden key when your llama-server lists `--api-key`.
+
+<br>
+
+**From a terminal instead**, the same steps:
+
+```bash
+./launchpad.sh setup         # pick and download a model that fits (launchpad.bat setup on Windows)
+./launchpad.sh serve         # pick a model and an interface; serves it behind the Guard (launchpad.bat serve)
+```
+
+<details>
+<summary><b>Other ways to get llama.cpp or a model</b></summary>
+
+llama.cpp is also in `brew install llama.cpp` (macOS) and `winget install ggml.llamacpp` (Windows). To download a model by
+hand, put any `.gguf` in `models/` ([models/README.md](models/README.md)); files you add yourself are not
+checksum-verified. `launchpad detect` lists Ollama, llama.cpp, LM Studio, Lemonade and Unsloth if you want
+to see what is already installed.
+
+</details>
 
 <br>
 
@@ -62,53 +115,6 @@ Then you load the model and use it to chat, to translate, or to write code with 
 - **[uv](https://docs.astral.sh/uv/getting-started/installation/)**, the one tool the launcher needs from outside the project (`winget install --id astral-sh.uv`, `brew install uv`). On the first start it installs the project's own Python 3.14 into `.python/`, and builds `.venv` from it, which needs the network once; later starts only check them and work offline. A start installs no Python packages. The project never uses a Python from your system. The program itself is standard library only. CI tests Linux, macOS and Windows on 3.14.
 - **llama.cpp's `llama-server`**: the setup page can get it for you.
 - **Disk and memory for a model**: about 1–3 GB for the small models it suggests first. It checks what fits.
-
-<br>
-
-## 😄 Start
-
-Get the project, then **double-click `launchpad`** (or run it).
-
-```bash
-git clone https://github.com/kunalsuri/local-ai-launchpad.git
-cd local-ai-launchpad
-```
-
-It needs uv and nothing else: it sets up Python 3.14 and `.venv` inside the project by itself, and says what it is doing.
-
-| OS | Double-click | Or run |
-| --- | --- | --- |
-| Windows | `launchpad.bat` | `launchpad.bat` |
-| macOS | `launchpad.command` | `./launchpad.sh` |
-| Linux | none (use a terminal) | `./launchpad.sh` |
-
-<br>
-
-> [!TIP]
-> It opens the setup page at `http://127.0.0.1:8765/` and prints a link that works once. If prompted, press **Install llama.cpp**, then choose a use on
-> **Home** to get a model that fits. When a model is selected, press **Start the Model** to use its saved or default
-> settings. That loads the model into llama-server on `127.0.0.1:8080`, which needs a hidden key when your llama-server
-> lists `--api-key` in its `--help`. In that case **Open the chat** uses the guarded address (the next port up, normally
-> `http://127.0.0.1:8081`), which agents and other programs should use too.
-
-<br>
-
-**From a terminal instead**, the same steps:
-
-```bash
-./launchpad.sh setup         # pick and download a model that fits (launchpad.bat setup on Windows)
-./launchpad.sh serve         # pick a model and an interface; serves it behind the Guard (launchpad.bat serve)
-```
-
-<details>
-<summary><b>Other ways to get llama.cpp or a model</b></summary>
-
-llama.cpp is also in `brew install llama.cpp` (macOS) and `winget install ggml.llamacpp` (Windows). To download a model by
-hand, put any `.gguf` in `models/` ([models/README.md](models/README.md)); files you add yourself are not
-checksum-verified. `launchpad detect` lists Ollama, llama.cpp, LM Studio, Lemonade and Unsloth if you want
-to see what is already installed.
-
-</details>
 
 <br>
 
@@ -282,7 +288,7 @@ code. [launchpad/tests/README.md](launchpad/tests/README.md) is the test workflo
 [docs/dev/backlog.md](docs/dev/backlog.md) lists what is open and [docs/dev/decisions.md](docs/dev/decisions.md) what the owner decided.
 
 ```bash
-python launchpad/tests/run.py        # offline, no GPU or llama.cpp needed; the same command on every OS and in CI
+.venv/bin/python launchpad/tests/run.py   # Windows: .venv\Scripts\python.exe; offline, no GPU or llama.cpp needed
 ```
 
 <br>
