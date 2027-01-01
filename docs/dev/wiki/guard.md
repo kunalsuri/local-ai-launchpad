@@ -2,7 +2,7 @@
 sources: [launchpad/utils/guard.py, launchpad/utils/guard_run.py, launchpad/utils/guard_rules.json, launchpad/ui/guard/index.html]
 tests: [launchpad/tests/test_guard.py, launchpad/tests/test_guard_run.py, launchpad/tests/test_guard_traces.py]
 decisions: [D-03, D-07, D-09, D-20]
-checked_at: 444b522
+checked_at: 1cf3ed9
 ---
 # The Guard
 
@@ -38,6 +38,10 @@ Watches what the local AI does and reports it on the Guard page (`/guard`). Full
   may hold unescaped, such as U+2028: a tool call with one in it was cut in two and log mode did not report it.
 - A tool call that cannot be read (`UNREADABLE`) is refused in block mode and a warning in log mode. Only log mode forgives a
   cut end (`read_reply(stopped=True)`): a user who presses Stop leaves half an event.
+- `json.loads` raises `RecursionError`, not `ValueError`, on JSON nested too deeply. Catch both, for requests, replies and
+  the log's own files: one such request was once in no log.
+- An unexpected error in `Guard.review` leaves a warning event with the kind of error only, and then goes on to the
+  terminal (`forward`). So the test run still sees it as a fault.
 - Block mode also judges what follows the last blank line of a stream (`relay_stream_checked`): it once passed that on unchecked.
 - Whoever can read the log key can write a log that passes: the log is not proof against the user's own account.
 - The Guard page asks nothing while its tab is hidden (`whileVisible`). The server checks on a thread of its own.

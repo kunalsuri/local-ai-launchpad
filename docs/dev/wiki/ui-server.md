@@ -2,7 +2,7 @@
 sources: [launchpad/utils/ui_server.py, launchpad/utils/setup_common.py, launchpad/utils/setup_speech.py, launchpad/utils/setup_guard.py, launchpad/utils/setup_chat.py, launchpad/utils/setup_models.py, launchpad/utils/engine_host.py]
 tests: [launchpad/tests/test_ui_server.py, launchpad/tests/test_engine_host.py, launchpad/tests/test_source_audit.py]
 decisions: [D-20]
-checked_at: 9ac3029
+checked_at: 1cf3ed9
 ---
 # The setup server
 
