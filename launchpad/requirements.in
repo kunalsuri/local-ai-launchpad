@@ -4,4 +4,4 @@
 # neither. After you change this file, regenerate requirements.txt from the launchpad/ folder:
 #   uv pip compile --universal --python-version 3.14 --generate-hashes requirements.in -o requirements.txt
 pytest>=9.1.1
-coverage>=7.6
+coverage>=7.18.1
