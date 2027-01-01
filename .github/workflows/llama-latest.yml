@@ -1,0 +1,34 @@
+name: llama.cpp latest
+
+# The real-server test of ci.yml with the latest stable llama.cpp instead of the pinned build, so a release that
+# breaks the program is seen. GitHub runs a schedule only from the default branch.
+on:
+  schedule:
+    - cron: '41 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  latest:
+    name: latest llama.cpp / ubuntu
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (v4 cannot fetch a sha256 repo)
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: Fetch the latest llama.cpp and the test model
+        run: python launchpad/tools/real_llama.py "$RUNNER_TEMP/llama" --latest
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: A real llama-server answers through the Guard (must run, not skip)
+        run: python launchpad/tests/run.py -k test_real_llama_server
+        env:
+          LP_REQUIRE_REAL_LLAMA: "1"
+          LP_REAL_LLAMA_SERVER: ${{ runner.temp }}/llama/bin/llama-server
+          LP_REAL_MODEL: ${{ runner.temp }}/llama/models/stories260K-f32.gguf

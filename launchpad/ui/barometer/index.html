@@ -1,0 +1,1576 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Discover · local-ai-launchpad</title>
+<link rel="icon" href="data:,">
+<style>
+/* LP-SHARED:design BEGIN */
+/* Design: console (ui/designs/console/tokens.css) */
+:root {
+  color-scheme: light;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Cantarell, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", "Segoe UI Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+    --font-label: var(--mono); --font-heading: var(--font);
+  --label-case: uppercase; --label-spacing: .06em; --heading-spacing: -.03em;
+    --r-3xl: 12px; --r-2xl: 8px; --r-lg: 6px; --r: 6px; --r-sm: 4px; --r-full: 999px;
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px;
+    --h-sm: 36px; --h-md: 40px;
+    --fs-caption: 12px; --fs-sm: 14px; --fs-body: 16px; --fs-title: 18px; --fs-heading: 24px; --fs-display: 30px;
+
+    --bg: #f4f6f1;
+  --surface: #ffffff;
+  --surface-2: #eef1e9;
+  --surface-3: #e3e8db;
+  --border: #d8dfd1;
+  --border-strong: #b0b9a6;
+  --text: #161914;
+  --text-2: #42483d;
+  --text-3: #545c4e;
+
+  --accent: #496700;
+  --accent-hover: #395200;
+  --accent-soft: #e8f2d3;
+  --accent-text: #496700;
+  --on-accent: #ffffff;
+
+  --good: #166534; --good-soft: #eaf7ef;
+  --warn: #854d0e; --warn-soft: #fbf5e4;
+  --bad: #b91c1c;  --bad-soft: #fbeeee;
+
+  --shadow-1: 0 1px 2px rgb(0 0 0 / .05);
+  --shadow-2: 0 1px 2px rgb(0 0 0 / .06), 0 8px 20px -8px rgb(0 0 0 / .12);
+  --ring: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+:root:not([data-theme="light"]) {
+  color-scheme: dark;
+  --bg: #0b0d0a; --surface: #131610; --surface-2: #1b2017; --surface-3: #252b20;
+  --border: #303528; --border-strong: #58604c;
+  --text: #f2f6ec; --text-2: #c1c9b5; --text-3: #acb39f;
+  --accent: #cbff49; --accent-hover: #dcff86; --accent-soft: #283517; --accent-text: #dcff86; --on-accent: #111609;
+  --good: #4ade80; --good-soft: #10261a; --warn: #fbbf24; --warn-soft: #2a2110; --bad: #f87171; --bad-soft: #2c1414;
+  --shadow-1: 0 1px 2px rgb(0 0 0 / .4); --shadow-2: 0 1px 3px rgb(0 0 0 / .5), 0 8px 20px -8px rgb(0 0 0 / .6);
+  --ring: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0b0d0a; --surface: #131610; --surface-2: #1b2017; --surface-3: #252b20;
+  --border: #303528; --border-strong: #58604c;
+  --text: #f2f6ec; --text-2: #c1c9b5; --text-3: #acb39f;
+  --accent: #cbff49; --accent-hover: #dcff86; --accent-soft: #283517; --accent-text: #dcff86; --on-accent: #111609;
+  --good: #4ade80; --good-soft: #10261a; --warn: #fbbf24; --warn-soft: #2a2110; --bad: #f87171; --bad-soft: #2c1414;
+  --shadow-1: 0 1px 2px rgb(0 0 0 / .4); --shadow-2: 0 1px 3px rgb(0 0 0 / .5), 0 8px 20px -8px rgb(0 0 0 / .6);
+  --ring: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+/* Design: studio (ui/designs/studio/tokens.css) */
+:root[data-design="studio"] {
+  color-scheme: light;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Cantarell, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", "Segoe UI Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+  --font-label: var(--font); --font-heading: Charter, "Bitstream Charter", "Sitka Text", Cambria, "Noto Serif", "DejaVu Serif", Georgia, serif;
+  --label-case: none; --label-spacing: 0; --heading-spacing: -.01em;
+  --r-3xl: 24px; --r-2xl: 20px; --r-lg: 16px; --r: 12px; --r-sm: 10px; --r-full: 999px;
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px;
+  --h-sm: 36px; --h-md: 40px;
+  --fs-caption: 12px; --fs-sm: 14px; --fs-body: 16px; --fs-title: 18px; --fs-heading: 24px; --fs-display: 30px;
+
+  --bg: #eef1f8;
+  --surface: #ffffff;
+  --surface-2: #f1f4fb;
+  --surface-3: #e0e6f4;
+  --border: #d5dcec;
+  --border-strong: #a3aecb;
+  --text: #131a35;
+  --text-2: #3c4668;
+  --text-3: #515b7c;
+
+  --accent: #2340c8;
+  --accent-hover: #1a31a0;
+  --accent-soft: #dfe5fc;
+  --accent-text: #2340c8;
+  --on-accent: #ffffff;
+
+  --good: #14613a; --good-soft: #e2f5ea;
+  --warn: #7c4708; --warn-soft: #fcf1da;
+  --bad: #b01c2e;  --bad-soft: #fdeaec;
+
+  --shadow-1: 0 1px 2px rgb(19 26 53 / .05);
+  --shadow-2: 0 2px 4px rgb(19 26 53 / .05), 0 12px 28px -10px rgb(19 26 53 / .18);
+  --ring: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+:root[data-design="studio"]:not([data-theme="light"]) {
+  color-scheme: dark;
+  --bg: #10152b; --surface: #181f3b; --surface-2: #202849; --surface-3: #2b3459;
+  --border: #303a61; --border-strong: #5c6895;
+  --text: #eff2fc; --text-2: #c5cce6; --text-3: #aeb7d6;
+  --accent: #aebdff; --accent-hover: #c9d3ff; --accent-soft: #2b3870; --accent-text: #c3ceff; --on-accent: #10152b;
+  --good: #6fe0a0; --good-soft: #16352f; --warn: #f7c65a; --warn-soft: #372f26; --bad: #ff9aa2; --bad-soft: #3d2136;
+  --shadow-1: 0 1px 2px rgb(4 7 20 / .4); --shadow-2: 0 2px 4px rgb(4 7 20 / .4), 0 12px 28px -10px rgb(4 7 20 / .7);
+  --ring: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+}
+:root[data-design="studio"][data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #10152b; --surface: #181f3b; --surface-2: #202849; --surface-3: #2b3459;
+  --border: #303a61; --border-strong: #5c6895;
+  --text: #eff2fc; --text-2: #c5cce6; --text-3: #aeb7d6;
+  --accent: #aebdff; --accent-hover: #c9d3ff; --accent-soft: #2b3870; --accent-text: #c3ceff; --on-accent: #10152b;
+  --good: #6fe0a0; --good-soft: #16352f; --warn: #f7c65a; --warn-soft: #372f26; --bad: #ff9aa2; --bad-soft: #3d2136;
+  --shadow-1: 0 1px 2px rgb(4 7 20 / .4); --shadow-2: 0 2px 4px rgb(4 7 20 / .4), 0 12px 28px -10px rgb(4 7 20 / .7);
+  --ring: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+/* ---------------------------------------------------------------------------------------------------------
+   Shared components of all nine pages (setup, barometer, guard, tasks, translation, decisions, ocr, speech, blind-test).
+   MASTER COPY. Never served. `python tools/ui_sync.py` copies it into every page, between the LP-SHARED:design
+   markers; edit it here, never inside a page. Page-specific CSS goes outside the markers.
+   The values (colours, corners, type) are in ui/designs/<name>/tokens.css and come before this text in each page. Use
+   only their names here: a component never knows which design is on. Dark follows the system unless the theme button
+   pins one; the design button sets data-design.
+   Fonts are each OS's own UI font (Segoe UI, SF Pro, Cantarell/Ubuntu...), so the page feels native everywhere
+   and nothing is downloaded. Symbols are inline SVG, never emoji: emoji fonts are missing on many Linux setups.
+   --------------------------------------------------------------------------------------------------------- */
+/* --- Base --- */
+* { box-sizing: border-box; }
+html { scroll-padding-top: 84px; scrollbar-gutter: stable; -webkit-text-size-adjust: 100%; }   /* no layout jump when Windows scrollbars appear */
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 var(--font); -webkit-font-smoothing: antialiased; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; }
+button:disabled { cursor: default; opacity: .6; }
+h1, h2, h3 { margin: 0; line-height: 1.25; letter-spacing: -.015em; }
+h1 { font-family: var(--font-heading); }
+h1:focus { outline: none; }
+p { margin: 6px 0; }
+/* The keyboard focus ring is an outline: component box-shadows (.btn.primary, .card, selected .tab) cannot override it, and it adds no layout. */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.site-nav a:focus-visible { outline-offset: -2px; }   /* .site-nav scrolls, so it clips anything outside the link; a .tab's 2px + 2px fits the 4px padding of .tabs */
+svg { width: 1.1em; height: 1.1em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+code, kbd, pre { font-family: var(--mono); font-size: .92em; }
+kbd { border: 1px solid var(--border-strong); border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; font-size: 11px; color: var(--text-3); background: var(--surface); }
+pre { margin: 6px 0 0; padding: 8px 10px; background: var(--surface-2); border-radius: var(--r-sm); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+[hidden] { display: none !important; }
+.muted { color: var(--text-3); font-size: var(--fs-sm); }
+/* Headings and labels are weight 600 (DESIGN.md rule 5), never the browser's 700 bold; a page may set 500 on its own. */
+h1, h2, h3, h4, b, strong { font-weight: 600; }
+a.btn, a.nav { text-decoration: none; }
+
+/* --- Header: brand, page links, theme. The same markup on every page. Wraps to two rows on phones. --- */
+.site-header {
+  position: sticky; top: 0; z-index: 20;
+  display: flex; align-items: center; gap: var(--s-3) 20px; flex-wrap: wrap;
+  padding: 10px max(16px, calc((100vw - 1280px) / 2));
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: saturate(1.4) blur(12px); -webkit-backdrop-filter: saturate(1.4) blur(12px);
+  border-bottom: 1px solid var(--border);
+}
+/* Brand and header-end share the space either side equally, so the page tabs sit in the middle (Lemonade's top bar). */
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: var(--fs-sm); white-space: nowrap; flex: 1 1 0; }
+.brand-mark { width: 30px; height: 30px; border-radius: var(--r-sm); display: grid; place-items: center; color: var(--on-accent);
+  background: var(--accent); }
+.brand-mark svg { width: 17px; height: 17px; }
+/* The page tabs: one rounded bar (DESIGN.md rule 3 allows --r-full here), the current page tinted with the accent. */
+.site-nav { display: flex; gap: 2px; padding: 4px; border-radius: var(--r-full); background: var(--surface-2); border: 1px solid var(--border);
+  overflow-x: auto; scrollbar-width: none; }
+.site-nav::-webkit-scrollbar { display: none; }
+.nav { display: inline-flex; align-items: center; gap: 7px; min-height: var(--h-sm); padding: 0 14px; border-radius: var(--r-full);
+  color: var(--text-2); font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; transition: background .12s, color .12s; }
+.nav:hover { background: var(--surface-3); color: var(--text); }
+.nav[aria-current="page"] { background: var(--accent-soft); color: var(--accent-text); }   /* the current page: the one tinted state (DESIGN.md rule 2) */
+.nav svg { width: 16px; height: 16px; }
+.header-end { display: flex; align-items: center; justify-content: flex-end; gap: var(--s-2); flex: 1 1 0; }
+/* The Guard's verdict on every page the setup server serves (core.js initGuardPill): a .pill, tall enough to tap. */
+.guard-pill { min-height: var(--h-sm); padding: 0 12px; font-size: var(--fs-sm); white-space: nowrap; text-decoration: none; border-color: var(--border); }
+.guard-pill:hover { border-color: var(--border-strong); }
+.guard-pill svg { width: 15px; height: 15px; }
+.theme-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--h-sm); min-width: var(--h-sm); padding: 0 12px;
+  border-radius: var(--r-sm); border: 1px solid var(--border); color: var(--text-2); font-size: var(--fs-sm); }
+.theme-btn:hover { background: var(--surface-2); color: var(--text); }
+@media (max-width: 1250px) {               /* the top bar keeps one row down to 1141px */
+  .design-btn .label { display: none; }    /* the icon and its tooltip stay */
+  .nav { padding: 0 9px; }
+}
+@media (max-width: 1140px) {
+  html { scroll-padding-top: 120px; }
+  .site-header { padding: 8px 12px; gap: var(--s-2); }
+  .site-nav { order: 3; width: 100%; justify-content: space-between; }
+  .nav { gap: 5px; }
+  .theme-btn .label { display: none; }
+}
+@media (max-width: 480px) {
+  .nav { padding: 0 6px; }
+  .brand { gap: var(--s-2); }
+  .header-end { gap: var(--s-1); }
+  .theme-btn { padding: 0 8px; }
+  .guard-pill { padding: 0 8px; }
+}
+@media (max-width: 640px) {
+  .nav svg { display: none; }
+  .nav { padding: 0 5px; }
+}
+@media (max-width: 460px) {
+  html { scroll-padding-top: 160px; }
+  .site-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-radius: var(--r-lg); }
+  .nav { justify-content: center; }
+}
+
+@media (max-width: 380px) {
+  .nav { padding: 0 5px; font-size: var(--fs-caption); }
+}
+@media (max-width: 350px) {
+  .nav { padding: 0 3px; }
+  .site-header .brand-mark { display: none; }
+}
+
+/* --- Buttons: .btn (outline), .btn.primary, .btn.danger, .btn.small. 40px tall, 36px small: never smaller (tap targets). --- */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2); min-height: var(--h-md); padding: 0 16px;
+  border-radius: var(--r-sm); border: 1px solid var(--border-strong); background: var(--surface); color: var(--text);
+  font-weight: 500; font-size: var(--fs-sm); white-space: nowrap; transition: background .12s, transform .08s; }
+.btn:hover:not(:disabled) { background: var(--surface-2); }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); box-shadow: var(--shadow-1); }
+.btn.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+.btn.danger { background: var(--bad); border-color: var(--bad); color: var(--on-accent); }
+.btn.danger:hover:not(:disabled) { background: var(--bad); filter: brightness(1.1); }
+.btn.small { min-height: var(--h-sm); padding: 0 12px; font-size: var(--fs-sm); }
+.btn.wrap { white-space: normal; max-width: 100%; height: auto; padding-top: 6px; padding-bottom: 6px; text-align: left; justify-content: flex-start; overflow-wrap: anywhere; }
+.btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); border-color: var(--accent); }
+.link { color: var(--accent-text); font-size: var(--fs-sm); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.link:hover { color: var(--accent); }
+.link svg { margin-right: var(--s-1); vertical-align: -.15em; }   /* an icon before the words ("↗ Licence") keeps a gap */
+
+/* --- Card --- */
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 20px; box-shadow: var(--shadow-1); min-width: 0; }
+.card > h2:first-child { font-size: var(--fs-title); font-weight: 600; margin-bottom: 10px; }
+
+/* --- Tabs: one style for tabs and for segmented choices (aria-selected, aria-pressed or aria-current marks the chosen one) --- */
+.tabs { display: flex; gap: 4px; padding: 4px; width: fit-content; max-width: 100%; border-radius: var(--r); background: var(--surface-2);
+  border: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab { display: inline-flex; align-items: center; gap: 6px; min-height: var(--h-sm); padding: 0 14px; border-radius: var(--r-sm);
+  font-size: var(--fs-sm); font-weight: 500; color: var(--text-2); white-space: nowrap; }
+.tab svg { width: 14px; height: 14px; }
+.tab:hover { color: var(--text); }
+.tab[aria-selected="true"], .tab[aria-pressed="true"], .tab[aria-current="page"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-1); }
+.count { font-size: 11px; padding: 0 7px; border-radius: var(--r-full); background: var(--surface-3); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.tab[aria-selected="true"] .count { background: var(--surface-2); color: var(--text); }
+
+/* --- Workspace: a side panel (views, filters, labels) beside the content, as in Lemonade's rail. The panel holds
+   .rail-label overlines and .rail-list groups of .rail-item (a vertical tablist, or links); the chosen one is a grey
+   fill (DESIGN.md rule 2), with an optional .count. Below 820px the panel goes above the content and scrolls sideways. --- */
+.workspace { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: var(--s-5); align-items: start; }
+/* minmax(0, 1fr) and min-width 0: the panel never grows to its contents' width, so the sideways-scrolling row it
+   becomes on a phone scrolls inside it instead of widening the page. */
+.rail { position: sticky; top: 84px; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); min-width: 0; }
+.rail > * { min-width: 0; }
+.rail-label { margin: 0 0 var(--s-1); padding: 0 12px; font-size: var(--fs-caption); font-weight: 600; letter-spacing: var(--label-spacing);
+  text-transform: var(--label-case); color: var(--text-3); }
+.rail-list { display: grid; gap: 2px; }
+.rail-item { display: flex; align-items: center; gap: var(--s-2); width: 100%; min-height: var(--h-md); padding: 6px 12px; border-radius: var(--r-sm);
+  color: var(--text-2); font-size: var(--fs-sm); font-weight: 500; line-height: 1.3; text-align: left; transition: background .12s, color .12s; }
+.rail-item:hover { background: var(--surface-2); color: var(--text); }
+.rail-item[aria-selected="true"], .rail-item[aria-current="page"], .rail-item[aria-pressed="true"] { background: var(--surface-3); color: var(--text); }
+.rail-item svg { width: 16px; height: 16px; flex: none; }
+.rail-item .count { margin-left: auto; flex: none; }
+.rail-item[aria-selected="true"] .count { background: var(--surface); color: var(--text); }
+.workspace-main { display: grid; gap: var(--s-5); min-width: 0; }
+@media (max-width: 820px) {
+  .workspace { grid-template-columns: minmax(0, 1fr); }
+  .rail { position: static; }
+  .rail-list { display: flex; overflow-x: auto; scrollbar-width: none; }
+  .rail-list::-webkit-scrollbar { display: none; }
+  .rail-item { width: auto; white-space: nowrap; }
+}
+
+/* --- Pill: every small label (status, verdict, badge, chip, tag). Variants: good, warn, bad, accent, outline; .dot adds a dot. --- */
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: var(--r-full); border: 1px solid transparent;
+  background: var(--surface-2); color: var(--text-2); font-size: var(--fs-caption); font-weight: 500; line-height: 1.4; }
+.pill svg { width: 13px; height: 13px; }
+.pill.good { background: var(--good-soft); color: var(--good); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+.pill.bad { background: var(--bad-soft); color: var(--bad); }
+.pill.accent { background: var(--surface-3); color: var(--text); }
+.pill.outline { background: transparent; border-color: var(--border-strong); font-weight: 500; }
+.pill.dot::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+button.pill { cursor: pointer; }
+button.pill:hover { background: var(--surface-3); color: var(--text); }
+.pill.toggle { min-height: 34px; padding: 0 12px; background: var(--surface); border-color: var(--border); font-size: 13px; font-weight: 550; }
+.pill.toggle:hover { background: var(--surface); border-color: var(--border-strong); }
+.pill.toggle[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--bg); }
+
+/* --- Notice: info, warn, bad. An icon on the left and the words next to it, never colour alone. --- */
+.notice { display: flex; gap: var(--s-3); align-items: flex-start; padding: 14px 16px; margin: 0 0 20px; border-radius: var(--r);
+  border: 1px solid var(--border); background: var(--surface); font-size: 14px; color: var(--text-2); }
+.notice > svg { margin-top: 2px; width: 18px; height: 18px; }
+.notice.warn { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 30%, transparent); }
+.notice.warn > svg { color: var(--warn); }
+.notice.bad { background: var(--bad-soft); border-color: color-mix(in srgb, var(--bad) 30%, transparent); }
+.notice.bad > svg { color: var(--bad); }
+.notice.info > svg { color: var(--accent); }
+.notice b { color: var(--text); }
+.notice-body { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+
+/* --- Form controls --- */
+input:not([type]), input[type=text], input[type=search], input[type=number], select, textarea {
+  min-height: var(--h-md); padding: 8px 12px; border: 1px solid var(--border-strong); border-radius: var(--r-sm); background: var(--surface); color: var(--text); max-width: 100%; }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; border-color: var(--accent); box-shadow: var(--ring); }   /* fields keep the soft ring: nothing overrides their box-shadow */
+textarea { resize: vertical; }
+input::placeholder, textarea::placeholder { color: var(--text-3); }
+select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b94a7' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center; background-size: 14px; }
+
+/* --- A command the user can run: monospace, selectable in one click, with a Copy button. --- */
+.cmd { display: flex; align-items: center; gap: var(--s-2); padding: 6px 6px 6px 14px; border-radius: var(--r-sm);
+  background: var(--surface-2); border: 1px solid var(--border); }
+.cmd code { flex: 1; min-width: 0; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; font-size: 13px; color: var(--text); }
+.cmd + .cmd { margin-top: 6px; }
+.copy-btn { display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 36px; padding: 0 12px; border-radius: var(--r-sm);
+  background: var(--surface); border: 1px solid var(--border); font-size: 13px; font-weight: 600; color: var(--text-2); }
+.copy-btn:hover { color: var(--text); border-color: var(--border-strong); }
+.copy-btn.ok { color: var(--good); border-color: color-mix(in srgb, var(--good) 40%, transparent); }
+.copy-btn.no { color: var(--warn); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition: none !important; scroll-behavior: auto !important; }
+}
+/* Windows High Contrast / forced colours: keep boundaries and the focus ring visible where backgrounds carry the meaning. */
+@media (forced-colors: active) {
+  .btn, .tab, .pill, .copy-btn, .theme-btn, .card, .notice, .nav[aria-current="page"], .tab[aria-selected="true"], .tab[aria-pressed="true"], .rail-item[aria-selected="true"] { border: 1px solid CanvasText; }
+  :focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
+  input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid Highlight; outline-offset: 0; }   /* box-shadow is dropped here, and the field rule above sets outline: none */
+}
+
+/* Names and short labels use the design's label font; descriptions keep the UI font. */
+.site-nav, .site-header .nav { border-radius: var(--r-sm); }
+.site-header .brand, .pill, .section-title {
+  font-family: var(--font-label);
+  letter-spacing: .015em;
+}
+/* The Guard pill keeps the UI font: in monospace its longer states ("all clear", "take a look") wrapped the header to two lines at 1280-1440px. */
+.site-header .guard-pill { font-family: var(--font); letter-spacing: normal; }
+.site-header .brand { overflow-wrap: anywhere; }
+.card { box-shadow: none; }
+
+/* Classes the pages put on their own elements (the shared file never names a page's ids):
+   .figure     monospace small text for a status, a reading or a model name that must wrap;
+   .page-title the tight heading of a tool page;
+   .status-line the status card that a screen reader announces, with a thicker start edge;
+   .task-input the text box a task or translation page types into, which keeps a visible focus outline. */
+.figure {
+  font: var(--fs-sm)/1.5 var(--mono);
+  overflow-wrap: anywhere;
+}
+.pill.figure { font-weight: 400; }   /* a figure in a pill (the tool pages' model badge) stays regular weight, as before */
+.page-title { letter-spacing: var(--heading-spacing); }
+.card.status-line { border-inline-start-width: var(--s-1); }
+.composer:focus-within, .task-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: var(--s-1);
+}
+/* LP-SHARED:design END */
+  /* New models page only. Everything shared (tokens, header, buttons, cards, tabs, pills, fields, notice) is in the block above. */
+  .sub { color: var(--text-3); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+  main { max-width: 1152px; margin: 0 auto; padding: var(--s-6) var(--s-4) 96px; display: grid; gap: var(--s-5); }
+  /* The page header: title and facts, Refresh now on the right, and the Hugging Face search across the whole card. */
+  .top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-4); align-items: start; }
+  .top .grow { display: grid; gap: var(--s-1); min-width: 0; }
+  .top .grow > * { margin: 0; }
+  .top #progress:empty { display: none; }
+  .top .hf-search { grid-column: 1 / -1; padding-top: var(--s-4); border-top: 1px solid var(--border); }
+  @media (max-width: 600px) { .top { grid-template-columns: minmax(0, 1fr); } .top > .btn { justify-self: start; } }
+  .top h1 { font-size: var(--fs-heading); font-weight: 600; letter-spacing: -.03em; }   /* the tool-page heading (.page-title elsewhere); the plain <h1> is what TestBarometerApi looks for */
+  .card h2 { font-size: var(--fs-title); font-weight: 600; }
+  .notice { margin: 0; }
+  /* the hardware warning, inside the list card above its heading; the heading keeps its usual space below */
+  .card > .notice:first-child { margin-bottom: var(--s-4); }
+  .card > .notice:first-child + h2 { margin-bottom: 10px; }
+  .notice ul { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 4px; font-size: var(--fs-sm); overflow-wrap: anywhere; }
+  .progress { display: flex; gap: 10px; align-items: center; min-height: 1.4em; }
+  .bar { flex: 0 1 160px; height: 6px; border-radius: var(--r-full); background: var(--surface-3); overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 40%; background: var(--accent); border-radius: inherit; }
+  @media (prefers-reduced-motion: no-preference) { .bar i { animation: slide 1.2s ease-in-out infinite alternate; } }
+  @keyframes slide { from { margin-left: 0; } to { margin-left: 60%; } }
+
+  /* The labels' meaning, in the side panel under the views: one per line; a row that wraps once the panel is on top. */
+  .legend { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 0 var(--s-3); font-size: var(--fs-sm); }
+  .legend .sub { display: flex; align-items: flex-start; gap: 6px; line-height: 1.4; }
+  .legend .sub svg { width: 14px; height: 14px; flex: none; margin-top: 2px; }
+  @media (max-width: 820px) { .legend { flex-direction: row; flex-wrap: wrap; } }
+
+  .maker-scope details { padding: var(--s-2) var(--s-3); font-size: var(--fs-sm); color: var(--text-2); }
+  .maker-scope summary, .label-guide summary { cursor: pointer; min-height: var(--h-sm); padding-block: var(--s-2); }
+  .maker-scope p.sub { overflow-wrap: anywhere; }
+  @media (min-width: 821px) {
+    .rail { max-height: calc(100vh - 100px); overflow-y: auto; }
+  }
+  @media (min-width: 821px) and (max-width: 1140px) {
+    .rail { top: 120px; max-height: calc(100vh - 140px); }
+  }
+
+  /* The lists' filters: search and sort in one bar above the list; Family and Good for in the rail (#rail-filters). */
+  .filters { display: grid; gap: var(--s-2); }
+  /* minmax(0, 1fr): on a phone each list scrolls sideways inside the rail instead of widening the page. */
+  .rail-filters { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); }
+  .rail-filters[hidden] { display: none; }
+  .f-line { display: flex; gap: var(--s-2) var(--s-3); flex-wrap: wrap; align-items: center; }
+  .f-line input[type=search] { flex: 1 1 240px; min-width: 0; }
+  .f-line select { flex: 0 1 200px; min-width: 0; }
+  .rail-note { padding: 0 12px; font-size: var(--fs-caption); }
+  .panel { display: grid; gap: var(--s-5); }
+
+  /* The list and, beside it, the chosen model (Lemonade's model manager). Below 1100px the panel goes above the list. */
+  .discover-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(250px, 290px); gap: var(--s-4); align-items: start; }
+  .panels { display: grid; gap: var(--s-5); min-width: 0; }
+  .detail { position: sticky; top: 84px; display: grid; gap: var(--s-3); overflow-wrap: anywhere; }
+  .detail[hidden] { display: none; }
+  .detail h2 { margin: 0; }
+  .detail .chips { margin: 0; }
+  .detail .rail-label { padding: 0; margin: var(--s-1) 0 0; }
+  .detail .d-act .btn { width: 100%; }
+  .facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--s-1) var(--s-3); font-size: var(--fs-sm); }
+  .facts .f-key { color: var(--text-3); }
+  .sources { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-1); font-size: var(--fs-sm); }
+  .sources li { display: flex; flex-wrap: wrap; gap: 0 var(--s-2); justify-content: space-between; }
+  @media (max-width: 1099px) {
+    .discover-split { grid-template-columns: minmax(0, 1fr); }
+    .detail { position: static; order: -1; }
+  }
+  /* A list is one column of rows split by hairlines, not a box per row. The rows reach into the card's padding, so a
+     row's words start on the same line as the card's heading. */
+  .items { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+  .card > .items { margin-inline: calc(-1 * var(--s-3)); }
+  .item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px var(--s-4); align-items: center; padding: var(--s-3);
+    border-bottom: 1px solid var(--border); border-radius: var(--r-sm); min-width: 0; }
+  .items > .item:last-child { border-bottom: 0; }
+  /* The name and its facts, with a download button top right; under them, across the row, the label, speed and file;
+     then a sentence (why it is not offered), across the row. Every row keeps that order. */
+  .item > .i-main { grid-column: 1; grid-row: 1; }
+  .item > .i-here, .item > .i-act { grid-column: 1 / -1; }
+  .item > .i-act:has(> .btn) { grid-column: 2; grid-row: 1; align-self: start; }
+  .item > .i-act:empty { display: none; }
+  .i-here { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-3); }
+  .item.here { background: var(--surface-2); border-color: var(--border-strong); }
+  /* The name chooses the row: it stretches over the row; the row's link and button sit above it. */
+  .item { position: relative; }
+  .item:hover { background: var(--surface-2); }
+  .item.chosen { background: var(--surface-2); box-shadow: inset 2px 0 0 var(--text); }   /* grey, not the accent (DESIGN.md rule 2) */
+  .item .name { cursor: pointer; }
+  .item .name::after { content: ""; position: absolute; inset: 0; }
+  .item .name:focus-visible { outline: none; }
+  .item:has(.name:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .item .btn, .item [role=link], .item .lock { position: relative; z-index: 1; }
+  .i-main, .i-here, .i-act { min-width: 0; overflow-wrap: anywhere; }
+  .i-act .sub { font-size: var(--fs-caption); }
+  .name { font-weight: 600; }
+  .lock { display: inline-flex; vertical-align: -2px; color: var(--good); }
+  .chips { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+  .up { color: var(--good); font-weight: 600; } .down { color: var(--bad); font-weight: 600; }
+  .empty { color: var(--text-2); }
+  .add { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+  .add label { flex: 1 0 100%; font-weight: 600; font-size: var(--fs-sm); }
+  .add input { flex: 1 1 200px; min-width: 0; min-height: var(--h-md); }
+  /* Search all of Hugging Face: a form that asks the Hub, and its own results section above the lists. */
+  .hf-search { display: grid; gap: var(--s-2); }
+  #hf-busy:empty { display: none; }
+  .hf-line { display: flex; gap: var(--s-2); flex-wrap: wrap; align-items: center; }
+  .hf-line label { flex: 1 0 100%; font-weight: 600; font-size: var(--fs-sm); }
+  .hf-line input { flex: 1 1 260px; min-width: 0; }
+  .hf-head { display: flex; gap: var(--s-2) var(--s-3); flex-wrap: wrap; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .hf-head h2 { margin: 0; overflow-wrap: anywhere; min-width: 0; }
+  .hf-results .items { margin-top: var(--s-3); }
+  .qnote { display: flex; gap: 6px; align-items: flex-start; margin-top: var(--s-1); color: var(--text-2); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+  .qnote svg { width: 14px; height: 14px; margin-top: 2px; color: var(--warn); }
+  details summary { cursor: pointer; font-weight: 600; font-size: var(--fs-sm); color: var(--text-2); min-height: var(--h-sm); display: flex; align-items: center; }
+
+  @media (forced-colors: active) {
+    .item { border: 1px solid CanvasText; }
+    .bar i { background: Highlight; }
+  }
+</style>
+</head>
+<body>
+<!-- LP-SHARED:header BEGIN -->
+<a class="sr-only" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="brand"><span class="brand-mark"><svg viewBox="0 0 24 24"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg></span>local-ai-launchpad</div>
+  <nav id="page-links" class="site-nav" aria-label="Pages">
+    <a class="nav" id="home-btn" href="/" data-page="setup"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Home</a>
+    <a class="nav" id="models-btn" href="/#models" data-page="models"><svg viewBox="0 0 24 24"><path d="M21 8v13H3V8 M1 3h22v5H1z M10 12h4"/></svg>My models</a>
+    <a class="nav" aria-current="page" href="/barometer" data-page="barometer"><svg viewBox="0 0 24 24"><path d="M12 20a8 8 0 1 0-8-8m8 4a4 4 0 1 0-4-4m4 0V4m0 8 5.5-5.5"/></svg>Discover</a>
+    <a class="nav" id="labs-btn" href="/#labs" data-page="labs"><svg viewBox="0 0 24 24"><path d="M9 3h6 M10 3v7L4 19a1.4 1.4 0 0 0 1.2 2h13.6A1.4 1.4 0 0 0 20 19l-6-9V3 M8 14h8"/></svg>Labs</a>
+    <a class="nav" id="tools-btn" href="/#settings" data-page="settings"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>Settings</a>
+    <a class="nav" href="/guard" data-page="guard"><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Guard</a>
+  </nav>
+  <div class="header-end"><a class="pill guard-pill" id="guard-pill" href="/guard" data-level="checking" title="Waiting for the guard's first answer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Guard: checking</a><button class="theme-btn design-btn" id="design-btn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM17.5 4a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7zM4 20l3.5-6 3.5 6zM14 14h6v6h-6z"/></svg><span class="label" id="design-label">Console</span></button><button class="theme-btn" id="theme-btn" type="button"><svg viewBox="0 0 24 24" id="theme-icon"><path id="theme-path" d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6zm4 15h8m-4-4v4"/></svg><span class="label" id="theme-label">Auto</span></button></div>
+</header>
+<!-- LP-SHARED:header END -->
+
+<main id="main">
+  <section class="card top" aria-label="Refresh">
+    <div class="grow">
+      <h1>Discover</h1>
+      <p class="muted">New and trending models on Hugging Face, each rated for this computer.</p>
+      <p class="muted figure" id="hw"></p>
+      <p class="when figure" id="last">Loading…</p>
+      <div class="progress" id="progress" role="status" aria-live="polite"></div>
+    </div>
+    <button class="btn" id="refresh-btn" type="button">Refresh now</button>
+    <form class="hf-search" id="hf-form" role="search" aria-label="Search all of Hugging Face">
+      <div class="hf-line">
+        <label for="hf-q">Search all of Hugging Face</label>
+        <input id="hf-q" type="search" autocomplete="off" spellcheck="false" maxlength="100" placeholder="Model name, e.g. Bonsai or Qwen3">
+        <button class="btn" id="hf-btn" type="submit">Search Hugging Face</button>
+      </div>
+      <p class="sub">One search of a few requests to Hugging Face. The filter box below only narrows the lists already saved here.</p>
+      <div class="progress" id="hf-busy" role="status" aria-live="polite"></div>
+    </form>
+  </section>
+  <section class="notice warn" id="banner" hidden aria-label="Problems"></section>
+
+  <div class="workspace">
+    <aside class="rail" aria-label="Views and labels">
+      <div>
+        <p class="rail-label" id="views-label">Views</p>
+        <div class="rail-list" id="tabs" role="tablist" aria-orientation="vertical" aria-labelledby="views-label">
+          <button class="rail-item" role="tab" id="tab-runs" aria-controls="panel-runs" aria-selected="true" tabindex="0" type="button">Runs here</button>
+          <button class="rail-item" role="tab" id="tab-makers" aria-controls="panel-makers" aria-selected="false" tabindex="-1" type="button">From the makers</button>
+          <button class="rail-item" role="tab" id="tab-trending" aria-controls="panel-trending" aria-selected="false" tabindex="-1" type="button">Trending</button>
+          <button class="rail-item" role="tab" id="tab-europe" aria-controls="panel-europe" aria-selected="false" tabindex="-1" type="button">Made in Europe</button>
+          <button class="rail-item" role="tab" id="tab-ollama" aria-controls="panel-ollama" aria-selected="false" tabindex="-1" type="button">Ollama</button>
+          <button class="rail-item" role="tab" id="tab-changes" aria-controls="panel-changes" aria-selected="false" tabindex="-1" type="button">What changed</button>
+        </div>
+      </div>
+      <div>
+        <div class="maker-scope">
+          <p class="rail-label" id="scope-label">Model makers</p>
+          <div class="rail-list" role="group" aria-labelledby="scope-label">
+            <button type="button" class="rail-item" id="scope-featured" aria-pressed="true">Featured 10</button>
+            <button type="button" class="rail-item" id="scope-all" aria-pressed="false">All makers</button>
+          </div>
+          <details><summary>Who’s featured?</summary><p class="sub" id="featured-list"></p></details>
+        </div>
+      </div>
+      <div id="rail-filters" class="rail-filters" hidden>
+        <div>
+          <p class="rail-label" id="family-name">Family</p>
+          <div class="rail-list" id="family" role="group" aria-labelledby="family-name"></div>
+        </div>
+        <div>
+          <p class="rail-label" id="kind-name">Good for</p>
+          <div class="rail-list" id="kind" role="group" aria-labelledby="kind-name"></div>
+        </div>
+        <p class="sub rail-note" id="f-note">Family, Good for and Mixture of experts are read from each model's name and type, not tested.</p>
+      </div>
+      <details class="label-guide">
+        <summary class="rail-label">Model labels</summary>
+        <div class="legend" id="legend" aria-label="What the labels mean">
+          <span class="pill good"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14 M22 4 12 14.01l-3-3"/></svg>Runs well here</span>
+          <span class="pill warn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z M12 16v-4 M12 8h.01"/></svg>Tight fit: almost no memory to spare, or cut to about 2 bits</span>
+          <span class="pill warn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg>Runs, but slowly</span>
+          <span class="pill bad"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z M15 9l-6 6 M9 9l6 6"/></svg>Too big here</span>
+          <span class="pill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 22h14 M5 2h14 M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22 M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/></svg>No GGUF yet</span>
+          <span class="sub"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 11H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2z M7 11V7a5 5 0 0 1 10 0v4"/></svg>Lock: Hugging Face publishes a SHA-256 for every file, so it can be downloaded here</span>
+          <span class="sub"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>accept the licence first</span>
+          <span class="sub"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8 M3 3v5h5 M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16 M16 16h5v5"/></svg>a kind of model this llama.cpp may not know</span>
+          <span class="sub"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3 M12 17h.01"/></svg>file size not listed</span>
+        </div>
+      </details>
+    </aside>
+    <div class="workspace-main">
+      <section class="card hf-results" id="hf-results" aria-label="Search results" hidden></section>
+      <form class="filters" id="filters" role="search" aria-label="Filter the saved lists" hidden>
+        <div class="f-line">
+          <label class="sr-only" for="q">Filter the saved lists</label>
+          <input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="Filter the lists below by name, maker or quantization">
+          <label class="sr-only" for="sort">Sort</label>
+          <select id="sort"></select>
+          <button class="btn" id="f-clear" type="button" hidden>Clear filters</button>
+        </div>
+      </form>
+      <div class="discover-split">
+      <div class="panels">
+      <section class="panel" id="panel-runs" role="tabpanel" aria-labelledby="tab-runs" tabindex="-1"></section>
+      <section class="panel" id="panel-makers" role="tabpanel" aria-labelledby="tab-makers" tabindex="-1" hidden></section>
+      <section class="panel" id="panel-trending" role="tabpanel" aria-labelledby="tab-trending" tabindex="-1" hidden></section>
+      <section class="panel" id="panel-europe" role="tabpanel" aria-labelledby="tab-europe" tabindex="-1" hidden></section>
+      <section class="panel" id="panel-ollama" role="tabpanel" aria-labelledby="tab-ollama" tabindex="-1" hidden></section>
+      <section class="panel" id="panel-changes" role="tabpanel" aria-labelledby="tab-changes" tabindex="-1" hidden></section>
+      </div>
+      <aside class="card detail" id="detail" aria-label="Chosen model" aria-live="polite" hidden></aside>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+"use strict";
+// The New models page (the model barometer: utils/barometer.py; the Model radar was merged into it). Opening it only
+// reads the last saved list (GET /api/barometer); Hugging Face is asked only when you press Refresh now
+// (POST /api/barometer/refresh, with the page token), and the page then polls until it is done.
+// Everything that came from the Hub (names, notes, errors) is inserted as text, never as HTML. A download is started
+// through the setup page's own flow (POST /api/install with the id the server made for that row).
+// LP-SHARED:core BEGIN
+// Shared helpers for all nine pages. MASTER COPY: never served. `python tools/ui_sync.py` copies it into every
+// page between the LP-SHARED:core markers; edit it here, never inside a page. Text from a server or a model is only
+// ever inserted as text (createTextNode / textContent), never as HTML.
+// The page token. The server gives it once for the one-time code in the link from the terminal (?code=, traded at
+// /api/session) and it is kept for this address in localStorage, or only in memory when storage is blocked.
+function storedToken() { try { return localStorage.getItem("lp_token") || ""; } catch (e) { return ""; } }
+const LP = { token: storedToken() };                // lpFetch() and api() send it on every request
+
+// One value of the address (?name=value), taken out of the address bar at once; the rest, the #hash too, stays.
+// "" when it is not there, is broken, or the page has no address (a test).
+function takeParam(name) {
+  let value = "";
+  try {
+    const parts = location.search.slice(1).split("&"), mine = parts.find((p) => p.startsWith(name + "="));
+    if (mine === undefined) return "";
+    const rest = parts.filter((p) => !p.startsWith(name + "=")).join("&");
+    try { value = decodeURIComponent(mine.slice(name.length + 1)); } catch (e) { /* not valid text: leave it out */ }
+    history.replaceState(null, "", location.pathname + (rest ? "?" + rest : "") + location.hash);
+  } catch (e) { /* the address stays as it is */ }
+  return value;
+}
+
+async function signIn() {
+  const code = takeParam("code");                   // the code works only once, so it must not stay in the address
+  if (!code) return;
+  try {
+    const r = await fetch("/api/session", { headers: { "X-LP-Code": code } });
+    const token = r.ok ? (await r.json()).token : "";
+    if (typeof token !== "string" || !token) return;
+    LP.token = token;
+    try { localStorage.setItem("lp_token", token); } catch (e) { /* kept in memory only */ }
+  } catch (e) { /* no answer: the stored token, if any, is used */ }
+}
+const signedIn = signIn();                          // every request with the token waits for this
+
+// A selector, or just "#id" (the fast path). All pages use "#id" so one helper serves them all.
+const $ = (s) => {
+  const m = /^#([\w-]+)$/.exec(s);
+  return m && document.getElementById ? document.getElementById(m[1]) : document.querySelector(s);
+};
+
+// --- Icons: inline SVG, never emoji. Pages add their own with Object.assign(ICONS, {...}). ---
+const ICONS = {
+  sun: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm0-6v2m0 16v2m8.485-14.485-1.414 1.414m-14.142 14.142-1.414 1.414m17.556-8.485h-2m-16 0h-2m14.485 6.485 1.414 1.414m-14.142-14.142 1.414 1.414",
+  moon: "M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z",
+  monitor: "M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6zm4 15h8m-4-4v4",
+  copy: "M8 4v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7.242a2 2 0 0 0-.602-1.43L16.083 2.57A2 2 0 0 0 14.685 2H10a2 2 0 0 0-2 2z M16 18v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h2",
+  check: "M20 6 9 17l-5-5",
+  info: "M12 16v-4m0-4h.01M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z",
+  alert: "M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z",
+  download: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3",
+  refresh: "M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8 M3 3v5h5 M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16 M16 16h5v5",
+  checkCircle: "M22 11.08V12a10 10 0 1 1-5.93-9.14 M22 4 12 14.01l-3-3",
+  xCircle: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z M15 9l-6 6 M9 9l6 6",
+  hourglass: "M5 22h14 M5 2h14 M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22 M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2",
+  key: "m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4",
+  help: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3 M12 17h.01",
+  lock: "M19 11H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2z M7 11V7a5 5 0 0 1 10 0v4",
+  shield: "M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z",
+};
+
+const add = (parent, kid) => (parent.append ? parent.append(kid) : parent.appendChild(kid));
+const toNodes = (kids) => kids.flat().filter((k) => k != null && k !== false)
+  .map((k) => (typeof k === "object" ? k : document.createTextNode(String(k))));
+
+function icon(name, cls) {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  s.setAttribute("viewBox", "0 0 24 24");
+  s.setAttribute("aria-hidden", "true");
+  if (cls) s.setAttribute("class", cls);
+  const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  p.setAttribute("d", ICONS[name] || ICONS.info);
+  add(s, p);
+  return s;
+}
+
+// h("div", { class: "x", onclick: fn, hidden: true }, "text", childNode, [more, kids], null) builds an element.
+// null, undefined and false are skipped (so `cond && node` works); `true` makes an empty attribute (open, readonly).
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) { if (el.addEventListener) el.addEventListener(k.slice(2), v); else el[k] = v; }
+    else el.setAttribute(k, v === true ? "" : String(v));
+  }
+  for (const kid of toNodes(kids)) add(el, kid);
+  return el;
+}
+
+// Replace everything inside an element. fill("#id", ...) takes a selector or an element.
+function setKids(el, ...kids) {
+  const nodes = toNodes(kids);
+  if (el.replaceChildren) { el.replaceChildren(...nodes); return el; }
+  el.textContent = "";
+  for (const n of nodes) add(el, n);
+  return el;
+}
+const fill = (target, ...kids) => setKids(typeof target === "string" ? $(target) : target, ...kids);
+
+const plural = (n, word, many) => n + " " + (n === 1 ? word : many || word + "s");
+
+// Sizes: binary units shown as MB / GB, the way the setup page always has (1 GB here is 1024 MB).
+const fmtSize = (n) => (n >= 1073741824 ? (n / 1073741824).toFixed(1) + " GB" : Math.round(n / 1048576) + " MB");
+
+// "today", "3 days ago", "2 weeks ago", "5 months ago" from a date string; "" when it is not a date.
+function timeAgo(day) {
+  const t = Date.parse(typeof day === "string" ? day : "");
+  if (!isFinite(t)) return "";
+  const d = Math.floor((Date.now() - t) / 86400000);
+  if (d <= 0) return "today";
+  if (d < 14) return plural(d, "day") + " ago";
+  if (d < 60) return plural(Math.floor(d / 7), "week") + " ago";
+  return plural(Math.floor(d / 30), "month") + " ago";
+}
+
+// Storage that cannot keep the token: it lives in memory, so another page or a reload needs a new link.
+function storageBlocked() { try { localStorage.getItem("lp_token"); localStorage.setItem("lp_probe", ""); return false; } catch (e) { return true; } }
+if (document.addEventListener) document.addEventListener("input", () => { LP.typed = true; });   // unsaved input: never reload over it
+
+// One notice on the page while the server refuses the token.
+function signInNotice(refused) {
+  const old = $("#lp-signin"), main = $("#main");
+  if (!refused) {
+    // A page refused from the start never loaded, and most of it asks only once: start it again with the kept token.
+    // Only for a kept token other than the refused one, so blocked storage or one odd 403 cannot make a loop.
+    if (!LP.accepted && LP.refused !== undefined && LP.refused !== LP.token && storedToken() === LP.token) {
+      if (!LP.typed) return location.reload();
+      if (old) fill(old, icon("key"), h("div", { class: "notice-body" }, h("p", null, h("b", null, "Signed in. "), "Reload this page when you are ready.")));
+      return;
+    }
+    LP.accepted = true;
+    if (old) old.remove();
+    return;
+  }
+  LP.refused = LP.token;
+  if (old || !main) return;
+  main.prepend(h("div", { class: "notice warn", id: "lp-signin", role: "alert" }, icon("key"), h("div", { class: "notice-body" },
+    h("p", null, h("b", null, "This page is not signed in. "), "Open the link from the terminal, or start Launchpad again.",
+      storageBlocked() ? " This browser blocks storage, so a reload or another page needs a new link." : null))));
+}
+
+// fetch() with the page token. It waits for the sign-in. After a 403 it reads the stored token again (another tab may
+// have a newer one) and tries once more.
+async function lpFetch(path, init = {}) {
+  await signedIn;
+  const send = () => fetch(path, Object.assign({}, init, { headers: Object.assign({}, init.headers, { "X-LP-Token": LP.token }) }));
+  let r = await send();
+  const newer = r.status === 403 ? storedToken() : "";
+  if (newer && newer !== LP.token) { LP.token = newer; r = await send(); }
+  signInNotice(r.status === 403);
+  return r;
+}
+
+// Talk to the page's own server. The token goes on every request (every /api/ GET needs it too).
+// Answers with the JSON. Throws an Error (.status, .body) on a network failure, an answer that is not JSON, or
+// an HTTP error. With soft = true an HTTP error whose body is JSON is returned instead, so the caller reads its .error.
+async function api(path, body, soft) {
+  const opts = { headers: {} };
+  if (body) { opts.method = "POST"; opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
+  const r = await lpFetch(path, opts);
+  let out = null;
+  try { out = await r.json(); } catch (e) { /* not JSON: reported below */ }
+  const isObj = out !== null && typeof out === "object";
+  if (r.ok === false && !(soft && isObj)) {
+    const err = new Error((isObj && typeof out.error === "string" && out.error) || "HTTP " + r.status);
+    err.status = r.status; err.body = out;
+    throw err;
+  }
+  if (!isObj) throw new Error("The server's answer was not JSON");
+  return out;
+}
+const apiSoft = (path, body) => api(path, body, true);
+
+// --- Copying: the Clipboard API, then the old execCommand path, and an honest message when both are blocked. ---
+function legacyCopy(text) {
+  try {
+    const ta = h("textarea", { readonly: true, style: "position:fixed;top:-1000px;opacity:0" });
+    ta.value = text;
+    add(document.body, ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    ta.remove();
+    return !!ok;
+  } catch (e) { return false; }
+}
+
+// Copies `text`; when given a button, shows "Copied" or how to copy by hand for two seconds. opts: { os, say }.
+async function copyText(text, btn, opts) {
+  opts = opts || {};
+  let ok = false;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(text); ok = true; }
+  } catch (e) { /* blocked: the fallback below */ }
+  if (!ok) ok = legacyCopy(text);
+  if (!btn) return ok;
+  const orig = Array.from(btn.childNodes || btn.children || []), cls = btn.className;
+  const mac = opts.os ? opts.os === "mac" : /Mac/.test(navigator.platform || "");
+  const msg = ok ? "Copied" : "Select it and press " + (mac ? "⌘C" : "Ctrl+C");
+  btn.className = cls + " " + (ok ? "ok" : "no");
+  setKids(btn, icon(ok ? "check" : "info"), msg);
+  if (opts.say) opts.say(ok ? "Copied to the clipboard" : "Copying was blocked. Select the command and press " + (mac ? "⌘C" : "Ctrl+C"));
+  setTimeout(() => { btn.className = cls; setKids(btn, ...orig); }, 2200);
+  return ok;
+}
+function copyButton(text, label = "Copy", opts) {
+  return h("button", { class: "copy-btn", type: "button", "aria-label": label + ": " + text, onclick: (e) => copyText(text, e.currentTarget, opts) }, icon("copy"), label);
+}
+
+// --- The look: a design (ui/designs/) and a theme (Auto follows the system). Two buttons in the top bar change them,
+// or a link does: /?design=studio&theme=dark. Both choices are kept in localStorage. The first design is the default.
+// A new folder in ui/designs/ needs its name here; the components need nothing.
+const DESIGNS = { console: "Console", studio: "Studio" };
+const THEMES = { system: "Auto", dark: "Dark", light: "Light" };
+const THEME_ICON = { system: "monitor", dark: "moon", light: "sun" };
+const LOOK = { design: "console", theme: "system" };          // what the page shows now
+
+const known = (choices, name) => (Object.hasOwn(choices, name) ? name : "");
+const following = (choices, name) => { const all = Object.keys(choices); return all[(all.indexOf(name) + 1) % all.length]; };
+function stored(key) { try { return localStorage.getItem(key) || ""; } catch (e) { return ""; } }
+
+// One choice: the link's value, else the kept one, else the first. A name that does not exist is never used.
+function initChoice(what, choices, attribute, show) {
+  const btn = $("#" + what + "-btn"), key = "lp_" + what, first = Object.keys(choices)[0];
+  const apply = (name) => {
+    LOOK[what] = name;
+    try { localStorage.setItem(key, name); } catch (e) { /* not kept; still applied */ }
+    const root = document.documentElement;
+    if (root) { if (name === first) root.removeAttribute(attribute); else root.setAttribute(attribute, name); }
+    if (btn) show(btn, name);
+  };
+  if (btn) btn.onclick = () => apply(following(choices, LOOK[what]));
+  apply(known(choices, takeParam(what)) || known(choices, stored(key)) || first);
+}
+function initLook() {
+  initChoice("design", DESIGNS, "data-design", (btn, name) => {
+    $("#design-label").textContent = DESIGNS[name];
+    const words = "Design: " + DESIGNS[name] + ". Change to " + DESIGNS[following(DESIGNS, name)];
+    btn.setAttribute("aria-label", words);
+    btn.setAttribute("title", words);
+  });
+  initChoice("theme", THEMES, "data-theme", (btn, name) => {
+    $("#theme-path").setAttribute("d", ICONS[THEME_ICON[name]]);
+    $("#theme-label").textContent = THEMES[name];
+    btn.setAttribute("aria-label", "Theme: " + THEMES[name] + (name === "system" ? " (follows your system)" : "") + ". Change theme");
+  });
+  // The chat pages are on another port, which has a storage of its own. A link marked data-look takes the look there;
+  // the top bar takes it back. On the same port the top bar's addresses stay as they are.
+  // It is read at the click, so it is never older than the last press of a button.
+  const carry = (e) => {
+    const a = e.target && e.target.closest ? e.target.closest("a[data-look], #page-links a") : null;
+    if (a && !a.href.startsWith(location.origin + "/")) a.href = lookLink(a.href);
+  };
+  if (document.addEventListener) for (const press of ["click", "auxclick"]) document.addEventListener(press, carry, true);
+}
+function lookLink(url) {
+  if (!url) return "";
+  const [address, part] = url.split("#");
+  return address.split("?")[0] + "?design=" + LOOK.design + "&theme=" + LOOK.theme + (part ? "#" + part : "");
+}
+
+// --- The Guard's verdict: worked out here once, for the Guard page and for the pill in the top bar of every page the
+// setup server serves. "safe" (All clear) needs all three: the guard answered, a model is running, nothing was found.
+function guardVerdict(g) {
+  const c = (g && g.chat) || {}, gd = (g && g.guard) || {}, counts = gd.counts || {};
+  const running = c.state === "running" || c.state === "starting";
+  const alerts = counts.alert || 0, warns = counts.warn || 0;
+  const netBad = ((gd.network || {}).connections || []).some((x) => x.verdict !== "ok");
+  const level = alerts || netBad ? "stop" : warns ? "look" : running ? "safe" : "idle";
+  return { level, running, alerts, warns, netBad };
+}
+function guardDetail(v) {
+  return {
+    stop: [v.alerts ? plural(v.alerts, "alert") : "", v.netBad ? "a connection beyond this computer" : ""].filter(Boolean).join(" and "),
+    look: plural(v.warns, "warning") + ", no alerts",
+    safe: "A model is running and the guard has found nothing",
+    idle: "No model is running",
+  }[v.level];
+}
+
+// The pill: "checking" until the first answer, "lost" when an answer fails or is still awaited at the next poll.
+// Neither is ever green. Icon plus words in every state (never colour alone); the detail is in the tooltip.
+const GUARD_PILL = {
+  checking: ["", "shield", "Guard: checking"], idle: ["", "shield", "Guard: idle"], safe: ["good", "checkCircle", "Guard: all clear"],
+  look: ["warn", "alert", "Guard: take a look"], stop: ["bad", "xCircle", "Guard: stop"], lost: ["warn", "alert", "Guard: no answer"],
+};
+function showGuardPill(level, detail) {
+  const pill = $("#guard-pill");
+  if (!pill || !GUARD_PILL[level]) return;
+  const [tone, glyph, words] = GUARD_PILL[level];
+  pill.className = "pill guard-pill" + (tone ? " " + tone : "");
+  pill.setAttribute("data-level", level);
+  pill.setAttribute("title", detail);
+  pill.setAttribute("aria-label", words + ". " + detail + ". Open the Guard page");
+  setKids(pill, icon(glyph), words);
+}
+// Every page with the pill but the Guard page calls this; the Guard page polls on its own and calls showGuardPill.
+// Every 5 s while the tab is visible: /api/guard asks nothing of the network and its incremental log check is cheap.
+function initGuardPill() {
+  if (!$("#guard-pill")) return;
+  let waiting = false;
+  const hidden = () => typeof document.visibilityState === "string" && document.visibilityState === "hidden";
+  const check = async () => {
+    waiting = true;
+    try { const v = guardVerdict(await api("/api/guard")); showGuardPill(v.level, guardDetail(v)); }
+    catch (e) {
+      showGuardPill("lost", (e.status === 403 ? "This page is not signed in" : "The setup page did not answer (" + e.message + ")")
+        + ": what the guard sees is unknown");
+    }
+    waiting = false;
+  };
+  const guardPillTick = () => {               // named: the test harnesses keep this timer apart from the page's own
+    if (!hidden() && waiting) showGuardPill("lost", "The last check has not been answered yet: the guard may be busy or stopped");
+    else if (!hidden()) check();
+    setTimeout(guardPillTick, 5000);
+  };
+  // Back on the tab: check at once, so a verdict from before the tab was hidden is not shown as current.
+  if (document.addEventListener) document.addEventListener("visibilitychange", () => { if (!hidden() && !waiting) check(); });
+  guardPillTick();
+}
+// LP-SHARED:core END
+const POLL_MS = 1500;
+const TABS = ["runs", "makers", "trending", "europe", "ollama", "changes"];
+const OLD_TABS = { overview: "runs", mine: "runs", sources: "trending" };   // addresses of the page before the merge
+const LISTS = ["runs", "makers", "trending", "europe"];                       // the views the filter bar applies to
+const TAB_NAMES = Object.fromEntries(TABS.map((t) => [t, $("#tab-" + t).textContent.trim()]));   // the words in the markup
+const LABELS = {                                    // one table for the icon, the words and the colour of each label (the server sends the same code; the lock is only for "downloadable")
+  ok: ["checkCircle", "Runs well", "good"], tight: ["info", "Tight fit", "warn"], slow: ["alert", "Slow", "warn"], big: ["xCircle", "Too big", "bad"], nogguf: ["hourglass", "No GGUF yet", ""],
+  gated: ["key", "Licence first", ""], newer: ["refresh", "Needs newer llama.cpp", ""], unknown: ["help", "Size not listed", ""],
+};
+// The quantizers whose own trending lists follow the whole Hub's (barometer.SOURCES, in the same order).
+const SOURCES = [["unsloth", "Unsloth"], ["lmstudio-community", "LM Studio community"], ["ggml-org", "ggml-org"]];
+// The filters: the same names and rules as barometer.select (utils/barometer.py), which `launchpad radar` uses.
+const FAMILIES = [["", "Any"], ["qwen", "Qwen"], ["llama", "Llama"], ["deepseek", "DeepSeek"], ["gemma", "Gemma"], ["mistral", "Mistral"], ["phi", "Phi"]];
+const KINDS = [["", "Anything"], ["coding", "Coding"], ["reasoning", "Reasoning"], ["agentic", "Agents"], ["creative", "Creative"], ["chat", "Chat"]];
+const SORTS = [["list", "Suggested order"], ["popular", "Most popular"], ["newest", "Newest"], ["fastest", "Fastest here"], ["smallest", "Smallest"], ["name", "Name"]];
+const NO_FILTER = { search: "", family: "", good_for: "", moe: false, sort: "list" };
+let filt = Object.assign({}, NO_FILTER);
+let machine = {};
+let data = null;                                    // the last GET /api/barometer answer
+let tab = "runs", focusKey = "", busy = false, makerNote = "";
+
+// Anything from the Hub is untrusted: a field of the wrong type is shown as nothing, never as "null" or "undefined".
+const str = (v) => (typeof v === "string" ? v : "");
+const num = (v) => (typeof v === "number" && isFinite(v) ? v : 0);
+const obj = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+const arr = (v) => (Array.isArray(v) ? v : []);
+const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);   // code-point order, as Python compares strings
+
+// Curated publishers in makers.json. Match the original maker, never a substring in a model name.
+const FEATURED = new Set(["Google", "Meta", "Qwen (Alibaba)", "Microsoft", "Mistral AI",
+  "Amazon", "NVIDIA", "DeepSeek", "IBM Granite", "Hugging Face (SmolLM)"]);
+let allMakers = false;
+$("#featured-list").textContent = [...FEATURED].join(", ") + ". This selection applies to saved lists. Online search covers all makers.";
+function chooseScope(all) {
+  allMakers = all;
+  $("#scope-featured").setAttribute("aria-pressed", String(!all));
+  $("#scope-all").setAttribute("aria-pressed", String(all));
+  focusKey = "";
+  renderAll();
+}
+$("#scope-featured").onclick = () => chooseScope(false);
+$("#scope-all").onclick = () => chooseScope(true);
+
+// --- rows ---
+const snap = () => obj(obj(data).snapshot);
+const rowsOf = () => obj(snap().rows);
+const rowAt = (key) => { const r = rowsOf()[key]; return r && typeof r === "object" ? r : null; };
+const included = (key) => allMakers || FEATURED.has(obj(rowAt(key)).maker);
+const ollamaRows = (o) => arr(o.rows).filter((r) => r && typeof r === "object" && included(r.hf_key));
+const changes = (mv, key) => arr(mv[key]).map(obj).filter((e) => included(e.key) || FEATURED.has(e.maker));
+function labelOf(row) { return LABELS[str(row.label)] ? str(row.label) : "unknown"; }
+function pill(row) {
+  const code = labelOf(row), [glyph, words, tone] = LABELS[code];
+  return h("span", { class: ("pill " + tone).trim(), "data-label": code }, icon(glyph), words);
+}
+function metaText(row) {
+  const best = obj(row.best), params = num(best.params_b);
+  const who = str(row.europe_text) || (str(row.maker) ? "From " + str(row.maker) : "");
+  const kinds = arr(row.good_for).map((k) => (KINDS.find((x) => x[0] === k) || [])[1]).filter(Boolean).join(", ");
+  return [who, params ? params + "B" : "", row.moe === true ? "mixture of experts" : "", kinds ? "good for " + kinds.toLowerCase() : "",
+          str(row.license) ? "Licence: " + str(row.license) : "", timeAgo(row.created) ? "released " + timeAgo(row.created) : ""].filter(Boolean).join(" · ");
+}
+function fileText(row) {
+  const best = obj(row.best);
+  return [str(best.quant), num(best.size) ? fmtSize(num(best.size)) + (row.estimated === true ? " (estimated)" : "") : ""].filter(Boolean).join(" · ");
+}
+const RUNS = ["ok", "tight", "slow"];           // the labels of a model that runs here, in the order "Runs here" lists them
+const runsHere = (row) => RUNS.includes(labelOf(row));
+// The words under the pill: the speed first, since the pill already says "Runs well" or "Slow" ("Runs well: about
+// 10 tokens/s" would say it twice). Other labels keep their whole text: it is the reason ("Needs about 22 GB ...").
+function hereText(row) {
+  const t = str(row.text), at = t.indexOf(": ");
+  return runsHere(row) && at > 0 ? t.slice(at + 2) : t;
+}
+const eligible = (row) => row.downloadable === true && runsHere(row) && !!str(row.offer);
+
+async function download(row, button) {
+  button.disabled = true;
+  try {
+    await api("/api/install", { id: str(row.offer) });
+    fill($("#progress"), "The download has started. Opening the setup page, which shows its progress and then lets you test it…");
+    location.href = "/";
+  } catch (e) {
+    button.disabled = false;
+    fill($("#progress"), "Could not start the download: " + (e.message || "the setup page's server did not answer") + ".");
+  }
+}
+function actionOf(row) {
+  if (eligible(row)) {
+    const b = h("button", { class: curPanel === "detail" ? "btn primary" : "btn small", type: "button" }, "Download & test");
+    b.setAttribute("aria-label", "Download and test " + (str(row.name) || "this model"));
+    b.onclick = () => download(row, b);
+    return b;
+  }
+  if (runsHere(row)) {
+    const link = h("span", { class: "link", role: "link", tabindex: "0" }, "Search for verified files");
+    link.onkeydown = (e) => { if (e.key === "Enter") link.onclick(); };
+    link.onclick = () => {
+      $("#hf-q").value = str(row.name).split("/").pop();
+      $("#hf-q").focus();
+      $("#hf-q").scrollIntoView?.({ block: "center" });
+    };
+    return h("span", { class: "sub" }, "Not offered here. This listing lacks an exact size or SHA-256 for one or more files. ",
+      curPanel === "search" ? null : link);
+  }
+  return null;
+}
+
+let usedIds = null, focusEl = null, curPanel = "";
+function rowItem(row, key) {
+  const first = !!key && !usedIds.has(key);
+  if (first) usedIds.add(key);
+  const meta = metaText(row), file = fileText(row);
+  // The name chooses the row for the panel. It is not a <button>: a row's only button is its download.
+  const name = h("span", { class: "name", role: "button", tabindex: "0", "aria-pressed": String(row === chosen), "aria-controls": "detail" },
+    str(row.name) || "(unnamed)");
+  name.onclick = () => choose(row);
+  name.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { if (e.preventDefault) e.preventDefault(); choose(row); } };
+  const li = h("li", { class: "item" + (key && key === focusKey ? " here" : "") + (row === chosen ? " chosen" : "") },
+    h("div", { class: "i-main" },
+      name, row.downloadable === true ? [" ", h("span", { class: "lock", role: "img", title: "A SHA-256 is published for every file: download allowed", "aria-label": "Download allowed: a SHA-256 is published for every file" }, icon("lock"))] : null,
+      meta ? h("div", { class: "sub" }, meta) : null),
+    h("div", { class: "i-here" }, pill(row), hereText(row) ? h("div", { class: "sub" }, hereText(row)) : null, file ? h("div", { class: "sub" }, file) : null,
+      str(obj(row.best).quant_note) ? h("div", { class: "qnote" }, icon("info"), h("span", {}, str(obj(row.best).quant_note))) : null),
+    h("div", { class: "i-act" }, actionOf(row)));
+  if (first && key === focusKey && curPanel === tab) focusEl = li;
+  (shownRows[curPanel] = shownRows[curPanel] || []).push([row, li, name]);
+  return li;
+}
+
+// --- the panel beside the list, as in Lemonade's model manager: everything about the chosen row ---
+let chosen = null, shownRows = {};
+function choose(row) {
+  chosen = row;
+  markChosen();
+  renderDetail();
+  const d = $("#detail");
+  if (d.scrollIntoView && window.matchMedia && window.matchMedia("(max-width: 1099px)").matches) d.scrollIntoView({ block: "start" });
+}
+function markChosen() {
+  for (const rows of Object.values(shownRows))
+    for (const [row, li, name] of rows) { li.classList.toggle("chosen", row === chosen); name.setAttribute("aria-pressed", String(row === chosen)); }
+}
+// The panel follows what is on screen: the chosen row while it is shown, else the first row of the search results or
+// of the open view, else nothing (Ollama and What changed have no panel).
+function keepChosen() {
+  const visible = [...(hf ? shownRows.search || [] : []), ...(shownRows[tab] || [])].map(([row]) => row);
+  if (!visible.includes(chosen)) chosen = visible[0] || null;
+  markChosen();
+  renderDetail();
+}
+function renderDetail() {
+  const box = $("#detail"), row = chosen;
+  box.hidden = !row;
+  if (!row) return fill(box);
+  const best = obj(row.best), params = num(best.params_b);
+  const kinds = arr(row.good_for).map((k) => (KINDS.find((x) => x[0] === k) || [])[1]).filter(Boolean).join(", ");
+  const facts = [["Maker", str(row.europe_text) || str(row.maker)],
+    ["Parameters", [params ? params + "B" : "", row.moe === true ? "mixture of experts" : ""].filter(Boolean).join(", ")],
+    ["Good for", kinds], ["Licence", str(row.license)], ["Released", timeAgo(row.created)],
+    ["On this computer", hereText(row)], ["Best file", fileText(row)]].filter(([, v]) => v);
+  const sources = arr(row.sources).map(obj).filter((x) => str(x.repo) || str(x.author));
+  const saved = curPanel;
+  curPanel = "detail";                              // actionOf: the panel offers the same download, or says why not
+  const action = actionOf(row);
+  curPanel = saved;
+  fill(box,
+    h("h2", { tabindex: "-1" }, str(row.name) || "(unnamed)"),
+    h("div", { class: "chips" }, pill(row), row.downloadable === true ? h("span", { class: "pill" }, icon("lock"), "SHA-256 for every file") : null),
+    action ? h("div", { class: "d-act" }, action) : null,
+    facts.length ? h("div", { class: "facts" }, facts.flatMap(([k, v]) => [h("span", { class: "f-key" }, k), h("span", {}, v)])) : null,
+    str(best.quant_note) ? h("div", { class: "qnote" }, icon("info"), h("span", {}, str(best.quant_note))) : null,
+    sources.length ? h("p", { class: "rail-label" }, "Get it from") : null,
+    sources.length ? h("ul", { class: "sources" }, sources.map((x) => h("li", {}, h("span", {}, str(x.repo) || str(x.author)),
+      num(x.downloads) ? h("span", { class: "sub" }, num(x.downloads).toLocaleString("en-US") + " downloads") : null))) : null);
+}
+const itemList = (entries, label) => h("ul", { class: "items", "aria-label": label }, entries.map(([k, r]) => rowItem(r, k)));
+
+function hasData() {
+  return !!obj(data).snapshot;
+}
+const NOT_YET = "Nothing to show yet. This page asks Hugging Face for nothing until you press Refresh now: one click, about 30 requests, then it keeps the answer on this computer.";
+const noData = () => h("div", { class: "card empty" }, NOT_YET);
+
+// --- the views, filters and sorts: the rules of barometer.select, rule for rule ---
+// runs: what runs well (newest first; same day, the more popular), then the tight fits, then what runs slowly. makers: each maker's newest,
+// makers in order. trending: the whole Hub's trending list, then each quantizer's. europe: European rows, newest first.
+function viewKeys(view) {
+  const rows = rowsOf(), lists = obj(snap().lists);
+  let keys;
+  if (view === "trending") keys = [...arr(lists.trending), ...SOURCES.flatMap(([s]) => arr(lists["source:" + s]))];
+  else if (view === "makers") keys = Object.entries(lists).filter(([id]) => id.startsWith("maker:")).flatMap(([, ks]) => arr(ks));
+  else {
+    const chosen = Object.entries(rows).filter(([, r]) => r && typeof r === "object" &&
+      (view === "runs" ? RUNS.includes(r.label) : r.europe === true));
+    chosen.sort(([, a], [, b]) => (view === "runs" ? RUNS.indexOf(a.label) - RUNS.indexOf(b.label) : 0) ||
+      cmp(str(b.created), str(a.created)) || num(b.popularity) - num(a.popularity));
+    keys = chosen.map(([k]) => k);
+  }
+  return keys.filter((k, i) => typeof k === "string" && rowAt(k) && included(k) && keys.indexOf(k) === i);
+}
+function matches(row, search) {
+  const hay = [str(row.name), str(row.maker), str(obj(row.best).quant), ...arr(row.sources).map((s) => str(obj(s).repo))].join(" ").toLowerCase();
+  return search.toLowerCase().split(/\s+/).filter(Boolean).every((w) => hay.includes(w));
+}
+function select(view, f) {
+  const out = viewKeys(view).map((k) => [k, rowAt(k)]).filter(([, r]) =>
+    (!f.family || arr(r.families).includes(f.family)) && (!f.good_for || arr(r.good_for).includes(f.good_for)) &&
+    (!f.moe || r.moe === true) && matches(r, f.search));
+  const best = (r) => obj(r.best), size = (r) => num(best(r).size);
+  const sorts = {
+    popular: (a, b) => num(b.popularity) - num(a.popularity),
+    newest: (a, b) => cmp(str(b.created), str(a.created)),
+    fastest: (a, b) => (!Object.keys(best(a)).length) - (!Object.keys(best(b)).length) || num(best(b).tps) - num(best(a).tps),
+    smallest: (a, b) => (!size(a)) - (!size(b)) || size(a) - size(b),
+    name: (a, b) => cmp(str(a.name).toLowerCase(), str(b.name).toLowerCase()),
+  };
+  if (sorts[f.sort]) out.sort(([, a], [, b]) => sorts[f.sort](a, b));    // a stable sort: ties keep the view's order
+  return out;
+}
+const filtering = () => !!(filt.search.trim() || filt.family || filt.good_for || filt.moe);
+const plain = () => !filtering() && filt.sort === "list";
+
+function filteredList(view, label) {
+  const entries = select(view, filt);
+  return h("div", { class: "card" },
+    h("h2", {}, plural(entries.length, "model") + (filtering() ? " match" + (entries.length === 1 ? "es" : "") : "")),
+    entries.length ? itemList(entries, label) : h("p", { class: "empty" }, filtering()
+      ? "Nothing in this view matches. Clear the filters, or look in another view."
+      : "Nothing in this view in the last refresh."));
+}
+
+// --- the tabs ---
+function staleNotice() {
+  return obj(data).stale_hw ? h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" },
+    "This list was made for different hardware. Refresh to update it.")) : null;
+}
+function renderRuns() {
+  const p = $("#panel-runs");
+  if (!hasData()) {
+    const failed = ["offline", "error"].includes(obj(obj(data).refresh).state);   // the banner above says why; here only the heading changes
+    return fill(p, h("div", { class: "card" },
+      h("h2", {}, failed ? "No list yet" : "Not refreshed yet"),
+      h("p", {}, "This page shows what is new from the model makers and what is trending on Hugging Face, and whether this computer can run each model."),
+      h("p", {}, "Nothing is asked from Hugging Face when this page opens. Press ", h("b", {}, "Refresh now"), " to look: one click, about 30 requests, and the answer is kept on this computer."),
+      h("p", { class: "muted" }, "Downloads are offered only for files whose SHA-256 Hugging Face publishes.")));
+  }
+  const entries = select("runs", filt);
+  fill(p, h("div", { class: "card" }, staleNotice(),
+    h("h2", {}, filtering() ? plural(entries.length, "model") + " that run here match" + (entries.length === 1 ? "es" : "") : "Runs on this computer"),
+    entries.length ? itemList(entries, "Runs on this computer") : h("p", { class: "empty" }, filtering()
+      ? "Nothing that runs here matches. Clear the filters, or look in another view."
+      : allMakers ? "Nothing in the last refresh runs on this computer. Try From the makers or Trending." : "No featured model fits this computer. Choose All makers to check the rest."),
+    entries.length ? h("p", { class: "sub" }, "Speeds are estimates from the file size and your memory speed; only the speed test after a download measures.") : null));
+}
+
+function makerNames() {
+  const names = arr(obj(data).makers).map((m) => str(obj(m).name)).filter(Boolean);
+  for (const k of Object.keys(obj(snap().makers))) if (!names.includes(k)) names.push(k);
+  return names.filter((name) => allMakers || FEATURED.has(name));
+}
+function makerCard(name) {
+  const mi = obj(obj(snap().makers)[name]);
+  if (!mi.name && !arr(mi.top).length)
+    return h("section", { class: "card" }, h("h2", {}, name), h("p", { class: "empty" }, "Not part of the last refresh: it is looked at the next time you press Refresh now."));
+  const keys = arr(mi.top).filter((k) => rowAt(k) && included(k));
+  return h("section", { class: "card" },
+    h("h2", {}, name + ": " + (keys.length ? plural(keys.length, "newest model") + ", any size" : "nothing new")),
+    mi.stale ? h("p", { class: "sub" }, "Hugging Face did not answer for this maker last time: this is the earlier answer.") : null,
+    keys.length ? itemList(keys.map((k) => [k, rowAt(k)]), name + " models") : h("p", { class: "empty" }, str(mi.note) || "Nothing from this maker in the last refresh."),
+    arr(mi.looked).length ? h("p", { class: "sub" }, "Looked at: " + arr(mi.looked).map(str).filter(Boolean).join(", ")) : null,
+    str(mi.source) ? h("p", { class: "sub" }, "Where this maker's details come from: " + str(mi.source) + (str(mi.country) && mi.checked !== true ? " (country not independently checked)" : "")) : null,
+    str(mi.country_note) ? h("p", { class: "sub" }, str(mi.country_note)) : null);
+}
+function renderMakers() {
+  const p = $("#panel-makers");
+  if (!hasData()) return fill(p, noData(), makerForm());
+  // Unfiltered and in the suggested order: one card per maker. Otherwise one list, as barometer.select gives it.
+  fill(p, plain() ? makerNames().map(makerCard) : filteredList("makers", "Models from the makers"), makerForm());
+}
+function makerForm() {
+  const extra = arr(obj(data).extra_accounts).map(str).filter(Boolean);
+  const input = h("input", { id: "maker-add", type: "text", autocomplete: "off", spellcheck: "false", placeholder: "Hugging Face account name" });
+  const note = h("p", { class: "sub", id: "maker-note", role: "status" }, makerNote);
+  const send = async (body, ok) => {
+    makerNote = "";
+    try { await api("/api/barometer/makers", body); data = await api("/api/barometer"); makerNote = ok; }
+    catch (e) { makerNote = e.message || "That did not work."; }
+    renderAll();
+  };
+  const add = h("button", { class: "btn", type: "button", id: "maker-add-btn", "aria-label": "Add maker" }, "Add maker");
+  add.onclick = () => send({ add: input.value }, "Added. Press Refresh now and choose All makers to see this account.");
+  return h("div", { class: "card" },
+    h("details", { open: makerNote || extra.length ? "" : null }, h("summary", {}, "Follow another maker"),
+      h("div", { class: "add" }, h("label", { for: "maker-add" }, "Account on Hugging Face (not a repository)"), input, add),
+      note,
+      extra.length ? h("ul", { class: "items", "aria-label": "Makers you added" }, extra.map((a) => {
+        const rm = h("button", { class: "btn small", type: "button", "aria-label": "Remove " + a }, "Remove");
+        rm.onclick = () => send({ remove: a }, "Removed " + a + ".");
+        return h("li", { class: "item" }, h("div", { class: "i-main" }, h("span", { class: "name" }, a)), h("div", { class: "i-act" }, rm));
+      })) : null));
+}
+
+function renderTrending() {
+  const p = $("#panel-trending");
+  if (!hasData()) return fill(p, noData());
+  if (!plain()) return fill(p, filteredList("trending", "Trending models"));
+  const lists = obj(snap().lists);
+  const section = (title, sub, keys) => {
+    keys = arr(keys).filter((k) => rowAt(k) && included(k));
+    return h("section", { class: "card" }, h("h2", {}, title), sub ? h("p", { class: "sub" }, sub) : null,
+      keys.length ? itemList(keys.map((k) => [k, rowAt(k)]), title) : h("p", { class: "empty" }, "Nothing in this list in the last refresh."));
+  };
+  fill(p,
+    section("Trending GGUF models on Hugging Face", allMakers ? "Every account on Hugging Face, in its trending order." : "Featured makers in Hugging Face trending order.", lists.trending),
+    SOURCES.map(([s, name]) => section(name + ": trending", "", lists["source:" + s])));
+}
+
+function renderEurope() {
+  const p = $("#panel-europe");
+  if (!hasData()) return fill(p, noData());
+  const entries = select("europe", filt);
+  fill(p, h("div", { class: "card" }, h("h2", {}, filtering() ? plural(entries.length, "European model") + " match" + (entries.length === 1 ? "es" : "") : "Models from European makers"),
+    entries.length ? itemList(entries, "European models") : h("p", { class: "empty" }, filtering()
+      ? "No European model matches. Clear the filters, or look in another view."
+      : "No European model among the newest in the last refresh."),
+    h("p", { class: "sub" }, "Hugging Face does not record a country. \"European\" comes from the list of makers kept in this project (utils/makers.json, each with its source), and a copy by Unsloth or another quantizer counts when its original is a European maker's. Country not independently checked: each maker's country is this project's own reading of its source.")));
+}
+
+function renderOllama() {
+  const p = $("#panel-ollama"), o = snap().ollama;
+  if (!hasData()) return fill(p, noData());
+  if (!o || typeof o !== "object")
+    return fill(p, h("div", { class: "card" }, h("h2", {}, "Ollama"), h("p", {}, "Ollama has not been checked yet."),
+      h("p", { class: "muted" }, "This view only compares. Nothing is ever downloaded from Ollama here.")));
+  const rows = ollamaRows(o);
+  const status = str(o.status);
+  fill(p, h("div", { class: "card" },
+    h("h2", {}, "Popular on Ollama, for comparison only"),
+    status !== "ok" ? h("p", {}, str(o.note) || "Ollama could not be read this time.") : null,
+    status === "ok" && str(o.note) ? h("p", { class: "sub" }, str(o.note)) : null,
+    rows.length ? h("ul", { class: "items", "aria-label": "Ollama models" }, rows.map(ollamaItem)) : (status === "ok" ? h("p", { class: "empty" }, "No models were listed.") : null),
+    str(o.looked) ? h("p", { class: "sub" }, "Looked at: " + str(o.looked)) : null,
+    h("p", { class: "sub" }, "No downloads from Ollama here: only files from Hugging Face with a published SHA-256 are downloaded.")));
+}
+function ollamaItem(r) {
+  const key = str(r.hf_key), row = key ? rowAt(key) : null;
+  let link;
+  if (row) {
+    link = h("button", { class: "btn small wrap", type: "button", "aria-label": "Show " + (str(row.name) || key) + " in its list" }, "Same model on Hugging Face: " + (str(row.name) || key));
+    link.onclick = () => showRow(key);
+  } else link = h("span", { class: "sub" }, "Not found on Hugging Face in this snapshot, so it cannot be downloaded here.");
+  return h("li", { class: "item" },
+    h("div", { class: "i-main" }, h("span", { class: "name" }, str(r.name) || "(unnamed)"), h("div", { class: "sub" }, (str(r.pulls_text) || (num(r.pulls) ? String(num(r.pulls)) : "")) + (str(r.pulls_text) || num(r.pulls) ? " pulls" : ""))),
+    h("div", { class: "i-here" }, link));
+}
+// An in-page link to a model's own row: the maker's list if it is there, else Trending. The filters are cleared so it shows.
+function showRow(key) {
+  const owner = Object.values(obj(snap().makers)).some((m) => arr(obj(m).top).includes(key));
+  focusKey = key;
+  setFilters(NO_FILTER);
+  go(owner ? "makers" : "trending");
+}
+function afterShow() {
+  if (focusEl && focusEl.scrollIntoView) focusEl.scrollIntoView({ block: "center" });
+}
+
+function listName(id) {
+  id = str(id);
+  if (id === "trending") return "Trending on Hugging Face";
+  const src = SOURCES.find(([s]) => id === "source:" + s);
+  if (src) return src[1] + ": trending";
+  return id.startsWith("maker:") ? id.slice(6) + ": newest" : id;
+}
+function renderChanges() {
+  const p = $("#panel-changes");
+  if (!hasData()) return fill(p, noData());
+  const mv = obj(snap().movers);
+  if (!mv.available) return fill(p, h("div", { class: "card" }, h("h2", {}, "What changed"), h("p", { class: "empty" }, str(mv.reason) || "Nothing to compare with yet.")));
+  const part = (key, title, where, cls) => {
+    const items = changes(mv, key);
+    return items.length ? h("section", { class: "card" }, h("h2", {}, title + " (" + items.length + ")"),
+      h("ul", { class: "items", "aria-label": title }, items.map((e) => h("li", { class: "item" },
+        h("div", { class: "i-main" }, h("span", { class: "name" }, str(e.name) || str(e.key)), h("div", { class: "sub" }, listName(e.list))),
+        h("div", { class: "i-here " + cls }, where(e)))))) : null;
+  };
+  const parts = [
+    part("new", "New in a list", (e) => "new, #" + num(e.to), "up"),
+    part("up", "Moved up", (e) => "from #" + num(e.from) + " to #" + num(e.to), "up"),
+    part("down", "Moved down", (e) => "from #" + num(e.from) + " to #" + num(e.to), "down"),
+    part("gone", "Left a list", (e) => "was #" + num(e.from), "down"),
+  ].filter(Boolean);
+  fill(p, h("p", { class: "sub" }, "Compared with the refresh before this one, list by list."),
+    parts.length ? parts : h("div", { class: "card" }, h("p", { class: "empty" }, "Nothing changed in the lists since the refresh before.")));
+}
+
+// --- the filters: search and order above the list; Family and Good for in the rail, each with its count ---
+const railItem = (label, props) => h("button", Object.assign({ class: "rail-item", type: "button", "aria-pressed": "false" }, props),
+  h("span", {}, label), h("span", { class: "count" }));
+const familyEls = FAMILIES.map(([id, label]) => railItem(label, { "data-value": id }));
+const kindEls = KINDS.map(([id, label]) => railItem(label, { "data-value": id }));
+const moeEl = railItem("Mixture of experts", { id: "f-moe" });
+// How many rows of the shown view each item would leave, with the other filters as they are.
+function renderFilterCounts() {
+  if (!hasData() || !LISTS.includes(tab)) return;
+  const n = (f) => String(select(tab, Object.assign({}, filt, f)).length);
+  for (const e of familyEls) e.lastChild.textContent = n({ family: e.getAttribute("data-value") });
+  for (const e of kindEls) e.lastChild.textContent = n({ good_for: e.getAttribute("data-value") });
+  moeEl.lastChild.textContent = n({ moe: true });
+}
+$("#family").append(...familyEls);
+$("#kind").append(...kindEls, moeEl);
+for (const [id, label] of SORTS) { const o = h("option", {}, label); o.value = id; $("#sort").appendChild(o); }
+function setFilters(f) {
+  filt = Object.assign({}, NO_FILTER, f);
+  $("#q").value = filt.search;
+  $("#sort").value = filt.sort;
+  for (const e of familyEls) e.setAttribute("aria-pressed", String(e.getAttribute("data-value") === filt.family));
+  for (const e of kindEls) e.setAttribute("aria-pressed", String(e.getAttribute("data-value") === filt.good_for));
+  moeEl.setAttribute("aria-pressed", String(filt.moe));
+  $("#f-clear").hidden = plain();
+}
+function change(f) { setFilters(Object.assign({}, filt, f)); focusKey = ""; renderAll(); }
+familyEls.forEach((e) => { e.onclick = () => change({ family: e.getAttribute("data-value") }); });
+kindEls.forEach((e) => { e.onclick = () => change({ good_for: e.getAttribute("data-value") }); });
+moeEl.onclick = () => change({ moe: !filt.moe });
+$("#q").oninput = () => change({ search: $("#q").value });
+$("#sort").onchange = () => change({ sort: SORTS.some(([id]) => id === $("#sort").value) ? $("#sort").value : "list" });
+$("#f-clear").onclick = () => { change(NO_FILTER); $("#q").focus(); };
+$("#filters").onsubmit = (e) => { if (e && e.preventDefault) e.preventDefault(); };   // Enter in the search field reloads nothing
+setFilters(NO_FILTER);
+
+// --- the page ---
+function renderBanner() {
+  const b = $("#banner"), d = obj(data), st = obj(d.refresh), s = obj(snap().status);
+  const lines = [];
+  const down = st.state === "offline" || st.state === "error";
+  if (down) lines.push(str(st.message) || "The last refresh did not work.");
+  const lists = obj(s.lists);
+  for (const [id, e] of Object.entries(lists)) {
+    if (!e || e.ok !== false) continue;
+    lines.push(listName(id).replace(/: (newest|trending)$/, "") + ": " + (str(e.why) || "no answer from Hugging Face") + (e.stale ? " (showing the earlier answer)" : ""));
+  }
+  if (num(s.details_wanted) > num(s.details_fetched))
+    lines.push("Real file sizes are known for " + num(s.details_fetched) + " of " + num(s.details_wanted) + " models; for the rest the size is estimated from the parameter count.");
+  const notes = arr(s.notes).map(str).filter(Boolean);
+  b.hidden = !lines.length && !notes.length;
+  b.className = "notice " + (down ? "bad" : "warn");
+  fill(b, icon(down ? "xCircle" : "alert"), h("div", { class: "notice-body" },
+    h("b", {}, down ? "The last refresh did not work" : "Part of this list is incomplete"),
+    h("ul", {}, lines.map((l) => h("li", {}, l))),
+    notes.length ? h("details", {}, h("summary", {}, plural(notes.length, "Hub entry") + " skipped"), h("ul", {}, notes.map((n) => h("li", {}, n)))) : null));
+}
+function renderHead() {
+  const age = str(obj(data).age_text);
+  $("#last").textContent = !hasData() || age === "never" || !age ? "Never refreshed" : age === "just now" ? "Last refresh: just now" : "Last refresh: " + age + " ago";
+  const m = machine, ram = num(m.ram_gb), gpu = str(m.gpu), vram = num(m.vram_gb);
+  $("#hw").textContent = ram || gpu ? "This computer: " + [ram ? ram + " GB memory" : "", gpu ? gpu + (vram ? " " + vram + " GB" : "") : "no usable graphics card"].filter(Boolean).join(", ") : "";
+}
+function renderAll() {
+  focusEl = null;
+  shownRows = {};
+  renderHead();
+  renderBanner();
+  for (const [name, render] of [["runs", renderRuns], ["makers", renderMakers], ["trending", renderTrending], ["europe", renderEurope], ["ollama", renderOllama], ["changes", renderChanges]]) {
+    usedIds = new Set();                            // a row is marked only the first time it appears in a view
+    curPanel = name;
+    render();
+  }
+  renderCounts();
+  showTab();
+  renderFilterCounts();
+  keepChosen();
+  afterShow();
+}
+
+// How many each view holds, by the same rules as the views (unfiltered); none before a refresh.
+function viewCounts() {
+  if (!hasData()) return {};
+  const o = snap().ollama, mv = obj(snap().movers);
+  return {
+    runs: viewKeys("runs").length, makers: viewKeys("makers").length, trending: viewKeys("trending").length, europe: viewKeys("europe").length,
+    ollama: o && typeof o === "object" ? ollamaRows(o).length : null,
+    changes: mv.available ? ["new", "up", "down", "gone"].reduce((n, k) => n + changes(mv, k).length, 0) : null,
+  };
+}
+function renderCounts() {
+  const n = viewCounts();
+  for (const t of TABS) {
+    const c = n[t];
+    setKids($("#tab-" + t), TAB_NAMES[t], typeof c === "number" ? h("span", { class: "count" }, String(c)) : null);
+  }
+}
+
+// --- views and the address (#trending), so Back, Forward and bookmarks work ---
+function routeTab() {
+  const id = (location.hash || "").replace(/^#/, "");
+  return TABS.includes(id) ? id : Object.hasOwn(OLD_TABS, id) ? OLD_TABS[id] : "runs";
+}
+function showTab() {
+  for (const t of TABS) {
+    const sel = t === tab, b = $("#tab-" + t);
+    b.setAttribute("aria-selected", String(sel));
+    b.setAttribute("tabindex", sel ? "0" : "-1");
+    $("#panel-" + t).hidden = !sel;
+  }
+  $("#filters").hidden = !hasData() || !LISTS.includes(tab);
+  $("#rail-filters").hidden = $("#filters").hidden;
+}
+function go(id) {
+  if (routeTab() === id && (location.hash || "") === "#" + id) { tab = id; renderAll(); return; }
+  location.hash = "#" + id;                         // the "hashchange" event shows it
+}
+window.addEventListener("hashchange", () => { tab = routeTab(); if (data) renderAll(); else showTab(); });
+TABS.forEach((t, i) => {
+  const b = $("#tab-" + t);
+  b.onclick = () => { focusKey = ""; go(t); };
+  b.onkeydown = (e) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];   // a vertical list: up and down too
+    const next = e.key === "Home" ? 0 : e.key === "End" ? TABS.length - 1 : step ? (i + step + TABS.length) % TABS.length : -1;
+    if (next < 0) return;
+    if (e.preventDefault) e.preventDefault();
+    $("#tab-" + TABS[next]).focus();
+    focusKey = "";
+    go(TABS[next]);
+  };
+});
+
+// --- Refresh now ---
+function setBusy(on, text) {
+  busy = on;
+  $("#refresh-btn").disabled = on;
+  if (on) fill($("#progress"), h("span", { class: "bar", "aria-hidden": "true" }, h("i", {})), text || "Asking Hugging Face…");
+  else if (text !== undefined) fill($("#progress"), text);
+}
+async function refresh() {
+  if (busy) return;
+  const before = num(snap().updated_ts);
+  setBusy(true, "Asking Hugging Face… this takes a minute at most.");
+  try {
+    try { await api("/api/barometer/refresh", {}); } catch (e) { if (e.status !== 409) throw e; }   // 409: one is already running; follow it
+  } catch (e) {
+    return setBusy(false, "The refresh could not be started: " + (e.message || "the setup page's server did not answer") + ".");
+  }
+  setTimeout(() => poll(before, 0, false), POLL_MS);
+}
+async function poll(before, n, seen) {
+  let v;
+  try { v = await api("/api/barometer"); }
+  catch (e) { return setBusy(false, "Lost the connection to the setup page's server. Is its window still open? Reload this page to see the saved list."); }
+  const st = obj(v.refresh), ts = num(obj(v.snapshot).updated_ts);
+  if (st.state === "running") {
+    setBusy(true, str(st.message) || "Asking Hugging Face…");
+    return setTimeout(() => poll(before, n + 1, true), POLL_MS);
+  }
+  if (!seen && ts === before && n < 2) return setTimeout(() => poll(before, n + 1, false), POLL_MS);   // it may not have started yet
+  data = v;
+  renderAll();
+  const done = ts !== before;
+  // A refresh that ended offline or in error has its message in the banner (renderBanner); say it once.
+  const down = st.state === "offline" || st.state === "error";
+  setBusy(false, down ? "Refresh finished." : done ? "Updated just now. " + (str(st.message) || "") : str(st.message) || "Nothing changed.");
+}
+$("#refresh-btn").onclick = refresh;
+
+// --- Search all of Hugging Face (POST /api/barometer/search, with the page token) ---
+// One search at a time. The answer is shown in its own section by the same row renderer as the lists. A generation
+// counter drops an answer that arrives after Clear search or a newer search.
+let hf = null, hfGen = 0, hfBusy = false;           // hf: { q, wait, kind: "done" | "offline" | "error", message, rows }
+function renderSearch() {
+  const box = $("#hf-results");
+  box.hidden = !hf;
+  if (!hf) { fill(box); return keepChosen(); }
+  usedIds = new Set(); curPanel = "search"; focusEl = null; shownRows.search = [];
+  const clear = h("button", { class: "btn small", type: "button", id: "hf-clear" }, "Clear search");
+  clear.onclick = clearSearch;
+  let body = null;
+  if (hf.wait) body = null;
+  else if (hf.kind === "error") body = h("div", { class: "notice bad", role: "status" }, icon("xCircle"), h("div", { class: "notice-body" }, hf.message));
+  else if (hf.kind === "offline") body = h("div", { class: "notice warn", role: "status" }, icon("alert"), h("div", { class: "notice-body" }, hf.message));
+  else body = [hf.message ? h("p", { class: hf.rows.length ? "sub" : "empty" }, hf.message) : null,
+    hf.rows.length ? itemList(hf.rows.map((r) => ["", r]), "Search results") : (hf.message ? null : h("p", { class: "empty" }, "Nothing found."))];
+  fill(box, h("div", { class: "hf-head" }, h("h2", {}, "Search results for “" + hf.q + "”"), clear), body);
+  if (hf.rows && hf.rows.length && !hf.wait) chosen = hf.rows[0];   // a new search shows its first result in the panel
+  keepChosen();
+}
+function clearSearch() {
+  hfGen++;                                          // an answer still on its way is dropped
+  hf = null;
+  hfBusy = false;
+  $("#hf-btn").disabled = false;
+  fill($("#hf-busy"));
+  renderSearch();
+  $("#hf-q").focus();
+}
+async function searchHf() {
+  if (hfBusy) return;
+  const q = $("#hf-q").value.trim();
+  if (!q) { fill($("#hf-busy"), "Type a model name to search for."); $("#hf-q").focus(); return; }
+  const gen = ++hfGen;
+  hfBusy = true;
+  $("#hf-btn").disabled = true;
+  fill($("#hf-busy"), h("span", { class: "bar", "aria-hidden": "true" }, h("i", {})), "Searching Hugging Face…");
+  hf = { q, wait: true, kind: "done", message: "", rows: [] };
+  renderSearch();
+  let out;
+  try { out = await apiSoft("/api/barometer/search", { q }); }
+  catch (e) { out = { error: e.message || "The setup page's server did not answer." }; }
+  if (gen !== hfGen) return;                        // cleared or replaced meanwhile
+  hfBusy = false;
+  $("#hf-btn").disabled = false;
+  fill($("#hf-busy"));
+  const o = obj(out);
+  if (str(o.error)) hf = { q, wait: false, kind: "error", message: str(o.error), rows: [] };
+  else if (o.state === "offline") hf = { q, wait: false, kind: "offline", message: str(o.message) || "Hugging Face did not answer.", rows: [] };
+  else hf = { q, wait: false, kind: "done", message: str(o.message), rows: arr(o.rows).filter((r) => r && typeof r === "object") };
+  renderSearch();
+}
+$("#hf-form").onsubmit = (e) => { if (e && e.preventDefault) e.preventDefault(); searchHf(); };   // Enter in the box, or the button
+
+initLook();
+initGuardPill();
+(async function init() {
+  tab = routeTab();
+  showTab();
+  try { data = await api("/api/barometer"); }
+  catch (e) {
+    renderHead();
+    fill($("#progress"), e.status === 403 ? "Nothing is loaded: this page is not signed in."
+      : "Could not reach the setup page's server. Is its window still open? Start it again, then reload this page.");
+    renderAll(); return;
+  }
+  try { machine = obj(await api("/api/state")); } catch (e) { /* the hardware line stays empty */ }
+  renderAll();
+})();
+</script>
+</body>
+</html>

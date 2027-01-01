@@ -1,0 +1,21 @@
+{
+  "_provenance": "reconstructed from the Hub list API shape (GET /api/models?author=unsloth&filter=gguf&pipeline_tag=text-generation&sort=trendingScore&direction=-1&limit=N with expand[]=...) on 2026-12-09; not fetched live (network blocked). Names, dates and numbers are made up.",
+  "models": [
+    {"id": "unsloth/Ministral-3-8B-Instruct-GGUF", "createdAt": "2026-11-22T09:00:00.000Z", "downloads": 30000, "likes": 200,
+     "trendingScore": 90, "pipeline_tag": "text-generation", "gated": false,
+     "tags": ["gguf", "text-generation", "base_model:mistralai/Ministral-3-8B-Instruct",
+              "base_model:quantized:mistralai/Ministral-3-8B-Instruct"],
+     "cardData": {"base_model": "mistralai/Ministral-3-8B-Instruct"},
+     "gguf": {"architecture": "mistral3", "context_length": 131072, "total": 8000000000}},
+    {"id": "unsloth/Mistral-Small-4-24B-Instruct-GGUF", "createdAt": "2026-12-02T09:00:00.000Z", "downloads": 12000, "likes": 90,
+     "trendingScore": 60, "pipeline_tag": "text-generation", "gated": false,
+     "tags": ["gguf", "text-generation", "base_model:quantized:mistralai/Mistral-Small-4-24B-Instruct"],
+     "cardData": {"base_model": ["mistralai/Mistral-Small-4-24B-Instruct"]},
+     "gguf": {"architecture": "mistral3", "context_length": 131072, "total": 24000000000}},
+    {"id": "unsloth/Qwen3.5-35B-A3B-GGUF", "createdAt": "2026-11-10T09:00:00.000Z", "downloads": 80000, "likes": 500,
+     "trendingScore": 40, "pipeline_tag": "text-generation", "gated": false,
+     "tags": ["gguf", "text-generation", "base_model:quantized:Qwen/Qwen3.5-35B-A3B"],
+     "cardData": {"base_model": "Qwen/Qwen3.5-35B-A3B"},
+     "gguf": {"architecture": "qwen3moe", "context_length": 262144, "total": 35000000000}}
+  ]
+}

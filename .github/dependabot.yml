@@ -1,0 +1,32 @@
+# Weekly update PRs for what CI and developers install:
+# - the pinned GitHub Actions in .github/workflows/ci.yml (full commit SHAs with a version comment; Dependabot updates both);
+# - the developer packages: launchpad/requirements.txt (pytest, coverage; made by uv pip compile with hashes) and
+#   launchpad/package.json (Playwright, xterm.js). utils/ has no runtime dependencies (AGENTS.md rule 12), so these
+#   PRs touch test tooling only. Not checked: whether Dependabot re-compiles a uv-made requirements.txt with its
+#   hashes; if it cannot, its log says so and nothing changes.
+# The external apps' locks (launchpad/external-apps/*/requirements.lock) are not here: GitHub's docs name .txt files for
+# pip. CI's audit job reports their advisories and a newer release of each app (launchpad/tools/app_updates.py), on every
+# push and every Monday (the schedule in ci.yml).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+  - package-ecosystem: pip
+    directory: /launchpad
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    labels:
+      - dependencies
+  - package-ecosystem: npm
+    directory: /launchpad
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    labels:
+      - dependencies

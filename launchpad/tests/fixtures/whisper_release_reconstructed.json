@@ -1,0 +1,139 @@
+[
+ {
+  "_provenance": "RECONSTRUCTED, not a saved API response. Asset names follow ggml-org/whisper.cpp .github/workflows/release.yml at commit c331e9ca30b539cb5104150cabd654b6d6cd011c. Tag v1.9.6 is the newest tag seen with `git ls-remote --tags` on 2026-12-15; release.yml creates releases with `prerelease: true`. Sizes and digests are synthetic (the digest is the sha256 of the asset name; one asset has none, to test refusal). Replace with `gh api repos/ggml-org/whisper.cpp/releases` output when it can be fetched. _layout (archive top folders, from release.yml): whisper-bin-ubuntu-<arch>.tar.gz holds the folder whisper-bin-ubuntu-<arch>/; the Windows zips are Compress-Archive of build/bin/Release, so their top folder is Release/; whisper-blas-bin-* (not whisper-bin-blas-*) are the BLAS builds; the only Apple asset is whisper-<tag>-xcframework.zip, there is no macOS server binary.",
+  "tag_name": "v1.9.6",
+  "name": "v1.9.6",
+  "draft": false,
+  "prerelease": true,
+  "assets": [
+   {
+    "name": "whisper-bin-ubuntu-x64.tar.gz",
+    "size": 4812331,
+    "digest": "sha256:a70802f0264f120bf11c307473f1208dc59b47c2f69818670c2e82eb4d44b1a2",
+    "content_type": "application/gzip",
+    "browser_download_url": "https://github.com/ggml-org/whisper.cpp/releases/download/v1.9.6/whisper-bin-ubuntu-x64.tar.gz"
+   },
+   {
+    "name": "whisper-bin-ubuntu-arm64.tar.gz",
+    "size": 4301877,
+    "digest": "sha256:42621a27cfd508593a0de030eafe0d0b192c75e1284f0819e1ca4f758aee0821",
+    "content_type": "application/gzip",
+    "browser_download_url": "https://github.com/ggml-org/whisper.cpp/releases/download/v1.9.6/whisper-bin-ubuntu-arm64.tar.gz"
+   },
+   {
+    "name": "whisper-bin-x64.zip",
+    "size": 3900112,
+    "digest": "sha256:d603f863c359f16b016a540ed402475edb81ef63d739a9ab97507acfc2c750eb",
+    "content_type": "application/zip",
+    "browser_download_url": "https://github.com/ggml-org/whisper.cpp/releases/download/v1.9.6/whisper-bin-x64.zip"
+   },
+   {
+    "name": "whisper-bin-Win32.zip",
+    "size": 3511040,
+    "digest": "sha256:77d27f883e80ab964ead1a54b16d2707e07f00a911809aa7b33a3ae7d0b679bd",
+    "content_type": "application/zip",
+    "browser_download_url": "https://github.com/ggml-org/whisper.cpp/releases/download/v1.9.6/whisper-bin-Win32.zip"
+   },
+   {
+    "name": "whisper-blas-bin-x64.zip",
+    "size": 17204551,
+    "digest": "sha256:e51810a4909c31141fb6b92dc74c72ba6d748867e0a694e9d3cb37393fc56b5d",
+    "content_type": "application/zip",
+    "browser_download_url": "https://github.com/ggml-org/whisper.cpp/releases/download/v1.9.6/whisper-blas-bin-x64.zip"
+   },
+   {
+    "name": "whisper-blas-bin-Win32.zip",
+    "size": 16880902,
+    "digest": "sha256:7852777927f881b7121c03a1b97500fa38b88aaff1913048d24dca227142efc5",
+    "content_type": "application/zip",
+    "browser_download_url": "https://github.com/ggml-org/whisper.cpp/releases/download/v1.9.6/whisper-blas-bin-Win32.zip"
+   },
+   {
+    "name": "whisper-bin-win-cuda-12.4.0-x64.zip",
+    "size": 450221034,
+    "digest": "sha256:e04cbd5b3a9d767f933b427858eefdc9385d232fc61efb61218281698c1f5131",
+    "content_type": "application/zip",
+    "browser_download_url": "https://github.com/ggml-org/whisper.cpp/releases/download/v1.9.6/whisper-bin-win-cuda-12.4.0-x64.zip"
+   },
+   {
+    "name": "whisper-bin-win-cuda-11.8.0-x64.zip",
+    "size": 401998276,
+    "digest": "sha256:7687e4ff24de14faeaf228fe48f1651dd5c2a862bad0e7a7951a254c65a333a6",
+    "content_type": "application/zip",
+    "browser_download_url": "https://github.com/ggml-org/whisper.cpp/releases/download/v1.9.6/whisper-bin-win-cuda-11.8.0-x64.zip"
+   },
+   {
+    "name": "whisper-bin-win-cpu-arm64.zip",
+    "size": 3702418,
+    "digest": "sha256:b5e4302d25988bf5868d519b9d8e2c342081f02152ccbb4cf41542505dda7c90",
+    "content_type": "application/zip",
+    "browser_download_url": "https://github.com/ggml-org/whisper.cpp/releases/download/v1.9.6/whisper-bin-win-cpu-arm64.zip"
+   },
+   {
+    "name": "whisper-bin-win-opencl-adreno-arm64.zip",
+    "size": 5120667,
+    "digest": null,
+    "content_type": "application/zip",
+    "browser_download_url": "https://github.com/ggml-org/whisper.cpp/releases/download/v1.9.6/whisper-bin-win-opencl-adreno-arm64.zip"
+   },
+   {
+    "name": "whisper-bin-win-cuda-13.5-arm64.zip",
+    "size": 430552990,
+    "digest": "sha256:0e15d112b410d5a45cb4789885585cb5ebad9ca9dac51d08f7f90934adb43c4c",
+    "content_type": "application/zip",
+    "browser_download_url": "https://github.com/ggml-org/whisper.cpp/releases/download/v1.9.6/whisper-bin-win-cuda-13.5-arm64.zip"
+   },
+   {
+    "name": "whisper-v1.9.6-xcframework.zip",
+    "size": 28771305,
+    "digest": "sha256:79b3fcf08e0d2a7a5c55d1c80bc6cfd2671693a32ce96b2f62b25826fb826791",
+    "content_type": "application/zip",
+    "browser_download_url": "https://github.com/ggml-org/whisper.cpp/releases/download/v1.9.6/whisper-v1.9.6-xcframework.zip"
+   }
+  ]
+ },
+ {
+  "_provenance": "RECONSTRUCTED, not a saved API response. Asset names follow ggml-org/whisper.cpp .github/workflows/release.yml at commit c331e9ca30b539cb5104150cabd654b6d6cd011c. Tag v1.9.6 is the newest tag seen with `git ls-remote --tags` on 2026-12-15; release.yml creates releases with `prerelease: true`. Sizes and digests are synthetic (the digest is the sha256 of the asset name; one asset has none, to test refusal). Replace with `gh api repos/ggml-org/whisper.cpp/releases` output when it can be fetched. _layout (archive top folders, from release.yml): whisper-bin-ubuntu-<arch>.tar.gz holds the folder whisper-bin-ubuntu-<arch>/; the Windows zips are Compress-Archive of build/bin/Release, so their top folder is Release/; whisper-blas-bin-* (not whisper-bin-blas-*) are the BLAS builds; the only Apple asset is whisper-<tag>-xcframework.zip, there is no macOS server binary.",
+  "tag_name": "v1.9.5",
+  "name": "v1.9.5",
+  "draft": false,
+  "prerelease": true,
+  "assets": [
+   {
+    "name": "whisper-bin-ubuntu-x64.tar.gz",
+    "size": 4790020,
+    "digest": "sha256:a70802f0264f120bf11c307473f1208dc59b47c2f69818670c2e82eb4d44b1a2",
+    "content_type": "application/gzip",
+    "browser_download_url": "https://github.com/ggml-org/whisper.cpp/releases/download/v1.9.5/whisper-bin-ubuntu-x64.tar.gz"
+   },
+   {
+    "name": "whisper-bin-ubuntu-arm64.tar.gz",
+    "size": 4288431,
+    "digest": "sha256:42621a27cfd508593a0de030eafe0d0b192c75e1284f0819e1ca4f758aee0821",
+    "content_type": "application/gzip",
+    "browser_download_url": "https://github.com/ggml-org/whisper.cpp/releases/download/v1.9.5/whisper-bin-ubuntu-arm64.tar.gz"
+   },
+   {
+    "name": "whisper-bin-x64.zip",
+    "size": 3880906,
+    "digest": "sha256:d603f863c359f16b016a540ed402475edb81ef63d739a9ab97507acfc2c750eb",
+    "content_type": "application/zip",
+    "browser_download_url": "https://github.com/ggml-org/whisper.cpp/releases/download/v1.9.5/whisper-bin-x64.zip"
+   },
+   {
+    "name": "whisper-bin-Win32.zip",
+    "size": 3498233,
+    "digest": "sha256:77d27f883e80ab964ead1a54b16d2707e07f00a911809aa7b33a3ae7d0b679bd",
+    "content_type": "application/zip",
+    "browser_download_url": "https://github.com/ggml-org/whisper.cpp/releases/download/v1.9.5/whisper-bin-Win32.zip"
+   },
+   {
+    "name": "whisper-v1.9.5-xcframework.zip",
+    "size": 28702118,
+    "digest": "sha256:02f0131a50854ff747c1ea94dc8ecb205e1ac9208622ec272a17571e0268627d",
+    "content_type": "application/zip",
+    "browser_download_url": "https://github.com/ggml-org/whisper.cpp/releases/download/v1.9.5/whisper-v1.9.5-xcframework.zip"
+   }
+  ]
+ }
+]

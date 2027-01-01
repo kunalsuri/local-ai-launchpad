@@ -1,0 +1,77 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python launchpad/tests/run.py:*)",
+      "Bash(.venv/bin/python launchpad/tests/run.py:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git branch:*)"
+    ],
+    "deny": [
+      "Read(./.webui_secret_key)",
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Bash(git reset --hard*)",
+      "Bash(git clean *)",
+      "Bash(git restore *)",
+      "Bash(git checkout .)",
+      "Bash(git checkout -- *)",
+      "Bash(git checkout * -- *)",
+      "Bash(git stash drop*)",
+      "Bash(git stash clear)",
+      "Bash(git push *--force*)",
+      "Bash(git push -f*)",
+      "Bash(git push * +*)",
+      "Bash(git push * main)",
+      "Bash(git push *:main)",
+      "Bash(git push * main *)",
+      "Bash(git push *:main *)",
+      "Bash(git push *refs/heads/main)",
+      "Bash(git push *refs/heads/main *)",
+      "Bash(git push *--all*)",
+      "Bash(git push *--mirror*)",
+      "Bash(git checkout -f*)",
+      "Bash(git checkout --force*)",
+      "Bash(git checkout * -f)",
+      "Bash(git checkout * --force)",
+      "Bash(git checkout HEAD *)",
+      "Bash(git switch -f*)",
+      "Bash(git switch --force*)",
+      "Bash(git switch --discard-changes*)",
+      "Bash(git switch * --discard-changes)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "Bash(git push *)",
+            "command": "uv run --no-project --managed-python \"$CLAUDE_PROJECT_DIR/.claude/hooks/pre_push_gate.py\"",
+            "timeout": 1800,
+            "onFailure": "block"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv run --no-project --managed-python \"$CLAUDE_PROJECT_DIR/launchpad/tools/orient.py\"",
+            "timeout": 60
+          },
+          {
+            "type": "command",
+            "command": "bash -c 'if [ \"$CLAUDE_CODE_REMOTE\" = \"true\" ]; then . \"$CLAUDE_PROJECT_DIR/launchpad/scripts/lib/bootstrap.sh\"; fi'",
+            "timeout": 600
+          }
+        ]
+      }
+    ]
+  }
+}

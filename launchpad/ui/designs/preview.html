@@ -1,0 +1,799 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Component sheet · local-ai-launchpad</title>
+<style>
+/* LP-SHARED:design BEGIN */
+/* Design: console (ui/designs/console/tokens.css) */
+:root {
+  color-scheme: light;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Cantarell, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", "Segoe UI Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+    --font-label: var(--mono); --font-heading: var(--font);
+  --label-case: uppercase; --label-spacing: .06em; --heading-spacing: -.03em;
+    --r-3xl: 12px; --r-2xl: 8px; --r-lg: 6px; --r: 6px; --r-sm: 4px; --r-full: 999px;
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px;
+    --h-sm: 36px; --h-md: 40px;
+    --fs-caption: 12px; --fs-sm: 14px; --fs-body: 16px; --fs-title: 18px; --fs-heading: 24px; --fs-display: 30px;
+
+    --bg: #f4f6f1;
+  --surface: #ffffff;
+  --surface-2: #eef1e9;
+  --surface-3: #e3e8db;
+  --border: #d8dfd1;
+  --border-strong: #b0b9a6;
+  --text: #161914;
+  --text-2: #42483d;
+  --text-3: #545c4e;
+
+  --accent: #496700;
+  --accent-hover: #395200;
+  --accent-soft: #e8f2d3;
+  --accent-text: #496700;
+  --on-accent: #ffffff;
+
+  --good: #166534; --good-soft: #eaf7ef;
+  --warn: #854d0e; --warn-soft: #fbf5e4;
+  --bad: #b91c1c;  --bad-soft: #fbeeee;
+
+  --shadow-1: 0 1px 2px rgb(0 0 0 / .05);
+  --shadow-2: 0 1px 2px rgb(0 0 0 / .06), 0 8px 20px -8px rgb(0 0 0 / .12);
+  --ring: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+:root:not([data-theme="light"]) {
+  color-scheme: dark;
+  --bg: #0b0d0a; --surface: #131610; --surface-2: #1b2017; --surface-3: #252b20;
+  --border: #303528; --border-strong: #58604c;
+  --text: #f2f6ec; --text-2: #c1c9b5; --text-3: #acb39f;
+  --accent: #cbff49; --accent-hover: #dcff86; --accent-soft: #283517; --accent-text: #dcff86; --on-accent: #111609;
+  --good: #4ade80; --good-soft: #10261a; --warn: #fbbf24; --warn-soft: #2a2110; --bad: #f87171; --bad-soft: #2c1414;
+  --shadow-1: 0 1px 2px rgb(0 0 0 / .4); --shadow-2: 0 1px 3px rgb(0 0 0 / .5), 0 8px 20px -8px rgb(0 0 0 / .6);
+  --ring: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0b0d0a; --surface: #131610; --surface-2: #1b2017; --surface-3: #252b20;
+  --border: #303528; --border-strong: #58604c;
+  --text: #f2f6ec; --text-2: #c1c9b5; --text-3: #acb39f;
+  --accent: #cbff49; --accent-hover: #dcff86; --accent-soft: #283517; --accent-text: #dcff86; --on-accent: #111609;
+  --good: #4ade80; --good-soft: #10261a; --warn: #fbbf24; --warn-soft: #2a2110; --bad: #f87171; --bad-soft: #2c1414;
+  --shadow-1: 0 1px 2px rgb(0 0 0 / .4); --shadow-2: 0 1px 3px rgb(0 0 0 / .5), 0 8px 20px -8px rgb(0 0 0 / .6);
+  --ring: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+/* Design: studio (ui/designs/studio/tokens.css) */
+:root[data-design="studio"] {
+  color-scheme: light;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Cantarell, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", "Segoe UI Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+  --font-label: var(--font); --font-heading: Charter, "Bitstream Charter", "Sitka Text", Cambria, "Noto Serif", "DejaVu Serif", Georgia, serif;
+  --label-case: none; --label-spacing: 0; --heading-spacing: -.01em;
+  --r-3xl: 24px; --r-2xl: 20px; --r-lg: 16px; --r: 12px; --r-sm: 10px; --r-full: 999px;
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px;
+  --h-sm: 36px; --h-md: 40px;
+  --fs-caption: 12px; --fs-sm: 14px; --fs-body: 16px; --fs-title: 18px; --fs-heading: 24px; --fs-display: 30px;
+
+  --bg: #eef1f8;
+  --surface: #ffffff;
+  --surface-2: #f1f4fb;
+  --surface-3: #e0e6f4;
+  --border: #d5dcec;
+  --border-strong: #a3aecb;
+  --text: #131a35;
+  --text-2: #3c4668;
+  --text-3: #515b7c;
+
+  --accent: #2340c8;
+  --accent-hover: #1a31a0;
+  --accent-soft: #dfe5fc;
+  --accent-text: #2340c8;
+  --on-accent: #ffffff;
+
+  --good: #14613a; --good-soft: #e2f5ea;
+  --warn: #7c4708; --warn-soft: #fcf1da;
+  --bad: #b01c2e;  --bad-soft: #fdeaec;
+
+  --shadow-1: 0 1px 2px rgb(19 26 53 / .05);
+  --shadow-2: 0 2px 4px rgb(19 26 53 / .05), 0 12px 28px -10px rgb(19 26 53 / .18);
+  --ring: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+:root[data-design="studio"]:not([data-theme="light"]) {
+  color-scheme: dark;
+  --bg: #10152b; --surface: #181f3b; --surface-2: #202849; --surface-3: #2b3459;
+  --border: #303a61; --border-strong: #5c6895;
+  --text: #eff2fc; --text-2: #c5cce6; --text-3: #aeb7d6;
+  --accent: #aebdff; --accent-hover: #c9d3ff; --accent-soft: #2b3870; --accent-text: #c3ceff; --on-accent: #10152b;
+  --good: #6fe0a0; --good-soft: #16352f; --warn: #f7c65a; --warn-soft: #372f26; --bad: #ff9aa2; --bad-soft: #3d2136;
+  --shadow-1: 0 1px 2px rgb(4 7 20 / .4); --shadow-2: 0 2px 4px rgb(4 7 20 / .4), 0 12px 28px -10px rgb(4 7 20 / .7);
+  --ring: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+}
+:root[data-design="studio"][data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #10152b; --surface: #181f3b; --surface-2: #202849; --surface-3: #2b3459;
+  --border: #303a61; --border-strong: #5c6895;
+  --text: #eff2fc; --text-2: #c5cce6; --text-3: #aeb7d6;
+  --accent: #aebdff; --accent-hover: #c9d3ff; --accent-soft: #2b3870; --accent-text: #c3ceff; --on-accent: #10152b;
+  --good: #6fe0a0; --good-soft: #16352f; --warn: #f7c65a; --warn-soft: #372f26; --bad: #ff9aa2; --bad-soft: #3d2136;
+  --shadow-1: 0 1px 2px rgb(4 7 20 / .4); --shadow-2: 0 2px 4px rgb(4 7 20 / .4), 0 12px 28px -10px rgb(4 7 20 / .7);
+  --ring: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+/* ---------------------------------------------------------------------------------------------------------
+   Shared components of all nine pages (setup, barometer, guard, tasks, translation, decisions, ocr, speech, blind-test).
+   MASTER COPY. Never served. `python tools/ui_sync.py` copies it into every page, between the LP-SHARED:design
+   markers; edit it here, never inside a page. Page-specific CSS goes outside the markers.
+   The values (colours, corners, type) are in ui/designs/<name>/tokens.css and come before this text in each page. Use
+   only their names here: a component never knows which design is on. Dark follows the system unless the theme button
+   pins one; the design button sets data-design.
+   Fonts are each OS's own UI font (Segoe UI, SF Pro, Cantarell/Ubuntu...), so the page feels native everywhere
+   and nothing is downloaded. Symbols are inline SVG, never emoji: emoji fonts are missing on many Linux setups.
+   --------------------------------------------------------------------------------------------------------- */
+/* --- Base --- */
+* { box-sizing: border-box; }
+html { scroll-padding-top: 84px; scrollbar-gutter: stable; -webkit-text-size-adjust: 100%; }   /* no layout jump when Windows scrollbars appear */
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 var(--font); -webkit-font-smoothing: antialiased; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; }
+button:disabled { cursor: default; opacity: .6; }
+h1, h2, h3 { margin: 0; line-height: 1.25; letter-spacing: -.015em; }
+h1 { font-family: var(--font-heading); }
+h1:focus { outline: none; }
+p { margin: 6px 0; }
+/* The keyboard focus ring is an outline: component box-shadows (.btn.primary, .card, selected .tab) cannot override it, and it adds no layout. */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.site-nav a:focus-visible { outline-offset: -2px; }   /* .site-nav scrolls, so it clips anything outside the link; a .tab's 2px + 2px fits the 4px padding of .tabs */
+svg { width: 1.1em; height: 1.1em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+code, kbd, pre { font-family: var(--mono); font-size: .92em; }
+kbd { border: 1px solid var(--border-strong); border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; font-size: 11px; color: var(--text-3); background: var(--surface); }
+pre { margin: 6px 0 0; padding: 8px 10px; background: var(--surface-2); border-radius: var(--r-sm); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+[hidden] { display: none !important; }
+.muted { color: var(--text-3); font-size: var(--fs-sm); }
+/* Headings and labels are weight 600 (DESIGN.md rule 5), never the browser's 700 bold; a page may set 500 on its own. */
+h1, h2, h3, h4, b, strong { font-weight: 600; }
+a.btn, a.nav { text-decoration: none; }
+
+/* --- Header: brand, page links, theme. The same markup on every page. Wraps to two rows on phones. --- */
+.site-header {
+  position: sticky; top: 0; z-index: 20;
+  display: flex; align-items: center; gap: var(--s-3) 20px; flex-wrap: wrap;
+  padding: 10px max(16px, calc((100vw - 1280px) / 2));
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: saturate(1.4) blur(12px); -webkit-backdrop-filter: saturate(1.4) blur(12px);
+  border-bottom: 1px solid var(--border);
+}
+/* Brand and header-end share the space either side equally, so the page tabs sit in the middle (Lemonade's top bar). */
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: var(--fs-sm); white-space: nowrap; flex: 1 1 0; }
+.brand-mark { width: 30px; height: 30px; border-radius: var(--r-sm); display: grid; place-items: center; color: var(--on-accent);
+  background: var(--accent); }
+.brand-mark svg { width: 17px; height: 17px; }
+/* The page tabs: one rounded bar (DESIGN.md rule 3 allows --r-full here), the current page tinted with the accent. */
+.site-nav { display: flex; gap: 2px; padding: 4px; border-radius: var(--r-full); background: var(--surface-2); border: 1px solid var(--border);
+  overflow-x: auto; scrollbar-width: none; }
+.site-nav::-webkit-scrollbar { display: none; }
+.nav { display: inline-flex; align-items: center; gap: 7px; min-height: var(--h-sm); padding: 0 14px; border-radius: var(--r-full);
+  color: var(--text-2); font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; transition: background .12s, color .12s; }
+.nav:hover { background: var(--surface-3); color: var(--text); }
+.nav[aria-current="page"] { background: var(--accent-soft); color: var(--accent-text); }   /* the current page: the one tinted state (DESIGN.md rule 2) */
+.nav svg { width: 16px; height: 16px; }
+.header-end { display: flex; align-items: center; justify-content: flex-end; gap: var(--s-2); flex: 1 1 0; }
+/* The Guard's verdict on every page the setup server serves (core.js initGuardPill): a .pill, tall enough to tap. */
+.guard-pill { min-height: var(--h-sm); padding: 0 12px; font-size: var(--fs-sm); white-space: nowrap; text-decoration: none; border-color: var(--border); }
+.guard-pill:hover { border-color: var(--border-strong); }
+.guard-pill svg { width: 15px; height: 15px; }
+.theme-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--h-sm); min-width: var(--h-sm); padding: 0 12px;
+  border-radius: var(--r-sm); border: 1px solid var(--border); color: var(--text-2); font-size: var(--fs-sm); }
+.theme-btn:hover { background: var(--surface-2); color: var(--text); }
+@media (max-width: 1250px) {               /* the top bar keeps one row down to 1141px */
+  .design-btn .label { display: none; }    /* the icon and its tooltip stay */
+  .nav { padding: 0 9px; }
+}
+@media (max-width: 1140px) {
+  html { scroll-padding-top: 120px; }
+  .site-header { padding: 8px 12px; gap: var(--s-2); }
+  .site-nav { order: 3; width: 100%; justify-content: space-between; }
+  .nav { gap: 5px; }
+  .theme-btn .label { display: none; }
+}
+@media (max-width: 480px) {
+  .nav { padding: 0 6px; }
+  .brand { gap: var(--s-2); }
+  .header-end { gap: var(--s-1); }
+  .theme-btn { padding: 0 8px; }
+  .guard-pill { padding: 0 8px; }
+}
+@media (max-width: 640px) {
+  .nav svg { display: none; }
+  .nav { padding: 0 5px; }
+}
+@media (max-width: 460px) {
+  html { scroll-padding-top: 160px; }
+  .site-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-radius: var(--r-lg); }
+  .nav { justify-content: center; }
+}
+
+@media (max-width: 380px) {
+  .nav { padding: 0 5px; font-size: var(--fs-caption); }
+}
+@media (max-width: 350px) {
+  .nav { padding: 0 3px; }
+  .site-header .brand-mark { display: none; }
+}
+
+/* --- Buttons: .btn (outline), .btn.primary, .btn.danger, .btn.small. 40px tall, 36px small: never smaller (tap targets). --- */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2); min-height: var(--h-md); padding: 0 16px;
+  border-radius: var(--r-sm); border: 1px solid var(--border-strong); background: var(--surface); color: var(--text);
+  font-weight: 500; font-size: var(--fs-sm); white-space: nowrap; transition: background .12s, transform .08s; }
+.btn:hover:not(:disabled) { background: var(--surface-2); }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); box-shadow: var(--shadow-1); }
+.btn.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+.btn.danger { background: var(--bad); border-color: var(--bad); color: var(--on-accent); }
+.btn.danger:hover:not(:disabled) { background: var(--bad); filter: brightness(1.1); }
+.btn.small { min-height: var(--h-sm); padding: 0 12px; font-size: var(--fs-sm); }
+.btn.wrap { white-space: normal; max-width: 100%; height: auto; padding-top: 6px; padding-bottom: 6px; text-align: left; justify-content: flex-start; overflow-wrap: anywhere; }
+.btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); border-color: var(--accent); }
+.link { color: var(--accent-text); font-size: var(--fs-sm); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.link:hover { color: var(--accent); }
+.link svg { margin-right: var(--s-1); vertical-align: -.15em; }   /* an icon before the words ("↗ Licence") keeps a gap */
+
+/* --- Card --- */
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 20px; box-shadow: var(--shadow-1); min-width: 0; }
+.card > h2:first-child { font-size: var(--fs-title); font-weight: 600; margin-bottom: 10px; }
+
+/* --- Tabs: one style for tabs and for segmented choices (aria-selected, aria-pressed or aria-current marks the chosen one) --- */
+.tabs { display: flex; gap: 4px; padding: 4px; width: fit-content; max-width: 100%; border-radius: var(--r); background: var(--surface-2);
+  border: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab { display: inline-flex; align-items: center; gap: 6px; min-height: var(--h-sm); padding: 0 14px; border-radius: var(--r-sm);
+  font-size: var(--fs-sm); font-weight: 500; color: var(--text-2); white-space: nowrap; }
+.tab svg { width: 14px; height: 14px; }
+.tab:hover { color: var(--text); }
+.tab[aria-selected="true"], .tab[aria-pressed="true"], .tab[aria-current="page"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-1); }
+.count { font-size: 11px; padding: 0 7px; border-radius: var(--r-full); background: var(--surface-3); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.tab[aria-selected="true"] .count { background: var(--surface-2); color: var(--text); }
+
+/* --- Workspace: a side panel (views, filters, labels) beside the content, as in Lemonade's rail. The panel holds
+   .rail-label overlines and .rail-list groups of .rail-item (a vertical tablist, or links); the chosen one is a grey
+   fill (DESIGN.md rule 2), with an optional .count. Below 820px the panel goes above the content and scrolls sideways. --- */
+.workspace { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: var(--s-5); align-items: start; }
+/* minmax(0, 1fr) and min-width 0: the panel never grows to its contents' width, so the sideways-scrolling row it
+   becomes on a phone scrolls inside it instead of widening the page. */
+.rail { position: sticky; top: 84px; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); min-width: 0; }
+.rail > * { min-width: 0; }
+.rail-label { margin: 0 0 var(--s-1); padding: 0 12px; font-size: var(--fs-caption); font-weight: 600; letter-spacing: var(--label-spacing);
+  text-transform: var(--label-case); color: var(--text-3); }
+.rail-list { display: grid; gap: 2px; }
+.rail-item { display: flex; align-items: center; gap: var(--s-2); width: 100%; min-height: var(--h-md); padding: 6px 12px; border-radius: var(--r-sm);
+  color: var(--text-2); font-size: var(--fs-sm); font-weight: 500; line-height: 1.3; text-align: left; transition: background .12s, color .12s; }
+.rail-item:hover { background: var(--surface-2); color: var(--text); }
+.rail-item[aria-selected="true"], .rail-item[aria-current="page"], .rail-item[aria-pressed="true"] { background: var(--surface-3); color: var(--text); }
+.rail-item svg { width: 16px; height: 16px; flex: none; }
+.rail-item .count { margin-left: auto; flex: none; }
+.rail-item[aria-selected="true"] .count { background: var(--surface); color: var(--text); }
+.workspace-main { display: grid; gap: var(--s-5); min-width: 0; }
+@media (max-width: 820px) {
+  .workspace { grid-template-columns: minmax(0, 1fr); }
+  .rail { position: static; }
+  .rail-list { display: flex; overflow-x: auto; scrollbar-width: none; }
+  .rail-list::-webkit-scrollbar { display: none; }
+  .rail-item { width: auto; white-space: nowrap; }
+}
+
+/* --- Pill: every small label (status, verdict, badge, chip, tag). Variants: good, warn, bad, accent, outline; .dot adds a dot. --- */
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: var(--r-full); border: 1px solid transparent;
+  background: var(--surface-2); color: var(--text-2); font-size: var(--fs-caption); font-weight: 500; line-height: 1.4; }
+.pill svg { width: 13px; height: 13px; }
+.pill.good { background: var(--good-soft); color: var(--good); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+.pill.bad { background: var(--bad-soft); color: var(--bad); }
+.pill.accent { background: var(--surface-3); color: var(--text); }
+.pill.outline { background: transparent; border-color: var(--border-strong); font-weight: 500; }
+.pill.dot::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+button.pill { cursor: pointer; }
+button.pill:hover { background: var(--surface-3); color: var(--text); }
+.pill.toggle { min-height: 34px; padding: 0 12px; background: var(--surface); border-color: var(--border); font-size: 13px; font-weight: 550; }
+.pill.toggle:hover { background: var(--surface); border-color: var(--border-strong); }
+.pill.toggle[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--bg); }
+
+/* --- Notice: info, warn, bad. An icon on the left and the words next to it, never colour alone. --- */
+.notice { display: flex; gap: var(--s-3); align-items: flex-start; padding: 14px 16px; margin: 0 0 20px; border-radius: var(--r);
+  border: 1px solid var(--border); background: var(--surface); font-size: 14px; color: var(--text-2); }
+.notice > svg { margin-top: 2px; width: 18px; height: 18px; }
+.notice.warn { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 30%, transparent); }
+.notice.warn > svg { color: var(--warn); }
+.notice.bad { background: var(--bad-soft); border-color: color-mix(in srgb, var(--bad) 30%, transparent); }
+.notice.bad > svg { color: var(--bad); }
+.notice.info > svg { color: var(--accent); }
+.notice b { color: var(--text); }
+.notice-body { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+
+/* --- Form controls --- */
+input:not([type]), input[type=text], input[type=search], input[type=number], select, textarea {
+  min-height: var(--h-md); padding: 8px 12px; border: 1px solid var(--border-strong); border-radius: var(--r-sm); background: var(--surface); color: var(--text); max-width: 100%; }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; border-color: var(--accent); box-shadow: var(--ring); }   /* fields keep the soft ring: nothing overrides their box-shadow */
+textarea { resize: vertical; }
+input::placeholder, textarea::placeholder { color: var(--text-3); }
+select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b94a7' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center; background-size: 14px; }
+
+/* --- A command the user can run: monospace, selectable in one click, with a Copy button. --- */
+.cmd { display: flex; align-items: center; gap: var(--s-2); padding: 6px 6px 6px 14px; border-radius: var(--r-sm);
+  background: var(--surface-2); border: 1px solid var(--border); }
+.cmd code { flex: 1; min-width: 0; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; font-size: 13px; color: var(--text); }
+.cmd + .cmd { margin-top: 6px; }
+.copy-btn { display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 36px; padding: 0 12px; border-radius: var(--r-sm);
+  background: var(--surface); border: 1px solid var(--border); font-size: 13px; font-weight: 600; color: var(--text-2); }
+.copy-btn:hover { color: var(--text); border-color: var(--border-strong); }
+.copy-btn.ok { color: var(--good); border-color: color-mix(in srgb, var(--good) 40%, transparent); }
+.copy-btn.no { color: var(--warn); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition: none !important; scroll-behavior: auto !important; }
+}
+/* Windows High Contrast / forced colours: keep boundaries and the focus ring visible where backgrounds carry the meaning. */
+@media (forced-colors: active) {
+  .btn, .tab, .pill, .copy-btn, .theme-btn, .card, .notice, .nav[aria-current="page"], .tab[aria-selected="true"], .tab[aria-pressed="true"], .rail-item[aria-selected="true"] { border: 1px solid CanvasText; }
+  :focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
+  input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid Highlight; outline-offset: 0; }   /* box-shadow is dropped here, and the field rule above sets outline: none */
+}
+
+/* Names and short labels use the design's label font; descriptions keep the UI font. */
+.site-nav, .site-header .nav { border-radius: var(--r-sm); }
+.site-header .brand, .pill, .section-title {
+  font-family: var(--font-label);
+  letter-spacing: .015em;
+}
+/* The Guard pill keeps the UI font: in monospace its longer states ("all clear", "take a look") wrapped the header to two lines at 1280-1440px. */
+.site-header .guard-pill { font-family: var(--font); letter-spacing: normal; }
+.site-header .brand { overflow-wrap: anywhere; }
+.card { box-shadow: none; }
+
+/* Classes the pages put on their own elements (the shared file never names a page's ids):
+   .figure     monospace small text for a status, a reading or a model name that must wrap;
+   .page-title the tight heading of a tool page;
+   .status-line the status card that a screen reader announces, with a thicker start edge;
+   .task-input the text box a task or translation page types into, which keeps a visible focus outline. */
+.figure {
+  font: var(--fs-sm)/1.5 var(--mono);
+  overflow-wrap: anywhere;
+}
+.pill.figure { font-weight: 400; }   /* a figure in a pill (the tool pages' model badge) stays regular weight, as before */
+.page-title { letter-spacing: var(--heading-spacing); }
+.card.status-line { border-inline-start-width: var(--s-1); }
+.composer:focus-within, .task-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: var(--s-1);
+}
+/* LP-SHARED:design END */
+/* The sheet's own layout. The parts come from the shared block above. */
+main { max-width: 1120px; margin: 0 auto; padding: var(--s-6) var(--s-4) 64px; display: grid; gap: var(--s-5); }
+main > * { min-width: 0; }
+.lead { max-width: 64ch; color: var(--text-2); }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-5); align-items: start; }
+.stack { display: grid; gap: var(--s-4); }
+.row { display: flex; flex-wrap: wrap; gap: var(--s-3); align-items: center; }
+.sheet-title { font-size: var(--fs-display); }
+.composer { border: 1px solid var(--border); border-radius: var(--r-2xl); background: var(--surface); box-shadow: var(--shadow-2); padding: var(--s-3); }
+.composer textarea { display: block; width: 100%; min-height: 88px; border: 0; outline: 0; box-shadow: none; resize: none; background: transparent; }
+.composer .row { justify-content: flex-end; }
+.swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: var(--s-3); }
+.swatch b { display: block; font-size: var(--fs-sm); }
+.swatch i { display: block; height: 48px; border: 1px solid var(--border); border-radius: var(--r-sm); margin-bottom: var(--s-1); }
+@media (max-width: 820px) { .pair { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body>
+<!-- LP-SHARED:header BEGIN -->
+<a class="sr-only" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="brand"><span class="brand-mark"><svg viewBox="0 0 24 24"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg></span>local-ai-launchpad</div>
+  <!--LP-NAV <nav id="page-links" class="site-nav" aria-label="Pages">
+    <a class="nav" id="home-btn" href="/" data-page="setup"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Home</a>
+    <a class="nav" id="models-btn" href="/#models" data-page="models"><svg viewBox="0 0 24 24"><path d="M21 8v13H3V8 M1 3h22v5H1z M10 12h4"/></svg>My models</a>
+    <a class="nav" href="/barometer" data-page="barometer"><svg viewBox="0 0 24 24"><path d="M12 20a8 8 0 1 0-8-8m8 4a4 4 0 1 0-4-4m4 0V4m0 8 5.5-5.5"/></svg>Discover</a>
+    <a class="nav" id="labs-btn" href="/#labs" data-page="labs"><svg viewBox="0 0 24 24"><path d="M9 3h6 M10 3v7L4 19a1.4 1.4 0 0 0 1.2 2h13.6A1.4 1.4 0 0 0 20 19l-6-9V3 M8 14h8"/></svg>Labs</a>
+    <a class="nav" id="tools-btn" href="/#settings" data-page="settings"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>Settings</a>
+    <a class="nav" href="/guard" data-page="guard"><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>Guard</a>
+  </nav> LP-NAV-->
+  <div class="header-end"><button class="theme-btn design-btn" id="design-btn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM17.5 4a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7zM4 20l3.5-6 3.5 6zM14 14h6v6h-6z"/></svg><span class="label" id="design-label">Console</span></button><button class="theme-btn" id="theme-btn" type="button"><svg viewBox="0 0 24 24" id="theme-icon"><path id="theme-path" d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6zm4 15h8m-4-4v4"/></svg><span class="label" id="theme-label">Auto</span></button></div>
+</header>
+<!-- LP-SHARED:header END -->
+<main id="main">
+  <section>
+    <h1 class="page-title sheet-title">One set of parts, two designs</h1>
+    <p class="lead">Press the design button in the top bar to change the look, and the theme button for light or dark. This sheet needs no server and no model. What it shows is an example, not your computer.</p>
+  </section>
+
+  <div class="pair">
+    <section class="card stack">
+      <h2>Buttons</h2>
+      <div class="row"><button class="btn primary" type="button">Start the Model</button><button class="btn" type="button">Configure</button><button class="btn danger" type="button">Delete</button></div>
+      <div class="row"><button class="btn small" type="button">Check again</button><button class="btn" type="button" disabled>Not ready</button><a class="link" href="#main">A link</a></div>
+      <div class="tabs" role="group" aria-label="What the guard does" id="mode"><button class="tab" type="button" aria-pressed="true">Log only</button><button class="tab" type="button" aria-pressed="false">Block</button></div>
+    </section>
+    <section class="card stack">
+      <h2>Status</h2>
+      <div class="row" id="states"></div>
+      <div class="row"><span class="pill">Apache-2.0</span><span class="pill outline">Mixture of experts</span><span class="pill dot good">Running</span></div>
+      <p class="muted">A state always has an icon and words. Colour is the second signal.</p>
+    </section>
+  </div>
+
+  <section class="stack" id="notices" aria-label="Messages"></section>
+
+  <section class="workspace">
+    <div class="rail"><div><p class="rail-label">Good for</p><div class="rail-list" id="rail">
+      <button class="rail-item" type="button" aria-pressed="true">Everything<span class="count">24</span></button>
+      <button class="rail-item" type="button" aria-pressed="false">Writing code<span class="count">9</span></button>
+      <button class="rail-item" type="button" aria-pressed="false">Translation<span class="count">6</span></button>
+    </div></div></div>
+    <div class="workspace-main">
+      <div class="composer"><textarea aria-label="Your text" placeholder="Paste a text to summarize"></textarea><div class="row"><button class="btn primary" type="button">Summarize</button></div></div>
+      <div class="card stack"><h2>A command to run</h2><div class="cmd" id="command"></div><p class="figure">Qwen3-4B-Q4_K_M.gguf</p></div>
+    </div>
+  </section>
+
+  <section class="card stack">
+    <h2>Colours</h2>
+    <div class="swatches" id="swatches"></div>
+  </section>
+</main>
+<script>
+// LP-SHARED:core BEGIN
+// Shared helpers for all nine pages. MASTER COPY: never served. `python tools/ui_sync.py` copies it into every
+// page between the LP-SHARED:core markers; edit it here, never inside a page. Text from a server or a model is only
+// ever inserted as text (createTextNode / textContent), never as HTML.
+// The page token. The server gives it once for the one-time code in the link from the terminal (?code=, traded at
+// /api/session) and it is kept for this address in localStorage, or only in memory when storage is blocked.
+function storedToken() { try { return localStorage.getItem("lp_token") || ""; } catch (e) { return ""; } }
+const LP = { token: storedToken() };                // lpFetch() and api() send it on every request
+
+// One value of the address (?name=value), taken out of the address bar at once; the rest, the #hash too, stays.
+// "" when it is not there, is broken, or the page has no address (a test).
+function takeParam(name) {
+  let value = "";
+  try {
+    const parts = location.search.slice(1).split("&"), mine = parts.find((p) => p.startsWith(name + "="));
+    if (mine === undefined) return "";
+    const rest = parts.filter((p) => !p.startsWith(name + "=")).join("&");
+    try { value = decodeURIComponent(mine.slice(name.length + 1)); } catch (e) { /* not valid text: leave it out */ }
+    history.replaceState(null, "", location.pathname + (rest ? "?" + rest : "") + location.hash);
+  } catch (e) { /* the address stays as it is */ }
+  return value;
+}
+
+async function signIn() {
+  const code = takeParam("code");                   // the code works only once, so it must not stay in the address
+  if (!code) return;
+  try {
+    const r = await fetch("/api/session", { headers: { "X-LP-Code": code } });
+    const token = r.ok ? (await r.json()).token : "";
+    if (typeof token !== "string" || !token) return;
+    LP.token = token;
+    try { localStorage.setItem("lp_token", token); } catch (e) { /* kept in memory only */ }
+  } catch (e) { /* no answer: the stored token, if any, is used */ }
+}
+const signedIn = signIn();                          // every request with the token waits for this
+
+// A selector, or just "#id" (the fast path). All pages use "#id" so one helper serves them all.
+const $ = (s) => {
+  const m = /^#([\w-]+)$/.exec(s);
+  return m && document.getElementById ? document.getElementById(m[1]) : document.querySelector(s);
+};
+
+// --- Icons: inline SVG, never emoji. Pages add their own with Object.assign(ICONS, {...}). ---
+const ICONS = {
+  sun: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm0-6v2m0 16v2m8.485-14.485-1.414 1.414m-14.142 14.142-1.414 1.414m17.556-8.485h-2m-16 0h-2m14.485 6.485 1.414 1.414m-14.142-14.142 1.414 1.414",
+  moon: "M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z",
+  monitor: "M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6zm4 15h8m-4-4v4",
+  copy: "M8 4v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7.242a2 2 0 0 0-.602-1.43L16.083 2.57A2 2 0 0 0 14.685 2H10a2 2 0 0 0-2 2z M16 18v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h2",
+  check: "M20 6 9 17l-5-5",
+  info: "M12 16v-4m0-4h.01M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z",
+  alert: "M12 9v4m0 4h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z",
+  download: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3",
+  refresh: "M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8 M3 3v5h5 M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16 M16 16h5v5",
+  checkCircle: "M22 11.08V12a10 10 0 1 1-5.93-9.14 M22 4 12 14.01l-3-3",
+  xCircle: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z M15 9l-6 6 M9 9l6 6",
+  hourglass: "M5 22h14 M5 2h14 M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22 M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2",
+  key: "m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4",
+  help: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3 M12 17h.01",
+  lock: "M19 11H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2z M7 11V7a5 5 0 0 1 10 0v4",
+  shield: "M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z",
+};
+
+const add = (parent, kid) => (parent.append ? parent.append(kid) : parent.appendChild(kid));
+const toNodes = (kids) => kids.flat().filter((k) => k != null && k !== false)
+  .map((k) => (typeof k === "object" ? k : document.createTextNode(String(k))));
+
+function icon(name, cls) {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  s.setAttribute("viewBox", "0 0 24 24");
+  s.setAttribute("aria-hidden", "true");
+  if (cls) s.setAttribute("class", cls);
+  const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  p.setAttribute("d", ICONS[name] || ICONS.info);
+  add(s, p);
+  return s;
+}
+
+// h("div", { class: "x", onclick: fn, hidden: true }, "text", childNode, [more, kids], null) builds an element.
+// null, undefined and false are skipped (so `cond && node` works); `true` makes an empty attribute (open, readonly).
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) { if (el.addEventListener) el.addEventListener(k.slice(2), v); else el[k] = v; }
+    else el.setAttribute(k, v === true ? "" : String(v));
+  }
+  for (const kid of toNodes(kids)) add(el, kid);
+  return el;
+}
+
+// Replace everything inside an element. fill("#id", ...) takes a selector or an element.
+function setKids(el, ...kids) {
+  const nodes = toNodes(kids);
+  if (el.replaceChildren) { el.replaceChildren(...nodes); return el; }
+  el.textContent = "";
+  for (const n of nodes) add(el, n);
+  return el;
+}
+const fill = (target, ...kids) => setKids(typeof target === "string" ? $(target) : target, ...kids);
+
+const plural = (n, word, many) => n + " " + (n === 1 ? word : many || word + "s");
+
+// Sizes: binary units shown as MB / GB, the way the setup page always has (1 GB here is 1024 MB).
+const fmtSize = (n) => (n >= 1073741824 ? (n / 1073741824).toFixed(1) + " GB" : Math.round(n / 1048576) + " MB");
+
+// "today", "3 days ago", "2 weeks ago", "5 months ago" from a date string; "" when it is not a date.
+function timeAgo(day) {
+  const t = Date.parse(typeof day === "string" ? day : "");
+  if (!isFinite(t)) return "";
+  const d = Math.floor((Date.now() - t) / 86400000);
+  if (d <= 0) return "today";
+  if (d < 14) return plural(d, "day") + " ago";
+  if (d < 60) return plural(Math.floor(d / 7), "week") + " ago";
+  return plural(Math.floor(d / 30), "month") + " ago";
+}
+
+// Storage that cannot keep the token: it lives in memory, so another page or a reload needs a new link.
+function storageBlocked() { try { localStorage.getItem("lp_token"); localStorage.setItem("lp_probe", ""); return false; } catch (e) { return true; } }
+if (document.addEventListener) document.addEventListener("input", () => { LP.typed = true; });   // unsaved input: never reload over it
+
+// One notice on the page while the server refuses the token.
+function signInNotice(refused) {
+  const old = $("#lp-signin"), main = $("#main");
+  if (!refused) {
+    // A page refused from the start never loaded, and most of it asks only once: start it again with the kept token.
+    // Only for a kept token other than the refused one, so blocked storage or one odd 403 cannot make a loop.
+    if (!LP.accepted && LP.refused !== undefined && LP.refused !== LP.token && storedToken() === LP.token) {
+      if (!LP.typed) return location.reload();
+      if (old) fill(old, icon("key"), h("div", { class: "notice-body" }, h("p", null, h("b", null, "Signed in. "), "Reload this page when you are ready.")));
+      return;
+    }
+    LP.accepted = true;
+    if (old) old.remove();
+    return;
+  }
+  LP.refused = LP.token;
+  if (old || !main) return;
+  main.prepend(h("div", { class: "notice warn", id: "lp-signin", role: "alert" }, icon("key"), h("div", { class: "notice-body" },
+    h("p", null, h("b", null, "This page is not signed in. "), "Open the link from the terminal, or start Launchpad again.",
+      storageBlocked() ? " This browser blocks storage, so a reload or another page needs a new link." : null))));
+}
+
+// fetch() with the page token. It waits for the sign-in. After a 403 it reads the stored token again (another tab may
+// have a newer one) and tries once more.
+async function lpFetch(path, init = {}) {
+  await signedIn;
+  const send = () => fetch(path, Object.assign({}, init, { headers: Object.assign({}, init.headers, { "X-LP-Token": LP.token }) }));
+  let r = await send();
+  const newer = r.status === 403 ? storedToken() : "";
+  if (newer && newer !== LP.token) { LP.token = newer; r = await send(); }
+  signInNotice(r.status === 403);
+  return r;
+}
+
+// Talk to the page's own server. The token goes on every request (every /api/ GET needs it too).
+// Answers with the JSON. Throws an Error (.status, .body) on a network failure, an answer that is not JSON, or
+// an HTTP error. With soft = true an HTTP error whose body is JSON is returned instead, so the caller reads its .error.
+async function api(path, body, soft) {
+  const opts = { headers: {} };
+  if (body) { opts.method = "POST"; opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
+  const r = await lpFetch(path, opts);
+  let out = null;
+  try { out = await r.json(); } catch (e) { /* not JSON: reported below */ }
+  const isObj = out !== null && typeof out === "object";
+  if (r.ok === false && !(soft && isObj)) {
+    const err = new Error((isObj && typeof out.error === "string" && out.error) || "HTTP " + r.status);
+    err.status = r.status; err.body = out;
+    throw err;
+  }
+  if (!isObj) throw new Error("The server's answer was not JSON");
+  return out;
+}
+const apiSoft = (path, body) => api(path, body, true);
+
+// --- Copying: the Clipboard API, then the old execCommand path, and an honest message when both are blocked. ---
+function legacyCopy(text) {
+  try {
+    const ta = h("textarea", { readonly: true, style: "position:fixed;top:-1000px;opacity:0" });
+    ta.value = text;
+    add(document.body, ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    ta.remove();
+    return !!ok;
+  } catch (e) { return false; }
+}
+
+// Copies `text`; when given a button, shows "Copied" or how to copy by hand for two seconds. opts: { os, say }.
+async function copyText(text, btn, opts) {
+  opts = opts || {};
+  let ok = false;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(text); ok = true; }
+  } catch (e) { /* blocked: the fallback below */ }
+  if (!ok) ok = legacyCopy(text);
+  if (!btn) return ok;
+  const orig = Array.from(btn.childNodes || btn.children || []), cls = btn.className;
+  const mac = opts.os ? opts.os === "mac" : /Mac/.test(navigator.platform || "");
+  const msg = ok ? "Copied" : "Select it and press " + (mac ? "⌘C" : "Ctrl+C");
+  btn.className = cls + " " + (ok ? "ok" : "no");
+  setKids(btn, icon(ok ? "check" : "info"), msg);
+  if (opts.say) opts.say(ok ? "Copied to the clipboard" : "Copying was blocked. Select the command and press " + (mac ? "⌘C" : "Ctrl+C"));
+  setTimeout(() => { btn.className = cls; setKids(btn, ...orig); }, 2200);
+  return ok;
+}
+function copyButton(text, label = "Copy", opts) {
+  return h("button", { class: "copy-btn", type: "button", "aria-label": label + ": " + text, onclick: (e) => copyText(text, e.currentTarget, opts) }, icon("copy"), label);
+}
+
+// --- The look: a design (ui/designs/) and a theme (Auto follows the system). Two buttons in the top bar change them,
+// or a link does: /?design=studio&theme=dark. Both choices are kept in localStorage. The first design is the default.
+// A new folder in ui/designs/ needs its name here; the components need nothing.
+const DESIGNS = { console: "Console", studio: "Studio" };
+const THEMES = { system: "Auto", dark: "Dark", light: "Light" };
+const THEME_ICON = { system: "monitor", dark: "moon", light: "sun" };
+const LOOK = { design: "console", theme: "system" };          // what the page shows now
+
+const known = (choices, name) => (Object.hasOwn(choices, name) ? name : "");
+const following = (choices, name) => { const all = Object.keys(choices); return all[(all.indexOf(name) + 1) % all.length]; };
+function stored(key) { try { return localStorage.getItem(key) || ""; } catch (e) { return ""; } }
+
+// One choice: the link's value, else the kept one, else the first. A name that does not exist is never used.
+function initChoice(what, choices, attribute, show) {
+  const btn = $("#" + what + "-btn"), key = "lp_" + what, first = Object.keys(choices)[0];
+  const apply = (name) => {
+    LOOK[what] = name;
+    try { localStorage.setItem(key, name); } catch (e) { /* not kept; still applied */ }
+    const root = document.documentElement;
+    if (root) { if (name === first) root.removeAttribute(attribute); else root.setAttribute(attribute, name); }
+    if (btn) show(btn, name);
+  };
+  if (btn) btn.onclick = () => apply(following(choices, LOOK[what]));
+  apply(known(choices, takeParam(what)) || known(choices, stored(key)) || first);
+}
+function initLook() {
+  initChoice("design", DESIGNS, "data-design", (btn, name) => {
+    $("#design-label").textContent = DESIGNS[name];
+    const words = "Design: " + DESIGNS[name] + ". Change to " + DESIGNS[following(DESIGNS, name)];
+    btn.setAttribute("aria-label", words);
+    btn.setAttribute("title", words);
+  });
+  initChoice("theme", THEMES, "data-theme", (btn, name) => {
+    $("#theme-path").setAttribute("d", ICONS[THEME_ICON[name]]);
+    $("#theme-label").textContent = THEMES[name];
+    btn.setAttribute("aria-label", "Theme: " + THEMES[name] + (name === "system" ? " (follows your system)" : "") + ". Change theme");
+  });
+  // The chat pages are on another port, which has a storage of its own. A link marked data-look takes the look there;
+  // the top bar takes it back. On the same port the top bar's addresses stay as they are.
+  // It is read at the click, so it is never older than the last press of a button.
+  const carry = (e) => {
+    const a = e.target && e.target.closest ? e.target.closest("a[data-look], #page-links a") : null;
+    if (a && !a.href.startsWith(location.origin + "/")) a.href = lookLink(a.href);
+  };
+  if (document.addEventListener) for (const press of ["click", "auxclick"]) document.addEventListener(press, carry, true);
+}
+function lookLink(url) {
+  if (!url) return "";
+  const [address, part] = url.split("#");
+  return address.split("?")[0] + "?design=" + LOOK.design + "&theme=" + LOOK.theme + (part ? "#" + part : "");
+}
+
+// --- The Guard's verdict: worked out here once, for the Guard page and for the pill in the top bar of every page the
+// setup server serves. "safe" (All clear) needs all three: the guard answered, a model is running, nothing was found.
+function guardVerdict(g) {
+  const c = (g && g.chat) || {}, gd = (g && g.guard) || {}, counts = gd.counts || {};
+  const running = c.state === "running" || c.state === "starting";
+  const alerts = counts.alert || 0, warns = counts.warn || 0;
+  const netBad = ((gd.network || {}).connections || []).some((x) => x.verdict !== "ok");
+  const level = alerts || netBad ? "stop" : warns ? "look" : running ? "safe" : "idle";
+  return { level, running, alerts, warns, netBad };
+}
+function guardDetail(v) {
+  return {
+    stop: [v.alerts ? plural(v.alerts, "alert") : "", v.netBad ? "a connection beyond this computer" : ""].filter(Boolean).join(" and "),
+    look: plural(v.warns, "warning") + ", no alerts",
+    safe: "A model is running and the guard has found nothing",
+    idle: "No model is running",
+  }[v.level];
+}
+
+// The pill: "checking" until the first answer, "lost" when an answer fails or is still awaited at the next poll.
+// Neither is ever green. Icon plus words in every state (never colour alone); the detail is in the tooltip.
+const GUARD_PILL = {
+  checking: ["", "shield", "Guard: checking"], idle: ["", "shield", "Guard: idle"], safe: ["good", "checkCircle", "Guard: all clear"],
+  look: ["warn", "alert", "Guard: take a look"], stop: ["bad", "xCircle", "Guard: stop"], lost: ["warn", "alert", "Guard: no answer"],
+};
+function showGuardPill(level, detail) {
+  const pill = $("#guard-pill");
+  if (!pill || !GUARD_PILL[level]) return;
+  const [tone, glyph, words] = GUARD_PILL[level];
+  pill.className = "pill guard-pill" + (tone ? " " + tone : "");
+  pill.setAttribute("data-level", level);
+  pill.setAttribute("title", detail);
+  pill.setAttribute("aria-label", words + ". " + detail + ". Open the Guard page");
+  setKids(pill, icon(glyph), words);
+}
+// Every page with the pill but the Guard page calls this; the Guard page polls on its own and calls showGuardPill.
+// Every 5 s while the tab is visible: /api/guard asks nothing of the network and its incremental log check is cheap.
+function initGuardPill() {
+  if (!$("#guard-pill")) return;
+  let waiting = false;
+  const hidden = () => typeof document.visibilityState === "string" && document.visibilityState === "hidden";
+  const check = async () => {
+    waiting = true;
+    try { const v = guardVerdict(await api("/api/guard")); showGuardPill(v.level, guardDetail(v)); }
+    catch (e) {
+      showGuardPill("lost", (e.status === 403 ? "This page is not signed in" : "The setup page did not answer (" + e.message + ")")
+        + ": what the guard sees is unknown");
+    }
+    waiting = false;
+  };
+  const guardPillTick = () => {               // named: the test harnesses keep this timer apart from the page's own
+    if (!hidden() && waiting) showGuardPill("lost", "The last check has not been answered yet: the guard may be busy or stopped");
+    else if (!hidden()) check();
+    setTimeout(guardPillTick, 5000);
+  };
+  // Back on the tab: check at once, so a verdict from before the tab was hidden is not shown as current.
+  if (document.addEventListener) document.addEventListener("visibilitychange", () => { if (!hidden() && !waiting) check(); });
+  guardPillTick();
+}
+// LP-SHARED:core END
+const STATES = [["good", "checkCircle", "Runs well"], ["warn", "alert", "Runs slowly"], ["bad", "xCircle", "Too big"], ["", "help", "Unknown"]];
+const NOTICES = [["info", "info", "A newer llama.cpp is ready. ", "Update it on the setup page when no model runs."],
+  ["warn", "alert", "llama.cpp is not installed yet. ", "You can download models now. To run them, install it first."],
+  ["bad", "xCircle", "The file does not match its checksum. ", "It was not kept. Start the download again."]];
+const COLOURS = ["bg", "surface", "surface-2", "surface-3", "border-strong", "text", "text-3", "accent", "accent-soft", "good", "warn", "bad"];
+
+fill("#states", STATES.map(([tone, glyph, words]) => h("span", { class: "pill " + tone }, icon(glyph), words)));
+fill("#notices", NOTICES.map(([tone, glyph, lead, rest]) => h("div", { class: "notice " + tone, style: "margin:0" }, icon(glyph), h("div", { class: "notice-body" }, h("b", null, lead), rest))));
+fill("#command", h("code", null, "./launchpad.sh serve"), copyButton("./launchpad.sh serve"));
+fill("#swatches", COLOURS.map((name) => h("div", { class: "swatch" }, h("i", { style: `background: var(--${name})` }), h("b", null, name), h("span", { class: "muted", "data-token": name }))));
+
+// One listener per group: the pressed button is the chosen one.
+for (const group of ["#mode", "#rail"]) {
+  $(group).addEventListener("click", (e) => {
+    const chosen = e.target.closest("button");
+    if (chosen) for (const b of $(group).querySelectorAll("button")) b.setAttribute("aria-pressed", String(b === chosen));
+  });
+}
+initLook();
+// The values under the colours are read from the page, so they are right in every design and theme.
+const readColours = () => {
+  const now = getComputedStyle(document.documentElement);
+  for (const el of document.querySelectorAll("[data-token]")) el.textContent = now.getPropertyValue("--" + el.dataset.token).trim();
+};
+new MutationObserver(readColours).observe(document.documentElement, { attributes: true, attributeFilter: ["data-design", "data-theme"] });
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", readColours);
+readColours();
+</script>
+</body>
+</html>
